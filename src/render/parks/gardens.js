@@ -83,8 +83,15 @@ function parkGardens(cityRef,roads,plan,kit,paving,fixtures,batch){
       const p0=[A[0]+dx*(mid-opening/2)/length,A[1]+dz*(mid-opening/2)/length];
       const p1=[A[0]+dx*(mid+opening/2)/length,A[1]+dz*(mid+opening/2)/length];
       fn(A,p0);fn(p1,B);
-      for(const p of [p0,p1])if(fits(...p,.22,.22,h+.26))
-        bxC(...p,.22,.22,0,h+.26,C(PAL.woodB));
+      for(const p of [p0,p1])if(fits(...p,.22,.22,h+.26)){
+        if(batch.plot.f.kind==='playground'){
+          CITYPARTS.group('gatePost',()=>{
+            const {pad,lathe}=kit.model(...p);
+            pad(kit.finish('#2f656a','metal'),0,.374,0,.184,.743,.184,.026);
+            lathe(kit.finish('#ffbf51','plastic'),0,0,[[.732,.113],[.792,.113],[.859,.073],[.88,.027]],10);
+          },'park');
+        }else bxC(...p,.22,.22,0,h+.26,C(PAL.woodB));
+      }
     }
   }
 
@@ -145,19 +152,95 @@ function parkGardens(cityRef,roads,plan,kit,paving,fixtures,batch){
       if(x===e.x)top(batch.detail.mark,x+.36,z,x+.64,z+1,Y_PATH+.005,guide);
     }
   }
-  // 南门轴线上只做齐平嵌铺。两侧树阵之间保留横街方向的通行带。
-  function stadiumSquare(){
-    const {L,S,f}=batch.plot;
+  // 西侧合影台。截去二十面体的十二个顶点，得到黑白足球的 12 块五边形和 20 块六边形。
+  const footballPlinth=CITYPARTS.wrap('park','fixture',(u,v)=>{
+    const brass=C('#c28c45'),dark=C('#133b43'),white=C('#fff4df'),seam=C('#24454b');
+    const B=batch.detail.solid,R=1.36,phi=(1+Math.sqrt(5))/2,vertices=[];
+    cylL(u,v,1.78,0,.16,C('#bda485'),null,36);
+    cylL(u,v,1.56,.16,.36,dark,null,36);
+    cylL(u,v,1.59,.52,.072,brass,null,36);
+    cylL(u,v,.86,.592,.23,dark,null,24);
+    cylL(u,v,.74,.822,.06,brass,null,24);
+    cylL(u,v,1.29,.88,2.56,dark,proxy);
+    for(const a of [-1,1])for(const b of [-phi,phi])
+      vertices.push(new THREE.Vector3(0,a,b),new THREE.Vector3(a,b,0),new THREE.Vector3(b,0,a));
+    const tip=(a,b)=>a.clone().multiplyScalar(2).add(b).normalize().multiplyScalar(R);
+    function panel(pts,col){
+      const n=new THREE.Vector3();
+      for(const p of pts)n.add(p);
+      n.normalize();
+      const x=new THREE.Vector3().crossVectors(n,pts[0]).normalize();
+      const y=new THREE.Vector3().crossVectors(n,x);
+      const angle=p=>Math.atan2(y.dot(p),x.dot(p));
+      pts.sort((a,b)=>angle(a)-angle(b));
+      const at=p=>point(u+p.x,v+p.z,2.12+p.y);
+      const centre=at(n.multiplyScalar(R));
+      const rim=pts.map(p=>at(p.clone().lerp(n,.036)));
+      for(let i=0;i<pts.length;i++){
+        const j=(i+1)%pts.length;
+        tri(B,centre,rim[i],rim[j],col);
+        quad(B,at(pts[i]),at(pts[j]),rim[j],rim[i],seam);
+      }
+    }
+    for(const [i,a] of vertices.entries()){
+      const neighbours=vertices.filter(b=>a!==b&&a.distanceToSquared(b)<4.01);
+      panel(neighbours.map(b=>tip(a,b)),dark);
+      for(const b of neighbours)for(const c of neighbours){
+        if(vertices.indexOf(b)<=i||vertices.indexOf(c)<=vertices.indexOf(b)||b.distanceToSquared(c)>4.01)continue;
+        panel([tip(a,b),tip(b,a),tip(b,c),tip(c,b),tip(c,a),tip(a,c)],white);
+      }
+    }
+  });
+  const stadiumBanner=CITYPARTS.wrap('park','fixture',(u,v,side,color)=>{
+    const brass=C('#dbab5b'),white=C('#fff2cf'),pole=C('#24505a');
+    cylL(u,v,.18,0,.24,pole,null,10);
+    cylL(u,v,.052,.24,4.69,pole,null,8);
+    cylL(u,v,.07,4.93,.10,brass,null,8);
+    bxC(u+.55*side,v,1.22,.064,4.74,.06,brass);
+    const p=(t,h)=>point(u+side*(.08+t),v+.068*Math.sin(7*t+.4*h),h);
+    for(let i=0;i<8;i++){
+      const a=i/8,b=(i+1)/8;
+      for(const [h,top,c] of [[2.28,2.45,brass],[2.45,3.13,color],[3.13,3.28,white],
+          [3.28,3.46,brass],[3.46,3.61,white],[3.61,4.75,color]])
+        quad(batch.detail.solid,p(a,h),p(b,h),p(b,top),p(a,top),c);
+    }
+  });
+  const fanShelter=CITYPARTS.wrap('park','fixture',(u,v)=>{
+    const {pad}=kit.model(u,v),frame=C('#21535b'),brass=C('#d8a25f');
+    // 梁柱单独登记，棚下和两排立柱之间都可通行。
+    for(const s of [-1,1]){
+      for(const x of [-3.47,0,3.47]){
+        pad(frame,x,1.34,s*1.13,.14,2.68,.14,.018);
+        pad(brass,x,.28,s*1.13,.22,.56,.22,.021);
+      }
+      pad(frame,0,2.62,s*1.13,7.55,.22,.22,.024);
+      pad(brass,0,2.7,s*1.25,7.58,.042,.045,.008,false);
+    }
+    for(let i=-14;i<=14;i++)bxC(u+i*.262,v,.17,2.98,2.72,.14,C(i%3?PAL.woodL:'#ba854c'));
+  });
+  function stadiumSquare(arcadeCounter){
+    const {S,f}=batch.plot;
     const gate=cityRef.getBuilding(f.forecourt).entrance;
-    const u=gate.x+.5-f.x0,v=S/2;
+    const u=gate.x+.5-f.x0,v=13,team=JinghuForm.squadDoor.x-f.x0;
     const jade=C('#246669'),sand=C('#dfbd83'),ivory=C('#eddcc0'),clay=C('#bf6942');
-    pavingBase('#cdbfa9','#d8ccb8',{edge:'#998d78'});
+    pavingBase('#cdbfa9','#d8ccb8',{border:false});
+    // 步道沿曲线抬高，外缘会切过整米格。在相邻步道下铺一层齐平石材，
+    // 只露出路缘和广场之间的三角缝，不增加占地、碰撞或可布置的街具。
+    const edge=kit.finish('#c8b89f','stone');
+    for(let z=f.y0-1;z<=f.y1+1;z++)for(let x=f.x0-1;x<=f.x1+1;x++){
+      if(GRID[z][x]!=='y'||roads.carriageAt(x+.5,z+.5))continue;
+      if(cityRef.fillAt(x+1,z)===f||cityRef.fillAt(x-1,z)===f||
+         cityRef.fillAt(x,z+1)===f||cityRef.fillAt(x,z-1)===f)
+        top(batch.detail.mark,x,z,x+1,z+1,PlotSurface.grade,edge);
+    }
+    // 两条到场路径分开，标线在实际路缘处结束。横向净空一直通向公交方向。
     for(const side of [-1,1]){
       const x=u+side*2.16,z=v+side*1.48;
-      lineL(x,0,x,S,.24,jade,Y_PATH);
-      lineL(x+side*.27,0,x+side*.27,S,.08,clay,Y_PATH);
-      lineL(0,z,L,z,.13,sand,Y_PATH+.001);
-      lineL(0,z+side*.23,L,z+side*.23,.06,jade,Y_PATH+.001);
+      lineL(x,3,x,S,.24,jade,Y_PATH);
+      lineL(x+side*.27,3,x+side*.27,S,.08,clay,Y_PATH);
+      lineL(team+side*1.45,1,team+side*1.45,S,.15,clay,Y_PATH);
+      lineL(2,z,43,z,.13,sand,Y_PATH+.001);
+      lineL(2,z+side*.23,43,z+side*.23,.06,jade,Y_PATH+.001);
     }
     // 中圈分成十二段古铜色镶边，五边形拼花与球衣、檐口同色。
     discL(u,v,5.06,.023,ivory,null,72);
@@ -173,25 +256,61 @@ function parkGardens(cityRef,roads,plan,kit,paving,fixtures,batch){
       lineL(u+dx*.79,v+dz*.79,u+dx*1.58,v+dz*1.58,.07,jade,.026);
       discL(u+1.79*dx,v+1.79*dz,.415,.026,i?jade:clay,null,5);
     }
-    for(const side of [-1,1]){
-      const z=v+side*4.62;
-      for(const x of [3.15,8.16,13.17,L-8.06,L-3.05]){
-        if(fits(x,z,1.86,1.86,.15)&&treeAt(x,z,1.14,x<5?1:0)){
-          bxC(x,z,1.86,1.86,0,.111,ivory);
-          bxC(x,z,1.61,1.61,.111,.034,C(PAL.soilC));
-        }
+    function tree(x,z,scale=1.14){
+      if(fits(x,z,1.8,1.8,.15)&&treeAt(x,z,scale,0)){
+        bxC(x,z,1.8,1.8,0,.12,ivory);
+        bxC(x,z,1.56,1.56,.12,.03,C(PAL.soilC));
       }
-      for(const x of [5.65,10.66,L-5.55]){
-        benchAt(x,z-side*1.38,side>0?Math.PI:0,{len:2.28,col:PAL.woodL,leg:'#214e4e'});
-        if(fits(x,z+side*.87,2.72,.76,.84)&&roomFor(WX(x,z+side*.87),WZ(x,z+side*.87),.72,'planter'))
-          flowerBox(x-1.36,z+side*.87-.38,x+1.36,z+side*.87+.38,0,.46,.12,.12,20);
-      }
-      for(const x of [1.32,15.62,L-10.17,L-1.26])lampAt(x,z+side*.92,4.28);
-      for(const x of [13.24,L-8.12])binAt(x,z-side*1.83);
     }
+    function bed(x,z,w){
+      if(fits(x,z,w,.74,.84)&&roomFor(WX(x,z),WZ(x,z),.62,'planter'))
+        flowerBox(x-w/2,z-.37,x+w/2,z+.37,0,.46,.12,.12,Math.ceil(8*w));
+    }
+    // 西北的斜角收自行车，合影台前留足整队拍照的距离。
+    for(const x of [1.62,3.4,5.18,6.96])bikeAt(x,3.05,Math.PI/2);
+    const ballX=14.96,ballZ=7.34;
+    discL(ballX,ballZ,3.08,.022,ivory,null,60);
+    ringFlatC(ballX,ballZ,2.88,3.08,.024,jade,60);
+    ringFlatC(ballX,ballZ,2.64,2.72,.024,clay,60);
+    if(fits(ballX,ballZ,3.62,3.62,3.52)&&roomFor(WX(ballX,ballZ),WZ(ballX,ballZ),1.78,'sculpture'))
+      footballPlinth(ballX,ballZ);
+    for(const s of [-1,1]){
+      const x=ballX+s*3.19;
+      if(fits(x,4.7,.5,.5,5.08))stadiumBanner(x,4.7,-s,s<0?C('#11757d'):C('#b73c32'));
+    }
+    // 木百叶等候廊，两侧和中间均可穿过。花箱在靠街的一侧。
+    const seat={len:2.54,col:PAL.woodL,leg:'#214e4e'};
+    if(fits(15.74,17.86,7.6,3,2.9))fanShelter(15.74,17.86);
+    for(const x of [14,17.48]){
+      benchAt(x,18.35,Math.PI,seat);
+      bed(x,19.96,3.04);
+    }
+    for(const z of [6.42,19.07]){
+      tree(5.24,z,1.32);
+      benchAt(5.24,z+(z<v?2.4:-2.4),z<v?0:Math.PI,seat);
+      tree(20.72,z);
+    }
+    // 东侧摊位从南面点单。与街市共用货品、取物点和摊架的破坏状态。
+    for(const [x,goods,seed] of [[33.6,'dimsum',1],[38,'drinks',2]]){
+      topL(x-1.92,5.53,x+1.92,10.35,.021,ivory);
+      lineL(x-1.92,10.35,x+1.92,10.35,.14,seed===1?clay:jade,.023);
+      arcadeCounter(x,7.49,3.54,1.92,1,goods,seed,true,true);
+    }
+    for(const [x,z,c] of [[32.25,17.64,'#277276'],[35.83,16.64,'#b34f3b'],[39.4,17.09,'#277276']]){
+      discL(x,z,1.56,.022,ivory,null,28);
+      if(fixtures.cafeTableAt(x,z,{r:.47,col:PAL.woodL}))
+        fixtures.umbrellaAt(x,z,1.38,{a:c,b:'#f9e6c8',y:2.32});
+    }
+    bed(33.21,20,3.7);bed(37.59,20,3.7);
+    tree(30,6.31);tree(42.73,7.3,1.25);
+    benchAt(42.73,9.68,0,seat);
+    bed(42.73,5.67,2.9);
+    for(const [x,z] of [[2.11,9.74],[3.71,19.82],[11.55,9.82],[20.51,4.61],[21,20],
+        [30.17,19.54],[30.45,9.46],[40.58,10.18],[45.46,7.2]])lampAt(x,z,4.28);
+    for(const [x,z] of [[7.03,5.51],[11.48,19.83],[40.45,8.98],[30.32,16.1]])binAt(x,z);
   }
-  function specPlaza() {
-    if(batch.plot.f.forecourt){stadiumSquare();return;}
+  function specPlaza(arcadeCounter) {
+    if(batch.plot.f.forecourt){stadiumSquare(arcadeCounter);return;}
     if(batch.plot.f.northWalk){northWalkPaving();return;}
     const L = batch.plot.L, S = batch.plot.S;
     const accent = mix(C(PAL.paveWarm), C(batch.plot.accent), 0.28);

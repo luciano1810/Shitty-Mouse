@@ -210,6 +210,12 @@ const RoadSurface = (() => {
     for(let i=0;i<planes.length;i+=3)if(planes[i]*x+planes[i+1]*z+planes[i+2]<-pad-.00001)return false;
     return true;
   }
+  // 与铺装裁剪共用索引。机场等有替代面层的区域不属于开口。
+  function openCutAt(x,z){
+    const holes=cutouts.get(faceKey(x,z));
+    if(holes)for(const f of holes)if(f.h===null&&onFace(f,x,z))return true;
+    return false;
+  }
   function carriageAt(x,z,self=-2,pad=0){
     if(plaza?.(x,z))return false;
     const list=streetFaces.get(faceKey(x,z));
@@ -267,5 +273,5 @@ const RoadSurface = (() => {
   let plaza;
   const deckYAt=(h,x,z)=>topAt(deckTops.get(typeof h==='string'?h:h?.id),x,z);
   const walkCeiling=(x,z,r,deck)=>nearTop(deck?deckTops.get(deck.h?.id):streetTops,x,z,r,TOP_SIZE);
-  return {deckYAt,walkCeiling,CAR, ENTRY, RESERVED, WALK, beginLocalHeight, carriageAt, faceKey, footprint, indexFace, lowerSpans, onFace, rectFace, streetFaces, streetHeight, indexTriangles, walkLayer, start(fn){plaza=fn;}};
+  return {deckYAt,walkCeiling,openCutAt,CAR, ENTRY, RESERVED, WALK, beginLocalHeight, carriageAt, faceKey, footprint, indexFace, lowerSpans, onFace, rectFace, streetFaces, streetHeight, indexTriangles, walkLayer, start(fn){plaza=fn;}};
 })();

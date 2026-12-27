@@ -16,15 +16,16 @@ function busRouteCut(line,city,lanes){
   return false;
 }
 
-function busStopOpen(stop){
-  return !stop.broken&&stop.calls.some(c=>!c.run.line.closed);
+// 乘降和报站检查本班车。候车只需同一站台仍有任意线路运营。
+function busStopOpen(stop,line){
+  return !!stop&&!AssetDamage.broken(stop)&&(line?!line.closed:stop.calls.some(c=>!c.run.line.closed));
 }
 
 // 站台损毁后保留行车里程和几何站序，车内屏、站牌、乘客目的地和地图只指向可停靠站。
 function busCalling(first){
   let q=first;
   do{
-    if(!q.stop.broken)return q;
+    if(busStopOpen(q.stop,q.run.line))return q;
     q=q.next;
   }while(q!==first);
   return null;
@@ -34,6 +35,16 @@ function busNextName(first){
 }
 
 const BUS_DWELL=5;
+// 按钮和车门受损都向同一个调度器请求停车。只有实际进站才设置 call、交换乘客和推进站序。
+function busRequestStop(car){
+  const b=car.bus;
+  if(!b.inService||b.run.line.closed||car.effect?.crashed||car.effect?.brakeFailed)return false;
+  if(busDwelling(b))b.hold=Math.max(b.hold,BUS_DWELL);
+  else b.request=true;
+  return true;
+}
+const busDwelling=b=>!!(b.call||b.hold||b.door);
+const busStopping=car=>car.bus.request&&car.mode==='drive'&&!car._inNode;
 function busRampSpeed(y,yaw,ahead){
   const bend=Math.abs(CityMath.angleDiff(yaw,ahead));
   return Math.min(Math.sqrt(24/Math.max(.08,bend)),y<2.7?7:16);
@@ -51,7 +62,7 @@ function busLegTime(leg,s){
 function busArrivals(call,available,weather){
   const {run}=call;
   let here=null,seconds=Infinity,delayed=false;
-  if(!run.line.closed&&!call.stop.broken)for(const car of run.cars){
+  if(busStopOpen(call.stop,run.line))for(const car of run.cars){
     if(!available(car))continue;
     const b=car.bus;
     if(b.call===call){here=car;continue;}
@@ -63,7 +74,7 @@ function busArrivals(call,available,weather){
     let eta=b.hold+remain*q.duration/(weather*Math.max(.8,b.pace));
     if(!b.call&&car.speed<.4*leg.speed)eta+=Math.min(12,2+b.still*.3);
     for(;q!==call;q=q.next){
-      if(!q.stop.broken)eta+=BUS_DWELL;
+      if(busStopOpen(q.stop,run.line))eta+=BUS_DWELL;
       eta+=q.next.duration/weather;
     }
     if(eta<seconds){seconds=eta;delayed=b.still>12;}
@@ -73,7 +84,7 @@ function busArrivals(call,available,weather){
 
 function busTimeText(call,info){
   if(call.run.line.closed)return '本局停运';
-  if(call.stop.broken)return '本站停用';
+  if(!busStopOpen(call.stop,call.run.line))return '本站停用';
   if(info.here)return info.here.bus.hold>.8?'已到站':'即将发车';
   if(info.seconds==null)return '待发车';
   if(info.delayed)return '延误 · 约'+info.seconds+'秒';

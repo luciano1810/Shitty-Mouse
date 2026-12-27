@@ -161,6 +161,8 @@ const CITYPARTS = (() => {
   }
   // 首次半损变形或移除前只拷贝一次原始几何快照，确保清障车修复与重开局完全无损还原。
   function ensureSaved(o,temporary=false){
+    // 房间副本可以释放，常驻合批则由原几何区间记录一次重开局所需的快照。
+    if(o?.residentGeometry)return ensureSaved(o.residentGeometry);
     const list=o?.fragments;
     if(!list?.length)return false;
     for(const a of list)if(!a.orig)a.orig=fragmentBuffer(a).slice();
@@ -267,6 +269,11 @@ const CITYPARTS = (() => {
   // 撤销以被改写的范围为单位，不替换缓冲。既不丢失相邻物件动画，也不新增绘制。
   function remove(o,temporary=false){
     if(o.broken)return false;
+    if(o.residentGeometry){
+      remove(o.residentGeometry);
+      o.broken=true;
+      return true;
+    }
     if(!temporary)ensureSaved(o);
     const release=o.beforeBreak?.();
     o.broken=true;

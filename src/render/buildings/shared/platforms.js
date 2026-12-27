@@ -86,9 +86,9 @@ function buildStationPlatforms(env,serviceInfo){
       }
     }
     const useHallBearings=collapsible && (st.atGrade || st._bearings.length<2);
-    const stPanel=(text,sub,p,dx,dz,w,h,bg,ink)=>{
-      if(collapsible && !parts.current())parts.frame(shellPanels,()=>panel(text,sub,p,dx,dz,w,h,bg,ink));
-      else panel(text,sub,p,dx,dz,w,h,bg,ink);
+    const stPanel=(...args)=>{
+      if(collapsible && !parts.current())parts.frame(shellPanels,()=>panel(...args));
+      else panel(...args);
     };
     // 可修件标注实际检修面。u、v 是设备位置，du、dv 指向同层的站人位置。
     const stPart=(type,fn,equipment=null)=>{
@@ -306,7 +306,7 @@ function buildStationPlatforms(env,serviceInfo){
     stPanel(exits?'南口 · 南湾大道':liftLabel,transferNote,level(guideU,st.side*7.35,2.54),-stopAlong.dz,stopAlong.dx,market?1.94:2.95,market?.65:.89,hub===marina?.hub?'#133849':'#392f2b');
     if(exits){
       hallSpan(left,-.6,-5,.034,.18,.027,exits.stadium.color,true);
-      cross(-.6,-7.8,-5,.035,.18,.027,exits.music.color,true);
+      cross(-.6,exits.music.at,-5,.035,.18,.027,exits.music.color,true);
       stPanel('体育场口  ↑','东厅 · 观众环廊',level(left+.09,-5,2.52),p0.dx,p0.dz,3.97,.75,'#8a401e');
       stPanel('音乐厅口  ↑','北岸 · 音乐厅西门',level(-.6,-7.63,2.52),-p0.dz,p0.dx,3.51,.75,'#115950');
     }
@@ -364,17 +364,10 @@ function buildStationPlatforms(env,serviceInfo){
           hallSpan(u-s*.506,u-s*.483,d,1.103,.088,.006,ivory,true);
         }
       },{u,v:d,du:-dir*1.18,dv:0,hall:true});
-      // 双面吊牌表示通道用途，地面箭头与进出站客流同向，避免挡住后方原有的站台方向屏。
-      const bar=u-dir*.38;
-      cross(bar,posts[0],outer,2.42,.074,.086,'#294451');
-      for(const v of [posts[0],outer]){
-        const rod=level(bar,v,2.42);
-        post(rod,rod.y,H+overhead(4.16),.034,steel);
-      }
+      // 进出方向由闸机灯带和地面箭头指示，留出上方站台导向牌的视线。
       for(let i=1;i<posts.length;i++){
         const d=(posts[i]+posts[i-1])/2,inbound=d===entry;
         const direction=inbound?dir:-dir,tint=inbound?mint:amber;
-        stPanel(inbound?'进站':'出站','',level(bar,d,2.235),p0.dx,p0.dz,.84,.31,inbound?'#14645a':'#704621');
         const arrow=u-dir*1.26;
         for(const k of [-1,1])segment(level(arrow-direction*.17,d+k*.19,.044),
           level(arrow+direction*.17,d,.044),.069,.02,tint,true);
@@ -451,11 +444,20 @@ function buildStationPlatforms(env,serviceInfo){
         st.seats.set(u,seat);
       }
       buildBayLanding(st,hall,platform,stPanel);
+      // 商场在南侧。牌面只朝来人方向，5F 共用门楣，地下两面分别挂在梯脚和梯顶。
+      const passageBoard=(p,w,h,mall,route,stops,color)=>{
+        box(p.x,p.y,p.z,w+.04,h+.03,.054,dark);
+        if(mall)stPanel('新湾城  ↑',mall,p,0,-1,w,h,jade,ivory,null,true);
+        if(route)stPanel(route,stops,p,0,1,w,h,color,ivory,null,true);
+      };
       if(market){
-        stPanel('新湾城  ↑','B2   海风超市',level(right-.16,aisle,2.64),-p0.dx,-p0.dz,2.92,.6,jade);
+        passageBoard(level(right-.16,aisle,2.64),2.92,.6,'B2   海风超市');
+        passageBoard({x:newBayMarketSteps.x,y:-4.78,z:newBayMarketSteps.top},2.94,.64,null,
+          'B   中央线  ↓','B3  站厅     /     B4  站台','#133b55');
         hallSpan(right-4,right,aisle,.014,.14,.022,brass);
       }else{
-        stPanel('新湾城  ↑','5F   运行中心',level(office,7.46,2.58),p0.dz,-p0.dx,3.39,.61,jade);
+        passageBoard({x:newBayTree.x,y:H+2.49,z:224.24},3.4,.62,'5F   运行中心',
+          'R   海湾线  ↑','5F  站厅     /     4F  站台','#143f47');
         hallSpan(office-1.8,office+1.8,7.69,3.55,.21,1.31,'#e6e1d6');
       }
     }
@@ -516,7 +518,7 @@ function buildStationPlatforms(env,serviceInfo){
           drawOuter();drawCanopy();
         }
         for(let i=chunk;i<chunkEnd;i++){
-          const recess=RailSection.recesses.some(u=>i===u-1||i===u);
+          const recess=RailSection.serviceU(i+.5)!=null;
           // 街面的边缘碰撞直接读取站台板，不能把两端外侧的空地圈起来。
           const slab=recess?band(i,(recessEdge+3.83)/2,.255,recessEdge-3.83,.80,'#cdc8bb'):
             band(i,5.18,.255,5.19,.80,'#cdc8bb');
@@ -548,11 +550,12 @@ function buildStationPlatforms(env,serviceInfo){
         }
       }
       // 检修梯切入站台，避开车门和主楼梯的落脚点。
+      const stairs=RailSection.serviceSteps,halfWidth=stairs.half-.001;
       for(const u of RailSection.recesses){
         for(let j=0;j<RailSection.profile.steps;j++){
-          const w=2.51+(j+.5)*1.36/RailSection.profile.steps,h=RailSection.stepTop(j+1);
-          span(u-.999,u+.999,w*side,h-.083,.278,.166,j%2?'#969283':'#afa99d');
-          span(u-.999,u+.999,(w-.115)*side,h+.008,.047,.015,'#fed17b',true);
+          const w=stairs.toe+(j+.5)*(stairs.end-stairs.toe)/RailSection.profile.steps,h=RailSection.stepTop(j+1);
+          span(u-halfWidth,u+halfWidth,w*side,h-.083,.278,.166,j%2?'#969283':'#afa99d');
+          span(u-halfWidth,u+halfWidth,(w-.115)*side,h+.008,.047,.015,'#fed17b',true);
         }
         for(const k of [-1,1]){
           for(let j=0;j<4;j++)span(u+k*.81-.085,u+k*.81+.085,side*(4.03+j*.11),.681,.113,.043,j%2?dark:amber);
@@ -749,9 +752,9 @@ function buildStationPlatforms(env,serviceInfo){
     bayCab.levels.forEach(({st:station,mode,y,badge},index)=>{
       if(station!==st)return;
       const space=mode==='hall'?hall:platform;
-      const local=(a,b,w,d,owner)=>{
-        if(st.underground)space.box(st.bayU-b,a,d,w,0,3,false,owner);
-        else space.box(st.bayU-a,-b,w,d,0,3,false,owner);
+      const local=(a,b,w,d,owner,low=0,high=3)=>{
+        if(st.underground)space.box(st.bayU-b,a,d,w,low,high,false,owner);
+        else space.box(st.bayU-a,-b,w,d,low,high,false,owner);
       };
       const wall=(a,b,w,d,c)=>{
         const height=mode==='hall'?(st.underground?3.25:4.16):st.hallHeight-y;
@@ -768,6 +771,9 @@ function buildStationPlatforms(env,serviceInfo){
       box(x-1.4,y-.085,z,.4,.17,2.16,'#ddd5be');
       box(x-1.53,y+1.12,z+1.23,.08,.36,.19,'#f7cd77',true);
       sign(badge+'  换乘直梯','B4   B3   4F   5F',{x:x-1.52,y:y+2.77,z},-1,0,2.54,.72,'#153939');
+      // 外井壁比轿厢宽。站台与站厅的角色和镜头都先碰到真实的内壁、门框和顶板。
+      for(const {a,b,w,d,low,high} of bayCab.walls)local(a,b,w,d,null,low,high);
+      local(-1.256,0,.083,2.048);
       // The same gate blocks feet and camera until the car is level and open.
       local(1.34,0,.25,2.12,{get broken(){return ready(bayCab,index);}});
     });

@@ -36,11 +36,26 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
     !G.inBuilding.riding&&!CITYGAME.onStairs();
   // Take over before the nose hits the raised edge of the tactile paving.
   const apronEdge=hub=>hub.branch?StationEntry.branchApron.front:hub.id==='central'?4.52+CONTACT3.mouse.reach+.1:4.52;
+  // 音乐厅西墙离铺装前沿只有 19 厘米。把最外一段铺装留给街面碰撞，
+  // 避免吻部已经越过墙线才接管。按键范围仍覆盖完整站牌和铺装。
+  const streetEdge=hub=>hub.branch==='music'?2.5:apronEdge(hub);
+  // 铁路接管镜头期间，街面的一整块梯井碰撞会被略过。只取正对
+  // 轿门的西墙及其实际敞口，不能隔着墙拍进音乐厅。
+  function musicWall(x,z,dx,dz,range,pad){
+    const b=CITY3D.getBuilding(JinghuSite.music);
+    if(!b||dx<=0||x+dx*range<b.x0-pad||CITYBREACH.ruined(b.id))return range;
+    const t=(b.x0-x)/dx,at=z+dz*t;
+    const openings=CITYBREACH.entrances(b.id);
+    const open=v=>openings.some(h=>h.nx===-1&&Math.abs(h.cz-v)<=.5);
+    const margin=pad/dx;
+    if(open(at)&&open(at-margin)&&open(at+margin))return range;
+    return Math.max(0,t-margin);
+  }
   function stepInside(hub,r,called=false){
     if(session.active || !hub || !entries.includes(hub) || !isOpen(hub) || r.bayTunnel ||
        G.inBuilding&&!(hub.id==='central'&&bayLobby()) || G.floor!==0 || r.deck)return false;
     const {a,b}=CITY3D.entryLocal(hub,r.x/TILE,r.y/TILE),cab=cabins.get(hub.id);
-    if(hub.branch&&(b< -1.25||b>StationEntry.branchApron.right||a<1.38||a>apronEdge(hub)))return false;
+    if(hub.branch&&(b< -1.25||b>StationEntry.branchApron.right||a<1.38||a>(called?apronEdge(hub):streetEdge(hub))))return false;
     if(called){
       if(a<1.24 || a>6.6 || b< -2.6 || b>3.85)return false;
       signal(hub,cab.ground);
@@ -53,7 +68,10 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
     if(!called && (a>2.28 && r.vx*hub.facing.x+r.vy*hub.facing.z>=0))return false;
     if(G.inBuilding&&!CITYGAME.leaveBuilding({walk:true}))return false;
     session.active={mode:'lobby',st:hub.branch?hubs.get(hub.hubId):hub,a,b,level:cab.ground,y:StationEntry.apronY(a,b)??StationEntry.street,dir:0,u:0,v:0};
-    if(hub.branch)session.active.entry=hub;
+    if(hub.branch){
+      session.active.entry=hub;
+      rememberLanding();
+    }
     signal(hub,cab.ground);
     return true;
   }
@@ -99,11 +117,14 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
     session.active={st,a,b,dir:0,u:0,v:0};
     reachLevel(session.active,level);
     place({x,z,y});
+    rememberLanding();
+    return true;
+  }
+  function rememberLanding(){
     // 下一帧的普通跟拍会先运行，交接前保留玩家实际看到的机位。
     const cam=C3.camera;
     session.previousView=cam?{pos:cam.position.clone(),q:cam.quaternion.clone(),time:0}:null;
     session.nearPerson=null;
-    return true;
   }
   function leaveLanding(s,x,z,y,enterRoom){
     place({x,z,y});
@@ -137,11 +158,33 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
     const {a,b}=CITY3D.entryLocal(stadium,Math.max(venue.x+.005,Math.min(x,venue.x+.035)),z);
     const s=session.active={st,entry:stadium,a,b,dir:0,u:0,v:0};
     reachLevel(s,level);place({...CITY3D.entryPoint(stadium,a,b),y:s.y});
-    signal(stadium,level);session.nearPerson=null;session.previousView=null;
+    signal(stadium,level);rememberLanding();
     return true;
+  }
+  // 东厅相机越过闸外门槛后，沿用站口的轿门开度与梯前实墙。
+  // 没有穿过净开口的射线仍由室内碰撞全程处理。
+  function jinghuLens(from,to,pad){
+    const dx=to.x-from.x,dz=to.z-from.z;
+    if(!stadium||dx<=.0001||from.x>venue.x+.35||to.x<venue.x-pad)return null;
+    const start=clamp((venue.x-from.x)/dx,0,1),z=from.z+dz*start;
+    const margin=Math.min(z-venue.z0,venue.z1-z)-pad;
+    if(margin<=0||!jinghuOpen(z))return null;
+    const level=hubFloor(stadium,'stadium'),s={entry:stadium,level};
+    const y=stadium.accessLevels[level].y,step=.045/Math.hypot(dx,dz);
+    const end=start+(1-start)*CityMath.smooth01(margin/.34);
+    for(let t=start;t<end;){
+      const next=Math.min(end,t+step);
+      const {a,b}=CITY3D.entryLocal(stadium,from.x+dx*next,from.z+dz*next);
+      const h=from.y+(to.y-from.y)*next-y;
+      if(!inVestibule(s,a,b,true)||h>2.24-pad||b>StationEntry.bottom-pad)return t;
+      t=next;
+    }
+    return end;
   }
   function toStadium(s,x,z){
     if(!jinghuOpen(z)||z<venue.z0||z>venue.z1)return false;
+    // 同帧的东厅检查以 x>=门线为回站条件，恰好踩线也只交接一次。
+    x=Math.min(x,venue.x-.001);
     const px=rat.x,pz=rat.y;
     if(leaveLanding(s,x,z,s.y,()=>{
       if(!CITYGAME.enterBuilding(venue.id,venue.level,{passage:true}))return false;
@@ -218,34 +261,27 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
     if((lv!==0&&lv!==6)||r.vy>=0||CITYGAME.onStairs()||G.inBuilding.riding)return false;
     const st=levels.get(lv?'central':'central-b');
     if(!st||st._ruined)return false;
-    const d=newBayMarketSteps,x=r.x/TILE,z=r.y/TILE;
-    const sill=lv?224.42:d.top;
-    if(z<sill-.12||z+r.vy*dt/TILE>sill||Math.abs(x-(lv?newBayTree.x:d.x))>(lv?1.68:d.half)-HERO3.active.body.waist)return false;
+    const gate=StationEntry.bayDoor(st.id),x=r.x/TILE,z=r.y/TILE;
+    if(z<gate.z-.12||z+r.vy*dt/TILE>gate.z||gate.margin(x,z)<HERO3.active.body.waist)return false;
     if(!CITYGAME.leaveBuilding({curb:true}))return false;
     session.active={st,dir:1,line:lineOf(st),preferred:st.lineId,level:hubFloor(hubOf(st),st.id),grace:session.time+.3};
     intoHall(session.active,x,z);
     if(!lv)session.active.y=-7.2;
-    session.previousView=null;session.nearPerson=null;
+    rememberLanding();
     return true;
   }
   function leaveBayPassage(s,x,z){
     if(CITYBREACH.ruined('xinwancheng'))return false;
-    session.active=null;
-    if(!CITYGAME.enterBuilding('xinwancheng',s.st.underground?0:6,{passage:true})){
-      session.active=s;return false;
-    }
-    rat.x=x*TILE;rat.y=z*TILE;
-    session.previousView=null;session.nearPerson=null;session.reentry=session.time+.18;
-    return true;
+    const level=s.st.underground?0:6;
+    return leaveLanding(s,x,z,newBayFrame.heights[level],()=>CITYGAME.enterBuilding('xinwancheng',level,{passage:true}));
   }
   function walkBayPassage(s,dx,dz){
     const st=s.st,blue=st.underground,d=newBayMarketSteps;
-    const centre=blue?d.x:newBayTree.x,half=blue?d.half:1.75;
+    const {x:centre,z:sill,half}=StationEntry.bayDoor(st.id);
     const seam=blue?st.z+st.hallRight:st.z+7.69;
-    const sill=blue?d.top:224.42;
     const x=rat.x/TILE+dx,z=rat.y/TILE+dz;
     if(z<seam-.56||Math.abs(rat.x/TILE-centre)>half)return false;
-    const clear=half-HERO3.active.body.waist-.09;
+    const clear=half-HERO3.active.body.waist-(blue?.09:.02);
     if(z<seam&&Math.abs(x-centre)>clear)return false;
     const a=clamp(x,centre-clear,centre+clear);
     if(z>=sill&&dz>0&&leaveBayPassage(s,a,z))return true;
@@ -364,11 +400,23 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
     s.y=st.hallHeight;s.mode='hall';
   }
   // 站口与站厅同一世界坐标。这里的开口就是轿门、转角平台和连廊边界。
-  function inVestibule(s,a,b){
-    const hub=entryHub(s),cab=cabins.get(hub.id),i=s.level,l=cab.levels[i];
+  function inVestibule(s,a,b,camera=false,i=s.level){
+    const hub=entryHub(s),cab=cabins.get(hub.id),l=cab.levels[i];
+    // 轿内地板始终可走，门洞是否连通取决于停靠层和开度。
+    const onboard=s.mode==='lift'||s.mode==='choose';
+    if(onboard||l.id&&cab.level===i){
+      const out=a*cab.faces[i];
+      if(camera){
+        if(Math.abs(a)<=1.12&&Math.abs(b)<=1.11)return true;
+        if(out>.95&&out<(hub.branch?1.61:1.98)&&Math.abs(b)<cab.open*.997-.12)return true;
+      }else{
+        if(Math.abs(a)<=1.02&&Math.abs(b)<=1.02&&(onboard||ready(cab,i)))return true;
+        if(onboard)return false;
+        if(ready(cab,i)&&Math.abs(b)<.84&&out>.95&&out<(hub.branch?2.12:1.98))return true;
+      }
+    }
     if(hub.branch){
       const out=i===0?hub.face*a:a;
-      if(l.id&&ready(cab,i)&&(Math.abs(a)<=1.02&&Math.abs(b)<=1.02||Math.abs(b)<.84&&out>.95&&out<2.12))return true;
       if(b>=1.63&&b<=StationEntry.bottom+.001&&Math.abs(a)<1.31)return true;
       if(!l.id)return false;
       if(i===0&&out>1.57&&out<4.02&&b>=-1.41&&b<=3.04)return true;
@@ -378,12 +426,8 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
     }
     if(i===cab.ground && a>=1.72)return true;
     if(i===cab.ground&&hub.id==='central'&&b>1.64&&b<2.87&&a>=1.21)return true;
-    const link=l.id && i!==cab.ground && !l.marina ? StationEntry.layout(CITY3D,s.st) : null;
+    const link=l.id && i!==cab.ground && !l.marina ? StationEntry.layout(CITY3D,levels.get(l.id)||s.st) : null;
     const out=a*(link?.face??1);
-    if(l.id && ready(cab,i)){
-      if(Math.abs(a)<=1.02 && Math.abs(b)<=1.02)return true;
-      if(Math.abs(b)<.84 && out<=1.98 && out>.95)return true;
-    }
     if(b>=1.63 && b<=StationEntry.bottom+.001 && Math.abs(a)<1.31)return true;
     if(!l.id)return false;
     if(i===cab.ground)return b>=1.65 && b<2.83 && a>1.21;
@@ -407,9 +451,9 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
     const hub=entryHub(s),cab=cabins.get(hub.id),f=hub.facing,{bottom,turn,outer}=StationEntry;
     const da=dx*f.x+dz*f.z,db=(dz*f.x-dx*f.z)*hub.stairSide;
     let a=s.a+da,b=s.b+db;
-    if(s.mode==='lobby'){
+    if(s.mode==='lobby'||s.mode==='lift'){
       const street=s.level===cab.ground;
-      if(hub.branch&&s.level===0){
+      if(hub.branch&&s.level===0&&s.mode==='lobby'){
         const p=CITY3D.entryPoint(hub,a,b),q=hub.space.clip(p.x,p.z,rat.ang);
         ({a,b}=CITY3D.entryLocal(hub,q.x,q.z));
         if(Math.abs(a)>4.02||b< -1.41||b>bottom||Math.abs(s.a)>4.02||s.b< -1.41||s.b>bottom){
@@ -447,7 +491,8 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
           else if(db>0&&b>2.82||db<0&&b< -1.24)b=clamp(b,-1.24,2.82);
         }
       }
-      if(street && a>=1.73 && (a>apronEdge(hub) || hub.id!=='central' && a>3.48 && da>0 || b< -1.44 || b>3.16)){
+      const leaveFront=hub.branch?a>streetEdge(hub)&&da>0:a>apronEdge(hub)||hub.id!=='central'&&a>3.48&&da>0;
+      if(street && a>=1.73 && (leaveFront || b< -1.44 || b>3.16)){
         const p=CITY3D.entryPoint(hub,a,b);
         rat.x=p.x*TILE;rat.y=p.z*TILE;
         session.active=null;session.reentry=session.time+.18;
@@ -475,7 +520,7 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
           const t=CITY3D.entryLocal(hub,q.x,q.z);
           if(inVestibule(s,t.a,t.b)){a=t.a;b=t.b;}
           s.y=session.marina.height(CITY3D.entryPoint(hub,a,b).z);
-        }else if(!street && cab.levels[s.level].id&&!hub.branch){
+        }else if(s.mode==='lobby'&&!street && cab.levels[s.level].id&&!hub.branch){
           if(hub.id==='west'){
             const {x,z}=CITY3D.entryPoint(hub,a,b),id=s.st.id;
             if(walkWanxinli(s,x,z,dx,dz))return;
@@ -492,7 +537,7 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
             intoHall(s,p.x,p.z);
           }
         }
-        if(Math.abs(b)<1 && Math.abs(a)<2.29 && cab.levels[s.level].id && !ready(cab,s.level))
+        if(s.mode==='lobby' && Math.abs(b)<1 && Math.abs(a)<2.29 && cab.levels[s.level].id && !ready(cab,s.level))
           signal(hub,s.level);
       }
     }
@@ -524,7 +569,7 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
     place({...p,y:s.y});
   }
   return {
-    entries,entryHub,jinghuOpen,jinghuBridge,intoBranch,
+    entries,entryHub,jinghuOpen,jinghuBridge,jinghuLens,intoBranch,musicWall,streetEdge,
     hubFloor,lobby,ready,liftAt,signal,bayLobby,stepInside,enter,terminalOpen,fromTerminal,toTerminal,inConcourse,
     marinaBridgeOpen,previewMarina,marinaBridge,wanxinliBridge,walkWanxinli,nearby,interior,buildBayCab,bayInside,enterBayPassage,
     walkBayPassage,newBayTimes,bayTarget,useBay,requestLift,choose,keydown,reachLevel,inVestibule,

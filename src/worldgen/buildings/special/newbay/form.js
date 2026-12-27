@@ -14,7 +14,6 @@ function newBaySweep(x,y,z){
  const rise=roof*(1.28*sin(x*.139+.48+z*.054)+.73*cos(z*.165-.43))
  return [x+dx+upper*1.35*sin(z*.117)*wing,y+rise,z+reach*dz]
 }
-// The east row tapers before the neighbouring building at X = 658.
 // Shared world-space openings and finished boundaries. The blue concourse is
 // one storey below the market. The red concourse shares the office floor.
 const newBayCore=[[622,228,625,230],[627,226,630,230]]
@@ -34,6 +33,59 @@ const newBayFrame={
  // 局部 +X 向西、+Z 向北，旋转 180°。正反变换相同。
  point(x,z){return [this.x-x,this.z-z]}
 }
+// 临街墙脚和室内衬墙之间是橱窗。街面碰撞、地块占用和陶板共用外沿采样，
+// 门廊之间只闭合地块多边形，不在开口两端之间生成墙。
+const newBayFrontage=(()=>{
+ const {PI,cos,sin}=Math,segments=144,plinth=.26
+ // Sweep from the north door around each side to the south lobby.
+ // t is the distance along the storefront, in metres.
+ function perimeter(s,t,off=0){
+  let a=3*PI
+  if(t<19)return [s*(9+t),18+off,0,1]
+  if(t<19+a){
+   let v=(t-19)/6
+   return [s*(28+(6+off)*sin(v)),12+(6+off)*cos(v),s*sin(v),cos(v)]
+  }
+  if(t<43+a)return [s*(34+off),12-(t-19-a),s,0]
+  if(t<43+2*a){
+   let v=(t-43-a)/6
+   return [s*(28+(6+off)*cos(v)),-12-(6+off)*sin(v),s*cos(v),-sin(v)]
+  }
+  return [s*(28-(t-43-2*a)),-18-off,0,-1]
+ }
+ const run=64+6*PI
+ const points=[],panels=[]
+ for(const s of [1,-1]){
+  const wing=[]
+  for(let i=0;i<=segments;i++){
+   const [u,v]=perimeter(s,run*i/segments,plinth)
+   const [a,,b]=newBaySweep(u,0,v)
+   const [x,z]=newBayFrame.point(a,b)
+   if(i){
+    const prev=wing[i-1],dx=x-prev.x,dz=z-prev.z,len=Math.hypot(dx,dz)
+    // The outer face lies on the chord. Put all the thickness behind it.
+    const d=.42
+    panels.push({x:x-dx/2+s*dz/len*d/2,z:z-dz/2-s*dx/len*d/2,
+     w:len+.024,d,yaw:Math.atan2(-dz,dx)})
+   }
+   wing.push({x,z})
+  }
+  points.push(...(s>0?wing:wing.reverse()))
+ }
+ const xs=points.map(p=>p.x),zs=points.map(p=>p.z)
+ const bounds={left:Math.floor(Math.min(...xs)),right:Math.ceil(Math.max(...xs)),
+  north:Math.floor(Math.min(...zs)),south:Math.ceil(Math.max(...zs))}
+ function inside(x,z){
+  if(x<bounds.left||x>=bounds.right||z<bounds.north||z>=bounds.south)return false
+  let odd=false
+  for(let i=0,j=points.length-1;i<points.length;j=i++){
+   const a=points[i],b=points[j]
+   if((a.z>z)!==(b.z>z)&&x<a.x+(z-a.z)*(b.x-a.x)/(b.z-a.z))odd=!odd
+  }
+  return odd
+ }
+ return {perimeter,run,segments,plinth,points,panels,bounds,inside}
+})()
 const newBayTree={x:newBayFrame.x,z:newBayFrame.z,seat:5.16,seatTop:.53,soil:3.1,soilTop:.7}
 const newBayAtrium={
  rx:9.3,rz:5.35,top:1.0,
@@ -80,9 +132,20 @@ function newBayEntry(){
  const q=CITY3D.entryPoint(hub,0,(StationEntry.outer-1.46)/2)
  return {hub,x:q.x,z:q.z,w:StationEntry.outer+1.46,d:3.26}
 }
-function newBayPlanter(s,i){
- const east=s<0
- return {x:s*(13+i*(east?7.05:8)),z:27.5-i*i*.46,r:east?3.38:3.7}
+// 北庭树池分组，给光华路两侧、中央站出口和大屏前的活动区让出通道。
+// 南庭和侧巷的窄花池用长轴朝向控制沿街净宽。
+const newBayGardens={
+ north:[
+  [584,195.4,2.12],[592.2,194.1,2.48],[599.6,193.6,1.9],[608.2,194.4,2.54],
+  [632.6,193.7,2.36],[639.5,193.25,1.87],[647.6,194.1,2.47],[653,195.4,1.65]
+ ],
+ beds:[
+  [584.4,241.7,4.75,-.17],[592.8,242.7,5.35,-.18],[606.8,244.15,4.65,.065],
+  [632.2,244.15,4.65,-.065],[646.2,242.7,5.35,.18],[653.2,241.55,3.65,.15],
+  [581.6,205.9,4.1,-Math.PI/2],[581.05,215,3.6,-Math.PI/2],
+  [581.9,226,4.35,-Math.PI/2],[583.8,234.3,4.6,1.28-Math.PI],
+  [652.9,205.6,3.25,Math.PI/2]
+ ]
 }
 // Model and gameplay share the two open porches and their actual pier widths.
 // The metro access in the north porch is set back from the threshold.
@@ -99,5 +162,5 @@ const newBayArcades=[-1,1].map(nz=>{
  }
  return {w,cx,cz,nz,piers,openings}
 })
-if(typeof module!=='undefined')module.exports={newBayFrame,newBaySweep,newBayCore,newBayMarketSteps,newBayOffice,newBayTree,
- newBayAtrium,newBayGallery,newBayShell,newBayEntry,newBayPlanter,newBayArcades}
+if(typeof module!=='undefined')module.exports={newBayFrame,newBayFrontage,newBaySweep,newBayCore,newBayMarketSteps,newBayOffice,newBayTree,
+ newBayAtrium,newBayGallery,newBayShell,newBayEntry,newBayGardens,newBayArcades}

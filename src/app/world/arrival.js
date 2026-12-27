@@ -42,6 +42,9 @@ function cityArrival(space,entry,passage,landing,transfer){
     CityRooms.clear();
     G.newBay=null;
     WANXINLI.reset();
+    TVTOWER.reset();
+    POLICE_STATION.reset();
+    MUSEUM.reset();
     JinghuMatch.reset();
     CitySources.ensure();
   }

@@ -1,12 +1,13 @@
-// 这两座商场的活动、柜台和梯口按楼层配套，预留通道不抽取随机设备。
+// 定制场馆的活动、柜台和梯口按楼层配套，预留通道不抽取随机设备。
 function hasFittedShops(b){
-  return !!(b?.newBay||b?.wanxinli);
+  return !!(b?.newBay||b?.wanxinli||b?.jinghu);
 }
 function indoorRoomKind(here){
   const b=here?.building;
   if(!b||hasFittedShops(b))return null;
   const prog=b.floors?.[here.level]?.program||'';
   const use=b.use||'',kind=b.kind||'',name=b.name||'';
+  if(b.hospital)return !b.hospitalWest&&!here.level?'hospital':null;
   if(prog==='gym'||use==='gym'||/健身|体育馆/.test(name))return 'gym';
   if(use==='hospital'||/医院|急诊|门诊|住院/.test(name))return 'hospital';
   if(kind==='hotel'||use==='hotel'||/酒店|宾馆|大饭店/.test(name))return 'hotel';

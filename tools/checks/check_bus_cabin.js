@@ -1,0 +1,107 @@
+// 在真实线路的低站台穿过车门。乘车后单步推进车厢，不依赖随机红灯和到站时间。
+(()=>{
+  tideBoot();
+  tideTick(1/60,JSON.stringify([['start','home']]));
+  const fleet=CL3.busNetwork().runs.flatMap(r=>r.cars).filter(c=>c.bus.inService&&c.active);
+  const car=fleet.find(c=>c.bus.run.calls.some(q=>Math.abs(q.stop.y)<.2)&&c.bus.passengers.length>=3);
+  const b=car.bus,k=car.scale,call=b.run.calls.find(q=>Math.abs(q.stop.y)<.2);
+  const {lane}=b.run.legs[call.i];
+  Object.assign(car,LaneGraph.polyAt(lane.pts,lane.cum,call.s),{speed:0,slope:0,roll:0,_near:true});
+  Object.assign(b,{call,served:call,hold:5,door:1});
+  const pose=VehicleSupport.road(car),c=Math.cos(pose.yaw),f=Math.sin(pose.yaw);
+  const start=RigidSupport.point(pose,BusCabin.edge(car)-.03,0,BusCabin.front*k);
+  CITYGAME.goto(start.x,start.z);
+  Object.assign(rat,{x:start.x*TILE,y:start.z*TILE,jumpY:0,jumpVy:0,dashT:0});
+  function walk(dx,dz){
+    const x=c*dx+f*dz,y=-f*dx+c*dz;
+    rat.vx=x*TILE/.03;rat.vy=y*TILE/.03;
+    assert.ok(BusRide.move(.03,{x,y}));
+    rat.vx=rat.vy=0;
+  }
+  walk(.13,0);
+  assert.ok(BusRide.active()&&rat.ride.car===car);
+  const s=rat.ride;
+  walk(-s.lx,0);
+  b.door=b.hold=0;b.call=null;
+  BusPassengers.update(car,.016);
+  assert.equal(Interactions.scan(),null,'前门门口不能隔车操作街面、座位或驾驶台');
+  walk(0,BusCabin.driver.z*k-s.lz);
+  assert.equal(Interactions.scan().t.kind,'busButton','走到司机身旁才可按开门按钮');
+  const seats=BusCabin.seats.filter(q=>q.priority);
+  assert.equal(seats.length,2);
+  walk(0,seats[0].z*k-s.lz);
+  const lens=C3.camera,dir=new THREE.Vector3();
+  function look(yaw,pitch){
+    C3.yaw=s.yaw+yaw;C3.pitch=pitch;
+    C3.update(.03);lens.updateMatrixWorld();
+    const local=RigidSupport.local(pose,lens.position.x,lens.position.y,lens.position.z);
+    assert.ok(Math.abs(local.lx)<.50*k&&Math.abs(local.lz)<2.4*k&&local.h>s.h&&local.h<1.57*k,
+      '镜头越过车身 '+JSON.stringify(local));
+    lens.getWorldDirection(dir);
+    const forward=C3.forward();
+    assert.ok(dir.x*forward.x+dir.z*forward.z>.5,'镜头和移动方向相反');
+    return dir.y;
+  }
+  const normal=look(Math.PI,.42);
+  for(let i=0;i<36;i++){
+    const tilt=look(i*Math.PI/18,.42);
+    assert.ok(Math.abs(tilt-normal)<.001&&Math.abs(tilt)<.55,'贴椅背时俯仰突变');
+  }
+  assert.ok(look(Math.PI/2,-.18)>0&&look(Math.PI/2,.82)<-.5,'贴墙仍可控制俯仰');
+  const seat=seats.find(q=>BusPassengers.vacant(car,q));
+  assert.ok(seat);
+  look(-Math.sign(seat.x)*Math.PI/2,.42);
+  FocusView.update();
+  assert.ok(Tide.focus?.label==='坐上爱心专座'||Tide.prompt==='E 坐上爱心专座');
+  const use=()=>Tide.command(['key','KeyE',true]);
+  use();
+  assert.equal(s.seat,seat);
+  assert.ok(PlayerAnimation.resting()&&!BusPassengers.vacant(car,seat));
+  const other=fleet.find(v=>v!==car&&BusPassengers.vacant(v,seat));
+  assert.ok(other,'同款不同车的座位不能一起上锁');
+  assert.equal(Interactions.scan().t.label,'离开爱心专座');
+  walk(0,0);
+  assert.ok(Math.abs(s.h-BusCabin.seatTop*k)<.001&&s.seat===seat);
+  look(Math.PI,.42);
+  use();
+  assert.ok(!s.seat&&BusPassengers.vacant(car,seat)&&Math.abs(s.lx)<.001);
+  use();walk(0,.05);
+  assert.ok(!s.seat&&Math.abs(s.lx)<.001&&s.h===BusCabin.floor*k,'移动先回到过道');
+  const driver=b.passengers.find(n=>n.vehicleSeat.seat===BusCabin.driver);
+  const riders=b.passengers.filter(n=>n!==driver);
+  const tickets=riders.map(n=>n.vehicleSeat.seat);
+  riders[0].vehicleSeat.seat=seats[0];riders[1].vehicleSeat.seat=seats[1];
+  assert.equal(Interactions.scan(),null,'不能抢已登记的乘客座位');
+  riders.forEach((n,i)=>n.vehicleSeat.seat=tickets[i]);
+  use();
+  assert.ok(s.seat);
+  rat.cd=0;rat.gut=CFG.gutMax;
+  const pile=releasePile(.2);
+  assert.equal(pileCabin(pile),car,'污迹应登记在实际承载它的车厢');
+  assert.ok(pile.onSupport&&!pile.onRoad&&Math.abs(pile.deckY-s.y)<.001,'座位上的污迹高度');
+  assert.ok(b.passengers.every(n=>n.stinkUntil>G.t&&n.attention>0&&!G.npcs.includes(n)));
+  assert.ok(other.bus.passengers.every(n=>!n.stinkUntil&&!n.bubble),'反应仅限同一辆车');
+  const speaker=riders.find(n=>n.bubble);
+  assert.ok(speaker&&visibleSpeech(lens).some(q=>q.txt.includes(speaker.bubble.txt)));
+  const yaw=C3.yaw-s.yaw;
+  car.yaw+=.38;car.x+=2;
+  TrafficContact.carryRider('traffic');followPileSupport(pile);
+  assert.ok(Math.abs(C3.yaw-s.yaw-yaw)<.001&&Math.hypot(rat.x-pile.x,rat.y-pile.y)<.25*TILE);
+  const advance=t=>{for(let i=0;i<t;i++){G.t+=.03;BusPassengers.update(car,.03);}};
+  advance(43);
+  look(0,.42);
+  assert.ok(driver.bubble&&visibleSpeech(lens).some(q=>q.txt.includes(driver.bubble.txt)));
+  assert.ok(NPC_ID_LINES.busDriver.gross.includes(driver.bubble.txt),'司机应使用对应的身份台词');
+  assert.ok(driver.seatMix===1&&driver.vehicleSeat.seat===BusCabin.driver);
+  advance(110);
+  assert.ok(b.passengers.every(n=>!n.bubble&&n.stinkUntil<G.t),'对白和捂鼻动作应自然结束');
+  poopLandedAtFeet({...pile,onSupport:true});
+  assert.ok(!b.passengers.some(n=>n.stinkUntil>G.t),'相同位置和高度的其他支撑面不属于本车');
+  use();
+  rat.cd=0;rat.gut=CFG.gutMax;
+  const floorPile=releasePile(.2);
+  assert.ok(floorPile.onSupport&&floorPile.deckY<pile.deckY&&driver.stinkUntil>G.t);
+  use();
+  BusRide.evacuate(car);
+  assert.ok(!BusRide.active()&&!PlayerAnimation.resting()&&BusPassengers.vacant(car,seat));
+})();

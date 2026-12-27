@@ -83,16 +83,6 @@ const DowntownStage = (() => {
       const arch=StoryProps.board(3.9,1.32,0.14,makeSignMat('#4f1a24','#c93048','南湾酒店 · 庆功婚宴','高管大喜 & 零鼠患庆典','百年好合 · 永久零赔付'));
       arch.position.set(0,2.22,-1.75);
       main.add(arch);
-    }else if(siteKey==='tower'){
-      // 3-5 中央广播塔 F2：12米大屏直播导播总控台 + 副目标新闻复印机！
-      box(0x1b2430,0,0.015,0,4.8,0.025,4.0);
-      box(0x202b38,0,0.48,-0.6,2.8,0.92,0.92);          // 弧形导播主控台
-      box(0x3a4858,0,1.00,-0.6,2.5,0.12,0.62);          // 切换键盘矩阵
-      box(0xff3838,-0.6,1.08,-0.6,0.24,0.08,0.18);     // 红色主切播大按钮
-      main.add(RIG.meshOf(parts,RIG.matBody()));
-      const wall=StoryProps.board(4.1,1.48,0.14,makeSignMat('#101c28','#e02828','● ON AIR  12米大屏总控','海湾中央站直播信号中枢','切播键盘 · 严禁任何鼠类靠近'));
-      wall.position.set(0,2.08,-1.75);
-      main.add(wall);
     }
 
     if(site.copier){
@@ -108,7 +98,7 @@ const DowntownStage = (() => {
     // 爆散特效粒子组（飞散的 K 线鼠臀纸 / 蛋糕香槟碎 / 头条传单）
     const fxCol=siteKey==='hotel'?0xffdce4:siteKey==='mall'?0xffd24c:0xfff6dc;
     view.fx=StoryProps.fragments(g,22,.24,.015,.18,i=>i%3?fxCol:0xff5a5a);
-    // 醒目地面朱红+金破坏目标脉冲光环，直接圈出二楼要砸的核心展台/蛋糕塔/总控台！
+    // 醒目地面朱红+金破坏目标脉冲光环，直接圈出二楼要砸的核心展台/蛋糕塔！
     view.ring=new THREE.Group();
     const ringA=new THREE.Mesh(new THREE.RingGeometry(1.15,1.38,32),new THREE.MeshBasicMaterial({color:0xff4433,transparent:true,opacity:0.78,side:THREE.DoubleSide,depthWrite:false}));
     ringA.rotation.x=-PI/2;ringA.position.y=0.05;

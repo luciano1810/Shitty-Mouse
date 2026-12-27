@@ -23,7 +23,7 @@ function npcHear(n,x,y,duration){
     n.restT=duration*.86;n.restDuration=0;n.activity=null;
   }
 }
-function npcObserve(n,d,dt,available){
+function npcObserve(n,d,dt,available,sight=actorSeesRat){
   n.seesRat=false;
   if(n.familiar && n.unseen>.95)n.familiar=false;
   const p=n.persona,alert=n.state!=='walk' || n.grudge>0;
@@ -35,7 +35,7 @@ function npcObserve(n,d,dt,available){
     const rushing=Math.hypot(rat.vx,rat.vy)>230;
     const close=d<26,heard=rushing && d<Math.min(range,88) && !p.oblivious;
     const visible=close || facing>(p.oblivious?.54:alert?-.35:.04);
-    if((visible || heard) && (n.rail || actorSeesRat(n))){
+    if((visible || heard) && (n.rail || sight(n))){
       if(visible){
         n.seesRat=true;n.unseen=0;
         const delay=(.12+.19*d/range+.11*((n.seed%23)/23))*
@@ -103,7 +103,7 @@ function npcCrowdCount(x,y,r,present){
 // 只在能站下两个人的步行区停步。不占车道，也不把赶路、避险或高通缉戒严中的人拉进交谈。
 function npcAvailable(n){
   return n.state==='walk' && !n.meeting && !n.socialCd && !n.alarm && !n.burning &&
-    !n.seatMix && !n.shiftExit && !n.post?.office && !n.post?.points && n.post?.type!=='parent' &&
+    !n.seatMix && !n.shiftExit && !n.post?.care && !n.post?.office && !n.post?.points && n.post?.type!=='parent' &&
     !n.fear && !n.attention && !n.persona.oblivious && n.def.speed<=104 &&
     !(G.pursuit && G.pursuit.level>=4) &&
     n.wxType!=='storm' && !isRoadPoint(n.x,n.y);

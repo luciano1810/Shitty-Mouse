@@ -1,9 +1,13 @@
 function stainSupport(playerBase,queryCarSupport,stallBroken){
   // 跳上物体后 jumpY 是相对脚下地面的高度，deckY 则是渲染用的世界高度。
   const pileSupports=new WeakMap();
+  const cabinOf=s=>s?.cabin?s.car:null;
+  const pileCabin=p=>cabinOf(pileSupports.get(p));
   function samePoopSurface(p){
     if(rat.bayTunnel&&!rat.onCar)return p.deckY!=null&&Math.abs(p.deckY-playerBase())<=.35;
-    if(rat.onCar)return !!p.onSupport && Math.abs(p.deckY-playerBase()-rat.jumpY)<=.35;
+    if(rat.onCar){
+      return !!p.onSupport && pileCabin(p)===cabinOf(rat.ride) && Math.abs(p.deckY-playerBase()-rat.jumpY)<=.35;
+    }
     return !p.onSupport && Math.abs((p.deckY??0)-(rat.deck?.y??rat.siteY??0))<=.35;
   }
   function landOnSupport(p){
@@ -18,6 +22,7 @@ function stainSupport(playerBase,queryCarSupport,stallBroken){
     p.deckY=base+(sup?.top??rat.jumpY);
     if(sup?.moving){
       pileSupports.set(p,sup);
+      followPileSupport(p);
     }else if(sup?.stallKey){
       pileSupports.set(p,{stallKey:sup.stallKey});
     }else if(sup) pileSupports.set(p,{object:sup.platform||sup.car});
@@ -55,7 +60,7 @@ function stainSupport(playerBase,queryCarSupport,stallBroken){
     }
     return {x,y};
   }
-  return {samePoopSurface, landOnSupport, followPileSupport, rearPoint};
+  return {samePoopSurface, landOnSupport, followPileSupport, pileCabin, rearPoint};
 }
 
 function terraceDrop(){

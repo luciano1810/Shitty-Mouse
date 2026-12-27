@@ -9,7 +9,6 @@ const CFG = {
      指针挪到屏幕另一头大约 2 秒到位，跟手。
      主人追击速度同步上调，保持"跑得掉但很险"的比例。 */
   ratSpeed: 380, runSpeed: 510, dashSpeed: 640, dashDur: 0.19, dashCd: 0.66, dashCost: 22,
-  stairSpeedScale: 1.08,
   poopCd: 0.26, poopCost: 13,
   poopDurabilityPct: 120, // 污迹的有效时长与耐踩次数
   chargeFull: 0.85, overhold: 0.70, sprayTime: 0.32, sprayDistance: 4,

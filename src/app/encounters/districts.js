@@ -13,7 +13,7 @@ const DistrictPlay=Encounters.register({
   };
 
   let root=null, activeEvt=null, nextEvtT=0, lastDistrict=null, pendingEvent=null;
-  let props=[], sewerHoles=[], recentEvts=[];
+  let props=[], sewerHoles=[], recentEvts=[], fossilDisplay=null;
   let commercialChain=new WeakSet(), commercialChainCount=0;
 
   const metro=metroEncounters(api);
@@ -30,7 +30,7 @@ const DistrictPlay=Encounters.register({
     metro.clear();
     for(const p of props)api.remove(p);
     EncounterScene.close(root);
-    root=null;props=[];
+    root=null;props=[];fossilDisplay=null;
   }
   function registerCommercialHit(actors){
     if(!actors||!actors.length)return;
@@ -135,10 +135,15 @@ const DistrictPlay=Encounters.register({
   function mountVenues(){
     for(const def of props){
       if(!def.mesh)continue;
-      def.baseY=groundAt(def.x,def.y);
+      def.baseY=def.kind==='dinoFossil' ? .1 : groundAt(def.x,def.y);
       def.mesh.position.set(def.x/T,def.baseY,def.y/T);
       if(def.ang)def.mesh.rotation.y=-def.ang;
-      root.add(def.mesh);
+      // 展台从玻璃门内也看得见。场景保留原来的物件，碰撞与冷却仍归街面奇遇。
+      if(def.kind==='dinoFossil'){
+        fossilDisplay=def;
+        def.mesh.traverse(o=>{if(o.isMesh)o.userData.buildingShell=true;});
+        (R3.scene||root).add(def.mesh);
+      }else root.add(def.mesh);
       api.prop(def,def.propType);
       // 坐姿自带髋高。与影院座椅共用支撑记录，不能再把马扎顶面叠到角色脚下。
       if(def.kind==='anglerBucket'&&def.part&&def.npcs?.[0]?.eventNpc)
@@ -245,7 +250,10 @@ const DistrictPlay=Encounters.register({
   }
   function update(dt){
     if(!G3.paused&&dt>0)metro.tickMetro(dt);
-    if(!EncounterScene.visible(root,dt,!G.inBuilding&&!G.floor))return;
+    if(!EncounterScene.visible(root,dt,!G.inBuilding&&!G.floor)){
+      if(fossilDisplay)fossilDisplay.mesh.monument.visible=now()<fossilDisplay.activeUntil;
+      return;
+    }
     tickProps(props,dt);
     tickEvent(dt);
     updateFX();
@@ -276,8 +284,8 @@ const DistrictPlay=Encounters.register({
       return [449,380,'榕荫里街头篮球场'];
     }
     if(id==='mirror'){
-      const mus=CITY3D.allBuildings.find(b=>b.district==='civic-park'&&b.name==='自然博物馆'&&b.entrance);
-      if(mus)return [mus.entrance.x+.5,mus.entrance.y+.5,'自然博物馆化石展台'];
+      const mus=CITY3D.getBuilding(MuseumPlan.id);
+      if(mus)return [...MuseumPlan.pedestal,mus.name+'化石展台'];
       return [732,495,'镜湖公园'];
     }
     if(id==='industrial'){

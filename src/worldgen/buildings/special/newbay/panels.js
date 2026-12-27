@@ -11,6 +11,18 @@ function newBayWallPanels(plan){
 }
 
 function newBaySlabs(plan){
+  if(plan.level===2||plan.level===3){
+    const {offset,rail,toe,top}=newBayGallery;
+    const base=plan.floorY+plan.surfaceY,rise=newBayFrame.heights[plan.level+1]-base;
+    const length=Math.hypot(top-toe,rise),angle=Math.atan2(rise,top-toe);
+    for(const side of [-1,1]){
+      const x=newBayTree.x+side*offset,z=(toe+top)/2,y=base+rise/2;
+      const panel=(x,y,w,h)=>ContactMath.inclinedBox(plan.slabs,plan.slabs.length,
+        {x,y,z},w,h,length,0,angle,0);
+      panel(x,y-.06,2.4,.12);
+      for(const k of [-1,1])panel(x+k*rail,y+.445,.082,.89*Math.cos(angle));
+    }
+  }
   if(plan.level>=5){
     const top=plan.ceilY;
     slabPanels3(597,224.2,642,236.45,plan.level===5?newBayCore:[],(l,t,r,b)=>

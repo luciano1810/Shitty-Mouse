@@ -462,5 +462,5 @@ function parkMarkets(props,plan,kit,paving,fixtures,gardens,batch){
     }
     parkLampAt(0.55, 0.5);
   }
-  return {arcadeLot, marketSite, specBikeshare, specCafe, specNewsstands};
+  return {arcadeCounter, arcadeLot, marketSite, specBikeshare, specCafe, specNewsstands};
 }

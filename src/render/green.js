@@ -38,17 +38,18 @@ function parkScene(cityRef,props,roads,cityPart){
   const fixtures=parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batch);
   const gardens=parkGardens(cityRef,roads,plan,kit,paving,fixtures,batch);
   const sports=parkSports(cityPart,plan,kit,paving,fixtures,gardens,batch);
+  const specPlayground=parkPlayground(plan,kit,paving,fixtures,gardens,batch);
   const arts=parkArts(plan,kit,paving,fixtures,gardens,batch);
   const markets=parkMarkets(props,plan,kit,paving,fixtures,gardens,batch);
   const {chunksFor, frame, register, roomFor, surfaceYAt}=plan;
   const {Buf, PAL, cyl}=kit;
   const {specAllotment, specCommunityGarden, specCourtyard, specPlaza, specPocketPark, specSetback,
     specSquares, specSteps}=gardens;
-  const {specBasketball, specDogPark, specMaze, specPlayground, specSkate, specTennis}=sports;
+  const {specBasketball, specDogPark, specMaze, specSkate, specTennis}=sports;
   const {specArt, specFountain, specOpenCinema, specPool}=arts;
   const {arcadeLot, marketSite, specBikeshare, specCafe, specNewsstands}=markets;
   const SPEC = {
-    plaza: specPlaza, squares: specSquares, steps: specSteps,
+    plaza: ()=>specPlaza(markets.arcadeCounter), squares: specSquares, steps: specSteps,
     courtyard: specCourtyard, setbackgarden: specSetback, pocketpark: specPocketPark,
     communitygarden: specCommunityGarden, allotment: specAllotment, maze: specMaze,
     dogpark: specDogPark, playground: specPlayground,
@@ -110,41 +111,53 @@ function parkScene(cityRef,props,roads,cityPart){
     chunks.push({group:grp,x0,x1,z0,z1,reach:rec.forecourt?128:46});
   }
 
-  function buildJets() {
-    if (!batch.jets.length) return;
-    const byFid = new Map();
-    for (let i = 0; i < batch.jets.length; i++) {
-      const j = batch.jets[i];
-      let arr = byFid.get(j.fid);
-      if (!arr) { arr = []; byFid.set(j.fid, arr); }
-      arr.push(j);
-    }
-    byFid.forEach(function (arr) {
-      let gx = 0, gz = 0, gy = 1e9;
-      for (let i = 0; i < arr.length; i++) { gx += arr[i].x; gz += arr[i].z; gy = Math.min(gy, arr[i].y); }
-      gx /= arr.length; gz /= arr.length;
-      const groups = [[], []];
-      for (let i = 0; i < arr.length; i++) groups[i % 2].push(arr[i]);
-      for (let k = 0; k < 2; k++) {
-        if (!groups[k].length) continue;
-        const b = new Buf();b.local=true;
-        for (let i = 0; i < groups[k].length; i++) {
-          const j = groups[k][i];
-          /* 局部坐标：柱底在 0，向上 h */
-          cyl(b, j.x - gx, j.z - gz, j.r * 1.1, j.r * 0.35, 0, j.h, [0.25, 0.55, 0.7], 5);
+  // 每个出水口以自身标高为缩放原点。侧喷两端落在水面，主喷口固定在上盘。
+  function buildJets(){
+    for(const j of batch.jets){
+      const jet=(b,y,phase)=>{
+        const mesh=buildMesh(b.geo(),M.water,1,'cg:jet');
+        mesh.matrixAutoUpdate=true;
+        mesh.position.set(j.x,y,j.z);
+        group.add(mesh);
+        jetGroups.push({owner:j.owner,group:mesh,phase,x:j.x,z:j.z,amp:.28});
+      };
+      const blue=[.071,.538,.78],white=[.71,.94,1];
+      // 沿抛物线的切线转动截面；主喷散开成水滴，外围水束完整落入涟漪。
+      function stream(buf,a,start,end,rise,radius,stop=1){
+        const c=Math.cos(a),s=Math.sin(a),run=end-start;
+        let prev;
+        for(let i=0;i<=10;i++){
+          const t=i/10*stop,r=start+run*t,y=4*rise*t*(1-t),w=radius*(1-.47*t);
+          const dy=4*rise*(1-2*t),len=Math.hypot(dy,run),ring=[];
+          for(let l=0;l<5;l++){
+            const b=TAU*l/5,d=w*Math.sin(b)/len,h=w*Math.cos(b);
+            ring.push([(r-d*dy)*c-h*s,y+d*run,(r-d*dy)*s+h*c]);
+          }
+          if(prev)for(let l=0;l<5;l++){
+            const n=(l+1)%5;
+            kit.quad(buf,prev[l],ring[l],ring[n],prev[n],l===1?white:blue);
+          }
+          prev=ring;
         }
-        const geo = b.geo();
-        if (!geo) continue;
-        const mesh = buildMesh(geo, M.add, 5, 'cg:jet');
-        const g = new THREE.Group();
-        g.position.set(gx, gy, gz);
-        g.add(mesh);
-        group.add(g);
-        jetGroups.push({ owner:arr[0].owner, group: g, phase: arr[0].phase + k * 1.7, x: gx, z: gz, amp: 0.18 + k * 0.05 });
+        if(stop<1)for(let i=1;i<=4;i++){
+          const t=stop+(1-stop)*i/4,r=start+run*t;
+          cyl(buf,r*c,r*s,.012,.005,4*rise*t*(1-t),.018+i*.007,i%2?white:blue,5);
+        }
       }
-    });
+      const spray=new Buf();spray.local=true;
+      cyl(spray,0,0,.034,.009,0,.83,blue,8);
+      cyl(spray,0,0,.013,.005,.858,.045,white,5);
+      for(let k=0;k<6;k++)
+        stream(spray,k*TAU/6,.029,.254+.058*(k%2),.47+.115*(k%3),.018,.62+.06*(k%3));
+      jet(spray,j.nozzle,j.phase);
+      if(!j.reach)continue;
+      const arcs=new Buf();arcs.local=true;
+      const source=Math.max(.512,j.reach-.62);
+      for(let k=0;k<8;k++)
+        stream(arcs,TAU*k/8,source,j.reach,.78+.12*(k%2),.028);
+      jet(arcs,j.y,j.phase+1.7);
+    }
   }
-
   function build(){
     M=parkMaterials();
     group=new THREE.Group();
@@ -227,7 +240,7 @@ function parkScene(cityRef,props,roads,cityPart){
     for (let i = 0; i < jetGroups.length; i++) {
       const jg = jetGroups[i];
       const dx = jg.x - eye.x, dz = jg.z - eye.z;
-      jg.group.visible = !jg.owner.broken && dx * dx + dz * dz < 105 * 105;
+      jg.group.visible = !jg.owner.broken && dx * dx + dz * dz < 46 * 46;
     }
   }
   return {KINDS:Object.keys(SPEC),build,update,surfaceYAt,roomFor};

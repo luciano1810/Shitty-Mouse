@@ -4,9 +4,12 @@ function damageContacts(damage,cars,chains){
   const {parkedWrecks,carsAt,igniteParkedWreck,hitParkedWreck,bashParkedWreck}=cars;
   const base=WorldManager.playerBase;
   function point(o,at){
-    const scope=at?.scope||WorldManager.layer();
+    // 车库门敞开时，冲击和火焰的来源可能还在街上，车身与残骸归属原车位。
+    const pose=o.vehiclePose;
+    const scope=pose&&o.scope||at?.scope||WorldManager.layer();
+    if(o.family==='cabin'&&o.vehicle?.bus)return BusCabin.doorPoint(o,at);
     if(o.family==='cabin' && at)return {...at,y:at.base+.32,scope};
-    let y=at?.base??base(),x,z;
+    let y=pose?.y??at?.base??base(),x,z;
     const b=o.box;
     if(b && o.family && o.indexed){
       x=(b.x0+b.x1)/2;z=(b.z0+b.z1)/2;
@@ -64,6 +67,18 @@ function damageContacts(damage,cars,chains){
     if(street || station){
       const lo=opts.heat ? .08 : .65;
       const up=opts.heat ? 1.25 : 3.45;
+      // 移动车门跟随车流查询，不在街具索引中留下停车时的旧位置。
+      if(street)CL3.nearCars(p.x,p.z,r+5,car=>{
+        if(!car.bus?.inService||opts.source&&car.effect===opts.source)return;
+        for(const o of car.bus.doors){
+          if(!canBreak(o)||o===opts.exclude)continue;
+          const q=point(o,p);
+          if(q.base>y+up-lo||q.base+1.30*car.scale<y-lo||Math.hypot(q.x-p.x,q.z-p.z)>r)continue;
+          if(checkSlab&&slabSeparated(p,{box:{x0:q.x,x1:q.x,z0:q.z,z1:q.z,
+            y0:q.base,y1:q.base+1.30*car.scale}},opts,false))continue;
+          objects.add(o);
+        }
+      });
       for(const o of CITYPARTS.query(p.x,y-lo,p.z,r,up,scope)){
         if(checkSlab&&slabSeparated(p,o,opts,false))continue;
         objects.add(o);
@@ -74,6 +89,9 @@ function damageContacts(damage,cars,chains){
           if(o.box && o.box.y1>=-1.0 && !slabSeparated(p,o,opts,true))objects.add(o);
         }
       }
+    }
+    if(!street&&!station&&(opts.heat||opts.blast)){
+      for(const o of CITYPARTS.query(p.x,y-.65,p.z,r,3.45,scope))if(o.vehiclePose)objects.add(o);
     }
     if(opts.heat||opts.blast)for(const o of TideDynamics.nearProps(p.x,y,p.z,r,scope)){
       if(checkSlab&&slabSeparated(p,o,opts,false))continue;
@@ -191,6 +209,18 @@ function damageContacts(damage,cars,chains){
     const amount=G.pursuit?(rat.hero==='capybara'?3:2):1;
     const r=CONTACT3.mouse.head+CONTACT3.mouse.snout+.063;
     const at={x:x+dx*r,z:z+dz*r,base:y,y,dx,dz,scope,directAnimal:true};
+    if(BusRide.active()){
+      const door=BusCabin.struckDoor(rat.ride.car,at,true);
+      if(!door)return false;
+      damage(door,amount,false,true,at);
+      return true;
+    }
+    if(contact?.owner?.bayWall){
+      // 曲墙可能离开整格地契，伤害仍记在对应的承重墙段上。
+      const {id,x,z}=contact.owner.bayWall;
+      CITYBREACH.hit(CITY3D.getBuilding(id),x,z,amount,false,true,0,true,{at});
+      return true;
+    }
     if(contact?.tile){
       const {tx,tz}=contact;
       const map=MAP[G.floor],tile=map.grid[tz]?.[tx];

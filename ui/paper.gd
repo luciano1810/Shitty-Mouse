@@ -79,6 +79,10 @@ func make_paper() -> void:
 	var local_type = ["Avenir Next", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", "Arial Unicode MS"]
 	font_body = Typefaces.make(local_type,500)
 	font_strong = Typefaces.make(local_type,700,.16)
+	# SystemFont picks the first installed family. Give Avenir an explicit
+	# CJK fallback so measuring each new map label doesn't query macOS.
+	if OS.get_name()=="macOS":
+		font_strong.fallbacks = [Typefaces.make(["PingFang SC"],700,.16)]
 	font_heavy = Typefaces.make(local_type,900,.38)
 	font_mono = Typefaces.make(["Menlo","PingFang SC","Noto Sans Mono"],700,.16)
 	for id in ["rat","capybara","hamster"]:

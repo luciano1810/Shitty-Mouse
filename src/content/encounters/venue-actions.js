@@ -277,7 +277,7 @@ function venueActions(api){
         p.cool=t+15;p.activeUntil=t+6;
         if(p.mesh?.monument)p.mesh.monument.visible=true;
         sound(p,'click');addNoise(16,p.x,p.y);
-        tell(p,'新发现：白垩纪巨鼠化石！！专家掏出放大镜！','#ffe285',18);
+        tell(p,'谁换了展签？「白垩纪巨鼠」还会动！','#ffe285',18);
         ring(p.x,p.y,'#ffe285',14,190,.55);
         for(const n of nearbyPeople(p.x,p.y,6.5*T))knockPerson(n,p,'太珍贵了快拍照！',3.4);
         for(const u of nearbyPursuers(p.x,p.y,6.5*T))slowPursuer(u,3.8,'这是文物不能碰！');

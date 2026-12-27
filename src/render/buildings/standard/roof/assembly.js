@@ -75,6 +75,10 @@ function facadeRoofs(geometry,equipment,crowns,terraces,features){
   function buildRoof(b, R, rng){
     const top = b.tiers[b.tiers.length - 1];
     const topY = top.y1;
+    if(b.raw.planningHall){
+      R.site=PlanningFit.roofPlan(b,topY);
+      return;
+    }
     const bb = polyBBox(top.poly);
     const area = Math.max(1, bb.w * bb.d);
     const tiny = bb.w < 4.6 || bb.d < 4.6;

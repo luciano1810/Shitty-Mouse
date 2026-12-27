@@ -6,7 +6,30 @@ const STREET_SPACE=(()=>{
   const market={x0:Math.floor(east(441)),x1:Math.floor(east(444)),
     y0:Math.floor(south(135)),y1:Math.floor(south(150))};
   const approach=new Set(),stride=COLS+128;
+  // 先按实有的两侧墙线划出窄巷。一个通道常被分成好几块不同用途的余地，
+  // 所以不能按单块面积或用途判断。只从东、南墙扫描，避免同一巷道扫两次。
+  const passages=new WeakSet(),walkable=new Set(['y','c','g','z','a','t']);
+  function wallGap(x,z,dx,dz){
+    for(let n=0;n<=5;n++){
+      const i=x+n*dx,j=z+n*dz;
+      if(city.buildingAt(i,j)){
+        for(let t=0;t<n;t++){
+          const a=x+t*dx,b=z+t*dz;
+          approach.add(b*stride+a);
+          const f=city.fillAt(a,b);
+          // 整体生成的庭院不能仅裁掉碰撞；狭长的普通填充地块连同摆件一起让路。
+          if(f&&Math.min(f.w,f.h)<=5&&!f.under&&!f.over&&!f.marketCourt&&
+             !f.quayApron&&!f.jinghu&&!f.meta?.project)passages.add(f);
+        }
+        return;
+      }
+      const tile=i<0||j<0?city.fringe.cell(i,j):city._ground[j]?.[i];
+      if(!walkable.has(tile))return;
+    }
+  }
   for(const b of city.allBuildings){
+    for(let j=b.y0;j<=b.y1;j++)wallGap(b.x1+1,j,1,0);
+    for(let i=b.x0;i<=b.x1;i++)wallGap(i,b.y1+1,0,1);
     const e=b.entrance;
     if(!e)continue;
     const dx=e.dir==='W'?-1:e.dir==='E'?1:0;
@@ -16,19 +39,24 @@ const STREET_SPACE=(()=>{
       for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)approach.add((z+j)*stride+x+i);
     }
   }
+  function passageAt(x,z){
+    return approach.has(Math.floor(z)*stride+Math.floor(x));
+  }
   function clearway(x,z){
-    return city?.site?.airfield(x,z) || city?.site?.designed(x,z) || city?.stationApproachAt?.(x,z) || city?.shorePathAt?.(x,z) ||
-      approach.has(Math.floor(z)*stride+Math.floor(x));
+    // 清岬前场的绿化和灯柱属于建筑，车道上不再随机布置街具与散件。
+    return PolicePlan.inside(x,z)||PolicePlan.drive.mouth(x,z)||city?.site?.airfield(x,z) || city?.site?.designed(x,z) || city?.stationApproachAt?.(x,z) || city?.shorePathAt?.(x,z) ||
+      passageAt(x,z);
   }
   function inMarket(x,z){
     return x>=market.x0 && x<market.x1+1 && z>=market.y0 && z<market.y1+1;
   }
   function reservedLot(f){
+    if(passages.has(f))return true;
     // 场区向东、向南延伸，东南角是地块最早进入机场范围的点。
     if(city?.site?.airfield(f.x1+.99,f.y1+.99))return true;
     return f.x0<=market.x1 && f.x1>=market.x0 && f.y0<=market.y1 && f.y1>=market.y0;
   }
-  return {east,south,market,clearway,inMarket,reservedLot};
+  return {east,south,market,clearway,passageAt,inMarket,reservedLot};
 })();
 
 const refreshFree=cityReachability(STREET_SPACE.clearway);

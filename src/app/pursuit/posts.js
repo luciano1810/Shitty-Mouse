@@ -76,6 +76,10 @@ const PATROL_POSTS=(()=>{
     }
     return fallback;
   }
+  // 随车警员的归岗点和整段巡线都按街面警岗选址，避开车道、车库出口和门洞。
+  function roadside(id,x,z){
+    return locate({id,role:'police',x:Math.floor(x)+.5,z:Math.floor(z)+.5,radius:maxShift});
+  }
   let grid,ready,posts;
   function post(site){
     if(!posts.has(site))posts.set(site,locate(site));
@@ -89,5 +93,5 @@ const PATROL_POSTS=(()=>{
     }
     return nearby(x,z,post);
   }
-  return {near,allowed,walkable,flyable};
+  return {near,allowed,walkable,flyable,roadside};
 })();

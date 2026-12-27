@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>中央医院 · 镜湖南岸 | 潮湾市</title><link rel="icon" href="data:,">
+<style>
+:root{--ink:#103e44;--soft:#516d6d;--teal:#007871;--paper:#fcfaf4;--rule:#d5dfd9;--red:#c74631}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 'PingFang SC','Microsoft YaHei',sans-serif;-webkit-font-smoothing:antialiased}
+button,a{color:inherit;font:inherit;cursor:pointer;touch-action:manipulation;background:none;padding:0;border:none;text-decoration:none}
+button:hover,a:hover{color:var(--teal)}button:focus-visible,a:focus-visible{outline:3px solid #ef9c62}button:disabled{opacity:.56;cursor:default}
+[hidden]{display:none!important}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(338px,26vw,426px);height:100svh}
+#stage{position:relative;isolation:isolate;overflow:hidden;display:grid;place-items:center;background:linear-gradient(163deg,#a3c7d3 0%,#d7e7e3 51%,#ffebd0);color:var(--ink)}
+#stage.cut{background:radial-gradient(ellipse at 52% 44%,#fffbf0 0%,#eaf0e9 45%,#c8dad6)}
+#stage.dark{background:linear-gradient(#101f38,#1c4358 64%,#bf8675);color:white}
+#stage canvas{width:100%;height:100%;position:absolute;inset:0;cursor:grab;touch-action:none}
+#stage canvas:active{cursor:grabbing}
+#loader{position:absolute;z-index:6;color:var(--ink);background:var(--paper);padding:12px 20px;border-radius:4px}
+#brand,#toggles,#bottom,#pins,#map{position:absolute}
+#map{inset:0;display:grid;place-items:center;background:#cae0e1}
+#map svg{width:100%;height:100%}#map g[role=button]{cursor:pointer}
+#map g text{pointer-events:none}
+#brand{display:flex;align-items:center;left:2.7%;top:3.6%;gap:12px;pointer-events:none}
+#brand svg{width:42px;height:42px}#brand b{display:block;letter-spacing:.135em;font-size:clamp(22px,1.85vw,34px);line-height:1.2}
+#brand small{display:block;font:700 9px Avenir Next,sans-serif;margin-top:4px;letter-spacing:.18em}
+#toggles{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px;right:2.7%;top:3.7%}
+#bottom{bottom:3%;width:95%;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+#bottom>div{display:flex;gap:4px;pointer-events:auto}
+#stage button{font-size:13px;background:#fffff5f2;color:var(--ink);padding:9px 13px;border-radius:6px;font-weight:600;box-shadow:0 2px 7px #20363214}
+#stage button.on,#stage button:hover,#stage #near{color:white;background:var(--ink)}
+#stage #zoom button{padding:0;width:37px;height:37px;font:500 21px 'Avenir Next',sans-serif}
+#pins{inset:0;pointer-events:none}
+.pin{position:absolute;white-space:nowrap;transform:translate(-50%,calc(-100% - 20px));background:#0b464bf0;color:white;padding:4px 10px;border-radius:4px;font-size:12px;font-weight:600}
+.pin:after,.pin:before{content:'';position:absolute;left:50%;top:100%;height:19px;width:1px;background:#0b464b}
+.pin:before{top:calc(100% + 15px);margin-left:-4px;width:7px;height:7px;border-radius:50%;background:#ec6948;border:1px solid white}
+aside{padding:clamp(19px,2.05vw,34px);overflow:auto;display:flex;flex-direction:column;gap:clamp(14px,2.4vh,28px)}
+header,footer,.tabs,#actions,#pages{display:flex;align-items:center;justify-content:space-between}
+header{font:650 11px Avenir Next,sans-serif;letter-spacing:.12em;border-bottom:1px solid var(--rule);padding-bottom:15px}
+header b{color:var(--red);letter-spacing:.066em}h1{font-weight:640;font-size:clamp(24px,2vw,35px);line-height:1.22;margin:0 0 12px}
+p{margin:0;color:var(--soft);font-size:14px;line-height:1.87}#measure{display:flex;gap:14px;margin:16px 0 1px}
+#measure span{display:flex;flex-direction:column;gap:3px;padding-left:14px;border-left:1px solid var(--rule);flex:1}
+#measure span:first-child{padding-left:0;border:none}#measure strong{font:600 22px 'Avenir Next',sans-serif;white-space:nowrap}#measure small{font-size:12px;color:var(--soft)}
+.tabs{gap:4px;border-bottom:1px solid var(--rule)}
+.tabs button{flex:1;color:var(--soft);padding:7px 2px;border-bottom:3px solid transparent;font-size:14px;font-weight:600}
+.tabs button.on,.tabs button:hover{color:var(--teal);border-color:var(--teal)}
+nav{margin-top:7px}
+nav button{display:grid;width:100%;grid-template-columns:38px 1fr auto;text-align:left;border-bottom:1px solid var(--rule);padding:clamp(7px,1.2vh,14px) 10px;align-items:center;font-weight:560}
+nav button.on{background:var(--ink);color:#fff;border-radius:4px}
+nav small,nav i{font:600 12px 'Avenir Next',sans-serif;color:var(--soft)}
+nav .on small,nav .on i{color:#a8e0d3}
+#pages{gap:10px;color:var(--soft);font-size:12px;margin-top:13px}
+footer{border-top:1px solid var(--rule);font-size:12px;margin-top:auto;padding-top:15px;gap:6px}
+footer a{font-weight:600}footer span{color:var(--soft)}
+#actions{gap:8px;margin-top:14px}
+#actions button{padding:9px 14px;background:var(--teal);border-radius:4px;font-weight:600;color:white}
+#actions button:first-child{flex:auto}
+#actions button:last-child{color:var(--ink);background:#dde7e4}
+#status{font-size:13px;color:var(--red);min-height:21px;margin-top:8px;font-weight:560}
+body.clean main{display:block}body.clean #stage{height:100svh}
+body.clean aside,body.clean #stage>div:not(#map){display:none}
+@media(max-height:810px){aside{gap:12px;padding:18px 23px}nav button{padding:7px 9px}#measure{margin:10px 0 0}h1{font-size:24px;margin-bottom:7px}p{font-size:13px}header,footer{padding:8px 0}}
+@media(max-width:1060px){#brand b{font-size:18px}#brand svg{width:33px}#brand small{font-size:6.6px}#stage #toggles button{font-size:12px;padding:7px 9px}}
+@media(max-width:865px){main{display:block;height:auto}#stage{height:55svh;min-height:329px;position:sticky;z-index:2;top:0}aside{padding:18px 20px;gap:14px}h1{font-size:24px}#brand small{display:none}#brand{top:11px;left:13px;gap:6px}#brand svg{width:27px;height:28px}#brand b{font-size:16px}#toggles{top:12px;gap:3px}#stage #toggles button{font-size:11px;padding:5px 7px}#stage #zoom button{height:32px;width:32px}#stage #near{font-size:12px;padding:7px 10px}.pin{font-size:10px;padding:3px 5px}nav button{padding:11px}}
+@media(max-width:430px){#brand b{display:none}#stage #toggles button{padding:6px 8px}}
+</style></head>
+<body>
+<main>
+<section id="stage" aria-label="中央医院三维模型">
+<div id="loader">正在打开院区模型…</div>
+<div id="map" hidden></div><div id="pins"></div>
+<div id="brand"><svg viewBox="0 0 44 44" fill="none"><rect x="1" y="1" width="42" height="42" rx="13" fill="#087c76"/><path d="M17 8h10v9h9v10h-9v9H17v-9H8V17h9Z" fill="#fff9ec"/><circle cx="36" cy="8" r="4" fill="#ff815d"/></svg><div><b>中央医院</b><small>JINGHU CENTRAL HOSPITAL</small></div></div>
+<div id="toggles"><button id="before">原建筑</button><button id="deck">隐藏高架</button><button id="tag">标注</button><button id="night">夜景</button></div>
+<div id="bottom"><div><button id="near">进入室内 ↗</button></div>
+<div id="zoom"><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="reset" aria-label="复位">↺</button></div></div>
+</section>
+<aside>
+<header><b>镜湖南岸　/　改建设计</b><span id="part">01</span></header>
+<section><h1 id="title"></h1><p id="desc"></p><div id="measure"></div>
+<div id="play" hidden><div id="actions"><button id="trigger"></button><button id="restart">复位</button></div><div id="status" role="status"></div></div>
+</section>
+<section><div class="tabs" id="tabs"></div><nav id="menu" aria-label="设计视图"></nav>
+<div id="pages"><span id="hint">拖动旋转　滚轮缩放　Shift 拖动平移</span></div></section>
+<footer><a href="game/index.html">游戏实景 ↗</a><a href="中央医院_原址设计.pdf">设计图册 ↗</a><a id="file" download="中央医院.glb">下载 GLB ↓</a></footer>
+</aside>
+</main>
+<script>/*ENGINE*/</script>
+<script>/*PROJECT*/
+/*SCENE*/</script></body></html>

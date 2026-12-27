@@ -33,7 +33,7 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       const prevDepth=bodyDepth(car,x,z,yaw,o);
       if(depth<=-.025 || depth<=prevDepth)continue;
       // 过门中的乘客需要固定的上下车空间，路口解堵不能借用正在停靠的车身。
-      if(o.trip||o.bus?.call)return rollback();
+      if(o.trip||o.bus&&busDwelling(o.bus))return rollback();
       const sameLaneAhead = o.mode === 'drive' && mode === 'drive' && o.edge === edge && o.dir === dir && o.s > s;
       // 1. 同边对向直行车辆（窄路/弯道大车会车轻微擦边）：允许平滑错车通过，绝不对头永久僵死
       if(mode==='drive' && o.mode==='drive' && edge===o.edge && dir===-o.dir && Math.cos(yaw-o.yaw)<-0.25 &&
@@ -479,6 +479,18 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       return false;
     };
     const canMidUturn = !car.bus && ((car.length3 || 3.8) <= 5.2 || laneClearance(edge) >= 2.0);
+    // 追捕目标折返或撤警时，留足前探和对向净空才在长路段掉头，否则沿原车道开到路口。
+    if(!haz&&car.trip?.targetEdge===edge&&car.trip.skipDir===dir&&canMidUturn&&
+       edge.width>Math.hypot(car.length3,car.width3)+.6&&
+       !car._inNode&&car.s>8&&rem>9&&car.s-(dir>0?car.trip.sF:car.trip.sB)>6&&
+       (car.gap??999)>6&&!checkOppBusy()){
+      if(car.speed<=3.2){
+        makeMidEdgeUturn(car);
+        updateSteerAndRoll(car,prevYaw,dt,near);
+        return;
+      }
+      target=Math.min(target,3);
+    }
     if (haz){
       if (!ownFireHaz && haz.dist <= 13 && haz.dist > 7.5){
         target = Math.min(target, Math.max(2.6, (haz.dist - 5.5) * 1.1));
@@ -516,14 +528,14 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
     if(berth!=null){
       stopS=Math.min(stopS??Infinity,berth);
       target=Math.min(target,Math.sqrt(7*Math.max(0,berth-car.s)));
-    }else if(car.trip?.targetEdge===edge){
+    }else if(car.trip?.targetEdge===edge&&car.trip.skipDir!==dir){
       const at=dir>0?car.trip.sF:car.trip.sB;
       stopS=Math.min(stopS??Infinity,at);
     }else if (!car.next && rem < 16) car.next = chooseNextPoly(car, player);
 
     const node = dir > 0 ? edge.b : edge.a;
     const isJunction = node.edges && node.edges.length >= 3;
-    const emergencyEnroute = !!((car.fireJob && car.fireJob.state === 'enroute') || (car.ambJob && car.ambJob.state === 'enroute'));
+    const emergencyEnroute = !!(car.body?.responding || (car.fireJob && car.fireJob.state === 'enroute') || (car.ambJob && car.ambJob.state === 'enroute'));
     let junctionBlocked = false;
     if (car.next && node.airportSignal){
       const p = polyAt(lane.pts, lane.cum, lane.total, _pB);
@@ -586,7 +598,7 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       const lim = Math.max(0, (gap - 1.08 * spK - .47 * damp) / (0.86 + .44 * damp));
       if (lim < target) target = lim;
     }
-    if (response==='brake') target = 0;
+    if (response==='brake'||car.bus&&busStopping(car)) target = 0;
     // The raised track and expressway cross here as well. Only the street
     // lanes yield to pedestrians on the ground-level station crossing.
     if (near && edge.roadId === 'sail-loop' && onStreet() &&

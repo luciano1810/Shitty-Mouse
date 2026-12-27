@@ -3,6 +3,9 @@ const BusPassengers=(()=>{
   const {seats,driver,point,floor,front,rear,berth,passage}=BusCabin;
   const {clamp,dist2}=CityMath;
   const list=()=>WorldManager.streetActors().npcs;
+  // 乘客上车时已经订座。相同的局部座位也用于其他车辆，不能在座位模板上标占用。
+  const vacant=(car,seat)=>!(rat.ride?.car===car&&rat.ride.seat===seat)&&
+    !car.bus.passengers.some(n=>n.vehicleSeat.seat===seat);
 
   function surface(x,z,expected){
     let deck=null;
@@ -109,6 +112,8 @@ const BusPassengers=(()=>{
   }
   function exchange(car){
     const b=car.bus,q=b.call,stop=q.stop;
+    // 停稳到开门之间也可能损毁。已有的过门路线由 place 走完，不再发起乘降。
+    if(!busStopOpen(stop,q.run.line))return;
     const near=!G.floor&&!G.inBuilding&&(car._near||rat.ride?.car===car);
     b.served=q;
     const exits=[];
@@ -125,7 +130,7 @@ const BusPassengers=(()=>{
       exits.push(p);
       ticket.leave=p;
     }
-    const free=seats.filter(seat=>!b.passengers.some(n=>n.vehicleSeat.seat===seat));
+    const free=seats.filter(seat=>vacant(car,seat));
     if(!free.length)return;
     if(!near){
       // 未激活街区没有常驻行人，只在站台交接尚未出现在视野内的乘客。
@@ -144,7 +149,47 @@ const BusPassengers=(()=>{
     const from=RigidSupport.local(pose,candidate.x/TILE,base,candidate.y/TILE);
     DistrictPopulation.board(candidate,list());
     npcLosePost(candidate,'stop',true);
-    board(car,candidate,free.at(-1),from);
+    board(car,candidate,free.find(seat=>!seat.priority)||free[0],from);
+  }
+  // 只向承载这摊污迹的车内发事件。乘客共用路人的反感动作和性格台词，
+  // 位移仍由乘降路线接管。司机看后视镜，和最近的乘客错开时间说话。
+  function spill(car,p){
+    let speaker=null,best=Infinity;
+    for(const n of car.bus.passengers){
+      const ticket=n.vehicleSeat;
+      if(n.dead||ticket.x<-.52)continue;
+      const ready=npcSmell(n,p);
+      if(ticket.seat===driver){
+        const mirror=point(car,.192,1.358,2.274);
+        npcLook(n,mirror.x*TILE,mirror.z*TILE,-.14,.85);
+        if(ready&&!n.bubble)ticket.replyAt??=G.t+1.2;
+        continue;
+      }
+      npcLook(n,p.x,p.y,.57,1.6);
+      if(!ready)continue;
+      n.annoyedAt=G.t;
+      const d=dist2(n.x,n.y,p.x,p.y);
+      if(d<best){best=d;speaker=n;}
+    }
+    if(speaker)npcSay(speaker,'gross',true);
+  }
+  function sight(n){
+    const s=rat.ride,k=s.car.scale,p=n.vehicleSeat;
+    return BusCabin.space.limit(p.x,p.z,s.lx/k-p.x,s.lz/k-p.z,
+      (s.h+HERO3.active.eye)/k,p.h+(n.seatMix>.5?1.15:1.55)/k,.02)>.99;
+  }
+  function observe(car,n,dt){
+    const p=n.vehicleSeat;
+    const aboard=BusRide.active()&&rat.ride.car===car;
+    if(!aboard&&!n.bubble&&!n.attention&&!n.gazeOffset&&!n.seesRat&&!n.evidence&&!p.replyAt)return;
+    npcTickEmotion(n,dt);
+    if(p.replyAt<=G.t){
+      delete p.replyAt;
+      if(aboard)npcSpeak(n,pick(NPC_ID_LINES.busDriver.gross),2.6,'gross');
+    }
+    // 使用车内的座椅和扶杆测视线，不穿过车窗或借用车底的街面碰撞。
+    const d=aboard?Math.hypot(n.x-rat.x,n.y-rat.y):Infinity;
+    npcObserve(n,d,dt,aboard&&p.x>=-.52&&p.seat!==driver&&!(n.stinkUntil>G.t),sight);
   }
   function place(car,n,dt){
     const p=n.vehicleSeat;
@@ -168,8 +213,10 @@ const BusPassengers=(()=>{
     }
     if(car.bus.call&&(p.leave||p.x<-.27&&p.path?.length))car.bus.hold=Math.max(car.bus.hold,.82);
     const pos=point(car,p.x,p.h,p.z);
+    if(n.attention&&p.yaw!=null)n.lookAngle-=CityMath.angleDiff(p.yaw,car.roadPose.yaw);
+    p.yaw=car.roadPose.yaw;
     n.x=pos.x*TILE;n.y=pos.z*TILE;n.ang=Math.PI/2-car.roadPose.yaw-angle;
-    n.deckY=p.y=pos.y+n.seatMix*(.29*car.scale+.085-Passengers.seatedHip);
+    n.deckY=p.y=pos.y+n.seatMix*((BusCabin.seatTop-floor)*car.scale+.085-Passengers.seatedHip);
   }
   function update(car,dt){
     const b=car.bus;
@@ -178,7 +225,8 @@ const BusPassengers=(()=>{
     // 远处仍按站交接，入镜前再从座位还原姿态。过门中途不能停掉行走或延迟关门。
     for(let i=b.passengers.length-1;i>=0;i--){
       const n=b.passengers[i];
-      if(car._near||n.vehicleSeat.path?.length)place(car,n,dt);
+      if(car._near||rat.ride?.car===car||n.vehicleSeat.path?.length)place(car,n,dt);
+      if(dt>0&&n.vehicleSeat)observe(car,n,dt);
     }
   }
   function append(out,range){
@@ -186,5 +234,5 @@ const BusPassengers=(()=>{
       if(car.bus?.inService)out.push(...car.bus.passengers);
     });
   }
-  return {seed,update,clear,append,evacuate,surface,landing,roadside,retire,reset(){visitors.clear();}};
+  return {seed,update,clear,append,evacuate,surface,landing,roadside,vacant,spill,retire,reset(){visitors.clear();}};
 })();

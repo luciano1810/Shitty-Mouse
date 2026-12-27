@@ -57,7 +57,7 @@ function surfaceUpload(gpu,world){
     // Use the spare emission slot for the shared four-channel detail atlas.
     // Atlas and emission are mutually exclusive, floor codes stay unfiltered.
     const detail=((type>0&&type<=13)||type===24||type===23||type===21||type===20||
-      type===26||type===27)&&!m.emissiveMap&&!core?.packed;
+      type===26||type===27||type===28)&&!m.emissiveMap&&!core?.packed;
     const map=m.map||un.uMap?.value,tex=texture(map),floor=texture(core?.plan?.tex);
     const emit=texture(type===19?m.normalMap:detail?SURFACE3.detail():core?.packed||m.emissiveMap);
     const c=m.color||un.uColor?.value||white,glow=m.emissive||black;

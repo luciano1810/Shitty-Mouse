@@ -2,7 +2,13 @@
 // B1/B2 retail box on its north and west sides, above the deep rail tunnels.
 const newBayRoads=(()=>{
   const basement={left:594,right:644,north:213,south:232,marketSouth:238,garageLeft:621,garageRight:626,garageSouth:249};
-  const plaza=(x,z)=>x>=577&&x<658&&z>=187&&z<249;
+  // 预留大屏前的集散面及通往新湾城东站的窄巷，避免街具重新占道。
+  function plaza(x,z){
+    if(x<577||x>=673||z<183||z>=249)return false;
+    if(z<187)return x>=616&&x<630;
+    if(z>=198&&z<200)return true;
+    return x<(z>=221&&z<239?659:658);
+  }
   // Only the portions of these two streets between their portals went below grade.
   const replaced=(id,x,z)=>id==='st-n7'?x>=545&&x<=674:id==='st-n9'&&z>=143&&z<=268;
   function underground(level,x,z){
@@ -12,30 +18,47 @@ const newBayRoads=(()=>{
     if(z<233)return x>=garageLeft&&x<garageRight;
     return x>=613&&x<643&&z<basement.garageSouth;
   }
-  const plazaY=.038;
-  const pavingAreas=[
-    [577,187,658,203],[577,239,658,247],
-    [577,203,585,239],[654,203,658,213.8],[654,219.2,658,239],
-    [569,212.4,577,220.6],[603.2,173,611.3,187]
+  // East ramp continues on the original grade under the footway. The last
+  // 4.5 m of roof leave a continuous passage between the wing and parapet.
+  const eastMouth=657.5,plazaY=.038;
+  // 铺地外圈沿四个坡口收边，内圈直接接到商场地坪。
+  const pavingRim=[
+    [577,187],[603.2,187],[603.2,173],[611.3,173],[611.3,187],
+    [616,187],[616,183],[630,183],[630,187],[658,187],
+    [658,198],[673,198],[673,200],[658,200],
+    [658,213.8],[eastMouth,213.8],[eastMouth,219.2],[658,219.2],
+    [658,221],[659,221],[659,239],[658,239],[658,247],[577,247],
+    [577,220.6],[569,220.6],[569,212.4],[577,212.4]
   ];
   function paving(x,z){
-    return x>=569&&x<=658&&z>=173&&z<=247&&pavingAreas.some(([l,t,r,b])=>x>=l&&x<=r&&z>=t&&z<=b);
+    if(x<569||x>673||z<173||z>247)return false;
+    // Only vertical edges of this orthogonal outline cross an eastward ray.
+    let odd=false;
+    for(let i=0,j=pavingRim.length-1;i<pavingRim.length;j=i++){
+      const [u,v]=pavingRim[i];
+      if(x<u&&(v>z)!==(pavingRim[j][1]>z))odd=!odd;
+    }
+    return odd&&!newBayShell.inside(x,z);
   }
+  // 两条横向步道分别从树池外侧、橱窗前接入门廊。东侧随外墙收放，
+  // 在盖板和东侧街屋之间连续通行。坡口两侧的人行道只接入各自一侧。
   const walks=[
-    [[578,189],[604,189],[624.5,189],[640,189],[656,189]],
-    [[624.5,202],[624.5,197],[624.5,189],[624.5,185]],
-    [[578,193],[578,201.8],[604,201.8],[609,200.8]],
-    [[656,201.8],[635,201.8],[630,200.8],[624.5,201.8]],
-    [[578,201.8],[578,211],[578,223],[578,246.25],[619.5,246.25]],
-    [[619.5,239.7],[619.5,246.25],[656,246.25],[656,237],[656,222]],
-    [[543,213.1],[568,213.1],[574,213.1],[578,211]],
-    [[543,220.25],[571,220.25],[578,220.25],[578,223]],
+    // 从直播车车尾与咖啡座之间绕过，沿发布台南侧横穿广场。
+    [[578.5,189],[607,189],[610.25,187.8],[614.25,187.8],[618.5,190.4],[624.5,190.4],[631,189],[656,189]],
+    [[624.5,202],[624.5,198.4],[624.5,190.4],[624.5,185]],
+    [[578.5,189],[578.5,199],[591,199],[603,198.6],[612,199.7],[619.5,201]],
+    [[656,189],[656,199],[645,199],[637,197.85],[632,198.15],[627,199.7],[624.5,201]],
+    [[578.5,199],[578.5,211],[578.5,223],[578.5,246.1],[619.5,246.1]],
+    [[619.5,239.7],[619.5,246.1],[656,246.1],[656,236],[657.8,230],[657.8,224],[656,219.9],[656,199]],
+    [[543,213.1],[568,213.1],[574,213.1],[578.5,211]],
+    [[543,220.25],[571,220.25],[578.5,220.25],[578.5,223]],
     [[603.8,140],[603.8,184],[604,189]],
-    [[610.5,140],[610.5,162],[611,184],[611,189]],
-    [[605.22,246.25],[605.54,255],[605.96,269]],
-    [[612.3,246.25],[612.6,258],[613,269]],
-    [[656,201.8],[656,212.85],[674,212.85]],
-    [[656,222],[658,220.1],[674,220.1]]
+    [[610.5,140],[610.5,174],[610.25,184],[610.25,187.8]],
+    [[605.22,246.1],[605.54,255],[605.96,269]],
+    [[612.3,246.1],[612.6,258],[613,269]],
+    [[656,199],[656,212.85],[674,212.85]],
+    [[656,219.9],[658,220.1],[674,220.1]],
+    [[656,199],[672.5,199]]
   ];
   const parked=[
     [614.5,235.5,'sedan','#dee4e8'],[617.5,235.5,'van','#345665'],
@@ -68,11 +91,11 @@ const newBayRoads=(()=>{
   // through aisle. Route the main road around the bend at the T.
   south.splice(-3,1,[605.6,241,-3.6],[608.6,241,-3.6]);
   const routes={'st-n7':east,'st-n9':south,'bay-park':[[608.6,241,-3.6],[613,241,-3.6],[639,241,-3.6]]};
-  const portals=[[545,213.8,569,219.2],[653,213.8,674,219.2],[604.6,143,610,173],[605.9,247,612.1,268]];
-  const cover=[[569,212.3,653,220.7],[603,173,613,247]];
+  const portals=[[545,213.8,569,219.2],[eastMouth,213.8,674,219.2],[604.6,143,610,173],[605.9,247,612.1,268]];
+  const cover=[[569,212.3,eastMouth,220.7],[603,173,613,247]];
   function ramp(x,z,pad=0){
     if(x<545-pad||x>674+pad||z<143-pad||z>268+pad)return false;
-    if(z>=213.8-pad&&z<=219.2+pad&&(x<=569+pad||x>=653-pad))return true;
+    if(z>=213.8-pad&&z<=219.2+pad&&(x<=569+pad||x>=eastMouth-pad))return true;
     if(z<=173+pad)return Math.abs(x-607.3)<=2.7+pad;
     return z>=247-pad&&Math.abs(x-608.6-.8*(z-247)/21)<=2.7+pad;
   }
@@ -81,7 +104,7 @@ const newBayRoads=(()=>{
       x>=569&&x<577&&z>=212&&z<=221||x>=603&&x<=613&&z>=173&&z<187;
   }
   function noFoot(x,z){
-    return ramp(x,z,.44)||x>=585&&x<654&&z>=203&&z<239;
+    return ramp(x,z,.44)||newBayFrontage.inside(x,z);
   }
   function customers(level,x,z){
     // The B1 parking aisle and the tunnel are never shopper destinations.
@@ -120,7 +143,7 @@ const newBayRoads=(()=>{
       const t=Math.min(1,Math.max(0,((x-s.x)*s.dx+(z-s.z)*s.dz)/(s.d*s.d)));
       const a=s.x+t*s.dx,b=s.z+t*s.dz,d=(x-a)**2+(z-b)**2;
       if(d>best)continue;
-      best=d;nearest={id:s.id,x:a,z:b,y:s.h+t*(s.y-s.h),d:Math.sqrt(d),ramp:s.ramp};
+      best=d;nearest={id:s.id,x:a,z:b,y:s.h+t*(s.y-s.h),d:Math.sqrt(d),ramp:s.ramp&&ramp(a,b)};
     }
     return nearest;
   }
@@ -137,6 +160,6 @@ const newBayRoads=(()=>{
     if(!underground&&!ramp(x,z))return null;
     return grade(x,z);
   }
-  return {basement,underground,plazaY,pavingAreas,paving,walks,site,plaza,replaced,noFoot,customers,routes,portals,cover,grade,roadView,network,parked,ground,project,ramp};
+  return {basement,underground,eastMouth,plazaY,pavingRim,paving,walks,site,plaza,replaced,noFoot,customers,routes,portals,cover,grade,roadView,network,parked,ground,project,ramp};
 })();
 if(typeof module!=='undefined')module.exports=newBayRoads;

@@ -45,7 +45,16 @@ function updateNPCs(dt,background=false){
   for (const n of G.npcs){
     dt=pedestrianStep(n,baseDt,G._npcTick,CL3.inView);
     if(dt===null)continue;
-    if(background && (n.dead || n.launched || n.burning || !['walk','cross'].includes(n.state)))continue;
+    // 后台暂停的临时动作和专属任务不能保留已经失效的岗位。
+    const postGoneKind=npcPostBroken(n);
+    if(postGoneKind&&n.post.type!=='patient')npcLosePost(n,postGoneKind,background);
+    if(n.post?.type==='patient'&&(n.dead||n.launched))n.post=null;
+    if(background){
+      if(n.dead||n.launched||n.burning)continue;
+      // 街上撞倒的接团人员由原楼层继续结算起身和逃离，随后照常返回岗位。
+      if(n.state!=='walk'&&n.state!=='cross'&&
+         !((n.state==='downed'||n.state==='flee')&&WorldManager.usesEntry(n,G.inBuilding?.id)))continue;
+    }
     /* ---- 死：躺一会儿，从人行道另一头再来 ---- */
     if (n.dead){
       if (DeliveryRide.bike(n)) DeliveryTraffic.onRiderDisturbed(n);
@@ -90,6 +99,11 @@ function updateNPCs(dt,background=false){
     n.bob += dt * (2 + Math.hypot(n.vx,n.vy)*0.045);
     let stepPX = n.x, stepPY = n.y;
     npcTickEmotion(n,dt);
+    if(n.post?.type==='patient'){
+      if(!n.post.asleep&&n.alarm)npcAlarm(n,dt);
+      if(HospitalCare.patient(n,dt,background))continue;
+      stepPX=n.x;stepPY=n.y;
+    }
     if(DeliveryRide.bike(n)){
       if(n.burning || n.onFire || n.state!=='walk'){
         DeliveryTraffic.onRiderDisturbed(n);
@@ -100,6 +114,7 @@ function updateNPCs(dt,background=false){
       if(!background)npcSlipCheck(n,dt);
       continue;
     }
+    if(n.post?.seat?.sip)n.cup=n.state==='walk'&&n.seatMix>.6&&!n.shiftExit&&n.carries&&!n.dropped;
     if(n.post?.type==='sit' || n.tripT1?.seat || (n.seatMix>0 && !n.rail && !Passengers.riding(n) && !n.eventNpc)){
       if(npcSeatBroken(n)){
         npcLoseSeat(n,background);
@@ -109,8 +124,6 @@ function updateNPCs(dt,background=false){
         n.seatMix=Math.max(0,n.seatMix-6*dt);
       }
     }
-    const postGoneKind=npcPostBroken(n);
-    if(postGoneKind)npcLosePost(n,postGoneKind,background);
     if(n.tripT1&&n.state==='walk'&&!n.burning&&!n.onFire&&!n.launched&&!n.stun&&
        TIDE_PASSENGERS.move(n,dt,background))continue;
     if(n.airportStaff && NpcRoster.mobile(n)){

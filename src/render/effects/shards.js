@@ -78,7 +78,7 @@ const extractShards=(()=>{
     const kind=o.kind||o.type;
     const exhibit=o.family==='dynamic'&&o.group?.children.find(c=>c.userData?.exhibit)?.userData.exhibit;
     const style=exhibit?'exhibit':o.flowerBox?'planterWall':o.stallKind?'canopy':o.marinaService==='wait'?'seat':
-      kind==='shelf'?(o.retail?'marketShelf':'shelf'):
+      kind==='shelf'?(o.teamShop?'steel':o.retail?'marketShelf':'shelf'):
       o.group?.userData?.shardStyle||fixtures.get(o.kind)||fixtures.get(o.type);
     let paint=stock[style]?closestPaint(parts,stock[style]):'';
     if(style==='luggage')paint=['#923f30','#315d66','#ae7137','#46445d'][(o.x*7+o.y*3)&3];

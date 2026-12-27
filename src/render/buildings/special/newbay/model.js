@@ -250,15 +250,17 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
   plate(c,polygon(outline),y-h/2,h,x,z)
  }
  function landscape(){
- for(let s of [-1,1]){
-  for(let i=0;i<4;i++){
-   const {x,z,r}=newBayPlanter(s,i)
-   cyl(indoor?'afab96':shell,x,.01,z,r,.42);cyl(fern,x,.24,z,r-(indoor?.19:.36),.09)
-   tree(x,.28,z,1.36);tree(x+2,.28,z-1,.72)
+  for(const [u,v,r] of newBayGardens.north){
+   const [x,z]=newBayFrame.point(u,v)
+   cyl(shell,x,.19,z,r,.38);cyl(fern,x,.39,z,r-.3,.09)
+   tree(x,.42,z,.64+.28*r)
   }
-  if(!indoor)for(let i=-20;i<=10;i+=6)tree(42*s,0,i,1.12)
-  for(let i=0;i<4;i++)box(wood,8*s,.15,22+2.6*i,1.5,.66,.68)
- }
+  for(const [u,v,w,angle] of newBayGardens.beds){
+   const [x,z]=newBayFrame.point(u,v)
+   box(shell,x,.23,z,w,.46,1.4,angle)
+   box(fern,x,.48,z,w-.3,.09,1.1,angle)
+   tree(x,.53,z,1.05)
+  }
  }
  function envelope(){
  layer('陶板外墙与北门廊',35,null,7)
@@ -278,31 +280,15 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
    return [x+t*cos(angle)+.32*off*sin(angle),y+h*(.31+.41*v),z-t*sin(angle)+.32*off*cos(angle)]
   },false,indoor?.085/.83:0)
  }
- // Sweep from the north door around each side to the south lobby.
- // t is the distance along the storefront, in metres.
- function perimeter(s,t,off=0){
-  let a=3*PI
-  if(t<19)return [s*(9+t),18+off,0,1]
-  if(t<19+a){
-   let v=(t-19)/6
-   return [s*(28+(6+off)*sin(v)),12+(6+off)*cos(v),s*sin(v),cos(v)]
-  }
-  if(t<43+a)return [s*(34+off),12-(t-19-a),s,0]
-  if(t<43+2*a){
-   let v=(t-43-a)/6
-   return [s*(28+(6+off)*cos(v)),-12-(6+off)*sin(v),s*cos(v),-sin(v)]
-  }
-  return [s*(28-(t-43-2*a)),-18-off,0,-1]
- }
- const run=64+6*PI
+ const {perimeter,run,segments,plinth}=newBayFrontage
  for(let s of [-1,1]){
   function skinAt(t,d,y){let [x,z]=perimeter(s,t,d);return [x,y,z]}
   // Stone plinth, continuous ivory cladding and recessed shop bays.
   const strip=(c,bottom,top,depth)=>band(c,(q,u,v)=>{
    const t=s<0?q:run-q
    return skinAt(t,-.42+u*(depth+.42),bottom+(top-bottom)*v)
-  },0,run,144)
-  strip('b5a694',0,.82,.26)
+  },0,run,segments)
+  strip('b5a694',0,.82,plinth)
   if(indoor){
    // Close the service gap behind the swept wall. The inset structural
    // floor stops at the collision liner, up to four metres from the tile.
@@ -327,17 +313,6 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
    let x=s*(12.55+j*5.91)
    box(warm,x,2.52,17.92,3.92,.1,.1)
   }
-  // Garden seating along the south frontage and station portals at both ends.
-  for(let x of [12,20,28]){
-   deck(sand,s*x,-23,.26,6.4,3.25,.52,1.52)
-   deck(fern,s*x,-23,.56,5.7,2.55,.14,1.22)
-   tree(s*x,-.1,-23,1.2)
-   box(wood,s*x,.43,-20.86,4.8,.42,.72)
-  }
-  if(!indoor)for(let z of [-9,-3,10]){
-   deck(wood,s*39,z,.32,2.4,4.4,.56,1.16)
-   deck(fern,s*39,z,.71,1.82,3.75,.24,.89)
-  }
   deck(shell,s*23.1,0,10.25,23.8,37.8,.43,6.8)
   for(let z of [-3.4,4.5,12.4])box(ink,s*32.15,13.18,z,1,5.66,.42)
   box(bronze,s*32.15,15.52,4.5,1.15,.38,16.4)
@@ -354,10 +329,14 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
   const trim=indoor?2.16:0
   wall(0,s*(indoor?17.85:17),w,6.4,4.02)
   for(const [x,z,width,h,d] of piers){
-   if(!indoor||d<1){box(d<1?sand:umber,x,h/2,s*z,width,h,d);continue}
+   if(!indoor){box(d<1?sand:umber,x,h/2,s*z,width,h,d);continue}
+   // Straight jambs share the clear opening on both sides of the threshold.
+   const jamb=new T.BoxGeometry(width,d<1?h:3.48,d)
+   jamb.userData.interlock=true
+   mesh(jamb,d<1?sand:umber,x,d<1?h/2:1.74,s*z)
+   if(d<1)continue
    // The deep pier ends in the first slab. Only the exterior part
    // continues to the canopy, beyond the finished second-storey wall.
-   box(umber,x,1.74,s*z,width,3.48,d)
    const outer=z+d/2,inner=17.85
    box(umber,x,(3.48+h)/2,s*(outer+inner)/2,width,h-3.48,outer-inner)
   }
@@ -508,7 +487,7 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
   }
   if(!l)sign('站内换乘',5,y+3,14.6,6.8,1.6)
   else if(!indoor)box(clear,6.95,y+1.68,14.6,16.9,3.35,3.3)
-  ring(aqua,y+.045,.025,9.7,5.6,.24,.24)
+  if(!indoor)ring(aqua,y+.045,.025,9.7,5.6,.24,.24)
   if(l){
    const {rx,rz,top}=newBayAtrium
    ring(clear,y+.05,top-.12,rx,rz,.09,.09)
@@ -519,7 +498,7 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
     const a=tau*i/36
     cyl(ink,(rx+.05)*cos(a),y+top/2,(rz+.05)*sin(a),.038,top-.06)
    }
-  }else{
+  }else if(!indoor){
    const {seat,seatTop,soil,soilTop}=newBayTree
    cyl(aqua,0,.14,0,4.6,.28)
    cyl(wood,0,seatTop-.09,0,seat,.18)
@@ -591,10 +570,10 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
    }
   }
 
-  if(l===1)for(let x of [-6,0,6]){cyl(aqua,x,y+.4,11,.94,.8);mesh(new T.OctahedronGeometry(1.06),copper,x,y+1.86,11)}
+  if(!indoor&&l===1)for(let x of [-6,0,6]){cyl(aqua,x,y+.4,11,.94,.8);mesh(new T.OctahedronGeometry(1.06),copper,x,y+1.86,11)}
 
-  if(l===2)for(let x of [-9,-4.5,0,4.5,9])table(x,y,10.3)
-  sign(['北门 · 大屏广场','艺术展台','共享餐桌'][l],-6,y+2.9,14,7,1.5)
+  if(!indoor&&l===2)for(let x of [-9,-4.5,0,4.5,9])table(x,y,10.3)
+  if(!indoor)sign(['北门 · 大屏广场','艺术展台','共享餐桌'][l],-6,y+2.9,14,7,1.5)
   sign('客梯',-4.5,y+3.72,-8.4,4,1.45)
  }
  }
@@ -635,7 +614,7 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
    }
   }
   if(!indoor)for(let x=-22;x<=22;x+=4)if(!i||Math.abs(x)>4)box(ink,x,y+1.7,-3.26,.14,3.4,.15)
-  for(let x of [-19,-13,8,14,20])table(x,y,indoor?-5.2:-8)
+  if(!indoor)for(let x of [-19,-13,8,14,20])table(x,y,-8)
   if(i&&!indoor){
    box(shell,0,y-.15,-3.07,6,.3,.7)
    for(let x of [-2,0,2])box(aqua,x,y+.53,-4.2,.33,1.06,1.68)
@@ -667,7 +646,7 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
      box(shell,x,y+2.7,5.1,5.55,.18,4)
      sign(label,x,y+3.1,5,4.5,1.6)
     }
-    if(i&&s<0)table(x,y,indoor?-2:-3)
+    if(i&&s<0){if(!indoor)table(x,y,-3)}
     else for(let z of [-4,-1]){
      if(stockShelf)stockShelf(x,y,z,!!i)
      else box(wood,x,y+.63,z,3.5,1.26,1.12)

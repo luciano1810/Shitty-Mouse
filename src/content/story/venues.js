@@ -52,7 +52,7 @@ const StoryVenue=(()=>{
     const x=x0+w*(elevator?.x>x0+w*.5?u:1-u);
     const z=y0+h*(elevator?.y>y0+h*.5?v:1-v);
     // 美术馆、导播室和董事会的背板比任务中心宽，给两侧立柱和前排观众预留空间。
-    if(site.id?.startsWith('bld-sail-city-')||site.id==='bld-civic-park-120'){
+    if(site.id?.startsWith('bld-sail-city-')){
       const shafts=[plan.stairs,plan.arrivalStairs,elevator,a&&{...a,gx:a.x,gy:a.y}].filter(Boolean);
       let best,score=Infinity;
       for(let j=2;j<h-2;j++)for(let i=3;i<w-2;i++){

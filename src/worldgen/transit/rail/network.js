@@ -8,7 +8,8 @@ function railNetwork({region, east, south, oldX, oldZ, bridges, projected, align
   // 净宽沿用双线道床，两侧的挡墙和护栏都落在开口之外。
   const railCut={x0:44,x1:72,z0:106,z1:112,guard:.59,wall:.28};
   // 地面站的端面、外墙和引道与渲染共用尺寸。楼梯、站台内侧另用站内坐标。
-  var railSection=Object.freeze({half:region?region.terminal.stationHalf:19,lip:.024,wall:7.77,wallWidth:.24,bedWidth:5.85,retainingHeight:3});
+  var railSection=Object.freeze({half:region?region.terminal.stationHalf:19,lip:.024,wall:7.77,wallWidth:.24,
+    bedWidth:5.85,bedDepth:.8,fenceHeight:1.31,retainingHeight:3});
   (function transitNetwork(){
     var coast=[];
     islandSpine.forEach(function(h){

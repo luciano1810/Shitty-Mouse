@@ -50,10 +50,16 @@ function roadRibbons(city,plan,decks,palette,batches,strips){
         [Ra.x, baseA, Ra.z], [Rb.x, baseB, Rb.z], [Lb.x, baseB, Lb.z], [La.x, baseA, La.z], [-up[0],-up[1],-up[2]],
         [start,-hwA/4,end,-hwB/4,end,hwB/4,start,hwA/4], concCol, midX, midZ);
     }
+    // 分叉处只封分流岛的断面。沥青和行车面在两条出口保持同高。
+    if(h.divider){
+      const p=s.at(-1),[a,b]=h.divider.map(d=>plan.edgePoint(p,d));
+      addBridgeQuad('walk',[a.x,p.y-DECK_T,a.z],[a.x,p.y,a.z],[b.x,p.y,b.z],[b.x,p.y-DECK_T,b.z],
+        [p.tx,0,p.tz],[0,0,0,1,1,1,1,0],concCol,p.x,p.z);
+    }
   }
 
   function mergeRaise(h,p){
-    if(!h.oneWay||h.id==='fy-dep')return 0;
+    if(!h.oneWay||h.id==='fy-dep'||h.id==='fy-curb-link'&&p.y===h.deckY)return 0;
     if((h.id==='fy-dep-in'||h.id==='fy-dep-out')&&city.site.local(p.x,p.z)[1]>-36)return 0;
     return barrierOpening(h,p.x,p.y,p.z) ? .006 : 0;
   }
@@ -98,6 +104,19 @@ function roadRibbons(city,plan,decks,palette,batches,strips){
     const w = (h.samples[0].full+h.samples.at(-1).full)/2;
     for(const side of [-1,1]){
       addBridgeLine(h,0,.11,WHITE,0,0,full=>side*(full/2-.31),true);
+    }
+    if(h.divider){
+      const [a,b]=h.divider,mid=(a+b)/2;
+      for(let i=h.samples.length-2;i>=0;i--){
+        const p=h.samples[i],q=h.samples[i+1];
+        if(h.length-h.cum[i]>8)break;
+        const edge=(j,side)=>plan.edgePoint(h.samples[j],mid+side*((b-a)/2+.18)*(1-(h.length-h.cum[j])/8));
+        for(const side of [-1,1]){
+          const u=edge(i,side),v=edge(i+1,side),at=(s,t,d)=>[s.x+d*t.nx,s.y+PAINT_LIFT,s.z+d*t.nz];
+          addBridgeQuad('mark',at(u,p,-.055),at(u,p,.055),at(v,q,.055),at(v,q,-.055),
+            [0,1,0],[0,0,1,0,1,1,0,1],WHITE,p.x,p.z,h);
+        }
+      }
     }
     if (h.oneWay) return;
     if (h.kind === 'ramp' && w < 6.5) {

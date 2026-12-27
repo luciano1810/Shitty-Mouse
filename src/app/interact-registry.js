@@ -42,8 +42,9 @@ const Interactions=(()=>{
     return t&&{...projected(t,t.anchor),spot:{x:t.x,y:t.y},reach:true};
   }
   function choose(){
-    if(TIDE_RUNAWAY.active()||TIDE_ISLES.locked()||BusRide.active())return null;
+    if(TIDE_RUNAWAY.active()||TIDE_ISLES.locked())return null;
     const bus=BusRide.offer();
+    if(BusRide.active())return exclusive(bus);
     const roof=ROOFS3.entry();
     if(rat.deck?.roof||roof)return exclusive(roof||ROOFS3.offer());
     if(TideSewer.active())return exclusive(TideSewer.offer());
@@ -89,7 +90,7 @@ const Interactions=(()=>{
     if(t.kind==='ebike')return !r.retired&&!r.crashed;
     if(t.kind==='item')return ItemStore.usable(r)&&G.items.includes(r);
     if(t.kind==='source')return ItemStore.searchable(r);
-    if(t.kind==='npc')return !r.rail&&G.npcs.includes(r);
+    if(t.kind==='npc')return !r.rail&&WorldManager.contactNpcs().includes(r);
     if(t.kind==='loose')return r?.scope===WorldManager.layer();
     if(t.kind==='carSabotage'){
       if(!rat.underCar)return false;
@@ -97,7 +98,8 @@ const Interactions=(()=>{
       return !!r&&!r.obj?.broken;
     }
     if(t.kind==='roofEntry')return !!r&&!CITYBREACH.ruined(r.id)&&!!ROOFS3.hatch(r);
-    if(t.kind==='roofAction')return !!rat.deck?.roof&&!!r&&BuildingDamage.roofFixture(rat.deck.roof,r);
+    if(t.kind==='roofView')return r===G.inBuilding&&ROOFS3.entry()?.kind==='roofView';
+    if(t.kind==='roofAction')return r?.hospital?ROOFS3.entry()?.ref.key===r.key:!!rat.deck?.roof&&!!r&&BuildingDamage.roofFixture(rat.deck.roof,r);
     if(t.kind==='building'||t.kind==='exit'||t.kind==='elevator')return !CITYBREACH.ruined(r?.building?.id);
     if(t.kind==='street')return !r?.machine?.broken&&!r?.column?.broken&&!r?.owner?.broken;
     if(t.kind==='marinaService'||t.kind==='airportService')return !r?.owner?.broken&&!r?.owner?._hidden;
@@ -125,7 +127,7 @@ const Interactions=(()=>{
       focus=null;
       return scan();
     }
-    if(BAYRAIL.active()||tick%3===0||!focus||space!==G.inBuilding||
+    if(BusRide.active()||BAYRAIL.active()||tick%3===0||!focus||space!==G.inBuilding||
        level!==(G.inBuilding?.level??G.floor)||!valid(focus.t))return scan();
     focus.screen=view.projectAnchor(focus.anchor);
     return focus;
@@ -166,6 +168,7 @@ const Interactions=(()=>{
   register(['carSabotage'],{scan:()=>TrafficContact.underCarOffer(),priority:20,force:true,
     use:t=>TrafficContact.sabotageUnderCar(t.ref)});
   register(['roofEntry'],{use:t=>ROOFS3.visit(t.ref)});
+  register(['roofView'],{use:t=>ROOFS3.toggleView(t)});
   register(['roofAction'],{use:t=>ROOFS3.use(t)});
   register(['hole'],{use:t=>Burrow.interact(t,PlayInput.movement(0))});
   register(['loose'],{use:t=>animated(t,'item',a=>TideDynamics.kick(a.ref))});

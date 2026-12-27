@@ -8,12 +8,51 @@ function tideMap(){
   const c=CITY3D,round=n=>Math.round(n*100)/100;
   function path(points){return points.map(p=>[round(p.x??p[0]),round(p.z??p.y??p[1])]);}
   const footprints=c.allBuildings.filter(b=>!b.airport&&!b.marina&&!b.newBay&&!b.wanxinli).map(b=>[b.x0,b.y0,b.w??b.x1-b.x0+1,b.d??b.y1-b.y0+1,
-    b.complex?3:b.landmark?2:b.infill?0:1,b.name,b.entrance?.x+.5,b.entrance?.y+.5,b.id,b.kind,
+    b.complex?3:b.landmark?2:b.infill?0:1,b.name,b.policeStation?PolicePlan.entry.cx:b.entrance?.x+.5,b.entrance?.y+.5,b.id,b.kind,
     (b.district==='commercial'&&b.infill||b.fringe&&b.marketShop)?b.entrance?.dir:null,
     b.floors?.length||1,b.district]);
-  const jinghu={id:JinghuSite.stadium,lower:path(JinghuForm.lower),east:path(JinghuForm.hall),
+  // Keep the parcel in the picking index. The map draws the lobby's actual
+  // oval and routes to the public east door, independently of the bus stops.
+  const exhibit=c.getBuilding(PlanningHall.id);
+  const planningHall={id:exhibit.id,name:exhibit.name,lot:[exhibit.x0,exhibit.y0,exhibit.w,exhibit.d],
+    south:[exhibit.entrance.x+.5,exhibit.entrance.y+.5]};
+  const station=c.getBuilding(PolicePlan.id);
+  const policeStation={id:station.id,name:station.name,lot:[station.x0,station.y0,station.w,station.d],
+    south:[PolicePlan.entry.cx,station.entrance.y+.5],base:path(station.footprint),
+    upper:path(PolicePlan.contour(1)),watch:path(PolicePlan.contour(3))};
+  const hospital=[HospitalPlan.id,HospitalPlan.wing].map(id=>{
+    const b=c.getBuilding(id),w=b.hospitalWest;
+    const outline=r=>path(HospitalPlan.path(r,0,12,1).map(([x,z])=>[HospitalPlan.cx+x,HospitalPlan.cz+z]));
+    return {id,name:b.name,west:w,lot:[b.x0,b.y0,b.w,b.d],north:[b.entrance.x+.5,b.entrance.y+.5],
+      base:outline(w?HospitalPlan.west:HospitalPlan.east),upper:outline(HospitalPlan.boundary(w,w?HospitalPlan.gardenLevel:9))};
+  });
+  const hall=c.getBuilding(MuseumPlan.id);
+  const museum={id:hall.id,name:hall.name,lot:[hall.x0,hall.y0,hall.w,hall.d],
+    north:[hall.entrance.x+.5,hall.entrance.y+.5],
+    base:path(MuseumPlan.ring.filter((_,i)=>i%4===0).map(([x,z])=>[x+MuseumPlan.cx,z+MuseumPlan.cz]))};
+  const tower=c.getBuilding(TVTowerPlan.id);
+  const tvTower={id:tower.id,name:tower.name,lot:[tower.x0,tower.y0,tower.w,tower.d],
+    east:[tower.entrance.x+.5,tower.entrance.y+.5],
+    base:path(TVTowerPlan.contour(0)),roofRadius:TVTowerPlan.roofRadius};
+  const stadium=c.getBuilding(JinghuSite.stadium),music=c.getBuilding(JinghuSite.music);
+  const {busDoor,halfWidth,count,eastStart,eastBays,rim,world,arc,shoulder}=JinghuForm;
+  // 隔一道取一根屋架。跨街的东翼从看台外沿延伸到停车楼，共用实景的转角和分格。
+  const ribs=[];
+  for(let i=0;i<count;i+=2){
+    const j=eastStart-i,[u,,v]=rim(j,24.25,15.46,4.34,0);
+    const rib=[world(u,v),arc(j,12.86)];
+    if(i<=eastBays)rib.push(shoulder(i,true));
+    ribs.push(path(rib));
+  }
+  const {parts,pool}=musicHallDefinition.terrace;
+  const jinghu={id:stadium.id,name:stadium.name,south:[stadium.entrance.x+.5,stadium.entrance.y+.5],
+    music:{id:music.id,name:music.name,lot:[music.x0,music.y0,music.w,music.d],
+      north:[music.entrance.x+.5,music.entrance.y+.5],terrace:{parts,pool}},
+    ribs,lower:path(JinghuForm.lower),east:path(JinghuForm.hall),
+    teamGate:[JinghuForm.squadDoor.x,JinghuForm.squadDoor.z+.5],
+    busGate:[busDoor.x+.5,(busDoor.z0+busDoor.z1)*.5],
     outline:path(JinghuForm.outline),bowl:path(JinghuForm.bowl),
-    pitch:path([[-22,-14],[22,-14],[22,14],[-22,14]].map(pt=>JinghuForm.world(...pt)))};
+    pitch:path([[-22,-halfWidth],[22,-halfWidth],[22,halfWidth],[-22,halfWidth]].map(pt=>JinghuForm.world(...pt)))};
   // The same plots are used by the map, the stall inventory and the 3D
   // scene. Do not paint the whole block just because its centre is empty.
   const plots=[],marketGates=[];
@@ -27,7 +66,8 @@ function tideMap(){
       f.theme==='grass'||kind==='communitygarden'?4:kind==='plaza'||kind==='courtyard'?5:
       kind==='parking'||kind==='busterminal'?6:0;
     if(!type)continue;
-    plots.push([f.x0,f.y0,f.w,f.h,type]);
+    if(f.spans)for(const span of f.spans)plots.push([...span,type]);
+    else plots.push([f.x0,f.y0,f.w,f.h,type]);
     if(f.marketEntry&&type===1)marketGates.push([f.x0,f.y0,f.w,f.h,...f.marketEntry,f.label]);
   }
   const base=MAP[0]?.objs||[];
@@ -37,10 +77,11 @@ function tideMap(){
   // remains selectable, including the combined R/G deck over the B tunnel.
   const services=new Map();
   for(const line of c.railways)for(const s of line.stations)services.set(s.id,line.id);
-  // 独立街口不计作新站。按真实闸外步道、井前平台和街面落点绘制。
+  // 站心用于定位站房，地图沿外墙裁剪通道。实际步道从闸外开口延伸到井前平台和街面。
   const stationExits=c.stationIndex.entries.filter(e=>e.branch).map(entry=>{
+    const hub=c.stationIndex.hubOf(entry);
     const x=entry.entrance.x+.5,z=entry.entrance.y+.5;
-    return {x,z,name:entry.name,label:entry.label,color:StationEntry.jinghu[entry.branch].color,
+    return {x,z,hub:[hub.x,hub.z],name:entry.name,label:entry.label,color:StationEntry.jinghu[entry.branch].color,
       path:path([...entry.route,c.entryPoint(entry,entry.face*2.8,2.24),c.entryPoint(entry,0,2.24),[x,z]])};
   });
   // Follow the same curved station edges as BAYRAIL, including both end walls.
@@ -81,7 +122,7 @@ function tideMap(){
     walks:[[[m.streetX,598],[m.streetX,m.streetZ]],
       [[1248,610],[1248,679.5],[1331,679.5],[1331,632.8],[1318,632.8],[1318,610]]]};
   return JSON.stringify({bus:busMapData(CL3.busNetwork(),path),
-    trees:path(CP3.items.filter(it=>it.type==='tree')),cols:c.COLS,rows:c.ROWS,plots,marketGates,wanxinli,jinghu,marina,newBay:bayLandmark(c.getBuilding('xinwancheng'),path),screen:TideBoard.site(),
+    trees:path(CP3.items.filter(it=>it.type==='tree')),cols:c.COLS,rows:c.ROWS,plots,marketGates,wanxinli,jinghu,hospital,tvTower,museum,policeStation,planningHall,marina,newBay:bayLandmark(c.getBuilding('xinwancheng'),path),screen:TideBoard.site(),
     // 全图只标三块主要陆地，放大后再读下方的行政区名。
     mapLabels:[['mainland',244,183],['sail',618,185],['cape',312,501]].map(([id,u,v])=>
       [c.site.x(u),c.site.z(v),c.landforms.find(land=>land.id===id).name]),
@@ -107,11 +148,113 @@ function tideMap(){
       h.id==='marina'?m.streetX:h.entrance.x+.5,h.id==='marina'?m.streetZ-.5:h.entrance.y+.5,sites(h)])});
 }
 
+// 车站和老城室内共用世界坐标，不属于 CITYGAME 的独立楼层。
+// 小地图按当前空间切换，全城导航仍使用原有建筑和车站入口。
+function miniFloor(rail,building){
+  const shapes=[];
+  const world=(x,z)=>({x,z});
+  function box(kind,x0,z0,x1,z1,point=world){
+    const corners=[point(x0,z0),point(x1,z0),point(x1,z1),point(x0,z1)];
+    shapes.push([kind,corners.map(p=>[p.x,p.z])]);
+  }
+  if(building){
+    const {x0,x1,z0,z1}=building,{grid,objs}=MAP[G.floor];
+    box('floor',x0,z0,x1,z1);
+    for(let z=z0;z<z1;z++){
+      const row=grid[z];
+      for(let x=x0;x<x1;){
+        const start=x,ch=row[x++];
+        while(x<x1&&row[x]===ch)x++;
+        if(ch==='#'||ch==='V')box('wall',start,z,x,z+1);
+        else if(ch==='X')box('fixture',start,z,x,z+1);
+      }
+    }
+    for(const o of objs){
+      if(o.broken||o.x<x0||o.x>=x1||o.y<z0||o.y>=z1)continue;
+      if(o.kind==='stairs'||o.kind==='escalator')
+        box('stairs',o.x,o.y,Math.min(o.x+(o.w||1),x1),Math.min(o.y+(o.h||1),z1));
+    }
+    return {label:(G.floor+1)+'F',shapes};
+  }
+
+  const {physical,hubOf,lineOf}=CITY3D.stationIndex;
+  const st=physical(rail.st),hub=rail.entry||hubOf(st);
+  const mode=rail.bayOrigin||rail.mode;
+  const platform=mode==='platform'||mode==='trackSteps';
+  const hall=mode==='hall'||mode==='stairs'||
+    mode==='lobby'&&!rail.entry&&hub.accessLevels[rail.level]?.id===st.id;
+  const entry=(a,b)=>CITY3D.entryPoint(hub,a,b);
+  const {bottom,outer}=StationEntry;
+  if(!platform){
+    box('floor',-1.55,-1.55,3,outer,entry);
+    box('stairs',-1.36,bottom,1.36,outer,entry);
+    box('lift',-1,-1,1,1,entry);
+  }
+  if(!hall&&!platform){
+    if(rail.entry){
+      const rows=StationEntry.branchRows(rail.entry);
+      const points=rows.map(r=>r.at(-r.r)).concat(rows.reverse().map(r=>r.at(r.r)));
+      shapes.push(['floor',points.map(p=>[p.x,p.z])]);
+    }
+    return {label:hub.name+' · '+(mode==='lift'?'电梯':mode==='flight'?'楼梯':'出入口'),shapes};
+  }
+
+  const line=lineOf(st),point=(u,v)=>line.at(st.s+u,v);
+  const {half,wall}=CITY3D.railSection,{platformEdge}=RailSection.profile;
+  const {start,end,stairV,stringer,islandEdge}=RailSection.station;
+  // 在弯站沿真实里程取样，站厅、站台和换乘梯都保持北向上。
+  function strip(kind,lo,hi,left,right){
+    const path=[];
+    const n=Math.ceil((hi-lo)/2);
+    for(const side of [-1,1])for(let i=0;i<=n;i++){
+      const p=point(lo+(hi-lo)*(side<0?i:n-i)/n,side<0?left:right);
+      path.push([p.x,p.z]);
+    }
+    shapes.push([kind,path]);
+  }
+  if(platform){
+    strip('track',-half,half,-wall,wall);
+    if(st.island)strip('floor',-half,half,-islandEdge,islandEdge);
+    else for(const side of [-1,1])strip('floor',-half,half,side*platformEdge,side*wall);
+  }else{
+    strip('floor',st.hallLeft,st.hallRight,-wall,wall);
+    const door=point(st.exitOffset,st.side*6.74);
+    const dx=door.x-hub.shaft.x,dz=door.z-hub.shaft.z,len=Math.hypot(dx,dz);
+    box('exit',1.5,-1.1,len,1.1,(a,b)=>world(hub.shaft.x+(a*dx-b*dz)/len,hub.shaft.z+(a*dz+b*dx)/len));
+    for(const gate of st.gates)box('fixture',gate.u-.25,gate.posts[0],gate.u+.25,gate.posts.at(-1),point);
+    if(st.island){
+      const gate=StationEntry.bayDoor(st.id);
+      box('exit',gate.x0,st.z+(st.underground?st.hallRight:wall-.45),gate.x1,gate.z);
+    }
+  }
+  if(st.island){
+    box('stairs',-end,-stringer,st.hallLeft,stringer,point);
+    box('lift',st.bayU-1.36,-1.36,st.bayU+1.36,1.36,point);
+  }else for(const v of [-stairV,stairV])box('stairs',start,v-stringer,end,v+stringer,point);
+  const level=st.island?(st.underground?(platform?'B4':'B3'):(platform?'4F':'5F'))+'  ':'';
+  return {label:level+line.name+(platform?'站台':'站厅'),shapes};
+}
+
+function miniSnapshot(ui){
+  const rail=Tide.railState(),x=rat.x/TILE,z=rat.y/TILE;
+  const station=rail?.st&&rail.mode!=='train'&&rail.mode!=='track';
+  const building=!rail&&!G.inBuilding&&!rat.deck&&!G.inHole&&!TideSewer.active()&&
+    Number.isFinite(W3.ceilingAt(x,z,G.floor))&&W3.roofAt(x,z)?.b;
+  const key=station?[rail.st.id,rail.entry?.id,rail.mode,rail.bayOrigin,rail.level].join(':'):
+    building?building.id+':'+G.floor:null;
+  if(key===Tide.miniKey&&(!building||ui.dirty===Tide.roomSerial))return;
+  ui.miniPlan=key?miniFloor(rail,building):null;
+  Tide.miniKey=key;
+}
+
 function citySnapshot(presentMap,p){
   const ui=CITYUI.state();
   ui.emptyStands=TIDE_STRUCTURE.emptyStands();
   ui.missingBridges=TIDE_STRUCTURE.missingBridges();
-  if(presentMap&&Tide.roomSerial!==ui.dirty){ui.room=CITYUI.room();Tide.roomSerial=ui.dirty;}
+  if(presentMap){
+    miniSnapshot(ui);
+    if(Tide.roomSerial!==ui.dirty){ui.room=CITYUI.room();Tide.roomSerial=ui.dirty;}
+  }
   if(presentMap&&Tide.sentDamage!==Tide.damageSerial){
     ui.ruins=CITY3D.allBuildings.filter(b=>CITYBREACH.ruined(b.id)).map(b=>b.id);
     ui.damaged=StructuralDamage.mapSections();

@@ -355,6 +355,36 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     const du = u1 - u0, dv = v1 - v0, len = Math.hypot(du, dv);
     if (len < 0.2) return;
     const th = Math.atan2(dv, du), cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+    if(batch.plot.f.kind==='playground'){
+      const {pad,lathe,solid,point}=kit.model(cu,cv,th);
+      const post=kit.finish('#2f656a','metal'),cap=kit.finish('#ffbf51','plastic');
+      const timber=kit.finish('#d29760','wood'),light=kit.finish('#efcc93','wood');
+      const n=Math.max(1,Math.round(len/1.44)),span=len/n;
+      // 实木竖条的净距小于最小角色直径。每个连续区间仅登记一块栏面，门口不跨接。
+      solid(0,.081,0,len,h-.132,.07);
+      pad(timber,0,.122,0,len,.083,.078,.013,false);
+      pad(light,0,h-.087,0,len,.082,.085,.014,false);
+      for(let i=0;i<=n;i++){
+        const x=i*span-len*.5;
+        pad(post,x,h*.5,0,.112,h,.112,.012);
+        lathe(cap,x,0,[[h-.035,.076],[h+.002,.076],[h+.046,.048],[h+.054,.021]],8);
+        if(i===n)continue;
+        const count=Math.max(1,Math.ceil((span-.12)/.206));
+        for(let j=0;j<count;j++){
+          const a=x+.061+(j+.5)*(span-.122)/count;
+          const w=Math.min(.058,(span-.122)/count*.32),B=batch.detail.solid;
+          const col=(i+j)%2?timber:light;
+          for(const t of [-1,1]){
+            const k=t*w;
+            quad(B,point(a-k,.16,t*.026),point(a+k,.16,t*.026),
+              point(a+k,h-.122,t*.026),point(a-k,h-.122,t*.026),col);
+            quad(B,point(a+k,.16,t*.026),point(a+k,.16,-t*.026),
+              point(a+k,h-.122,-t*.026),point(a+k,h-.122,t*.026),shade(col,.67));
+          }
+        }
+      }
+      return;
+    }
     const col = C(opt.col || PAL.woodB);
     rotBoxL(cu, cv, len, 0.055, h * 0.55, 0.055, th, col);
     rotBoxL(cu, cv, len, 0.045, h * 0.88, 0.045, th, shade(col, 1.06));
@@ -375,6 +405,8 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     const post = C(PAL.metalD);
     rotBoxL(cu, cv, len, 0.07, h - 0.06, 0.07, th, post);
     rotBoxL(cu, cv, len, 0.06, 0.12, 0.06, th, post);
+    // 顶杆和底杆之间的金属网同样参与身体、相机与冲撞判定。
+    kit.model(cu,cv,th).solid(0,.167,0,len,h-.167,.036,false,false);
     /* 网片：双面半透明深色 */
     const a=[WX(u0,v0),WZ(u0,v0)],b=[WX(u1,v1),WZ(u1,v1)];
     quad(batch.detail.mesh, [a[0], 0.18, a[1]], [a[0], h, a[1]], [b[0], h, b[1]], [b[0], 0.18, b[1]], [0.18, 0.24, 0.28]);
@@ -891,20 +923,15 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
   }
   /* 竖立圆环（车轮）：沿 dir 的垂直平面内、以 across 为法线 */
   function vRing(cu, cv, dirX, dirZ, r0, r1, y, col) {
-    const cx = WX(cu, cv), cz = WZ(cu, cv);
-    if(batch.plot.t)[dirX,dirZ]=[dirZ,dirX];
-    const yc = y + r0;
-    const seg = 8;
-    for (let i = 0; i < seg; i++) {
-      const a0 = i / seg * TAU, a1 = (i + 1) / seg * TAU;
-      const p0 = [cx + dirX * Math.cos(a0) * r0, yc + Math.sin(a0) * r0, cz + dirZ * Math.cos(a0) * r0];
-      const p1 = [cx + dirX * Math.cos(a1) * r0, yc + Math.sin(a1) * r0, cz + dirZ * Math.cos(a1) * r0];
-      const p2 = [cx + dirX * Math.cos(a1) * r1, yc + Math.sin(a1) * r1, cz + dirZ * Math.cos(a1) * r1];
-      const p3 = [cx + dirX * Math.cos(a0) * r1, yc + Math.sin(a0) * r1, cz + dirZ * Math.cos(a0) * r1];
-      quad(batch.detail.solid, p0, p1, p2, p3, i % 2 ? shade(col, 0.9) : col);
+    const r=(r0+r1)/2,t=(r0-r1)/2,path=[];
+    for(let i=0;i<=16;i++){
+      const a=TAU*i/16;
+      path.push([r*Math.cos(a),y+r0+r*Math.sin(a),0]);
     }
+    kit.model(cu,cv,Math.atan2(dirZ,dirX)).rail(col,t,path,8);
   }
   // 在进入合批绘制器之前保留每个独立物件的身份。
+  vRing=CITYPARTS.wrap('park','ring',vRing);
   treeAt=CITYPARTS.wrap('park','tree',treeAt);
   shrubAt=CITYPARTS.wrap('park','shrub',shrubAt);
   flowersAt=CITYPARTS.wrap('park','flowers',flowersAt);

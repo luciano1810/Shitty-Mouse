@@ -44,7 +44,7 @@ const ScriptedTraffic=(()=>{
     WorldManager.removeVehicle(c);
   }
   const boxes=[];
-  function separate(c,p){
+  function separate(c,p,playerHere){
     if(c.rest)VehicleSupport.wreckParts(c,boxes);
     else{
       boxes.length=1;
@@ -58,7 +58,7 @@ const ScriptedTraffic=(()=>{
       const x=a.x+hit.x*hit.depth*TILE,y=a.y+hit.z*hit.depth*TILE;
       if(!CONTACT3.blocked(x,y,10,0,a===rat ? .34 : 1.65,c)){a.x=x;a.y=y;}
     }
-    if(!rat.deck&&!rat.ride&&rat.jumpY<.95)push(rat,.15);
+    if(playerHere&&!rat.deck&&!rat.ride&&rat.jumpY<.95)push(rat,.15);
     roadActors(c,a=>push(a,.33));
   }
   function patrol(c,dt){
@@ -95,7 +95,7 @@ const ScriptedTraffic=(()=>{
       Response3.crash(c);
     }
   }
-  function place(c,model,dt){
+  function place(c,model,dt,playerHere=true){
     if(c.tow||c.towed)return;
     if(c.crashed){
       CL3.endTrip(c);
@@ -124,7 +124,7 @@ const ScriptedTraffic=(()=>{
     }
     const p=c.rest||VehicleSupport.story(c);
     ImpactModels.place(model,p);
-    if(!c.launched&&c.state!=='wrecked')separate(c,p);
+    if(!c.launched&&c.state!=='wrecked')separate(c,p,playerHere);
   }
-  return {enter,remove,drive,patrol,topple,place};
+  return {enter,remove,drive,patrol,topple,place,roadActors};
 })();

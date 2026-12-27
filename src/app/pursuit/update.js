@@ -64,7 +64,9 @@ const PURSUIT=(()=>{
     const p=G.pursuit;
     if (!p || G.over || !G.running || !dt) return;
     PursuitRegions.begin(p);
+    const call=p.response;
     updateUnits(p,dt,walkable);
+    PrecinctFleet.update(p,dt,walkable,call);
     if(Capture.active()&&p.level>1)PursuitRegions.spot(p);
     PursuitRegions.advance(p,dt);
   }

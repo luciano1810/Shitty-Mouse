@@ -45,6 +45,10 @@ const StoryKit = (()=>{
       METRO_CATS.clearStoryOrangeCat();
     }else TideStory.refreshPin();
   }
+  function prepareRoom(plan){
+    if(TideStory.state.interrupted)return;
+    for(const stage of stages)stage.prepareRoom?.(plan);
+  }
   function prompt(){
     if(TideStory.state.interrupted)return '';
     for(const {stage} of prompts){
@@ -93,9 +97,46 @@ const StoryKit = (()=>{
     }
     return stage;
   }
+  // 常设设备随房间装卸，活动展台随章节装卸。两者共用同一个损毁记录。
+  function equipmentIntact(site,name){
+    if(AssetDamage.destroyed(StoryRoutes.equipmentKey(site,name)))return false;
+    const floor=BuildingDamage.floor(site.id,site.targetLevel);
+    if(!floor?.removed)return true;
+    const {x,z,subX,subZ}=StoryRoutes.position(site);
+    return name==='copier'?!floor.lost(subX,subZ):!floor.lost(x,z);
+  }
+  function equipment(site,name,group,type,layerY,pieces,ready){
+    const scope=site.id+':'+site.targetLevel;
+    const wreckKey=StoryRoutes.equipmentKey(site,name);
+    ready??=equipmentIntact(site,name);
+    group.visible=ready;
+    if(!ready)return null;
+    const asset=CITYPARTS.registerGroup(group,{type,scope,pieces,layerY,wreckKey});
+    const wound=AssetDamage.wound(wreckKey);
+    if(asset&&wound)CITYPARTS.deform(asset,wound.dent,1-wound.hp/DamageMaterial.strength(type),true);
+    return asset;
+  }
+  function equipmentInSight(site,name,x,y,height){
+    if(!CONTACT3.ready)return true;
+    const key=StoryRoutes.equipmentKey(site,name);
+    const own=CITYPARTS.dynamicSolids().find(o=>o.wreckKey===key&&!o.broken&&!o._hidden);
+    // 可从按钮前方探身操作，但不能隔着演播厅玻璃或墙体切播。
+    return CONTACT3.sight(rat.x,rat.y,x,y,own,ratSightHeight(),height);
+  }
   // 同一楼层只挂一次剧情。失去支撑时清理交互、模型和演员，不在其他楼层补造任务。
   function indoor(welcome,perform){
-    const room={clear,sync,mount,finishBurst};
+    const room={clear,sync,mount,prepare,finishBurst};
+    // 门厅或楼梯预览时，世界管理器已经切到目标层的人员和食物清单。
+    // 只记住剧情需要的演员引用。离开楼层时由房间保存原人和剩余食物。
+    const owners=new Map();
+    function prepare(site,populate){
+      if(owners.has(site)||G.inBuilding?.id!==site.id||G.inBuilding.level!==site.targetLevel||
+        !equipmentIntact(site,'main'))return;
+      const pos=StoryRoutes.position(site);
+      const owner={x:pos.x*TILE,y:pos.z*TILE};
+      owners.set(site,owner);
+      populate(owner,pos);
+    }
     function finishBurst(animate){
       const group=room.fx;
       if(!group?.parent)return;
@@ -111,41 +152,41 @@ const StoryKit = (()=>{
       tickTail();
     }
     function mount(identity,build){
-      const {site,key:scope}=room;
+      const {site}=room;
       const pos=StoryRoutes.position(site),layerY=CITYGAME.floorBaseY();
       const {x,z,subX,subZ}=pos;
-      room.owner={x:x*TILE,y:z*TILE};
+      room.owner=owners.get(site)||{x:x*TILE,y:z*TILE};
+      for(const n of EventNPCs.actors(room.owner))
+        (n.kind==='guard'?room.guards:room.actors).push(n);
       room.state={...identity,level:site.targetLevel,baseY:layerY,mainX:x,mainZ:z,subX,subZ};
-      if(!R3.scene)return pos;
+      if(!build||!R3.scene)return pos;
       const {parts,copyParts,...view}=build(room.state);
       Object.assign(room,view);
-      function place(group,pieces,name,type,ready){
-        group.visible=ready;
-        if(!ready)return;
-        const wreckKey=StoryRoutes.equipmentKey(site,name);
-        const asset=CITYPARTS.registerGroup(group,{type,scope,pieces,layerY,wreckKey});
-        const wound=AssetDamage.wound(wreckKey);
-        if(wound)CITYPARTS.deform(asset,wound.dent,1-wound.hp/DamageMaterial.strength(type),true);
-      }
-      place(view.main||view.root,parts,'main','counter',StoryRoutes.mainReady(site));
-      if(view.copier)place(view.copier,copyParts,'copier','copier',StoryRoutes.copyReady(site));
+      equipment(site,'main',view.main||view.root,'counter',layerY,parts,StoryRoutes.mainReady(site));
+      if(view.copier)equipment(site,'copier',view.copier,'copier',layerY,copyParts,StoryRoutes.copyReady(site));
       return pos;
     }
-    function clear(){
+    function unmount(){
       StoryProps.dispose(room.root);
-      clearOwner(room.owner);
+      if(room.owner!==owners.get(room.site))clearOwner(room.owner);
       room.site=room.root=room.fx=room.ring=room.owner=room.state=room.copier=room.main=null;
       room.actors=[];room.guards=[];room.key='';room.fxAt=-99;
+    }
+    function clear(){
+      if(room.key===''&&!owners.size)return;
+      unmount();
+      for(const owner of owners.values())clearOwner(owner);
+      owners.clear();
     }
     function sync(site,key){
       const level=G.inBuilding?.level;
       if(!site||level!==0&&level!==site.targetLevel||!StoryRoutes.canVisit(site)){
-        if(room.key)clear();
+        if(room.key)unmount();
         return false;
       }
       const id=site.id+':'+level;
       if(room.key!==id){
-        clear();
+        unmount();
         room.key=id;room.site=site;
         if(level===site.targetLevel)perform(key);
         else welcome(key,CITYGAME.current().plan);
@@ -156,16 +197,17 @@ const StoryKit = (()=>{
     return room;
   }
   // 迎宾员位于入口与实际的上楼通道之间。
-  function lobby(room,plan,{name,line,seed,site,look='worker'}){
+  function lobby(room,plan,{name,line,seed,site,look='worker',host}){
     const baseY=CITYGAME.floorBaseY();
     const {x:sx,y:sy}=plan.spawn;
     const {x:cx,y:cy}=(plan.elevator||plan.stairs).approach;
     const x=(sx+cx)*.5,y=(sy+cy)*.5;
     room.owner={x,y};
-    const guide=spawnUnified(room.owner,{indoor:true,baseKind:'commuter',look,name,
-      ai:'pitchman',x,y,ang:Math.atan2(sy-y,sx-x),seed,idleLines:[line]});
+    const guide=host===undefined?spawnUnified(room.owner,{indoor:true,baseKind:'commuter',look,name,
+      ai:'pitchman',x,y,ang:Math.atan2(sy-y,sx-x),seed,idleLines:[line]}):host;
     if(guide){
-      guide.bubble={txt:line,life:4.4,max:4.4};
+      if(host)EventNPCs.speak(guide,line,4.4);
+      else guide.bubble={txt:line,life:4.4,max:4.4};
       room.actors.push(guide);
     }
     room.state={...site,level:0,baseY,mainX:cx/TILE,mainZ:cy/TILE};
@@ -178,6 +220,6 @@ const StoryKit = (()=>{
   function hasPoopNear(x,z,radius){
     return G.poops.some(p=>goalDrop(p)&&Math.hypot(p.x/TILE-x,p.y/TILE-z)<=radius);
   }
-  return {register,reset,update,prompt,activeMarker,spawnUnified,spawnStreet,clearOwner,
-    disposeGroup:StoryProps.dispose,outdoor,indoor,lobby,goalDrop,hasPoopNear};
+  return {register,reset,update,prepareRoom,prompt,activeMarker,spawnUnified,spawnStreet,clearOwner,witness:npcWitness,
+    disposeGroup:StoryProps.dispose,outdoor,indoor,lobby,equipment,equipmentIntact,equipmentInSight,goalDrop,hasPoopNear};
 })();

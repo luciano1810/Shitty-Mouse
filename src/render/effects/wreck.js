@@ -121,8 +121,20 @@ function wreckView(layer,vehicleModel,carWrecks){
   const ride=new THREE.Vector3();
   function relative(p){
     if(!p.car)return p;
+    if(p.car.bus){
+      const pose=VehicleSupport.road(p.car);
+      const {lx:x,h:y,lz:z}=RigidSupport.local(pose,p.x,p.y,p.z);
+      const c=Math.cos(pose.yaw),s=Math.sin(pose.yaw),dx=p.dx||0,dz=p.dz||0;
+      return {...p,x,y,z,base:BusCabin.floor*p.car.scale,dx:dx*c-dz*s,dz:dx*s+dz*c,doors:p.car.bus.doors};
+    }
     const {x,y,z}=RailTrain.local(p.car,p.x,p.y,p.z,ride);
     return {...p,x,y,z,base:y-(p.y-p.base)};
+  }
+  function cabinPoint(car,x,y,z){
+    if(car.bus){
+      const w=car.width3*.48,l=car.length3*.47;
+      RigidSupport.point(VehicleSupport.road(car),clamp(x,-w,w),y,clamp(z,-l,l),ride);
+    }else RailTrain.world(car,clamp(x,-3.33,3.33),y,clamp(z,-.925,.925),ride);
   }
   // 主体碎屑沿用陈列物的外观、材质和 LOD。每种装帧共用一批，灰尘和木屑不分配独立节点。
   const piecePos=new THREE.Vector3();
@@ -228,7 +240,7 @@ function wreckView(layer,vehicleModel,carWrecks){
       const k=i+time*6,a=k*2.399,v=(.52+hash(k)*2.86)*strength;
       const short=kind==='fire'||(kind==='metal'&&i%4===1),spark=short&&!reading;
       const s=(.041+hash(k+23)*.106)*Math.sqrt(strength)*scale;
-      chips.push({scope,car:p.car,x:p.x,y:p.y,z:p.z,base:p.base??0,a,
+      chips.push({scope,car:p.car,doors:p.doors,x:p.x,y:p.y,z:p.z,base:p.base??0,a,
         vx:v*Math.cos(a)+(p.dx||0)*.67,vz:v*Math.sin(a)+(p.dz||0)*.67,
         vy:(1.14+hash(k+7)*3.58)*strength,s,age:0,bounces:0,spark,
         color:spark?colors.fire[i%4]:palette[i%4],glass:kind==='glass',shard:kind==='glass'||kind==='wood',
@@ -612,6 +624,7 @@ function wreckView(layer,vehicleModel,carWrecks){
     const range=view?128:58;
     if(carWrecks.length||wreckBatches.size)drawCarWrecks(scope,px,pz,range);
     const near=p=>Math.abs(px-p.x)<range && Math.abs(p.z-pz)<range;
+    const nearby=p=>p.doors?p.car.active&&p.car.bus.doors===p.doors&&near(p.car):near(p.car?.position||p);
     for(const [f,entry] of fallingBodies){
       if(!fallen.includes(f))disposeFallen(f,entry);
       else if(entry)entry.mesh.visible=false;
@@ -645,12 +658,9 @@ function wreckView(layer,vehicleModel,carWrecks){
         c.y=ground;c.vy=c.bounces++<2?-c.vy*.36:0;
         c.vx*=.56;c.vz*=.56;
       }
-      if(c.scope!==scope || !near(c.car?.position||c))continue;
-      if(c.car){
-        c.x=Math.max(-3.33,Math.min(3.33,c.x));
-        c.z=Math.max(-.925,Math.min(.925,c.z));
-        RailTrain.world(c.car,c.x,c.y,c.z,ride);
-      }else ride.set(c.x,c.y,c.z);
+      if(c.scope!==scope || !nearby(c))continue;
+      if(c.car)cabinPoint(c.car,c.x,c.y,c.z);
+      else ride.set(c.x,c.y,c.z);
       const s=c.s*Math.min(1,(c.life-c.age)*5),a=c.a+Math.min(.86,c.age)*6;
       if(c.cover){drawReading(c);continue;}
       add(c.spark?bright:c.glass?glass:opaque,ride.x,ride.y,ride.z,s*(c.shard?1.9:1.28),s*(c.shard||c.spark?.18:.6),
@@ -692,7 +702,7 @@ function wreckView(layer,vehicleModel,carWrecks){
           phase.setRGB(h,hash(a),fire?0:1),a,.32*u);
       }
     }
-    for(const m of marks)if(m.scope===scope && near(m.car?.position||m)){
+    for(const m of marks)if(m.scope===scope && nearby(m)){
       if(m.readingFloor!=null){
         for(const c of m.debris)
           add(readingBatch(c),c.x,m.readingFloor+.007*c.sy+.002,c.z,c.sx,c.sy,c.sz,0xffffff,c.yaw);
@@ -703,8 +713,8 @@ function wreckView(layer,vehicleModel,carWrecks){
         }else add(opaque,...part);
       }
       else for(const [x,y,z,w,h,d,c,a,r] of m.debris){
-        RailTrain.world(m.car,clamp(x,-3.33,3.33),y,clamp(z,-.925,.925),ride);
-        add(opaque,ride.x,ride.y,ride.z,w,h,d,c,a+m.car.rotation.y,r);
+        cabinPoint(m.car,x,y,z);
+        add(opaque,ride.x,ride.y,ride.z,w,h,d,c,a+(m.car.bus?m.car.roadPose.yaw:m.car.rotation.y),r);
       }
     }
     for(let i=fallen.length-1;i>=Math.max(0,fallen.length-Toppling.limit);i--){

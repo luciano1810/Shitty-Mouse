@@ -12,6 +12,43 @@ const summarize=values=>{
 };
 const usable=ch=>!['#','X','V','~'].includes(ch);
 const inspectOld=rows=>rows.reduce((n,row)=>n+Array.from(row).filter(usable).length,0);
+// 斜向和弧形家具不一定占满一米格，也可能在同一格内共用桌边。
+// 对有米制零件的楼层从梯厅做细网格连通检查，并沿每个椅面的正向检查实际桌沿。
+function metricFixtures(p){
+  const {shape,distanceSq}=require('node:vm').runInNewContext(
+    fs.readFileSync(path.join(__dirname,'../../src/sim/physics/contact.js'),'utf8')+'\nContactMath',{Math});
+  const parts=p.fittings.map(f=>shape(f.slot,f.x,f.z,f.w,f.d,f.low,f.h,f.yaw,f.round));
+  const blockers=parts.filter(f=>f.low<.25&&f.high>.025);
+  for(const o of p.objs)if(o.core)blockers.push(shape(null,o.x+o.w/2,o.y+o.h/2,o.w,o.h,0,3));
+  const stride=5*p.w+1,size=stride*(5*p.h+1),seen=new Uint8Array(size),queue=[];
+  const slots=new Set();
+  function visit(k){
+    if(k<0||k>=size||seen[k])return;
+    seen[k]=1;
+    const x=p.x0+k%stride/5,z=p.y0+Math.floor(k/stride)/5;
+    if(p.hospital?!HospitalPlan.contains(p.hospitalWest,p.level,x,z,.24):!TVTowerPlan.contains(p.level,x,z,.24))return;
+    if(blockers.some(b=>distanceSq(b,x,z)<.176**2))return;
+    queue.push(k);
+    for(const b of parts)if(b.owner!=null&&distanceSq(b,x,z)<.64**2)slots.add(b.owner);
+  }
+  const a=p.hospital?p.spawn:p.elevator.approach;
+  visit(Math.round((a.gy+.5)*5)*stride+Math.round((a.gx+.5)*5));
+  for(let i=0;i<queue.length;i++){
+    const k=queue[i];
+    visit(k-1);visit(k+1);visit(k-stride);visit(k+stride);
+  }
+  function faces(o){
+    const t=p.objs[o.tableSlot];
+    if(!t||!['table','workstation','desk','diningtable'].includes(t.kind))return false;
+    const front=parts.filter(b=>b.owner===o.tableSlot&&b.low<1.1&&b.high>.6);
+    for(let i=1;i<=20;i++){
+      const x=o.centerX+.05*i*Math.cos(o.ang),z=o.centerZ+.05*i*Math.sin(o.ang);
+      if(front.some(b=>distanceSq(b,x,z)===0))return true;
+    }
+    return false;
+  }
+  return {slots,faces};
+}
 function aggregate(changes){
   const columns={};
   for(const k of ['before','after','gain','footprint','originalFootprint'])columns[k]=summarize(changes.map(c=>c[k]));
@@ -67,21 +104,57 @@ function survey(c,check,ferry){
   const link=hubAccess(c,check,ferry);
   const inventory={interiorDoors:0,openDoorCells:0,reachableFurniture:0,residentialBuildings:0,hotelSuites:0,
     hotelBaths:0,bedrooms:0,studies:0,utilityRooms:0,kitchens:0,floorsWithBath:0,meetingRooms:0,protectedAisles:0,partitionedRooms:0,fixtures:0};
-  const spaces=[],dwellings=[],ids=new Set(),extensions=[],hub=[];
+  const spaces=[],dwellings=[],ids=new Set(),extensions=[],hub=[],tower=[],gallery=[];
+  const hospital=[];
+  // 连廊两侧的户型包围盒比地契宽两格，按本层真实原点出图。旧五层另存基准，不混入普通户型增幅。
+  function inspectHospital(b,level,p,access){
+    const {id,name,district,kind,entrance:e,hospitalWest:w}=b;
+    if(!level)addresses.set(id,{id,name,x:b.x0,y:b.y0,w:b.w,h:b.d,district,kind,added:w,
+      hospital:true,levels:[],entrance:[e.x,e.y,e.dir]});
+    const footprint=p.lanes.reduce((n,v)=>n+v,0),cells=access.count;
+    check(cells===access.total&&cells>=110&&cells>=footprint*.48,'hospital circulation',id,level,cells,footprint);
+    const metric=metricFixtures(p);
+    for(const [slot,o] of p.objs.entries()){
+      if(!o.fixtureName)continue;
+      inventory.fixtures++;
+      if(metric.slots.has(slot))inventory.reachableFurniture++;
+    }
+    for(const core of [p.stairs,p.elevator,p.arrivalStairs].filter(Boolean)){
+      shafts.add(id);
+      check(access.has(core.approach.gx,core.approach.gy),'hospital landing',id,level,core.name);
+      inventory.protectedAisles++;
+    }
+    const doors=w?[HospitalPlan.outpatient]:[HospitalPlan.main,HospitalPlan.emergency];
+    const shell={title:p.programLabel,area:footprint,voids:[],deckCells:0,
+      outline:HospitalPlan.contour(w,level).map(q=>[q.x-p.x0,q.z-p.y0]),
+      gates:level?[]:doors.map(q=>({side:'N',x:q.cx-p.x0,z:q.cz-p.y0,width:q.half*2})),
+      zones:p.rooms.map(r=>[r.label,r.x,r.y,r.w,r.h])};
+    const o=p.objs.map(v=>[v.kind,v.x-p.x0,v.y-p.y0,v.w,v.h,+!!v.solid,+!!v.flip]);
+    addresses.get(id).levels.push({mode:p.program,before:null,after:{w:p.w,h:p.h,s:[p.spawn.gx,p.spawn.gy],
+      g:p.grid.map(row=>row.join('')),o,free:cells,shell}});
+    hospital.push({id,level,mode:p.program,footprint,after:cells});
+    return {footprint,terrace:0,deckCells:0};
+  }
   function inspect(b,level,p,access){
+    if(b.hospital)return inspectHospital(b,level,p,access);
     if(b.airport)return; // T1's deck, jet bridges and cabins have separate checks.
     const id=b.id,name=id+'/'+level,ref=previous[id],mode=p.program;
     // 西关原街屋的两个地契层仍按存档逐一比对。扩出的跨街楼层和钟楼没有旧版基线。
     if((b.wanxinli||b.stadium)&&level>=ref[2].length)return;
+    // 规划馆增建的两层也测绘通行和设备，仅有原始底图的楼层参加改造前后对比。
+    const newGallery=b.planningHall&&level>=ref?.[2].length;
     const before=frozen[id]?.[level];
     const added=!!(b.marketShop||b.marina);
-    check(added?!ref&&!before:ref&&before&&ref[2].length===(b.wanxinli||b.stadium?2:b.floorCount),'unregistered floor',name);
-    if(!added&&(!ref||!before))return;
+    // 旧址存档保留十四层标准办公楼。新塔的六个公共楼层独立测绘，不计入普通楼的面积增减。
+    const priorLevels=b.tvTower?14:b.wanxinli||b.stadium||b.planningHall?2:b.floorCount;
+    check(added?!ref&&!before:ref&&(newGallery||before)&&ref[2].length===priorLevels,'unregistered floor',name);
+    if(!added&&!newGallery&&(!ref||!before))return;
     const [oldW,oldH,area]=ref||[0,0,[]],old=area[level]||0,cells=access.count;
     const form=b.marina?c.site.marina:null;
     // 音乐厅三楼的挑空没有楼板，不能用下层池座的面积判断楼座的通行率。
     const opening=p.musicHall&&p.court?(p.court[2]-p.court[0])*(p.court[3]-p.court[1]):0;
-    const footprint=b.stadium?b.groundCells.length:form?form.area(level):b.w*b.d-opening,originalFootprint=oldW*oldH;
+    const footprint=b.tvTower?p.lanes.reduce((sum,v)=>sum+v,0):
+      b.stadium?b.groundCells.length:form?form.area(level):b.w*b.d-opening,originalFootprint=oldW*oldH;
     // The office plate is smaller than the surrounding terrace. Measure
     // their walkable areas separately so a large terrace cannot mask crowding.
     const terrace=form&&level===3?form.area(2)-footprint:0;
@@ -91,10 +164,10 @@ function survey(c,check,ferry){
     }
     check(!ids.has(name),'duplicate plan',name);
     ids.add(name);
-    if(!added)check(old===inspectOld(before[1]),'floor reference differs',name);
+    if(!added&&!newGallery)check(old===inspectOld(before[1]),'floor reference differs',name);
     check(p.w===b.w&&p.h===b.d,'floor differs from footprint',name);
-    check(Math.min(p.w,p.h)>=10&&footprint>=110&&footprint>=originalFootprint,'undersized',name,p.w,p.h);
-    check(cells>old&&cells>=60,'usable area',name,old,cells);
+    check(Math.min(p.w,p.h)>=10&&footprint>=110&&(b.tvTower||footprint>=originalFootprint),'undersized',name,p.w,p.h);
+    check(cells>=(b.tvTower?100:Math.max(old+1,60)),'usable area',name,old,cells);
     check(cells===access.total,'isolated walkable floor',name,cells,access.total);
     check(cells-deckCells>=.5*footprint,'crowded floor',name,cells-deckCells,footprint);
     if(terrace){
@@ -109,7 +182,8 @@ function survey(c,check,ferry){
       if(b.kind==='house')check(footprint>=120,'house footprint',name,footprint);
     }
     const entry=addresses.get(id),objects=p.objs;
-    const has=kind=>objects.some(o=>o.kind===kind);
+    const metric=b.tvTower?metricFixtures(p):null;
+    const has=kind=>objects.some(o=>o.kind===kind)||b.tvTower&&p.fittings.some(f=>f.type===kind);
     const baths=(p._featureRooms||[]).filter(r=>r.kind==='bath');
     const contains=(r,o)=>o.x>=p.x0+r.x&&o.y>=p.y0+r.y&&o.x+o.w<=p.x0+r.x+r.w&&o.y+o.h<=p.y0+r.y+r.h;
     if(mode==='hotel'){
@@ -156,7 +230,7 @@ function survey(c,check,ferry){
       }
       if(!o.solid||o.core)continue;
       inventory.fixtures++;
-      const ok=access.touches(o);
+      const ok=metric&&o.occupiedCells?metric.slots.has(objects.indexOf(o)):access.touches(o);
       check(ok,'no usable side',name,o.kind,o.x-p.x0,o.y-p.y0);
       if(ok)inventory.reachableFurniture++;
     }
@@ -167,7 +241,9 @@ function survey(c,check,ferry){
           check(objects.some(bed=>bed.kind==='bed'&&o.x===bed.x+(bed.flip?bed.w-1:0)&&
             (o.y===bed.y-1||o.y===bed.y+bed.h)),'nightstand away from bed head',name);
         }
-        if(o.kind==='chair'){
+        if(metric&&o.occupiedCells&&(o.kind==='chair'||o.kind==='stool')){
+          check(metric.faces(o),'chair facing away from table',name,o.fixtureName);
+        }else if(o.kind==='chair'){
           const row=o.y+(o.flip?-1:1);
           check(objects.some(t=>['desk','workstation','meeting','table'].includes(t.kind)&&
             t.y===row&&o.x>=t.x&&o.x<t.x+t.w),'chair facing away from table',name,o.x,o.y);
@@ -209,7 +285,8 @@ function survey(c,check,ferry){
       }
     }
     const station=!!form&&p.entrances.some(g=>g.inside);
-    (form?hub:added?extensions:all).push({id,level,mode,district:b.district,kind:b.kind,before:old,after:cells,gain:cells-old,
+    const series=newGallery?gallery:b.tvTower?tower:form?hub:added?extensions:all;
+    series.push({id,level,mode,district:b.district,kind:b.kind,before:old,after:cells,gain:cells-old,
       footprint,originalFootprint,terrace,deckCells,wingArea:station?form.wingArea:0});
     const o=objects.map(v=>{
       const row=[v.kind,v.x-p.x0,v.y-p.y0,v.w,v.h,+!!v.solid,+!!v.flip];
@@ -242,8 +319,10 @@ function survey(c,check,ferry){
     const shell=form?{title:p.programLabel,outline:form.contour(level),deck:terrace?form.contour(2):null,
       greenhouse:!!terrace,
       area:Math.round(footprint),deckCells,transit,gates:form.gates.filter(g=>g.level===level),
-      voids,zones:p.rooms.map(r=>[r.label||r.name,r.x,r.y,r.w,r.h])}:undefined;
-    entry.levels.push({mode,before:added?null:{w:oldW,h:oldH,s:before[0],g:before[1],o:before[2],free:old},
+      voids,zones:p.rooms.map(r=>[r.label||r.name,r.x,r.y,r.w,r.h])}:b.tvTower?{
+        title:p.programLabel,outline:TVTowerPlan.contour(level).map(q=>[q.x-p.x0,q.z-p.y0]),
+        area:footprint,deckCells:0,voids,gates:level?[]:[{side:'E',x:TVTowerPlan.cx+9.14-p.x0,z:b.entrance.y+.5-p.y0,width:2}]}:undefined;
+    entry.levels.push({mode,before:added||b.tvTower||newGallery?null:{w:oldW,h:oldH,s:before[0],g:before[1],o:before[2],free:old},
       after:{w:p.w,h:p.h,s:[p.spawn.gx,p.spawn.gy],g:grid.map(row=>row.join('')),o,free:cells,shell}});
     if(level===b.floorCount-1&&b.kind==='house'){
       const home=entry.levels.flatMap(l=>l.after.o.map(v=>v[0]));
@@ -258,8 +337,13 @@ function survey(c,check,ferry){
     const rows=books.map(b=>({district:b.district,kind:b.kind,id:b.id,w:b.w,h:b.h,x:b.x,y:b.y,name:b.name,
       levels:b.levels.map(({mode,before,after})=>[mode,before?.free??null,after.free])}));
     const prior=Object.values(previous).reduce((a,ref)=>a+ref[2].length,0);
-    check(books.filter(b=>!b.added).length===Object.keys(previous).length&&all.length===prior,'lost addresses or levels',books.length,all.length);
-    const markets=books.filter(b=>b.added&&!b.marina);
+    const oldHospital=previous[HospitalPlan.id][2].length;
+    check(hospital.length===14&&hospital.filter(s=>s.id===HospitalPlan.wing).length===4,'hospital survey',hospital.length);
+    const replaced=previous[TVTowerPlan.id][2].length;
+    check(tower.length===TVTowerPlan.heights.length,'missing tower levels',tower.length);
+    check(gallery.length===PlanningHall.halls.length-previous[PlanningHall.id][2].length,'missing gallery levels',gallery.length);
+    check(books.filter(b=>!b.added).length===Object.keys(previous).length&&all.length===prior-replaced-oldHospital,'lost addresses or levels',books.length,all.length);
+    const markets=books.filter(b=>b.added&&!b.marina&&!b.hospital);
     const shops=c.allBuildings.filter(b=>b.marketShop);
     check(markets.length===shops.length&&extensions.length===shops.reduce((n,b)=>n+b.floorCount,0),
       'missing arcade survey',markets.length,extensions.length);
@@ -271,6 +355,10 @@ function survey(c,check,ferry){
         usable:summarize(hub.map(s=>s.after)),indoorFree:summarize(hub.map(s=>s.after-s.deckCells)),
         floors:hub.map(s=>({level:s.level,program:s.mode,wing:+s.wingArea.toFixed(2),greenhouse:s.terrace?link.gardenArea:0,
           plate:+s.footprint.toFixed(2),terrace:+s.terrace.toFixed(2),indoorFree:s.after-s.deckCells,terraceFree:s.deckCells}))},
+      addedGallery:{levels:gallery.length,usable:summarize(gallery.map(s=>s.after))},
+      hospital:{priorLevels:oldHospital,levels:hospital.length,usable:summarize(hospital.map(s=>s.after)),floors:hospital},
+      tvTower:{priorLevels:replaced,levels:tower.length,usable:summarize(tower.map(s=>s.after)),
+        floors:tower.map(s=>({level:s.level,program:s.mode,area:s.footprint,free:s.after}))},
       units:'m²; collision grid, one square metre per traversable cell',ordinary:aggregate(all),
       footprints:summarize(books.map(b=>b.marina?c.site.marina.area(0):b.w*b.h)),priorFootprints:summarize(Object.values(previous).map(([w,h])=>w*h)),
       houseFootprints:summarize(dwellings),shafts:shafts.size,inventory,primaryRooms:summarize(spaces.map(s=>s.size)),
@@ -297,7 +385,7 @@ function survey(c,check,ferry){
     new (require('node:vm').Script)(source,{filename:'../preview/floor_atlas.html'});
     fs.writeFileSync(path.join(dir,'floor_atlas.html'),template.replace('/*ROOMS*/null',()=>JSON.stringify(atlas).replaceAll('<','\\u003c')));
     console.log('Ordinary rooms',JSON.stringify(stats.ordinary),'houses',stats.houseFootprints.count,'legacy',legacy.length,'new market',stats.addedMarket.buildings);
-    return {buildings:books.length,levels:all.length+extensions.length+hub.length,legacy:legacy.length,inventory};
+    return {buildings:books.length,levels:all.length+extensions.length+hub.length+tower.length+gallery.length+hospital.length,legacy:legacy.length,inventory};
   }
   return {inspect,finish};
 }

@@ -48,7 +48,7 @@ const DistrictGoals={
     {key:'banyanEvent',hint:'再去搅乱 1 场榕荫奇遇'}
   ],
   mirror:[
-    {key:'mirrorFossil',hint:'去自然博物馆冒充化石'},
+    {key:'mirrorFossil',hint:'在潮湾自然博物馆北门外的展台冒充化石'},
     {key:'mirrorTrick',hint:'用医院推床或音乐喷泉整蛊猫/追兵',after:{mirrorEvent:'用推床或喷泉整蛊追兵/猫'}},
     {key:'mirrorEvent',hint:'再去搅乱 1 场镜湖奇遇'}
   ],

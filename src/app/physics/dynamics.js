@@ -27,7 +27,7 @@ const TideDynamics=(()=>{
     dirty=true;
   });
   const {objects,byScope,wheeled,spawn,nearProps,release}=stock;
-  const {seed,airportLoose,furnish}=loosePlacement(stock);
+  const {seed,airportLoose,furnish,visibleBuildings}=loosePlacement(stock);
   const {propMass,footprint}=RigidBodies;
   const {stress,relay}=LooseDamage;
   function ejectFromBreach(p,tag,fromRat=false){
@@ -305,9 +305,12 @@ const TideDynamics=(()=>{
       dirty=true;anchor=null;lastScope=scope;checkAt=0;bounds.length=0;
       if(effectScope!==scope)effects.length=0;
     }
+    const nearby=visibleBuildings(x,z);
     if(G.t>=checkAt){furnish(x,z,base,scope);checkAt=G.t+.67;}
     active=[];bounds=[];
-    const dynamic=RigidBodies.dynamicBodies(scope,x,z,base,byScope.get(scope),launched,fracture,detach,(o,distance)=>{
+    // 换层时求解器的地面跟随玩家。把原楼层物件留在其自身的承载面上。
+    const cargo=nearby&&G.inBuilding?.riding?null:byScope.get(scope);
+    const dynamic=RigidBodies.dynamicBodies(scope,x,z,base,cargo,launched,fracture,detach,(o,distance)=>{
       active.push(o);
       if(o.mass>=.58){
         const b=footprint(o,layerHeight());
@@ -324,6 +327,22 @@ const TideDynamics=(()=>{
       wind:[G.weather?.wind?.x||0,G.weather?.wind?.y||0],wet:DAY3.view.wet,
       hitStop:G.hitStop>.015,
       moving:!!(G.inBuilding?.riding||rat.stairway||Tide.railState()?.mode==='train')};
+    if(nearby){
+      // 范围外的物体只保留外观，同编号进入刚体求解后由宿主在同一帧接管。
+      msg.cargoViews=[];
+      const show=o=>{
+        if(o.broken||o.gone)return;
+        msg.cargoViews.push([o.id,o.kind,o.x,o.y,o.z,...o.size,...o.rotation,!!o.poured]);
+      };
+      for(const view of nearby)for(let i=0;i<view.floors.length;i++){
+        for(const o of byScope.get(view.id+':'+i)||[])show(o);
+      }
+      if(!G.inBuilding||G.inBuilding.level===(G.inBuilding.building.streetLevel||0)){
+        for(const o of byScope.get('street')||[]){
+          if(nearby.some(v=>Math.hypot(o.x-v.x0-v.w/2,o.z-v.y0-v.d/2)<21))show(o);
+        }
+      }
+    }
     const needsScene=dynamic.length||msg.effects.length||G.t<lastPose;
     if(msg.effects.length)lastPose=G.t+4;
     if(needsScene){

@@ -178,17 +178,30 @@ function fixtureCorners(kit){
   };
 
   BUILDERS.materialPile = function (B, it){
-    B.cone('solid', 0, 0.30, 0, 1.15, 0.60, [0.56, 0.48, 0.34], 0, 0, 0);
-    B.cone('solid', 0.55, 0.24, 0.20, 0.85, 0.46, [0.48, 0.44, 0.36], 0, 0, 0);
-    for (let i = 0; i < 3; i++){
-      B.cyl('metal', -0.75, 0.16 + i * 0.22, -0.35, 0.12, 1.90, [0.40, 0.42, 0.40], 7, 0, 0, Math.PI / 2);
+    // 街边 3 × 2 的料场只有一层管材。各件留在原街具的占位内，跟随同一物件旋转。
+    const cx=-.48,cz=-.555,len=1.86,scale=.82,wood=it.pal.wood;
+    for(const side of [-1,1]){
+      B.box('solid',cx+side*len*.32,.061,cz,.15,.122,.765,wood);
     }
-    for (let i = 0; i < 3; i++){
-      B.box('solid', 0.45 + i * 0.32, 0.16, 0.55, 0.30, 0.28, 0.24, [0.62, 0.58, 0.44], 0, 0, 0);
+    kit.emit(B.bucket('metal'),steelPipeSection(3,1),
+      B.localM(cx,.122,cz,len/3,scale,scale),[.204,.259,.297]);
+    for(let i=-1;i<=1;i++){
+      B.boxContact(cx,.122+.14*scale,cz+i*.29*scale,len,.28*scale,.28*scale);
     }
-    B.box('solid', 0, 0.62, 0, 1.25, 0.05, 0.95, [0.16, 0.28, 0.36], 0, 0, 0.03);
-    B.box('solid', 0, 0.10, 0, 1.40, 0.06, 1.10, [0.22, 0.22, 0.20], 0, 0, 0);
-    B.box('glow', 0.70, 0.66, 0.60, 0.10, 0.06, 0.10, [1.0, 0.70, 0.30], 0, 0, 0);
+    // 独立沙堆与三块砌料，原场地灯改为固定在盖板上。
+    B.cone('solid',.815,.31,.32,.595,.62,[.56,.48,.34]);
+    B.cone('solid',.48,.165,.286,.386,.33,[.48,.4,.31]);
+    for(let i=0;i<3;i++){
+      B.box('solid',.78+(i%2)*.39,.14,-.795+Math.floor(i/2)*.302,.34,.28,.254,[.62,.58,.44]);
+    }
+    for(const x of [-1.21,-.21])B.box('solid',x,.052,.414,.126,.104,.894,wood);
+    for(let i=0;i<3;i++){
+      B.box('solid',-.71,.176+i*.144,.414,1.326,.144,.841,shade(wood,.84+i*.08));
+    }
+    B.box('solid',-.71,.56,.414,1.37,.048,.878,[.16,.28,.36]);
+    B.box('metal',-.22,.604,.687,.158,.04,.138,it.pal.metal2);
+    B.box('glow',-.22,.67,.687,.118,.092,.104,[1,.7,.3]);
+    B.pool(-.22,.687,1.5,[1,.62,.2]);
   };
 
   BUILDERS.mooringBollard = function (B, it){

@@ -8,6 +8,7 @@ const CityRooms=(()=>{
     if(b.airport)for(const gate of TIDE_T1.gates)sig+=TIDE_STRUCTURE.available(gate.id)?'1':'0';
     return sig;
   }
+  const valid=room=>!CITYBREACH.ruined(room.building.id)&&room.sig===signature(room.building);
   function discard(k){
     const entry=cache.get(k);
     if(!entry)return;
@@ -20,7 +21,7 @@ const CityRooms=(()=>{
       room.advance?.cancel();
       return;
     }
-    if(CITYBREACH.ruined(b.id)||sig!==signature(b))return built.dispose();
+    if(!valid(room))return built.dispose();
     const k=key(b.id,level);
     built.group.removeFromParent();
     built.setActive(false);
@@ -73,5 +74,5 @@ const CityRooms=(()=>{
         (level==null||Math.abs(entry.level-level)<=1))discard(k);
   }
   function clear(){for(const k of cache.keys())discard(k);}
-  return {acquire,build,put,clear,warm,invalidate};
+  return {acquire,build,put,clear,warm,invalidate,valid};
 })();

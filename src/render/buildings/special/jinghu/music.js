@@ -8,11 +8,14 @@ const MusicHall=(()=>{
 
   // 同一个开口表用于首层街面、室内连续碰撞和门框，北门扇由公共入口控制。
   const faces=[
-    {x:773,z:392,yaw:pi,length:30,gap:[-1,0]},
-    {x:773,z:412,yaw:0,length:30,gap:[-1,1]},
-    {x:758,z:402,yaw:-pi/2,length:20,gap:[-1,1]},
-    {x:788,z:402,yaw:pi/2,length:20,gap:[-1,1]}
+    {x:773,z:392,yaw:pi,length:30,gap:[-1,0],title:'城市音乐厅',exit:'北门出口  ↑  街面'},
+    {x:773,z:412,yaw:0,length:30,gap:[-1,1],title:'湖景休息厅',exit:'南门出口  ↑  湖滨步道'},
+    {x:758,z:402,yaw:-pi/2,length:20,gap:[-1,1],title:'城市音乐厅 · 西厅',exit:'西门出口  ↑  镜湖站 B04'},
+    {x:788,z:402,yaw:pi/2,length:20,gap:[-1,1],title:'城市音乐厅 · 东厅',exit:'东门出口  ↑  口袋公园'}
   ];
+  // 从地契边线向内量，外玻璃、内窗与吸声窗裙都在 19 厘米的实体墙带内。
+  const wallAxis=.096,wallDepth=.188,skin=.044;
+  const halfW=faces[0].length/2-skin,halfD=faces[2].length/2-skin;
   function frontage(f,level,draw){
     const {x,z,yaw,length,gap}=f,ux=Math.round(Math.cos(yaw)),uz=-Math.round(Math.sin(yaw));
     for(let i=-length/2;i<length/2;i++){
@@ -21,16 +24,27 @@ const MusicHall=(()=>{
         if(i<gap[0])b=gap[0];else if(i+1>gap[1])a=gap[1];else continue;
       }
       const u=(a+b)/2;
-      draw(x+u*ux+uz*.096,z+u*uz-ux*.096,b-a,u);
+      draw(x+u*ux+uz*wallAxis,z+u*uz-ux*wallAxis,b-a,u);
     }
+  }
+  // 门楣跨过玻璃、窗框和门套。内外牌各自朝向来人，中间用实体背板隔开。
+  function lintel(k,{gap,title,exit}){
+    const u=(gap[0]+gap[1])/2,w=3.56;
+    k.box(u,2.62,-.125,w,.59,.45,pine);
+    k.box(u,2.32,-.125,w+.05,.047,.47,brass,'metal');
+    k.box(u,2.293,-.174,w-.29,.019,.18,glow,'emit');
+    for(const s of sides)k.box(u+s*(w/2-.079),2.62,-.125,.037,.55,.461,brass,'metal');
+    k.sign(u,2.62,.112,w-.265,.528,title,'',0,'#123846','#fff0c8',null);
+    k.sign(u,2.62,-.362,w-.265,.528,exit,'',pi,'#125144','#f7ffef',null);
   }
   function sail(m,u,t){
     const sw=Math.sin(pi*t);
-    const edges=[758.09,767.69-2.71*t+.51*sw,780.43-2.74*t+.36*sw,787.91];
-    const low=[9.69-.74*t,10.22+.31*Math.cos(2*pi*t),10.27-.43*t][m];
-    const high=[10.91+1.38*t,13.07+1.29*t,10.32+.76*t][m];
+    const edges=[C-halfW,767.69-2.71*t+.51*sw,780.43-2.74*t+.36*sw,C+halfW];
+    // 两侧低檐及灯槽位于楼座顶板之上，保留中央折帆原有高度。
+    const low=[10.7-.34*t,10.22+.31*Math.cos(2*pi*t),10.52-.08*t][m];
+    const high=[10.91+1.38*t,13.07+1.29*t,10.59+.49*t][m];
     const y=low+(high-low)*u**1.72+.87*sw*(1-.60*u)-.35*Math.sin(pi*u);
-    return [edges[m]+(edges[m+1]-edges[m])*u,y,392.09+t*19.82];
+    return [edges[m]+(edges[m+1]-edges[m])*u,y,M+(2*t-1)*halfD];
   }
   function roof(k){
     const shade=[[0xc17b40,0xc98647,0xd48e4e],[0xd69850,0xdf9f57,0xe5a65d],[0xb9703a,0xc37b43,0xc98749]];
@@ -52,11 +66,11 @@ const MusicHall=(()=>{
         }
       }
       for(const s of sides){
-        const t=s>0?.982:.018,z=M+s*9.55,n=[11,17,12][m];
+        const t=s>0?1:0,z=M+s*halfD,n=[11,17,12][m];
         for(let j=0;j<n;j++){
           const a=sail(m,j/n,t),b=sail(m,(j+1)/n,t);
           const x=(a[0]+b[0])/2,top=(a[1]+b[1])*.5-.12;
-          const center=Math.abs(x-C)<4.75,base=center?6.67:3.26;
+          const center=Math.abs(x-C)<5.1,base=center?6.67:3.26;
           const fin=.24+.10*Math.sin((x-C)*.51);
           k.panel([[a[0],3.2,z],[b[0],3.2,z],[b[0],b[1],z],[a[0],a[1],z]],[0,0,1],.065,
             center?deep:j%3===1?pine:blue,'tint');
@@ -66,18 +80,18 @@ const MusicHall=(()=>{
       }
     }
     for(const s of sides){
-      const front=M+9.74*s;
+      const front=M+(halfD+.124)*s;
       k.box(C,5.58,front,9.84,1.91,.18,deep);
       for(const h of [4.67,6.5])k.box(C,h,front+s*.102,9.92,.075,.064,brass,'metal');
       k.sign(C,5.59,front+s*.105,9.61,1.73,'城 市 音 乐 厅','',s<0?pi:0,'#112f38','#fff1cc',null);
       for(const j of sides)k.box(C+j*4.83,4,front,.14,1.61,.154,bronze,'metal');
-      const x=C+s*14.51;
+      const x=C+s*halfW;
       for(let j=0;j<24;j++){
-        const z0=M-9.64+j*19.28/24,z1=z0+19.28/24,a=s<0?0:2;
-        const height=v=>sail(a,s<0?.05:.95,(v-392.09)/19.82)[1]-.06;
+        const z0=M-halfD+j*halfD/12,z1=z0+halfD/12,a=s<0?0:2;
+        const height=v=>sail(a,s<0?0:1,(v-M+halfD)/(2*halfD))[1]-.06;
         const low=height(z0),high=height(z1),z=(z0+z1)*.5,h=(low+high)*.5-3.2;
         const end=j<6||j>20;
-        k.panel([[x,3.2,z0],[x,3.2,z1],[x,high,z1],[x,low,z0]],[-1,0,0],.1,
+        k.panel([[x,3.2,z0],[x,3.2,z1],[x,high,z1],[x,low,z0]],[-1,0,0],.065,
           end?ash:j%3?pine:blue,end?'stone':'tint');
         if(end)k.box(x+s*.098,3.2+h/2,z,.16,h-.07,z1-z0-.022,stone);
         else k.box(x+s*.20,3.2+h/2,z,.37,h,.118,oak,'wood',s*.24);
@@ -148,17 +162,19 @@ const MusicHall=(()=>{
     root.name='镜湖 · 城市音乐厅';
     lakeside(k,contacts,shell);
     roof(k);
+    k.readableBack=false;
     for(const f of faces){
       const {x,z,yaw,length}=f;
       k.at(x,0,z,yaw,()=>{
         k.box(0,3.095,-.19,length,.306,.34,pine);
         k.box(0,3.194,-.017,length,.066,.03,brass,'metal');
         k.box(0,2.97,-.021,length,.037,.036,glow,'emit');
+        lintel(k,f);
       });
       frontage(f,0,(u,v,w,t)=>{
         const x=Math.floor(u),z=Math.floor(v);
         const panel={get broken(){return shell.broken||BuildingDamage.open(JinghuSite.music,0,x,z);}};
-        contacts.cityPart(u,v,w,.188,0,2.97,yaw,false,panel);
+        contacts.cityPart(u,v,w,wallDepth,0,2.97,yaw,false,panel);
         k.at(u,0,v,yaw,()=>{
           const pier=Math.abs(t)>length/2-1||Math.abs(t)>3&&Math.floor(t)%4===0;
           if(pier)k.box(0,1.494,0,w,2.988,.186,stone);
@@ -171,10 +187,6 @@ const MusicHall=(()=>{
         });
       });
     }
-    for(const s of sides){
-      k.sign(C,2.74,M+s*9.96,4.08,.434,s>0?'湖景休息厅':'城市音乐厅','',s<0?pi:0);
-      k.sign(C+s*14.96,2.69,M,2.12,.41,s<0?'镜湖站 · 西厅':'东侧门','',s*pi/2);
-    }
     k.finish();
     root.traverse(o=>{if(o.isMesh)o.userData.buildingShell=true;});
     return root;
@@ -184,14 +196,14 @@ const MusicHall=(()=>{
     const high=p.ceilY-p.floorY;
     for(const f of faces)frontage(f,p.level,(x,z,w,t)=>{
       const panel=PartIndex.recordPanel(p,Math.floor(x),Math.floor(z),true);
-      contacts.wall(p,x,high/2,z,w,high,.188,f.yaw,panel);
+      contacts.wall(p,x,high/2,z,w,high,wallDepth,f.yaw,panel);
       // 首层外部已有玻璃幕墙，只补内窗台。上层沿厅檐布置吸声窗裙。
       k.object(panel,()=>k.at(x,0,z,f.yaw,()=>{
         const pier=Math.abs(t)>f.length/2-1||Math.abs(t)>3&&Math.floor(t)%4===0;
-        k.box(0,.168,-.039,w,.336,.23,pine);
-        k.box(0,.342,-.067,w,.036,.29,brass,'metal');
+        k.box(0,.168,0,w,.336,wallDepth-.008,pine);
+        k.box(0,.342,0,w,.036,wallDepth,brass,'metal');
         if(!p.level)return;
-        if(pier)k.box(0,high/2,0,w,high,.19,stone);
+        if(pier)k.box(0,high/2,0,w,high,wallDepth-.018,stone);
         else{
           k.glass(0,high/2,0,w,high,glass);
           k.box(w/2-.035,high/2,0,.069,high,.171,bronze,'metal');
@@ -200,37 +212,52 @@ const MusicHall=(()=>{
     });
   }
 
-  function floors(p,k,contacts){
+  function floors(p,k,contacts,cameraPlan){
     const holes=verticalOpenings(p,p.level>0);
     if(p.court)holes.push(p.court);
+    // 两层同时可见。按实际板块登记绝对标高，楼座板底也就是池座的侧廊顶棚。
+    const top=p.floorY+p.surfaceY;
     slabPanels3(p.x0,p.y0,p.x1+1,p.y1+1,holes,(l,t,r,b)=>{
-      k.box((l+r)/2,p.surfaceY-.103,(t+b)/2,r-l,.206,b-t,p.level?honey:stone);
+      k.box((l+r)/2,p.surfaceY-p.deckDepth/2,(t+b)/2,r-l,p.deckDepth,b-t,p.level?honey:stone);
+      cameraPlan.slabs.push(slabBox3(l,t,r,b,top-p.deckDepth,top));
     });
-    const upper=p.level===1;
-    const ceiling=verticalOpenings(p,p.level<p.storeys-1);
-    if(upper)ceiling.push([765,392,781,409]);
-    slabPanels3(p.x0,p.y0,p.x1+1,p.y1+1,ceiling,(l,t,r,b)=>{
-      if(contacts)p.slabs.push(slabBox3(l,t,r,b,p.ceilY,p.ceilY+.19));
-      if(!upper)k.box((l+r)/2,p.ceilY-p.floorY+.098,(t+b)/2,r-l,.196,b-t,p.level?oak:stone);
-    });
-    if(upper&&contacts)p.slabs.push(slabBox3(765,392,781,409,9.78,9.98));
-    for(const {x0,x1,z0,z1,y,type} of p.musicSteps){
+    if(p.level!==1){
+      const ceiling=verticalOpenings(p,p.level<p.storeys-1);
+      slabPanels3(p.x0,p.y0,p.x1+1,p.y1+1,ceiling,(l,t,r,b)=>{
+        cameraPlan.slabs.push(slabBox3(l,t,r,b,p.ceilY,p.ceilY+.196));
+        k.box((l+r)/2,p.ceilY-p.floorY+.098,(t+b)/2,r-l,.196,b-t,p.level?oak:stone);
+      });
+    }
+    for(const {x0,x1,z0,z1,y,type,runs} of p.musicSteps){
       const x=(x0+x1)/2,z=(z0+z1)/2,w=x1-x0,d=z1-z0;
       const isRow=type==='row',isStage=type==='stage';
       k.box(x,y/2,z,w,y,d,isStage?honey:isRow?walnut:rug,'wood');
       if(isRow){
-        k.box(x,y+.004,z,1.80,.008,d,rug,'cloth');
-        for(const s of sides)k.box(x+s*.867,y+.009,z0+.1,.038,.016,.118,glow,'emit');
-      }
-      if(isStage||type==='tread')k.box(x,y-.024,z1,w,.036,.014,brass,'metal');
-      if(!contacts)continue;
-      // 路面采样保留半级平台和阶梯走势；台口侧边仍有实体挡板。
-      const support=ContactMath.shape(p,x,z,w,d,0,y,0,false);
-      contacts.room(p).cover(support);
-      if(isStage){
+        k.box(x,y+.002,z,2.48,.004,d,rug,'cloth');
         for(const s of sides){
-          contacts.bayFixture(p,x+s*8.965,z,.066,d,0,y,0,false);
-          contacts.bayFixture(p,x+s*4.3,z1-.026,5.9,.052,0,y,0,false);
+          k.box(x+s*8.31,y+.002,z,1.38,.004,d,rug,'cloth');
+          for(const off of [1.2,7.67])k.box(x+s*off,y+.007,z0+.082,.038,.01,.118,glow,'emit');
+        }
+      }
+      if(isStage||type==='tread')k.box(x,y-.024,z1,w,.028,.014,brass,'metal');
+      if(isStage){
+        k.box(x,.059,z1,w,.087,.046,walnut,'wood');
+        for(let j=-11;j<=11;j++)k.box(x+j*.75,y*.5,z1,.02,y-.12,.033,walnut,'wood');
+      }
+      if(!contacts)continue;
+      // 承载层用相对标高，镜头沿同一块实心踏面以世界标高做射线相交。
+      contacts.room(p).cover(ContactMath.shape(p,x,z,w,d,0,y,0,false));
+      p.slabs.push(slabBox3(x0,z0,x1,z1,p.floorY,p.floorY+y));
+      // 仅挡住高差大于一级的侧面。踏步前缘保持连通，不会卡住上楼时前探的鼻尖。
+      if(y>p.surfaceY+p.stepLimit){
+        for(const s of sides)contacts.bayFixture(p,x+s*(w/2-.026),z,.052,d,0,y,0,false);
+      }
+      if(isStage){
+        contacts.bayFixture(p,x,z0+.026,w,.052,0,y,0,false);
+        let left=x0;
+        for(const [l,r] of [...runs,[x1,x1]]){
+          if(l>left)contacts.bayFixture(p,(l+left)/2,z1-.026,l-left,.052,0,y,0,false);
+          left=r;
         }
       }
     }
@@ -243,12 +270,17 @@ const MusicHall=(()=>{
         for(const {x,z,ang,rise} of row.seats){
           const yaw=-ang-pi/2;
           k.at(x,rise,z,yaw,()=>{
-            k.box(0,.209,.03,.31,.418,.27,black,'metal');
-            k.pad(0,.372,-.038,.505,.154,.46,rose);
-            k.box(0,.64,.219,.556,.75,.13,velvet,'cloth');
+            k.box(0,.036,.03,.423,.072,.368,black,'metal');
+            k.box(0,.19,.03,.28,.285,.243,black,'metal');
+            k.box(0,.298,0,.538,.06,.47,walnut,'wood');
+            k.pad(0,.379,-.038,.516,.14,.46,rose);
+            k.box(0,.649,.219,.556,.736,.13,velvet,'cloth');
             k.pad(0,.765,.13,.467,.404,.099,rose);
             k.box(0,.942,.289,.207,.032,.014,brass,'metal');
-            for(const s of sides)k.box(s*.273,.601,-.021,.053,.079,.478,walnut,'wood');
+            for(const s of sides){
+              k.box(s*.267,.443,.063,.042,.254,.212,walnut,'wood');
+              k.box(s*.273,.601,-.021,.053,.079,.478,walnut,'wood');
+            }
           });
           if(contacts)contacts.wall(p,x,rise+.51,z,.594,1.02,.551,yaw,row);
         }
@@ -257,20 +289,36 @@ const MusicHall=(()=>{
     }
   }
 
-  function instrument(k,x,y,z){
+  // 台上与门厅展柜采用同一把大提琴，琴凳和谱架只在演奏席装配。
+  function cello(k){
+    k.cyl(0,.134,0,.021,.266,black);
+    k.ellipse(0,.405,0,.692,.55,.247,bronze,'wood');
+    k.ellipse(0,.869,0,.552,.478,.207,copper,'wood');
+    k.box(0,.62,0,.348,.467,.172,bronze,'wood');
+    k.box(0,1.17,0,.108,.89,.09,walnut,'wood');
+    k.cyl(0,1.618,.05,.078,.15,oak,'wood',pi/2);
+    for(const s of sides){
+      k.beam([s*.031,.29,.166],[s*.031,1.55,.149],.008,ivory);
+      k.beam([s*.121,.43,.122],[s*.152,.584,.10],.016,black);
+    }
+    k.beam([-.454,.396,.20],[.53,.958,.20],.021,ivory);
+  }
+  function instrument(k,x,y,z,p,contacts,owner){
     const a=x<C?.57:-.57;
+    if(contacts){
+      const c=Math.cos(a),s=Math.sin(a);
+      const piece=(u,v,w,d,low,top,round=false)=>contacts.bayFixture(p,
+        x+c*u+s*v,z-s*u+c*v,w,d,y+low,y+top,a,round,owner);
+      piece(0,0,.692,.257,.13,1.11);
+      piece(0,0,.066,.066,0,.27,true);
+      piece(0,.04,.158,.169,1.08,1.70);
+      piece(0,-.365,.474,.474,.42,.53,true);
+      piece(0,-.365,.09,.09,0,.44,true);
+      piece(.473,.23,.072,.072,0,.95,true);
+      piece(.473,.245,.415,.056,.84,1.16);
+    }
     k.at(x,y,z,a,()=>{
-      k.cyl(0,.134,0,.021,.266,black);
-      k.ellipse(0,.405,0,.692,.55,.247,bronze,'wood');
-      k.ellipse(0,.869,0,.552,.478,.207,copper,'wood');
-      k.box(0,.62,0,.348,.467,.172,bronze,'wood');
-      k.box(0,1.17,0,.108,.89,.09,walnut,'wood');
-      k.cyl(0,1.618,.05,.078,.15,oak,'wood',pi/2);
-      for(const s of sides){
-        k.beam([s*.031,.29,.166],[s*.031,1.55,.149],.008,ivory);
-        k.beam([s*.121,.43,.122],[s*.152,.584,.10],.016,black);
-      }
-      k.beam([-.454,.396,.20],[.53,.958,.20],.021,ivory);
+      cello(k);
       k.cyl(0,.475,-.365,.237,.11,black,'cloth');
       k.cyl(0,.236,-.365,.04,.47,black);
       k.cyl(.473,.473,.23,.031,.94,black);
@@ -278,10 +326,199 @@ const MusicHall=(()=>{
       k.box(.473,1,.227,.382,.269,.012,ivory);
     });
   }
-  function fittings(p,k,contacts){
+  function belt(k,p,contacts,a){
+    const {x,z,d,w,low,h}=a;
+    for(const s of sides){
+      const v=z+s*(d/2-.028);
+      function piece(y,r,height,color){
+        k.cyl(x,y,v,r,height,color);
+        if(contacts)contacts.bayFixture(p,x,v,r*2,r*2,y-height/2,y+height/2,0,true,a);
+      }
+      piece(.043,.14,.054,pine);
+      piece(.078,.116,.026,bronze);
+      piece(.477,.025,.79,brass);
+      piece(.893,.055,.116,pine);
+      piece(.955,.052,.012,brass);
+    }
+    // 拉带只挡住与它同高的物体，鼠身和低机位可从下方通过。
+    k.box(x,low+h/2,z,w,h,d-.07,velvet,'cloth');
+    k.box(x,low+h-.01,z,w+.002,.008,d-.07,brass,'metal');
+    if(contacts)contacts.bayFixture(p,x,z,w,d-.07,low,low+h,0,false,a);
+  }
+  function serviceCabinet(k,w,h,d,archive){
+    k.box(0,h/2,-d/2+.038,w,h,.076,pine);
+    for(const s of sides)k.box(s*(w/2-.032),h/2,0,.064,h,d,walnut,'wood');
+    for(const y of [.217,h-.033])k.box(0,y,0,w,.066,d,oak,'wood');
+    k.box(0,h-.075,.194,w-.18,.017,.065,glow,'emit');
+    if(archive){
+      // 分格票据抽屉，上层收存按场次装订的节目册。
+      k.box(0,1.244,0,w,.061,d,oak,'wood');
+      for(let i=-2;i<=2;i++)for(let j=0;j<4;j++){
+        const u=i*.554,y=.365+j*.242;
+        k.box(u,y,0,.546,.231,d-.035,walnut,'wood');
+        k.box(u,y+.026,d/2,.213,.084,.025,brass,'metal');
+        k.box(u,y+.026,d/2+.014,.186,.06,.007,ivory);
+        k.box(u,y-.053,d/2+.016,.147,.021,.046,bronze,'metal');
+      }
+      for(let i=-11;i<=11;i++){
+        const height=.461+(i*i%3)*.055,x=i*.118;
+        k.box(x,1.275+height/2,.027,.109,height,.383,[pine,rose,blue,oak][(i+11)%4],'cloth');
+        k.box(x,1.395,.222,.08,.119,.01,ivory);
+        k.box(x,1.46,.223,.08,.012,.012,brass,'metal');
+      }
+    }else{
+      // 挂衣杆、号签、空衣架与暂存的外套。
+      k.beam([-w/2,1.88,0],[w/2,1.88,0],.029,brass);
+      for(let j=-4;j<=4;j++){
+        const u=j*.294;
+        k.beam([u,1.897,0],[u,1.742,0],.012,bronze);
+        for(const s of sides)k.beam([u,1.75,0],[u,1.605,s*.25],.019,oak,'wood');
+        if(j===-2||j===3)continue;
+        const c=[velvet,blue,deep,honey][(j+4)%4],drop=j%2?.87:1.046;
+        k.pad(u,1.67-drop/2,0,.19,drop,.467,c);
+        k.pad(u+.007,1.298,.212,.164,.643,.099,c,-.14);
+        k.box(u,1.555,.265,.133,.102,.019,ivory);
+        k.box(u,1.555,.277,.074,.014,.006,bronze);
+      }
+    }
+  }
+  function foyerExhibit(k,w,h,d,strings){
+    k.box(0,.247,0,w,.206,d,walnut,'wood');
+    k.box(0,.358,0,w,.024,d,brass,'metal');
+    k.box(0,h-.032,0,w,.064,d,walnut,'wood');
+    k.box(0,h-.077,0,w-.11,.025,.081,glow,'emit');
+    k.box(0,(h+.32)/2,-d/2+.015,w,h-.36,.03,strings?pine:velvet);
+    for(const s of sides){
+      k.box(s*(w/2-.025),(h+.32)/2,d/2-.026,.05,h-.36,.05,brass,'metal');
+      k.glass(s*(w/2-.025),(h+.32)/2,0,d,h-.36,glass,s*pi/2);
+    }
+    k.glass(0,(h+.32)/2,d/2,w-.06,h-.36,glass);
+    if(strings)k.at(0,.371,0,0,()=>cello(k));
+    else{
+      for(const side of sides)k.at(side*.359,1.263,0,side*.09,()=>{
+        k.box(0,0,-.031,.71,1.02,.073,walnut,'wood');
+        k.box(0,0,.012,.67,.973,.021,ivory);
+        // 手稿展出纸张、五线谱底格与题签。
+        k.box(0,.361,.025,.391,.027,.008,bronze);
+        for(let j=0;j<6;j++)for(let i=0;i<5;i++)
+          k.box(0,.26-j*.116-i*.014,.025,.558,.004,.006,ash);
+      });
+    }
+    k.sign(0,.235,d/2+.005,1.38,.166,strings?'乐团馆藏  ·  大提琴':'乐团档案  ·  总谱手稿','',0,'#153738','#f5dea6',null);
+  }
+  // 台面、节目单及候场坐墩都跟随各自家具的碰撞和损毁记录。
+  function lobbyFurniture(p,k,contacts){
+    for(const o of p.objs){
+      if(!o.foyer||o.broken||o._hidden)continue;
+      const x=o.x+o.w/2,z=o.y+.5,w=o.w-.1;
+      const stand=o.foyer==='programme',bench=o.foyer==='wait',host=o.foyer==='welcome';
+      const cabinet=o.foyer==='archive'||o.foyer==='cloakRail';
+      const exhibit=o.foyer==='celloCase'||o.foyer==='folioCase';
+      const d=cabinet?.634:exhibit?.73:bench?.78:stand?.56:.86;
+      const h=cabinet?2.074:exhibit?2.222:bench?.455:stand?1.47:1.018;
+      contacts.wall(p,x,h/2,z,w,h,d,0,o);
+      o.roomBounds=contacts.bounds(o);
+      k.object(o,()=>k.at(x,0,z,0,()=>{
+        k.box(0,.096,0,w-.19,.15,d-.16,deep);
+        k.box(0,.165,0,w-.09,.033,d-.06,brass,'metal');
+        if(cabinet)return serviceCabinet(k,w,h,d,o.foyer==='archive');
+        if(exhibit)return k.at(0,0,0,pi,()=>foyerExhibit(k,w,h,d,o.foyer==='celloCase'));
+        if(bench){
+          k.box(0,.24,0,w,.126,d,walnut,'wood');
+          for(const s of [-1,0,1])k.pad(s*w/3,.376,0,w/3-.014,.161,d,s?pine:blue);
+          return;
+        }
+        if(stand){
+          k.box(0,.825,.098,w-.07,1.31,.14,pine);
+          k.sign(0,1.31,.012,w-.105,.236,'节目单','',pi,'#193f42','#f2daa6',null);
+          for(let i=0;i<3;i++){
+            const y=.38+i*.297;
+            for(const s of sides){
+              k.box(s*.175,y+.11,-.046,.31,.335,.049,[[ivory,rose],[honey,pine],[blue,stone]][i][s<0?0:1],'matte',0,.27);
+              k.box(s*.175,y+.144,-.091,.208,.016,.018,brass,'metal',0,.27);
+            }
+            k.box(0,y-.043,-.093,w-.035,.042,.339,walnut,'wood');
+            k.box(0,y+.018,-.235,w-.032,.109,.036,brass,'metal');
+          }
+          return;
+        }
+        k.box(0,.556,0,w-.05,.76,d-.083,host?pine:walnut,'wood');
+        const count=Math.round(w/.13);
+        for(let i=0;i<count;i++)k.box((i+.5-count/2)*w/count,.551,-.394,.052,.734,.043,
+          host?blue:i%3?oak:honey,'wood');
+        k.box(0,.928,0,w-.028,.049,d-.028,brass,'metal');
+        k.box(0,.984,0,w,.068,d,ivory);
+        k.box(0,.886,-.408,w-.11,.016,.017,glow,'emit');
+        if(host){
+          k.sign(0,.565,-.433,1.27,.372,'问  询','INFORMATION',pi,'#123846','#fff3cf',null);
+        }
+        // 面向工作人员的小终端和朝向观众的验票读头。
+        for(const a of host?[.32]:[-.91,.93]){
+          k.box(a,1.044,.144,.28,.044,.21,black);
+          k.box(a,1.138,.144,.044,.21,.055,bronze);
+          k.box(a,1.273,.144,.426,.259,.043,deep,'metal',0,-.15);
+          k.box(a,1.274,.17,.394,.226,.008,blue,'gloss',0,-.15);
+          k.box(a-.29,1.068,-.216,.136,.10,.207,pine,'metal',0,.28);
+          k.box(a-.29,1.121,-.196,.115,.008,.127,0x8fd0c0,'emit',0,.28);
+        }
+        for(let i=0;i<3;i++)k.box(host?-.54:.02,1.031+i*.019,-.045,.257,.018,.334,
+          [rose,stone,blue][i],'matte',i*.08);
+      }));
+    }
+  }
+  function foyer(p,k,contacts){
+    k.readableBack=false;
+    lobbyFurniture(p,k,contacts);
+    // 门内的吸尘地垫咬进石材，地坪只留两道窄铜线。
+    k.box(773.5,.021,393.32,2.86,.009,1.73,pine,'cloth');
+    for(let i=-9;i<=9;i++)k.box(773.5,.027,393.32+i*.083,2.72,.004,.014,blue);
+    for(const s of sides){
+      const x=C+7*s,west=s<0;
+      k.box(C+2.36*s,.023,M,.036,.009,19.87,brass,'metal');
+      // 服务窗口的背墙与遮光檐。员工通道位于柜后，两端都可出入。
+      k.box(x,1.47,397.824,5.86,2.9,.049,pine);
+      for(const j of sides)for(let i=0;i<8;i++)
+        k.box(x+j*(1.8+i*.144),1.46,397.78,.061,2.89,.063,i%3?oak:honey,'wood');
+      k.sign(x,2.329,397.767,3.36,.684,west?'票  务':'寄  存',west?'BOX OFFICE':'CLOAKROOM',pi,
+        '#123e44','#fff1cc',null);
+      k.box(x,2.872,396.93,4.39,.13,1.77,walnut,'wood');
+      k.box(x,2.795,396.118,4.39,.044,.144,brass,'metal');
+      k.box(x,2.794,396.6,3.92,.029,.094,glow,'emit');
+      // 开演时间与观众入场的城市时钟一致。两幅对开节目海报面向东西横廊。
+      const u=x-.75*s;
+      k.box(u,1.503,400.775,4.53,1.899,.086,brass,'metal');
+      k.box(u,1.503,400.829,4.466,1.84,.055,west?deep:velvet);
+      const sun=west?honey:brass;
+      k.cyl(u-1.25,1.58,400.867,.604,.019,sun,'metal',pi/2);
+      for(let i=0;i<11;i++){
+        const h=.45+.65*Math.pow(Math.cos(.34*i),2);
+        k.box(u-1.935+.135*i,.766+h*.5,400.886,.079,h,.021,i%2?walnut:bronze,'wood');
+      }
+      const bg=west?'#112f38':'#662636';
+      k.sign(u+.8,1.727,400.872,2.41,.733,west?'镜湖弦乐午场':'城市交响夜场',
+        west?'14:00   ·   二层交响乐厅':'19:00   ·   二层交响乐厅',0,bg,'#fff4d4',null);
+      k.box(u+.8,1.17,400.871,2.28,.021,.022,brass);
+      k.box(u,2.505,400.819,4.6,.052,.241,walnut,'wood');
+      k.box(u,2.47,400.902,4.47,.021,.04,glow,'emit');
+      // 进门沿南北通道即能辨认西侧电梯和东侧楼梯。
+      const v=west?769.36:776.64;
+      k.at(v,0,399.31,-s*pi/2,()=>{
+        k.box(0,1.58,0,2.08,1.18,.106,pine);
+        k.sign(0,1.58,.063,1.99,1.10,west?'客梯  2F / 3F':'楼梯  2F / 3F',
+          west?'西厅  ·  票务旁':'东厅  ·  寄存旁',0,'#143c40','#fff3d2',null);
+      });
+    }
+  }
+  function fittings(p,k,contacts,cameraPlan){
     for(const a of p.musicFittings){
       const {type,x,z,w,d,h,low}=a,y=low+h/2;
+      if(type==='cello'){instrument(k,x,low,z,p,contacts,a);continue;}
+      if(type==='belt'){belt(k,p,contacts,a);continue;}
       if(contacts)contacts.bayFixture(p,x,z,w,d,low,low+h,0,type==='column',a);
+      else if(p.floorY+low+h>cameraPlan.floorY&&p.floorY+low<cameraPlan.ceilY){
+        // 管风琴上部穿过中庭，楼座回望时仍需要挡住镜头。
+        cameraPlan.slabs.push(slabBox3(x-w/2,z-d/2,x+w/2,z+d/2,p.floorY+low,p.floorY+low+h));
+      }
       if(type==='column'){
         k.cyl(x,y,z,w*.5,h,stone,'stone');
         k.cyl(x,.19,z,w*.53,.38,brass);
@@ -289,14 +526,15 @@ const MusicHall=(()=>{
         k.box(x,y,z,w,h,d,walnut,'wood');
         k.box(x,low+h,z,w+.03,.059,d+.029,brass,'metal');
       }else if(type==='sound'||type==='partition'){
-        k.box(x,y,z,w,h,d,type==='sound'?walnut:stone);
+        k.box(x,y,z,type==='sound'?w-.2:w,h,d,type==='sound'?walnut:stone);
         if(type==='sound'){
-          for(let i=0;i<9;i++)k.box(x,y,z+(.5-(i+.5)/9)*d,w+.082,h-.073,d/9-.04,i%2?oak:honey,'wood',.18);
+          // 斜木条的外沿收在吸声墙的实际碰撞宽度内。
+          for(let i=0;i<9;i++)k.box(x,y,z+(.5-(i+.5)/9)*d,w-.12,h-.073,d/9-.08,i%2?oak:honey,'wood',.18);
         }
       }else if(type==='organ'){
         k.box(x,y,z-.21,w,h,d*.44,walnut,'wood');
         for(let i=-27;i<=27;i++){
-          const u=x+i*.315,H=3.22+.46*Math.cos(i*.31);
+          const u=x+i*(w-.48)/54,H=3.22+.46*Math.cos(i*.31);
           k.box(u,low+H/2,z,.235,H,.29,i%2?copper:oak,'wood',i*.013);
           if(Math.abs(i)>15)continue;
           const length=1.88+1.45*Math.abs(Math.sin((i+15)*pi/10))+.48*Math.cos(i*pi/16);
@@ -306,22 +544,16 @@ const MusicHall=(()=>{
         }
       }else if(type==='curtain'){
         for(let j=0;j<9;j++)k.box(x+(j-4)*.176,y,z,.19,h,.312+.119*Math.sin(j),j%2?rose:velvet,'cloth');
-      }else if(type==='cello')instrument(k,x,low,z);
-    }
-    if(!p.level){
-      for(const s of sides){
-        const x=C+7*s;
-        k.sign(x,2.36,397.76,3.27,.596,s<0?'票务':'寄存','',pi);
-        k.box(C+2.36*s,.026,M,.047,.014,19.87,brass,'metal');
       }
-      k.sign(C,2.53,411.77,4.33,.56,'湖景休息厅','',pi);
-      k.sign(758.23,2.56,M,2.26,.448,'镜湖站 · 西门','',pi/2);
-      k.sign(787.77,2.56,M,2.26,.448,'东门','',-pi/2);
     }
+    if(!p.level)foyer(p,k,contacts);
     if(p.level===2){
       for(const v of [395.27,397.27,399.27])for(let i=-2;i<=2;i++){
         const x=C+i*3.13,h=1.91+(v-395.27)*.219-.18*i*i;
-        k.box(x,h,v,3.04,.134,1.56,honey,'wood',0,-.14,-i*.127);
+        const pitch=-.14,roll=-i*.127;
+        k.box(x,h,v,3.04,.134,1.56,honey,'wood',0,pitch,roll);
+        ContactMath.inclinedBox(cameraPlan.slabs,cameraPlan.slabs.length,
+          {x,y:p.floorY+h,z:v},3.04,.134,1.56,0,pitch,roll);
         for(const s of sides)k.cyl(x+s*.77,(h+3.38)/2,v,.019,3.38-h,bronze);
         k.box(x,h-.08,v+.18,1.63,.024,.083,glow,'emit');
       }
@@ -330,31 +562,39 @@ const MusicHall=(()=>{
 
   function interior(plan,group,contacts,owned,peer){
     const root=TIDE_KIT.branch(group,'镜湖 · '+plan.programLabel);
-    const k=new TIDE_KIT.Kit(root,0);
-    k.readableBack=true;
-    envelope(plan,k,contacts);
+    const far=peer?TIDE_KIT.branch(root,'音乐厅 · 挑空对层'):null;
+    if(far)group.userData.musicPeer=far;
     for(const p of [plan,peer]){
       if(!p)continue;
+      const layer=p===plan?root:far,k=new TIDE_KIT.Kit(layer,0);
+      k.readableBack=true;
       const physics=p===plan?contacts:null;
+      if(physics)envelope(plan,k,contacts);
       k.at(0,p.floorY-plan.floorY,0,0,()=>{
-        floors(p,k,physics);
+        floors(p,k,physics,plan);
         seats(p,k,physics);
-        fittings(p,k,physics);
+        fittings(p,k,physics,plan);
       });
+      k.finish();
+      for(const child of layer.children)if(child._kitBaked)owned.geos.push(child.geometry);
     }
-    k.finish();
-    for(const child of root.children)if(child._kitBaked)owned.geos.push(child.geometry);
     // 非剧情时和三层俯看时也能看到同一座指挥台。第四章演出时由场景道具接管。
     const stage=plan.stageCenter?plan:peer?.stageCenter?peer:null;
     if(stage){
       const {x,z,rise}=stage.stageCenter;
       const instrument=plan.musicStand=StoryExhibits.build('concert');
       instrument.position.set(x,stage.floorY-plan.floorY+rise,z);
-      root.add(instrument);
+      (stage===plan?root:far).add(instrument);
       instrument.traverse(o=>{
         if(o.geometry?.lods)for(const level of o.geometry.lods)owned.geos.push(level.geometry);
       });
-      if(stage===plan)contacts.bayFixture(plan,x,z-.7,2.4,1.4,rise,rise+.54,0,false,{pivot:instrument});
+      if(stage===plan){
+        const owner={pivot:instrument};
+        for(const part of StoryExhibits.concertBodies){
+          const low=rise+part.low;
+          contacts.bayFixture(plan,x+part.x,z+part.z,part.w,part.d,low,low+part.h,0,!!part.round,owner);
+        }
+      }
     }
   }
   return {build,interior};

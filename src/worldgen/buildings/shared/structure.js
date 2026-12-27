@@ -42,6 +42,13 @@ function buildingFrame(b){
   if(b.wanxinli)return wanxinliStructure(b);
   if(b.marina)return marinaStructure(b);
   if(b.airport)return terminalStructure(b);
+  if((b.hospital||b.tvTower||b.policeStation||b.museum)){
+    const floors=b.floors.map((_,level)=>{
+      const p=FloorPlans.generate(b,level);
+      return floorLayout(p,(i,j)=>p.lanes[j*p.w+i]);
+    });
+    return {floors,bays:cornerBays({x0:b.x0,x1:b.x1+1,z0:b.y0,z1:b.y1+1})};
+  }
   const floors=b.floors.map((_,i)=>floorLayout(FloorPlans.generate(b,i)));
   return {floors,bays:cornerBays({x0:b.x0,x1:b.x1+1,z0:b.y0,z1:b.y1+1})};
 }

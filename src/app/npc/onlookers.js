@@ -5,7 +5,7 @@ function npcMakeCrowd(x,y,radius,cause,chance=.75,at=WorldManager.playerSurface(
   const present=p=>NpcSafety.sameLevel(p,at,1.3);
   let n = 0;
   for (const p of G.npcs){
-    if (p.floor!==G.floor||p.rail||p.airportStaff||p.seatMix||p.state==='mop'||p.dead || p.state==='downed' || p.state==='slip' || p.state==='poopBuried' || p.state==='poopFaint' || p.state==='rage' || p.state==='cross') continue;
+    if (p.floor!==G.floor||p.rail||p.airportStaff||p.post?.care||p.seatMix||p.state==='mop'||p.dead || p.state==='downed' || p.state==='slip' || p.state==='poopBuried' || p.state==='poopFaint' || p.state==='rage' || p.state==='cross') continue;
     if(p.state==='flee' && (p.persona.flee>.6 || p.fear>1.2))continue;
     if (p.burning || p.launched || p.charred) continue;
     if (p.state === 'watch') continue;

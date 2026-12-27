@@ -9,8 +9,8 @@ function roadDispatch({edges, cars, lanes, clock, walkHeight, inView, edgeY, lan
   const rescueLength=RoadFleet.dimensions.fireTruck.len*RoadFleet.heavyScale;
 
   // 从现场向外反向搜索。消防车须有到达路线，救护车也可从邻近街道驶入。
-  function routeTo(tx, tz, base = 0, {clearance=1.55,range=115,link=5.5,length=rescueLength}={}){
-    let targetEdge = null, bestProj = null, bestDist = 26;
+  function routeTo(tx, tz, base = 0, {clearance=1.55,range=115,link=5.5,length=rescueLength,radius=26}={}){
+    let targetEdge = null, bestProj = null, bestDist = radius;
     for (let i = 0; i < edges.length; i++){
       const e = edges[i];
       if (laneClearance(e,length) < clearance) continue;
@@ -265,7 +265,7 @@ function roadDispatch({edges, cars, lanes, clock, walkHeight, inView, edgeY, lan
   }
 
   return {
-    trip, callAmbulance, callFireTruck,
+    routeTo, trip, callAmbulance, callFireTruck,
     step(player){ process(ambulances,player,false); process(engines,player,true); },
     reset(){ ambulances.length = engines.length = 0; }
   };

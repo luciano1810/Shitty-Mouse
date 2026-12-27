@@ -1,6 +1,6 @@
 // 每局天气时钟、过渡、积雪和落雷。查询和命中回调由场景装配层提供。
 // 只写入本局天气、降雨事件、闪光和玩家打滑时间。
-function createWeather(G, rat, {TILE, ROWS, COLS, outdoorAt, inYard, isRoadPoint, forward, lightning}){
+function createWeather(G, rat, {TILE, ROWS, COLS, outdoorAt, inYard, isRoadPoint, forward, lightning, strikeScope=()=>'street'}){
   const {lerp:mix,clamp01,mulberry32}=CityMath;
   const api = {};
   const TYPES = Object.keys(WeatherProfiles);
@@ -133,7 +133,14 @@ function createWeather(G, rat, {TILE, ROWS, COLS, outdoorAt, inYard, isRoadPoint
   /* =========================================================
      雷暴调度
      ========================================================= */
-  function pickStrikePoint(){
+  function exposedTarget(x,y,scope){
+    const tx=x/TILE,ty=y/TILE;
+    // 西侧工地超出主城网格，只有街面可以沿用这块室外扩展区。
+    if(scope==='street'&&inYard(tx,ty,3))return true;
+    return tx>=2.5&&tx<=COLS-2.5&&ty>=2.5&&ty<=ROWS-2.5&&
+      outdoorAt(x,y,0)&&!isRoadPoint(x,y);
+  }
+  function pickStrikePoint(scope){
     const {x:px,y:py} = rat;
     // 保留原有随机序列。相机有朝向时，前 14 次优先选视野内的点。
     const angle = rand() * Math.PI * 2;
@@ -148,39 +155,30 @@ function createWeather(G, rat, {TILE, ROWS, COLS, outdoorAt, inYard, isRoadPoint
       const dTiles = 8 + rand() * 10;              // 8–18 格
       const x = px + Math.cos(ang) * dTiles * TILE;
       const y = py + Math.sin(ang) * dTiles * TILE;
-      const tx = x / TILE, ty = y / TILE;
-      const yard = inYard(tx, ty, 3);
-      if (!yard && (tx < 2.5 || tx > COLS - 2.5 || ty < 2.5 || ty > ROWS - 2.5)) continue;
-      if (!yard && (!outdoorAt(x, y, 0) || isRoadPoint(x,y))) continue;
+      if (!exposedTarget(x,y,scope)) continue;
       best = { x: x, y: y, dist: dTiles };
       /* 再抽一次，避免每次都落在同一个方向 */
       if (rand() < 0.55) break;
     }
 
-    if (!best){
-      const ang = rand() * Math.PI * 2;
-      const dTiles = 8 + rand() * 10;
-      const minX = inYard(px / TILE, py / TILE, 8) ? -100 * TILE : 2.5 * TILE;
-      const x = Math.max(minX, Math.min((COLS - 2.5) * TILE,
-                    px + Math.cos(ang) * dTiles * TILE));
-      const y = Math.max(2.5 * TILE, Math.min((ROWS - 2.5) * TILE,
-                    py + Math.sin(ang) * dTiles * TILE));
-      best = { x: x, y: y, dist: Math.hypot(x - px, y - py) / TILE };
-    }
     return best;
   }
 
   function spawnWarning(){
-    const p = pickStrikePoint();
-    pending = {
-      x: p.x, y: p.y, floor: 0,
-      t: WARN_TIME, total: WARN_TIME,
-      seed: (rand() * 2147483647) | 0,
-      dist: p.dist
-    };
-    warningCount++;
-    nextStrike = 6 + rand() * 6;      // 下一次雷击间隔 6–12 秒
+    const scope=strikeScope();
+    const p=scope&&pickStrikePoint(scope);
+    // 没有露天落点就跳过这一轮，不把随机坐标当作可击中的地面。
+    if(p){
+      pending = {
+        x: p.x, y: p.y, floor: 0, scope,
+        t: WARN_TIME, total: WARN_TIME,
+        seed: (rand() * 2147483647) | 0,
+        dist: p.dist
+      };
+      warningCount++;
+    }
     stormClock = 0;
+    nextStrike = 6 + rand() * 6;      // 下一次雷击间隔 6–12 秒
   }
 
   function doStrike(){
@@ -361,8 +359,9 @@ function createWeather(G, rat, {TILE, ROWS, COLS, outdoorAt, inYard, isRoadPoint
     /* 雷暴调度 */
     if (type === 'storm' && blend > 0.18){
       if (pending){
-        pending.t -= dt;
-        if (pending.t <= 0) doStrike();
+        // 室内楼层同样使用 floor 0，预警期间进楼或换层不能把雷击带过去。
+        if(pending.scope!==strikeScope()||!exposedTarget(pending.x,pending.y,pending.scope))pending=null;
+        else if((pending.t-=dt)<=0)doStrike();
       } else {
         stormClock += dt;
         if (stormClock >= nextStrike) spawnWarning();

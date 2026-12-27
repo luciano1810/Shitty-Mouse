@@ -103,6 +103,7 @@ function lineOfSight(x0,y0,x1,y1,fromH=.28,toH=.28){
 function actorEyeHeight(a){
   if (!a) return .28;
   if (a.role==='dog') return .52;
+  if(a.post?.type==='patient')return HospitalCare.height(a.post)+.28;
   if (a.def?.eye!=null || a.stray!=null) return .32;
   return a.seatMix>.5 ? 1.15 : 1.55;
 }

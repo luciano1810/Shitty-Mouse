@@ -21,6 +21,7 @@ function floorTransfer(space,passage,entry,landing,lobby){
     G.inBuilding={id:building.id,level,building,entrance:building.entrance,riding:!!opts.riding};
     space.current={building,level,plan,grid,built,sig:room.sig,citySources:[]};
     CONTACT3.setRoom(plan);
+    if(plan.liveInterior)CITYACT.listIndoor(plan);
     if(!space.elevatorRig&&plan.elevator)buildElevator(building,plan);
     if(!space.ride)parkLift();
     CitySources.install(space.current,plan,building,level);
@@ -35,7 +36,7 @@ function floorTransfer(space,passage,entry,landing,lobby){
         rat.x=sp.x;rat.y=sp.y;
       }
       rat.vx=rat.vy=0;
-      if(level===0)
+      if(level===(building.streetLevel||0))
         rat.ang=({N:Math.PI/2,S:-Math.PI/2,W:0,E:Math.PI})[building.entrance.dir] ?? rat.ang;
       rat.path=[];
     }
@@ -46,9 +47,27 @@ function floorTransfer(space,passage,entry,landing,lobby){
     C3.setIndoor(true);
     if(!opts.walk)C3.snap();
     W3.setVisible(false);
-    CBAY.setIndoor(level?building.id:null);
-    CB3.setIndoor(level?building.id:null);
+    const away=level!==(building.streetLevel||0)?building.id:null;
+    CBAY.setIndoor(away);
+    CB3.setIndoor(away);
     CITYUI.setIndoor({building,level,plan});
+  }
+  // 桥中心左右各有一米重叠。借用已预览的同层房间，不经过离楼、落地或出生点逻辑。
+  function crossHospital(){
+    const p=space.current?.plan;
+    if(!p?.hospital||!p.adjoining||space.ride||space.climb||G.fall)return;
+    const {x,z,half}=HospitalPlan.bridge;
+    const dx=rat.x/TILE-x,dir=p.hospitalWest?1:-1;
+    if(dir*dx<=0||Math.abs(rat.y/TILE-z)>half)return;
+    const b=CITY3D.getBuilding(p.adjoining),level=p.level;
+    if(CITYBREACH.ruined(b.id)||BuildingDamage.floor(b.id,level)?.gap(rat.x/TILE,rat.y/TILE)){
+      rat.x=(x-dir*.01)*TILE;rat.vx=0;return;
+    }
+    WorldManager.releaseConcourse();
+    const room=CityRooms.acquire(b,level);
+    prepareFloor(room);
+    clearElevator();
+    activate(room,{walk:true});
   }
   function findBuilding(id){
     if(typeof id==='object'&&id)return id;
@@ -62,13 +81,19 @@ function floorTransfer(space,passage,entry,landing,lobby){
     // 特殊入口的预览也可能由站台或路边提前取出。先接手它，再清空车站状态。
     // 直接进楼依旧走出生点，只有实际跨过门槛才保留脚下位置。
     const curb=b.airport?TIDE_AIRPORT.takePreview():b.marina?TIDE_MARINA.takePreview():null;
+    // 预览层归还原缓存后即可由下面的 acquire 原样接手，也允许从车站直接传送到别处。
+    const view=WorldManager.concourse();
+    const handoff=opts.walk&&view?.complete&&view.plan===space.preview?.plan&&space.preview.building===b&&
+      (level??space.preview.level)===space.preview.level;
+    if(!handoff)WorldManager.releaseConcourse();
     if(BAYRAIL.active())BAYRAIL.reset();
     if(space.current)leaveBuilding();
     if(rat.stairway){disembark(rat.stairway);rat.stairway=null;}
     if(rat.deck?.roof)rat.deck=null;
     const street=b.streetLevel||0;
     const lv=clamp(level===undefined?street:level|0,0,b.floors.length-1);
-    const cross=opts.walk&&lv===street&&space.preview?.building===b;
+    const cross=opts.walk&&space.preview?.building===b&&space.preview.level===lv&&
+      (lv===street||b.newBay&&lv===1&&opts.passage);
     if(!cross)forgetDoor();
     let room=cross?space.preview:curb;
     if(cross)space.preview=null;
@@ -84,7 +109,7 @@ function floorTransfer(space,passage,entry,landing,lobby){
     const walk=!!(cross||opts.curb||opts.passage&&(b.newBay||b.wanxinli||b.jinghu));
     activate(room,{walk,fromRoof:opts.fromRoof});
     if(cross)updateApertures();
-    else if(!walk&&!lv)updateDoor(0);
+    else if(!walk&&lv===street)updateDoor(0);
     return true;
   }
 
@@ -112,15 +137,66 @@ function floorTransfer(space,passage,entry,landing,lobby){
     playerSupport();
     rat.jumpY=height-currentFloorY()-CONTACT3.footing(rat.x/TILE,rat.y/TILE,0);
     rat.coyoteT=0;
-    if(!to)updateDoor(0);
+    if(to===(b.streetLevel||0))updateDoor(0);
     return true;
   }
 
   // 天台与街道使用同一平面坐标。只有越过矮墙且外侧有落脚空间时才切回街景。
   function jumpOffRoof(){
     const p=space.current?.plan;
-    if((p?.program!=='roof'&&!p?.roofEdges) || space.ride || space.climb || !space.saved || !(rat.jumpY>0))return false;
+    const terrace=p?.policeStation&&p.level===3||p?.hospital&&p.level===4;
+    if((p?.program!=='roof'&&!p?.roofEdges&&!terrace) || space.ride || space.climb || !space.saved || !(rat.jumpY>0))return false;
     const x=rat.x/TILE,z=rat.y/TILE,inset=p.meta.thinWalls?0:.5;
+    // 西翼屋面接连廊，过桥由 crossHospital 处理。其余边界按实际弧形栏杆取外法线。
+    if(p.hospital){
+      const w=p.hospitalWest;
+      if(HospitalPlan.contains(w,p.level,x,z))return false;
+      const [u,v,width,d,r]=HospitalPlan.boundary(w,p.level);
+      const a=x-HospitalPlan.cx-u,b=z-HospitalPlan.cz-v;
+      const dx=a-clamp(a,r-width/2,width/2-r),dz=b-clamp(b,r-d/2,d/2-r),len=Math.hypot(dx,dz);
+      const ux=dx/len,uz=dz/len,height=floorBaseY()+rat.jumpY,speed=-(rat.jumpVy||0);
+      const distance=w?1.16:3.66,duration=2*distance/Math.max(CFG.ratSpeed/TILE,(ux*rat.vx+uz*rat.vy)/TILE);
+      leaveBuilding({curb:true});
+      playerSupport();
+      rat.jumpY=rat.jumpVy=rat.jumpBuf=rat.coyoteT=rat.dashT=rat.glideT=0;
+      G.fall={height,speed,cause:'fall',launch:{x:rat.x,y:rat.y,ux,uz,distance,duration,t:0,lipEnd:.38,lipY:p.floorY+.38}};
+      return true;
+    }
+    if(terrace){
+      if(PolicePlan.contains(3,x,z))return false;
+      // 取圆角护栏的外法线，沿当前跳跃轨迹离开平台。落地仍由统一坠落逻辑判定。
+      const [u,v,w,d,r]=PolicePlan.terrace;
+      const a=x-PolicePlan.cx-u,b=z-PolicePlan.cz-v;
+      const dx=a-clamp(a,r-w/2,w/2-r),dz=b-clamp(b,r-d/2,d/2-r),len=Math.hypot(dx,dz);
+      const ux=dx/len,uz=dz/len,height=floorBaseY()+rat.jumpY,speed=-(rat.jumpVy||0);
+      const distance=1.56,duration=2*distance/Math.max(CFG.ratSpeed/TILE,(ux*rat.vx+uz*rat.vy)/TILE);
+      leaveBuilding({curb:true});
+      playerSupport();
+      rat.jumpY=rat.jumpVy=rat.jumpBuf=rat.coyoteT=rat.dashT=rat.glideT=0;
+      G.fall={height,speed,cause:'fall',launch:{x:rat.x,y:rat.y,ux,uz,distance,duration,t:0,
+        lipEnd:.79,lipY:PolicePlan.heights[3]+.28}};
+      return true;
+    }
+    if(p.tvTower){
+      const {cx,cz,roofRadius,radii}=TVTowerPlan;
+      const radius=Math.hypot(x-cx,z-cz);
+      if(radius<roofRadius)return false;
+      // 露台比裙楼收进了数米。越过栏杆后继续向外走抛物线，避开下方的挑檐；
+      // 屋顶出口不能像矩形楼那样直接吸到“下一格”，那里仍然是塔身。
+      const ux=(x-cx)/radius,uz=(z-cz)/radius,[a,b]=radii[0];
+      const rim=1/Math.hypot(ux/a,uz/b),distance=rim+1-radius;
+      const height=floorBaseY()+rat.jumpY,speed=-(rat.jumpVy||0);
+      const radial=(rat.vx*ux+rat.vy*uz)/TILE;
+      const duration=2*distance/Math.max(CFG.ratSpeed/TILE,radial);
+      leaveBuilding({curb:true});
+      playerSupport();
+      // 沿离栏时的法线减速，不搜索空格。实际落点仍由街道、屋面和残骸的碰撞决定。
+      rat.jumpY=rat.jumpVy=rat.jumpBuf=rat.coyoteT=rat.dashT=rat.glideT=0;
+      // 外圈银色压顶高 35 厘米，最外侧装饰环的半径为 9.455 米。
+      const launch={x:rat.x,y:rat.y,ux,uz,distance,duration,t:0,lipEnd:9.46-radius,lipY:TVTowerPlan.levels.roof+.35};
+      G.fall={height,speed,cause:'fall',launch};
+      return true;
+    }
     // 退台层并非矩形。街边矮墙的内侧格与下方街格共用同一个边界，
     // 站厅、连桥和中庭不会被当作街面。
     let dx=0,dz=0,i=Math.floor(x),j=Math.floor(z),parapet;
@@ -178,7 +254,8 @@ function floorTransfer(space,passage,entry,landing,lobby){
   function leaveBuilding(opts={}){
     if(!space.current)return false;
     const {building,level,plan}=space.current;
-    const walk=!!opts.walk&&level===(building.streetLevel||0)&&!space.ride&&!space.climb&&!CITYBREACH.ruined(building.id);
+    const openExit=level===(building.streetLevel||0)||building.newBay&&level===1&&opts.passage;
+    const walk=!!opts.walk&&openExit&&!space.ride&&!space.climb&&!CITYBREACH.ruined(building.id);
     const snap=!walk&&!opts.curb&&!opts.collapse;
     CitySources.leave(space.current);
     if(space.climb)restoreStairs();
@@ -222,5 +299,5 @@ function floorTransfer(space,passage,entry,landing,lobby){
     MAP[0]=MAP.ground;
     outside(false);
   }
-  return {prepareFloor,activate,enterBuilding,leaveBuilding,dropFloor,jumpOffRoof,restoreStairs,reset};
+  return {prepareFloor,activate,crossHospital,enterBuilding,leaveBuilding,dropFloor,jumpOffRoof,restoreStairs,reset};
 }

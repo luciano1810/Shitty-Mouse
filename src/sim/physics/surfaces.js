@@ -118,7 +118,7 @@ function contactSurfaces(grid,current){
         if(b.low<.9 && b.high>.10)count++;
       }
       if(count)bounds.set(o,rect);
-      if(count && o.solid!==false && !floorCover.has(o.kind)){
+      if(count && o.solid!==false && !o.bypassTile && !floorCover.has(o.kind)){
         for(let j=o.y;j<o.y+(o.h||1);j++)for(let i=o.x;i<o.x+(o.w||1);i++)this.cells.set(key(i,j),o);
       }
     }
@@ -147,7 +147,11 @@ function contactSurfaces(grid,current){
     const i=Math.floor(x),j=Math.floor(z);
     const gx=i-plan.x0,gz=j-plan.y0;
     if(gx>0 && gz>0 && gz<plan.h-1 && gx<plan.w-1 &&
-        plan.grid[gz][gx]==='#' && y-h/2<.14 && y+h/2>.28)layer.cells.set(key(i,j),panel||true);
+        plan.grid[gz][gx]==='#' && y-h/2<.14 && y+h/2>.28){
+      // 预留格已交给实际构件碰撞。家具仍保留形状和损坏归属，不能把整格重新变成墙。
+      const id=key(i,j);
+      if(layer.cells.get(id)!==true||panel?.panel)layer.cells.set(id,panel||true);
+    }
     if(panel && panel.solid!==false && !floorCover.has(panel.kind) && Number.isFinite(panel.x+panel.y) &&
         plan.grid[panel.y-plan.y0]?.[panel.x-plan.x0]==='X'){
       for(let cj=panel.y;cj<panel.y+(panel.h||1);cj++)

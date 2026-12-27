@@ -27,30 +27,24 @@ function terminalRooms(services){
     }
   }
   function floor(k,p){
-    const shafts=[p.stairs,p.arrivalStairs];
+    const flights=[p.stairs,p.arrivalStairs];
+    const holes=TIDE_T1.shaftOpenings(p);
     const slabWithHole=(top,depth,c,overhead)=>{
-      let start=0;
-      for(const s of shafts){
-        const {gx:x,gy:z,w,h}=s;
-        slab(k,p,0,start,p.w,z-start,top,depth,c,overhead);
-        slab(k,p,0,z,x,h,top,depth,c,overhead);
-        slab(k,p,x+w,z,p.w-x-w,h,top,depth,c,overhead);
-        start=z+h;
-      }
-      slab(k,p,0,start,p.w,42-start,top,depth,c,overhead);
+      slabPanels3(0,0,p.w,42,holes,(l,t,r,b)=>slab(k,p,l,t,r-l,b-t,top,depth,c,overhead));
     };
     if(p.level)slabWithHole(.011,.206,ice,false);
     else slab(k,p,0,0,68,42,.011,.174,limestone);
-    // The tile joints stop at the stair opening, not along the entire lane.
+    // 同一条砖缝可能连续跨过电梯井和楼梯井，沿用楼板的全部切口。
+    const joints=p.level?holes:[];
     for(let i=1;i<68;i++){
-      const gap=p.level&&shafts.find(s=>i>s.gx&&i<s.gx+s.w);
-      for(const [lo,hi] of gap?[[0,gap.gy],[gap.gy+gap.h,42]]:[[0,42]])
-        k.box(i,.013,(lo+hi)/2,i%6?.009:.024,.004,hi-lo,i%6?0x9daea9:0x7e9391,'stone');
+      const half=i%6?.0045:.012;
+      slabPanels3(i-half,0,i+half,42,joints,(l,t,r,b)=>
+        k.box((l+r)/2,.013,(t+b)/2,r-l,.004,b-t,i%6?0x9daea9:0x7e9391,'stone'));
     }
     for(let j=1;j<42;j++){
-      const gap=p.level&&shafts.find(s=>j>s.gy&&j<s.gy+s.h);
-      for(const [lo,hi] of gap?[[0,gap.gx],[gap.gx+gap.w,68]]:[[0,68]])
-        k.box((lo+hi)/2,.012,j,hi-lo,.004,j%6?.009:.024,j%6?0xa3b0ae:0x7e9391);
+      const half=j%6?.0045:.012;
+      slabPanels3(0,j-half,68,j+half,joints,(l,t,r,b)=>
+        k.box((l+r)/2,.012,(t+b)/2,r-l,.004,b-t,j%6?0xa3b0ae:0x7e9391));
     }
     for(const edge of [-1,1]){
       k.box(34,.017,21+20.29*edge,67.1,.005,.34,0x7d908f,'stone');
@@ -96,17 +90,16 @@ function terminalRooms(services){
       k.cyl(x,ceiling-.55,z1,.28,.062,0xa68756,'metal');
       contacts.wall(p,p.x0+x,ceiling/2,p.y0+z1,.523,ceiling,.523,0,null);
     }
-    for(const shaft of [p.elevator,...shafts]){
+    for(const shaft of flights){
       for(const s of [-1,1])
         k.box(shaft.gx+(s<0?.056:shaft.w-.056),ceiling*.5,shaft.gy+shaft.h*.5,
           .102,ceiling,shaft.h,slate,'metal');
       k.box(shaft.gx+shaft.w/2,ceiling/2,shaft.gy+.045,shaft.w,ceiling,.078,slate);
     }
-    k.box(21.5,(ceiling+2.46)*.5,11.998,2.997,ceiling-2.459,.11,slate,'metal');
     k.sign(21.5,3.012,12.071,2.628,.605,'电梯    '+(p.level?'↓ 到达':'↑ 出发'),'LIFT   '+(p.level?'01':'02'),0);
     k.sign(31.5,3.171,12.161,2.66,.617,'楼梯    '+(p.level?'↓ 到达':'↑ 出发'),'STAIRS',0);
-    const stairs=p.level?'↓  到达厅    /    行李提取':'↑  出发厅   /   值机';
-    for(const [x,title,sub] of [[21.5,stairs,p.level?'ARRIVALS':'DEPARTURES'],[31.5,'楼梯   '+(p.level?'↓':'↑'),'STAIRS']])
+    const transferLabel=p.level?'↓  到达厅    /    行李提取':'↑  出发厅   /   值机';
+    for(const [x,title,sub] of [[21.5,transferLabel,p.level?'ARRIVALS':'DEPARTURES'],[31.5,'楼梯   '+(p.level?'↓':'↑'),'STAIRS']])
       signBoard(k,title,sub,x,2.891,6.781,3.37,.838);
     for(let i=-1;i<=1;i++){
       k.box(26.5+i*.063,.022,6.791,.044,.009,13.56,amber);

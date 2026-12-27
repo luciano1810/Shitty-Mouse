@@ -136,8 +136,8 @@ function roadPlan(city,stats,surface){
   function normalizeCity(c){
     // 建筑 footprint：人行道不要铺到楼里
     for(const b of c.allBuildings){
-      // T1 的 x0/y0 是室内寻址原点。街面使用斜摆后的真实占地。
-      if(b.airport && b.groundCells){
+      // 航站楼和新湾城的室内寻址矩形与实际落地轮廓不同。
+      if((b.airport||b.newBay) && b.groundCells){
         for(const [x,z] of b.groundCells)buildingMask[z*COLS+x]=1;
         continue;
       }

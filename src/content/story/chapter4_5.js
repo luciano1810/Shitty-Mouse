@@ -7,7 +7,7 @@ function createChapter45MirrorMetro(services){
   const PI=Math.PI;
 
   const SITES={
-    museum:  {targetLevel:1,dropRadius:3.2,id:'bld-civic-park-120',name:'自然博物馆',short:'自然博物馆 F2 鉴定会'},
+    museum:  {targetLevel:1,dropRadius:3.2,id:MuseumPlan.id,name:MuseumPlan.name,short:'潮湾自然博物馆 F2 鉴定会'},
     archive: {targetLevel:1,dropRadius:3.2,id:'bld-civic-park-121',name:'市政档案馆',short:'市政档案馆 F2 假档案室'},
     concert: {targetLevel:1,dropRadius:3.2,id:'bld-civic-park-123',name:'城市音乐厅',short:'城市音乐厅 F2 交响乐'}
   };
@@ -37,29 +37,48 @@ function createChapter45MirrorMetro(services){
 
   function buildLobby(sk,plan){
     const s=SITES[sk];
-    const msg=sk==='museum'?'国际鼠害专家团正在二楼自然展厅鉴定「史前非鼠异象」，上二楼！'
+    const msg=sk==='museum'?'潮湾保险请来的专家正在二楼鉴定那张照片。讲台就在恐龙骨架前。'
       :sk==='archive'?'潮湾保险把这七年的真实鼠患报案全锁在二楼业务运营部档案柜里了！'
       :'潮湾保险在二楼音乐厅办「市民定心交响音乐会」，快上二楼！';
-    StoryKit.lobby(roomStage,plan,{site:{siteKey:sk},line:msg,name:s.name+'导览员',seed:4100+sk.length*7});
+    const host=sk==='museum'?G.npcs.find(n=>n.museumGuide&&!n.dead):undefined;
+    StoryKit.lobby(roomStage,plan,{site:{siteKey:sk},line:msg,name:s.name+'导览员',seed:4100+sk.length*7,host});
+  }
+
+  // 预览和到达共用同一场鉴定会。沿用记者、保安及剩余的食物，离开再回来不重复赠送。
+  function prepareRoom(plan){
+    if(!plan.museum||plan.level!==1||activeStage!==1||cleared.museum)return;
+    roomStage.prepare(SITES.museum,populateMuseum);
+  }
+  function populateMuseum(owner){
+    const {cx,cz}=MuseumPlan;
+    const actor=(x,z,yaw,opts)=>spawnUnified(owner,{indoor:true,baseKind:'commuter',
+      x:(cx+x)*T,y:(cz+z)*T,ang:PI/2-yaw,...opts});
+    actor(1.975,-2.403,2.94,{look:'therapist',name:'首席鼠害专家',ai:'boss_lecture',seed:4201,
+      tag:'lectern',lookOverrides:{prop:'none',bag:false,takeaway:false,hasUmb:false},
+      idleLines:['请看照片里这道黑影。我们一致认定，这是翼龙的翅膀！'],
+      disruptLines:['快躲开！我看清了，那是老鼠的尾巴！潮湾保险，赔钱！']});
+    for(const [i,x] of [-5.29,-3.22,5.18].entries()){
+      actor(x,i===2?-4.34:-4.68,x<0?.68:-.79,{look:'reporter',kindName:'摄影记者',ai:'photographer',seed:4210+i,
+        idleLines:[['哪只翼龙会拖着这么细的尾巴？','三楼那具小家鼠骨架，尾巴跟照片里的一模一样。','请问鉴定费是谁出的？'][i]],
+        disruptLines:['录下来了！保险公司请的专家当众改口了！']});
+    }
+    actor(6.83,-3.08,4.79,{baseKind:'guard',look:'guard',name:'展厅保安',ai:'story_guard',aggroR:11*T,
+      seed:4220,disruptLines:['别碰恐龙化石！！']});
+    ItemStore.gift('durian',(cx+.82)*T,(cz-3.78)*T,0);
+    ItemStore.gift('banana',(cx+4.02)*T,(cz-3.18)*T,0);
   }
 
   function buildF2(sk){
     const plan=CITYGAME.current().plan;
+    if(sk==='museum'){
+      prepareRoom(plan);
+      roomStage.mount({siteKey:sk,completed:cleared[sk]});
+      return;
+    }
     const stageRise=plan.stageCenter?.rise||0;
     const {x:mx,z:mz}=roomStage.mount({siteKey:sk,completed:cleared[sk],stageRise},MirrorStage.room);
 
-    if(sk==='museum'){
-      const exp=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'therapist',name:'首席鼠害专家',ai:'boss_lecture',x:mx*T,y:(mz+0.2)*T,ang:PI/2,seed:4201,idleLines:['经本专家团严谨鉴定，糊图里的是史前翼龙，不是老鼠！'],disruptLines:['恐龙骨塌了！！这他妈就是只大老鼠，潮湾保险你们快赔钱！！']});
-      if(exp)roomStage.actors.push(exp);
-      for(let i=0;i<3;i++){
-        const n=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'reporter',ai:'photographer',x:(mx-1.4+i*1.4)*T,y:(mz+1.5)*T,ang:-PI/2,seed:4210+i,idleLines:['专家您确定那是翼龙吗？'],disruptLines:['特大新闻！！保险高薪请来的专家现场撕毁聘书反水了！！']});
-        if(n)roomStage.actors.push(n);
-      }
-      const gd=spawnUnified(roomStage.owner,{indoor:true,baseKind:'guard',look:'guard',name:'展厅保安',ai:'story_guard',aggroR:11*T,x:(mx+2.2)*T,y:(mz+0.5)*T,ang:PI,seed:4220,disruptLines:['别碰恐龙化石！！']});
-      if(gd)roomStage.guards.push(gd);
-      ItemStore.gift('durian',(mx-1.6)*T,(mz+0.3)*T,0);
-      ItemStore.gift('banana',(mx+1.6)*T,(mz+0.3)*T,0);
-    }else if(sk==='archive'){
+    if(sk==='archive'){
       const clerk=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'boss',name:'档案主管',ai:'boss_lecture',x:mx*T,y:(mz+0.3)*T,ang:PI/2,seed:4301,idleLines:['这三百份五十块拒赔底档绝不能流出去！'],disruptLines:['全飞出来了！！七年间驳回的鼠患理赔单全曝光了！！']});
       if(clerk)roomStage.actors.push(clerk);
       for(let i=0;i<2;i++){
@@ -89,7 +108,7 @@ function createChapter45MirrorMetro(services){
   }
 
   function completeCh4Site(sk,via='use'){
-    if(!roomStage.state)return false;
+    if(!roomStage.state||cleared[sk]||roomStage.state.siteKey!==sk||roomStage.state.level!==1)return false;
     const x=roomStage.state.mainX*T,y=roomStage.state.mainZ*T;
     roomStage.fxAt=G.t||0;
     burst(x,y,26,'#ffe46b',190);
@@ -101,8 +120,9 @@ function createChapter45MirrorMetro(services){
     for(const gd of roomStage.guards){if(gd&&!gd.dead){if(gd.eventNpc)gd.eventNpc.ai='native';beginHumanSlip(gd,2.0);}}
 
     if(sk==='museum'&&!cleared.museum){
+      if(via==='use')services.pounce();
       cleared.museum=true;
-      Claims.record('satire','ch4Museum',{at:{x:x/T,z:y/T},asset:{quote:[24000,'自然博物馆恐龙骨倒塌 · 国际专家当场反水喊赔钱']}});
+      Claims.record('satire','ch4Museum',{at:{x:x/T,z:y/T},asset:{quote:[24000,'潮湾自然博物馆恐龙骨架倒塌 · 专家当场要求理赔']}});
       TideStory.onAction('dinoFossil',x,y,0,{forcedWitness:true,camera:true});
     }else if(sk==='archive'&&!cleared.archive){
       cleared.archive=true;
@@ -149,7 +169,7 @@ function createChapter45MirrorMetro(services){
     const k=roomStage.state.siteKey;
     const mx=roomStage.state.mainX*T,mz=roomStage.state.mainZ*T,d=Math.hypot(rat.x-mx,rat.y-mz);
     if(d>3.5*T)return null;
-    if(k==='museum'&&!cleared.museum)return {kind:'ch4Museum',label:'推倒恐龙骨架 · 逼国际专家现场反水！',name:'恐龙化石展台',x:mx,y:mz,d,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.1,r:0.9,h:0.6}};
+    if(k==='museum'&&!cleared.museum&&StoryKit.equipmentInSight(SITES.museum,'main',mx,mz,.84))return {kind:'ch4Museum',label:'踩下红钮，推倒恐龙骨架',name:'鉴定台机关',x:mx,y:mz,d,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+.74,r:.21,h:.14}};
     if(k==='archive'&&!cleared.archive)return {kind:'ch4Archive',label:'掀翻绝密档案柜 · 曝光七年拒赔单！',name:'绝密档案柜',x:mx,y:mz,d,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.1,r:0.9,h:0.6}};
     if(k==='concert'&&!cleared.concert){
       const {mainX,mainZ,baseY,stageRise}=roomStage.state;
@@ -203,10 +223,19 @@ function createChapter45MirrorMetro(services){
       if(G.inBuilding&&roomStage.state){
         const k=roomStage.state.siteKey;
         if(cleared[k])return null;
+        if(k==='museum'&&roomStage.state.level===0){
+          if(G.inBuilding.riding||CITYGAME.onStairs())return null;
+          const {flight,arrivalFlight,lift}=CITYGAME.current().plan;
+          const stops=[flight,arrivalFlight].map(s=>({x:s.origin-s.axis*s.front,z:s.x-s.mid}));
+          stops.push({x:lift.x,z:lift.front-.5});
+          const distance=p=>Math.hypot(p.x-rat.x/T,p.z-rat.y/T);
+          const closest=stops.reduce((a,b)=>distance(a)<distance(b)?a:b);
+          return {...closest,y:1.5,label:'上二楼'};
+        }
         if(roomStage.state.level===0)return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:1.8,label:'上二楼'};
         if(k==='concert')return {x:roomStage.state.mainX-.27,z:roomStage.state.mainZ-.7,
           y:roomStage.state.stageRise+2.3,label:'破坏：交响乐低音大号',destroy:true};
-        const lbl=k==='museum'?'破坏：恐龙化石鉴定台':'破坏：绝密假档案柜';
+        const lbl=k==='museum'?'鉴定台旁的红钮':'破坏：绝密假档案柜';
         return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:2.3,label:lbl,destroy:true};
       }
       return StoryVenue.streetMarker(nextCh4Target(),inRail);
@@ -236,7 +265,7 @@ function createChapter45MirrorMetro(services){
       if(G.inBuilding&&roomStage.state){
         const k=roomStage.state.siteKey;
         if(roomStage.state.level===0)return `${SITES[k].name}大堂 · 上二楼！`;
-        if(k==='museum'&&!cleared.museum)return '自然博物馆 F2 · 按 E 或拉屎推倒恐龙骨，逼国际专家现场反水！';
+        if(k==='museum'&&!cleared.museum)return '白垩纪展厅 · 靠近红钮按 E 跳上去，也可以在鉴定台旁拉屎。';
         if(k==='archive'&&!cleared.archive)return '市政档案馆 F2 · 滑倒保安，按 E 或辣椒屎炸出七年拒赔底档！';
         if(k==='concert'&&!cleared.concert)return '城市音乐厅 F2 · 按 E 或拉榴莲屎塞爆低音大号！';
         return '';
@@ -326,7 +355,7 @@ function createChapter45MirrorMetro(services){
   }
 
   return {
-    cleanup,reset,update,offer,use,tutorialPrompt,activeMarker,currentSpot,SITES,CENTRAL_ST,
+    cleanup,reset,update,offer,use,prepareRoom,tutorialPrompt,activeMarker,currentSpot,SITES,CENTRAL_ST,
     get MIRROR_ST(){return mirrorEntry();},
     groundRoute,groundHint,
     owns:b=>activeStage===1&&!!venues.keyOf(b),

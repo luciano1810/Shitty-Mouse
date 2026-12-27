@@ -252,6 +252,10 @@ function buildingPrograms({FLOOR_H,districtById,catalog,usedStyleSeeds,entranceS
     if(b.production==='special'){
       const {stairs,elevator}=b.shafts;
       b.core={stairs:shaft(...stairs),elevator:shaft(...elevator)};
+      if(b.museum){
+        const x=MuseumPlan.cx-10.29,y=MuseumPlan.cz+1.48;
+        Object.assign(b.core.elevator,{x,y,wx:x*TILE,wz:y*TILE});
+      }
       if(b.shafts.service)b.serviceCore={stairs:shaft(...b.shafts.service)};
     }else if(b.floorCount>1){
       const sy=thin?0:Math.max(1,Math.floor((d-1)/2)-4);

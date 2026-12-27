@@ -47,6 +47,10 @@ const CityFixtures=(()=>{
     return out;
   }
   // 行人也会看真实的路牌、车站和雕塑。只查相邻街区，绕开已损坏的设施。
+  function landmarkOpen(ref){
+    if(ref.broken||ref.destroyed)return false;
+    return ref.type!=='busStop'||busStopOpen(CL3.busNetwork().stops[ref.owner?.platform]);
+  }
   function landmark(n,range,preferred,action){
     if(G.inBuilding)return null;
     const x=Math.floor(n.x/(10*TILE)),z=Math.floor(n.y/(10*TILE));
@@ -56,7 +60,7 @@ const CityFixtures=(()=>{
       const list=anchors.get(i+','+j);
       if(!list)continue;
       for(const a of list){
-        if(a.ref.destroyed || a.ref.broken || a.ref.id===n.lastStop)continue;
+        if(!landmarkOpen(a.ref) || a.ref.id===n.lastStop)continue;
         const landmark=a.ref.type;
         if(preferred ? !preferred.includes(landmark) : tourist ? !['sculpture','wayfinding','cafeTable'].includes(landmark):
           !['busStop','taxiStand','wayfinding','phoneBooth'].includes(landmark))continue;
@@ -110,9 +114,12 @@ const CityFixtures=(()=>{
     return true;
   }
   function talk(n){
-    if(!G.inBuilding || G.inBuilding.riding || !G.npcs.includes(n) || !n.floorRole ||
+    if(G.inBuilding?.riding || !n?.floorRole || n.post?.asleep || !WorldManager.contactNpcs().includes(n) ||
        n.dead || n.launched || n.burning || n.state==='downed' || n.state==='slip')return false;
-    const {plan,building}=CITYGAME.current();
+    const room=G.inBuilding?CITYGAME.current():WorldManager.concourse();
+    if(!room||!G.inBuilding&&(!room.complete||!room.state.npcs.includes(n)))return false;
+    const {plan,building}=room;
+    if(WorldManager.usesEntry(n,plan.buildingId)&&!lineOfSight(rat.x,rat.y,n.x,n.y))return false;
     const [,role,greeting]=n.floorRole;
     const transit=plan.marina&&plan.level<3;
     const replies=plan.airport||transit?n.floorRole.slice(2):[n.post?.reply||greeting];
@@ -124,7 +131,7 @@ const CityFixtures=(()=>{
         const trip=TIDE_AIRPORT.state();
         if(trip.checkedBag)replies[0]='您的托运行李在 '+trip.bagGate+' 号转盘，请核对行李牌。';
       }
-    }else if(!transit){
+    }else if(!transit&&G.inBuilding&&!n.post?.care){
       if(plan.work?.type==='lobby'){
         const floor=building.floors.find(f=>f.work?.type==='meeting');
         if(floor)replies.push('会议室在'+(floor.level+1)+'楼。');
@@ -140,9 +147,9 @@ const CityFixtures=(()=>{
     npcLook(n,rat.x,rat.y,.56,1.6);
     n.bubble={txt:line,life:2.6,max:2.6};
     TideSpeech.npc(n,line,'talk');
-    UI3.toast((plan.level+1)+'F '+role+'「'+line+'」','info');
+    UI3.toast((G.inBuilding?(plan.directoryLabels?.[plan.level]||plan.floorLabel||plan.level+1+'F')+' ':'')+role+'「'+line+'」','info');
     return true;
   }
-  return {register,nearby,landmark,use,talk,occupied:(x,z)=>reserved.has(x+','+z),
+  return {register,nearby,landmark,landmarkOpen,use,talk,occupied:(x,z)=>reserved.has(x+','+z),
     reset:()=>cooldown.clear()};
 })();

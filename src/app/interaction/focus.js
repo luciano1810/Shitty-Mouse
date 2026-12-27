@@ -110,6 +110,11 @@ const FocusView=(()=>{
         r:Math.max(a.width||1,a.depth||1)*.52,h:1.55};
     }
     if (t.kind === 'npc'){
+      if(t.ref.post?.type==='patient'){
+        const j=t.ref.post;
+        return {x:w3x(t.x),z:w3z(t.y),base:baseFloor+HospitalCare.height(j),hx:.32,hz:.86,
+          height:.34,h:.56};
+      }
       if(t.ref.rail){
         const n=t.ref;
         return {x:w3x(n.x),z:w3z(n.y),base:n.deckY,r:.44,h:1.92*n.look.scale-.34*n.seatMix};
@@ -206,14 +211,14 @@ const FocusView=(()=>{
     const t = f ? f.t : null;
 
     const off = G3.paused || G.over || Capture.active() || CITYUI.isOpen() ||
-      TIDE_RUNAWAY.active() || TIDE_ISLES.locked() || BusRide.active();
+      TIDE_RUNAWAY.active() || TIDE_ISLES.locked();
     // 站牌自带显示屏，浮动交互标签会遮住线路。仍可在牌前查图。
     const sign=t?.kind==='busSign'||t?.ref?.type==='busStop';
     const info=!off&&!sign&&t&&Interactions.valid(t)?focusInfo(t,f):null;
     UI3.setFocus(info&&f.screen&&(f.reach||info.focus.busy)?info.focus:null);
     const underground=TideSewer.active();
-    const hint=off||underground||TIDE_RUNAWAY.active()?'':CITYGAME.passageHint();
-    const textOnly=underground||t?.kind==='elevator'||t?.kind==='prank';
+    const hint=off||underground||BusRide.active()?'':CITYGAME.passageHint();
+    const textOnly=underground||t?.kind==='roofView'||t?.kind==='elevator'||t?.kind==='prank'||t?.kind==='busSeat'||t?.kind==='busButton';
     UI3.setPrompt(textOnly&&!f?.screen?(info?.text||''):hint);
   };
 

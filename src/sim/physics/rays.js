@@ -46,28 +46,30 @@ function contactRays(world){
     let earliest=1;
     if(G.inBuilding){
       earliest=slabFraction(activePlan?.slabs,from,to,pad);
-      if(G.inBuilding.riding)
+      if(world.stairs())
         return min(earliest,slabFraction(world.stairPlan()?.slabs,from,to,pad));
     }else if(max(from.y,to.y)+pad+.036>=world.wallHeight()){
       earliest=slabFraction(world.slabs(),from,to,pad+.036);
     }
-    if(rat.stairway)return earliest;
+    // 贯通阁楼的实物登记在底层，以同一原点查询踏面、侧梁和家具。
+    const floor=rat.stairway?0:G.floor;
+    if(rat.stairway)base=0;
     const x=from.x,y=from.y-base,z=from.z,dx=to.x-x,dy=to.y-from.y,dz=to.z-z;
     near(min(x,to.x)-pad,min(z,to.z)-pad,max(x,to.x)+pad,max(z,to.z)+pad,
-      min(y,to.y-base)-pad,max(y,to.y-base)+pad);
+      min(y,to.y-base)-pad,max(y,to.y-base)+pad,floor);
     // 墙体相交测试也使用与脚下相同的厚度，包含震屏后的最后一段镜头。
     for(let j=Math.floor(min(z,to.z)-pad);j<=Math.floor(max(z,to.z)+pad);j++){
       for(let i=Math.floor(min(x,to.x)-pad);i<=Math.floor(max(x,to.x)+pad);i++){
         if(opening&&opening.distance(i+.5,j+.5)<0)continue;
-        if(!solidTile(i,j,G.floor))continue;
-        const ch=cell(i,j,G.floor);
+        if(!solidTile(i,j,floor))continue;
+        const ch=cell(i,j,floor);
         if(ch!=='#' && ch!=='V')continue;
-        const t=cameraRay(atTile(i,j,G.floor),x,y,z,dx,dy,dz,pad);
+        const t=cameraRay(atTile(i,j,floor),x,y,z,dx,dy,dz,pad);
         if(t>0 && t<earliest)earliest=t;
       }
     }
     for(const b of candidates){
-      if(b.high<.28)continue;
+      if(b.high<.28&&!b.parkTop)continue;
       const t=cameraRay(b,x,y,z,dx,dy,dz,pad);
       if(t>0 && t<earliest)earliest=t;
     }
@@ -99,7 +101,7 @@ function contactRays(world){
     }
     near(min(x,tx),min(z,tz),max(x,tx),max(z,tz),min(y,ty)-.01,max(y,ty)+.01,f);
     for(const b of candidates){
-      if((ignore&&b.owner===ignore)||(skipCamera&&b.owner?.cameraOnly))continue;
+      if((ignore&&(b.owner===ignore||b.carRef===ignore))||(skipCamera&&b.owner?.cameraOnly))continue;
       const t=ray(b,x,y,z,dx,dy,dz,skipCamera?pad:.002);
       if(t>.001&&t<.999)return false;
     }

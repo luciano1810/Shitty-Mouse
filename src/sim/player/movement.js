@@ -88,6 +88,13 @@ function playerVelocity(m,dt,tryDash){
   }
 }
 
+// 速度只在 playerVelocity 里计算。小步跨过接缝后，在新地面继续走完本帧剩余的距离。
+function walkSurface(dx,dz,step){
+  const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.042));
+  for(let i=0;i<n;i++)if(step(dx/n,dz/n)===false)break;
+  return true;
+}
+
 function playerFootsteps(dt,dx,dy,stepPX,stepPY,onStreet,onFerry,step){
   const sp=Math.hypot(rat.vx,rat.vy);
   const grip=G.weather.grip??1;

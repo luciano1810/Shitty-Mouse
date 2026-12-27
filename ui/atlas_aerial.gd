@@ -80,19 +80,18 @@ static func draw(layer) -> void:
 			layer.draw_polyline(exposed,Color("#918575"),2.41,layer.smooth_strokes)
 			layer.draw_polyline(exposed,Color("#434B48"),.79,layer.smooth_strokes)
 	for b in city.buildings:
-		if city.has("jinghu") and b[8]==city.jinghu.id:
+		if city.venues.has(b[8]):
 			continue
 		if layer.carto.get("lost",{}).has(b[8]):
 			continue
 		var shift=clampf(b[11]*.63,.75,11.)
 		layer.draw_rect(Rect2(b[0]+shift,b[1]+shift*1.14,b[2],b[3]),SHADOW)
 	for b in city.buildings:
-		if city.has("jinghu") and b[8]==city.jinghu.id:
+		if city.venues.has(b[8]):
 			continue
 		if not layer.carto.get("lost",{}).has(b[8]):
 			_roof(layer,b)
-	if city.has("jinghu"):
-		layer._jinghu(city.jinghu,true)
+	layer.Venues.draw(layer)
 	if city.has("wanxinli"):
 		layer._wanxinli(city.wanxinli)
 	if city.has("isles"):

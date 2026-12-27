@@ -50,13 +50,13 @@ body.clean main{display:block}body.clean #stage{height:100svh}body.clean #stage>
 <div id="game" hidden><div id="actions"><button id="copy">踩复印机</button><button id="switch">按切播键</button><button id="again">重置</button></div><span id="status" aria-live="polite"></span></div></section>
 <nav id="menu" aria-label="分层视图"></nav>
 <div id="hint">拖动旋转　滚轮或双指缩放　Shift 拖动平移</div>
-<footer><span>概念模型 · 未接入游戏</span><a id="file" download="中央电视塔.glb">下载 GLB　↓</a></footer></aside></main>
+<footer><span>游戏建筑 · 离线模型</span><a id="file" download="中央电视塔.glb">下载 GLB　↓</a></footer></aside></main>
 <script>/*THREE*/</script><script>
 /*DATA*/
 const T=THREE,$=id=>document.getElementById(id),stage=$('stage'),clean=new URLSearchParams(location.search).has('clean')
 if(clean)document.body.classList.add('clean')
 const scene=new T.Scene(),layers={},lit=[],darkened=[],materials={},points=[],lamps=[],anch=new T.Vector3()
-const offsets={lobby:0,news:4.6,studio:4.6,live:4.6,pirate:4.6,paper:4.6,edit:8.6,deck:-124,lookout:-124,cafe:-118.5,tea:-118.5,roof:-113,terrace:-113}
+const offsets={lobby:0,news:4.6,studio:4.6,live:4.6,pirate:4.6,paper:4.6,edit:8.6,deck:30-levels.deck,lookout:30-levels.deck,cafe:40-levels.tea,tea:40-levels.tea,roof:50-levels.roof,terrace:50-levels.roof}
 let key='home',cam,R,sky,sun,night=false,env=1,old=false,tags=false,near=false,paper=false,pirate=false
 let span=145,minWidth=74,spanY,yaw,pitch,zoomFactor=1,dist=220,fov=45,dirty=true
 function reset(){
@@ -274,8 +274,8 @@ async function start(){
  sky=new T.HemisphereLight(0xfffdf4,0xe2ddd4,.83);sun=new T.DirectionalLight(0xfff2d9,.96);sun.castShadow=true
  sun.shadow.mapSize.set(3072,3072);Object.assign(sun.shadow.camera,{left:-87,right:87,top:73,bottom:-73,near:1,far:350})
  sun.shadow.normalBias=.024;sun.shadow.bias=-.00018;scene.add(sun,sun.target,sky)
- for(let h of [7,156.7,161.2])for(let i of [-1,1]){
-  const l=new T.PointLight(0xffdcad,.86,18,1.2);l.position.set(i*5,h,h===161.2?-1:3);scene.add(l);lamps.push(l)
+ for(const [h,z] of [[7,3],[levels.deck+2.7,3],[levels.tea+2.7,-1]])for(let i of [-1,1]){
+  const l=new T.PointLight(0xffdcad,.86,18,1.2);l.position.set(i*5,h,z);scene.add(l);lamps.push(l)
  }
  function attr(i){const a=doc.accessors[i],b=doc.bufferViews[a.bufferView],is=a.type==='SCALAR';return new T.BufferAttribute(new(is?Uint32Array:Float32Array)(bin,28+len+b.byteOffset,b.byteLength/4),is?1:3)}
  for(const n of doc.nodes){

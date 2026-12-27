@@ -181,22 +181,22 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
       }else if(c3.stage===2&&!c3.directTower()){
         const rem=Math.max(1,2-c3.indoorCount);
         arcTitle='第 3 章 · 闹翻海湾新城 CBD';
-        story=`12 米大屏剪彩台被你当众冲垮！副总裁仍在周边写字楼办着路演、黄金防鼠展与庆功婚宴——再破坏任意 ${rem} 处（当前 ${c3.indoorCount}/2）即可解锁东边中央广播塔总攻！点击下方任务可锁定 3D 方向标记。`;
+        story=`12 米大屏剪彩台被你当众冲垮！副总裁仍在周边写字楼办着路演、黄金防鼠展与庆功婚宴——再破坏任意 ${rem} 处（当前 ${c3.indoorCount}/2）即可解锁东边中央电视塔总攻！点击下方任务可锁定 3D 方向标记。`;
         if(!c3.financeDone&&StoryRoutes.canVisit(c3.SITES.finance))addVenue('ch3_finance','铁港大厦 F2 · '+c3.financeTargets(),'铁港大厦北门进大堂 → 上二楼 → '+c3.financeTargets(),c3.SITES.finance,2.8,'铁港大厦北门 · '+c3.financeTargets(),true);
         if(!c3.mallDone&&StoryRoutes.canVisit(c3.SITES.mall))addVenue('ch3_mall','都会广场 F2 · 破坏黄金防鼠盲盒展','都会广场西门进大堂 → 上二楼 → 按 E 或拉屎掀翻 ¥9,999 黄金防鼠盒展台',c3.SITES.mall,2.8,'都会广场西门 · 破坏黄金防鼠展',true);
         if(!c3.hotelDone&&StoryRoutes.canVisit(c3.SITES.hotel))addVenue('ch3_hotel','南湾酒店 F2 · 破坏高管庆功婚宴','南湾酒店东门进大堂 → 上二楼 → 按 E 或拉屎扑倒三层婚礼蛋糕香槟塔',c3.SITES.hotel,2.8,'南湾酒店东门 · 破坏婚宴蛋糕塔',true);
       }else{
         arcTitle='第 3 章 · 劫持 12 米全城大屏';
-        story=c3.directTower()?'已有多处会场被毁，中央广播塔总控台仍可直接进入。':'海湾新城接连出丑，潮湾保险却仍死霸着 12 米大屏滚动播放「绝对零鼠患」。东边中央广播塔东门进二楼新闻编辑部正是大屏的直播信号中枢！';
-        addVenue('ch3_tower','中央广播塔 F2 · 破坏 12 米大屏总控','中央广播塔东门进大堂 → 上二楼 → '+(StoryRoutes.copyReady(c3.SITES.tower)?'先踩复印机糊晕保安，再':'')+'按 E 劫持导播台！',
-          c3.SITES.tower,2.9,'中央广播塔东门 · 劫持 12 米大屏',true);
+        story=c3.directTower()?'已有多处会场被毁，仍可直接前往中央电视塔导播室。':'海湾新城接连出丑，潮湾保险却仍霸着 12 米大屏滚动播放「绝对零鼠患」。控制直播信号的导播室就在中央电视塔二楼。';
+        addVenue('ch3_tower','中央电视塔 F2 · 劫持 12 米大屏','从东门进大堂，上二楼，沿西侧走廊进导播室。靠近总控台红键按 E 切播。'+(!c3.towerCopyDone&&StoryRoutes.copyReady(c3.SITES.tower)?'也可以先踩复印机糊晕保安。':''),
+          c3.SITES.tower,2.9,'中央电视塔东门 · 劫持 12 米大屏',true);
       }
     }else if(c45&&c45.stage>=1&&c45.stage<4&&!s.revealed){
       if(c45.stage===1){
         ch=4;
         arcTitle='第 4 章 · 国际鼠害专家团反水';
         story=`八十万 12 米大屏已当众翻车，潮湾保险股价腰斩，首席拒赔官连夜高薪请来「国际专家团」赴镜湖文化区辟谣。${trips.mirror.text}（已完成 ${c45.ch4Count}/2 处）。`;
-        if(!c45.museumDone&&StoryRoutes.canVisit(c45.SITES.museum))addVenue('ch4_museum','自然博物馆 F2 · 恐龙骨架鉴定会','自然博物馆二楼，推倒恐龙骨架逼专家改口',c45.SITES.museum,2.8,'自然博物馆 F2');
+        if(!c45.museumDone&&StoryRoutes.canVisit(c45.SITES.museum))addVenue('ch4_museum','潮湾自然博物馆 F2 · 搅乱鉴定会','从两侧楼梯或西侧客梯上二楼。在恐龙骨架前找到讲台，按 E 踩下红钮，或在台旁拉屎，让专家当众改口。',c45.SITES.museum,2.8,'潮湾自然博物馆 F2');
         if(!c45.archiveDone&&StoryRoutes.canVisit(c45.SITES.archive))addVenue('ch4_archive','市政档案馆 F2 · 曝光七年拒赔底档','市政档案馆二楼业务运营部，滑倒保安炸开绝密假档案柜',c45.SITES.archive,2.8,'市政档案馆 F2');
         if(!c45.concertDone&&StoryRoutes.canVisit(c45.SITES.concert))addVenue('ch4_concert','城市音乐厅 F2 · 塞爆交响乐低音大号',
           (trips.mirror.usable?'从镜湖站音乐厅口出站，穿过西门上二楼，':'到北岸城市音乐厅二楼，')+'往巨型低音大号里塞屎搅翻定心音乐会',c45.SITES.concert,2.8,'城市音乐厅 F2');

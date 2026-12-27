@@ -114,7 +114,7 @@
     const go=(x,y,n,stop)=>{
       for(let k=0;k<n&&!stop();k++){
         rat.ang=Math.atan2(y,x);rat.vx=2.17*x*TILE;rat.vy=2.17*y*TILE;
-        CITYGAME.moveVertical(1/30,{x,y,run:false});
+        CITYGAME.moveVertical(1/30);
       }
     };
     // Start at the lip. Approach is normally processed by the movement tick.

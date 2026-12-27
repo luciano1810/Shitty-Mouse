@@ -162,6 +162,94 @@ function oldTownFacades(OUTDOOR,kit){
     return g;
   }
 
+  // 叶柄在局部原点，主脉隆起，叶片卷边。整架爬藤只烘焙三种长势。
+  const climbers=[];
+  function trellis(seed){
+    if(climbers[seed])return climbers[seed];
+    const leafForms=new Map();
+    function blade(size,lod){
+      const id=size+lod*4;
+      if(leafForms.has(id))return leafForms.get(id);
+      const l=[.096,.134,.168,.204][size];
+      const edges=lod===2?[[0,0],[.52,.16],[.36,.62],[0,1],[-.45,.56],[-.5,.10]]:
+        [[0,0],[.31,-.072],[.49,.048],[.572,.326],[.395,.299],[.481,.578],
+          [.263,.547],[0,1],[-.291,.561],[-.479,.604],[-.391,.32],[-.586,.36],[-.492,.082],[-.32,-.075]];
+      const position=[0,.366*l,.20*l],color=[1.14,1.12,.93],index=[];
+      for(let i=0;i<edges.length;i++){
+        const [x,y]=edges[i],k=.70+y*.33+x*.17;
+        position.push(l*x,l*y,l*(.044+.067*Math.sin(x*6+y*5)));
+        color.push(k,k+.035,k*.90);
+        index.push(0,i+1,1+(i+1)%edges.length);
+      }
+      if(!lod){
+        // 主脉贴在两片向外折的叶面交界，叶基至尖端逐渐收窄。
+        const p=position.length/3;
+        position.push(0,0,.045*l,-.026*l,.366*l,.202*l,.026*l,.366*l,.202*l,0,l,.001*l);
+        for(let i=0;i<4;i++)color.push(1.52,1.32,.87);
+        index.push(p,p+2,p+1,p+1,p+2,p+3);
+      }
+      const g=MeshKit.geometry({position,color,index});
+      g.computeVertexNormals();leafForms.set(id,g);return g;
+    }
+    const model=StoryProps.fixture(({box,part,lod})=>{
+      const timber=0x836044,shadow=0x513e32,bronze=0x5c6658;
+      const greens=[0x387353,0x65944a,0x477f4d,0x236043,0x749b50,0x548f59];
+      const wood=(x,y,z,w,h,d,c=timber)=>box(c,x,y,z,w,h,d,'wood');
+      const stem=(pts,r,c)=>part(FORM3.tube(pts.map(p=>new THREE.Vector3(...p)),r,lod?3:5),c,0,0,0,'wood');
+      for(const x of [-.3,0,.3])wood(x,1.061,.029,.032,1.862,.027,x?shadow:timber);
+      for(const y of [.28,.82,1.36,1.90]){
+        if(lod===2&&y<1.8&&y>.3)continue;
+        wood(0,y,.056,.828,.028,.032);
+        if(lod)continue;
+        for(const x of [-.3,.3]){
+          box(bronze,x,y,.031,.05,.055,.065,'metal');
+          part(RIG.cylG(.009,.009,.013,6),0xb09864,x,y,.075,'metal',Math.PI/2);
+        }
+      }
+      // 槽底与托臂相接。枝条自土面沿木格攀升，细小侧藤穿过横撑。
+      wood(0,.147,.088,.826,.161,.173,0x8e533a);
+      wood(0,.227,.091,.863,.033,.194,0xb36d45);
+      box(0x392d27,0,.245,.092,.794,.012,.134,'rough');
+      for(const x of [-.3,.3]){
+        box(bronze,x,.052,.084,.043,.035,.175,'metal');
+        if(!lod)box(bronze,x,.137,.179,.035,.171,.011,'metal');
+      }
+      for(let k=0;k<3;k++){
+        const path=[],count=9+((seed+k*2)%3),span=1.59+.267*hash(4+seed,k*13);
+        const phase=seed*1.36+k*2.29;
+        for(let i=0;i<=count;i++){
+          const u=i/count,a=phase+i*1.47;
+          const x=(k-1)*.263+Math.sin(a)*.055+.043*Math.sin(a*.55);
+          const y=.244+span*u+.037*Math.sin(i*2.7)*u;
+          const z=.086+.012*Math.sin(i*1.9+phase);
+          path.push([x,y,z]);
+          if(!i||lod===2&&i%2===0)continue;
+          const side=(i+k+seed)%2?1:-1;
+          for(let j=0;j<(lod===0||lod===1&&i%3===0?2:1);j++){
+            const r=hash(seed*83+k*17+j*3,i*11+3),dir=j?-side:side;
+            const outer=x*dir>.275;
+            const size=outer||j?i%2:1+((k+i*2+seed)%3);
+            const angle=dir*(.58+r*1.4+(j?.47:0));
+            const base=[x+dir*(outer?.014:.026),y+.019*(j?1:-1),z+.027+j*.012];
+            if(!lod)stem([[x,y,z],base],.0032,0x71834a);
+            part(blade(size,lod),greens[(i*3+k*2+seed+j)%greens.length],
+              ...(lod?[x,y,z]:base),'foliage',.06+r*.17,(r-.5)*.43,-angle);
+          }
+        }
+        if(lod<2)stem(path,.008,0x556d3d);
+        if(!lod){
+          const [x,y,z]=path[count];
+          stem([[x,y,z],[x+.033,y+.078,z+.017],[x+.088,y+.092,z+.022],
+            [x+.111,y+.063,z+.022],[x+.084,y+.044,z+.022]],.0036,0x89a951);
+        }
+      }
+    },.78);
+    for(const {geometry:g} of model.geometry.lods)g.__keep=g.__shared=true;
+    // 仍以三根原支条作为命中代理。整架由墙格的实例索引接管，破墙时同步移除。
+    return climbers[seed]={name:'oldtown:trellis:'+seed,geometry:model.geometry,material:model.material,
+      boxes:[-.30,0,.30].map(x=>[x,1.05,.015,.035,1.85,.025]),castShadow:true,receiveShadow:true};
+  }
+
   function buildFacades(tiles,openings,{roofAt,roofTop}){
 
     let count=0;
@@ -337,17 +425,7 @@ function oldTownFacades(OUTDOOR,kit){
           put(0.05, 1.05, 0.05, C.metalD, 'metal', fx + ox * 0.40, 1.88, fz + oz * 0.40, d.ry, 0, -0.34);
           count++;
         } else if (r < 0.145 && (style === 'brick' || style === 'wood' || style === 'tile')){
-          /* 藤蔓：贴墙的细绿枝 + 叶团 */
-          for (let k = 0; k < 3; k++){
-            const ax = fx + ox * (-0.30 + k * 0.30);
-            const az = fz + oz * (-0.30 + k * 0.30);
-            put(0.035, 1.85, 0.025, C.greenD, 'rough', ax, 1.05, az, d.ry);
-            for (let j = 0; j < 4; j++){
-              b.add(GEO.ico0, j % 2 ? C.green : C.greenL, 'foliage',
-                ax + ox * (j % 2 ? 0.09 : -0.07), 0.38 + j * 0.44, az + oz * (j % 2 ? 0.09 : -0.07),
-                0, 0, 0, 0.10, 0.08, 0.10);
-            }
-          }
+          b.model(trellis(Math.floor(rs*3)),cx+d.nx*.5,0,cz+d.nz*.5,d.ry,1,1,1);
           count++;
         } else if (r < 0.160){
           /* 涂鸦 / 海报 */

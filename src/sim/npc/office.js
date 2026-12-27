@@ -232,11 +232,19 @@ function officeShifts({seatBroken,objGone,loseSeat,coffeeAvailable}){
     const j=n.post,t=j.task;
     if(t==='leave'){j.gone=true;return;}
     if(n.alarm||n.seesRat&&!n.familiar)return;
+    if(t==='broadcast'){
+      // 两人共用城市时钟轮流播报。搭档离场时，留在台上的主播继续面对镜头。
+      const turn=CityTime.elapsed/6;
+      const pair=G.npcs.some(o=>o!==n&&o.post?.task===t&&o.seatMix>.6&&RoomShifts.onDuty(o));
+      n.activity=pair&&Math.floor(turn)%2!==j.channel?'listen':'explain';
+      n.activityPhase=turn%1;
+      return;
+    }
     if(j.type==='sit'&&j.seat?.publicSeat){
-      // 同桌两人交错动筷和交谈。候船乘客间歇查看手机、抬头看船期。
-      const dining=j.seat.dining,u=(j.clock+(dining&&j.ang<0?6:0))%12;
-      if(u<5.5){n.activity=dining?'meal':'phoneCheck';n.activityPhase=u/5.5;}
-      else if(u<9.5){n.activity=dining?(j.ang>0?'listen':'explain'):'survey';n.activityPhase=(u-5.5)/4;}
+      // 同桌两人交错喝茶、用餐和交谈。候船乘客间歇查看手机、抬头看船期。
+      const {dining,sip}=j.seat,table=dining||sip,u=(j.clock+(table&&j.ang<0?6:0))%12;
+      if(u<5.5){n.activity=sip?(n.cup?'sip':'survey'):dining?'meal':'phoneCheck';n.activityPhase=u/5.5;}
+      else if(u<9.5){n.activity=table?(j.ang>0?'listen':'explain'):'survey';n.activityPhase=(u-5.5)/4;}
       return;
     }
     if(t==='briefing'||t==='review'){discussion(n,RoomShifts.current());return;}

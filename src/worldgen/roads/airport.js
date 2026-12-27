@@ -118,33 +118,60 @@ const TIDE_INTERCHANGE=(()=>{
       [...quay(969.5,423),...quay(965,437),...quay(977,448)],
       [...quay(989,459),...world(-32,-29),...world(-32,-12)],
       ...turnaround(-32)],.8),sw.y,upper,main.id,'fy-dep');
-    const platform=ramp('fy-dep','T1 出发层',alignment(world(berth.lane,berth.start),
-      frontage(),.8),upper,upper,up.id,'fy-dep-out',6.45);
-    const down=ramp('fy-dep-out','帆影 · 白帆方向',alignment(world(berth.lane,berth.end),[
-      straight(berth.lane,berth.end,berth.end-2),
-      [...world(berth.lane,-29),...quay(993,430),...quay(993,410)],
-      [...quay(993,381),...ne.move(-26),...ne.xy]],.75),upper,ne.y,platform.id,main.id);
-    // 在出发层末端分流。公交沿两幅路之间的空地回转下坡，与地面接机车同向合流。
-    // 上方岔口和下方并道段保持平坡，转弯外缘给 7.5 米车的前后悬留出扫掠宽度。
-    const u=berth.lane,v=-13,r=5.35,k=4/3*Math.tan(Math.PI/8)*r,inner=u-2*r;
-    const link=ramp('fy-curb-link','T1 · 到达层回转',alignment(world(u,berth.end),[
-      straight(u,berth.end,v),
+    // 过了出发厅人行平台再展宽。两条出口共用一个横断面，外边缘齐平，
+    // 中间留出分流岛。回转道和直行道从各自的车道中心起步。
+    const busWidth=4.68,throughWidth=3.72,island=.60,full=busWidth+island+throughWidth;
+    const u=-7.38,through=u+(busWidth+throughWidth)/2+island,center=u+(full-busWidth)/2;
+    const split=-12.8,flat=split+.4,start=-1.6,v=split-.7;
+    const smooth=CityMath.smooth01;
+    // 等半径反向圆弧在中点相切，让分流口靠近站台，保留人行平台全长和两端直线。
+    function shift(from,to){
+      const span=from-flat,offset=to-berth.lane,radius=(span*span+offset*offset)/(4*offset);
+      return along=>{
+        const d=Math.max(0,Math.min(from-along,along-flat));
+        const delta=radius-Math.sqrt(radius*radius-d*d);
+        return from-along<along-flat?berth.lane+delta:to-delta;
+      };
+    }
+    const axis=shift(start,center),direct=shift(1.35,through),bus=shift(1.35,u);
+    const deck=alignment(world(berth.lane,berth.start),[
+      straight(berth.lane,berth.start,berth.door),straight(berth.lane,berth.door,start),
+      straight(berth.lane,start,flat),straight(berth.lane,flat,split)
+    ],.48);
+    for(const p of deck){
+      const [,along]=TIDE_SITE.local(p.x,p.z);
+      if(along<start)[p.x,p.z]=world(axis(along),along);
+    }
+    const platform=ramp('fy-dep','T1 出发层',deck,upper,upper,up.id,'fy-dep-out',6.45);
+    const down=ramp('fy-dep-out','帆影 · 白帆方向',alignment(world(through,split),[
+      straight(through,split,v),
+      [...world(through,-29),...quay(993,430),...quay(993,410)],
+      [...quay(993,381),...ne.move(-26),...ne.xy]],.75),upper,ne.y,platform.id,main.id,throughWidth);
+    // 回转保持桥下接机道的净空，下降段退到两条地面道路之间；
+    // 坡脚放平后再向接机道外侧车道收拢。长车扫掠加宽延续到弯后。
+    const r=7.25,k=4/3*Math.tan(Math.PI/8)*r,inner=u-2*r,run=-18.6;
+    const link=ramp('fy-curb-link','T1 · 到达层回转',alignment(world(u,split),[
+      straight(u,split,v),
       [...world(u,v-k),...world(u-r+k,v-r),...world(u-r,v-r)],
       [...world(u-r-k,v-r),...world(inner,v-k),...world(inner,v)],
-      straight(inner,v,19),
-      [...world(inner,29),...world(-26,32),...world(-26,berth.start+1)]
-    ],.48),upper,ground,platform.id,'air-curb',3.72,11,11);
+      [...world(inner,v+4.4),...world(run,-7.9),...world(run,-3.5)],
+      straight(run,-3.5,25),
+      [...world(run,32),...world(-26,36),...world(-26,berth.start+1)]
+    ],.48),upper,ground,platform.id,'air-curb',3.72,12.5,11.5);
     link.access={exit:true,side:1,number:'06',street:'T1 到达层',group:'fy-airport'};
-    for(const p of link.points){
-      const t=Math.max(0,Math.min(1,(32-p.s)/8));
-      p.w+=1.22*t*t*(3-2*t);
-    }
-    // The curb widens to two lanes before the first drop-off and narrows
-    // gradually on departure, preserving both the deck and guardrail edges.
-    for(const r of [up,down])for(const p of r.points){
-      const t=Math.max(0,1-(r===up?r.length-p.s:p.s)/12);
-      p.w+=(platform.width-p.w)*t*t*(3-2*t);
-    }
+    for(const p of link.points)p.w+=(busWidth-link.width)*smooth((35-p.s)/10);
+    for(const p of up.points)p.w+=(platform.width-up.width)*smooth(1-(up.length-p.s)/12);
+    platform.outlets={[link.id]:u-center,[down.id]:through-center};
+    platform.divider=[u-center+busWidth/2,through-center-throughWidth/2];
+    // 车流提前择道，桥面仍是同一块。公交在驶过路缘后逐渐移向内股。
+    const outbound=platform.points.map(p=>{
+      const [,along]=TIDE_SITE.local(p.x,p.z);
+      p.w+=(full-platform.width)*smooth((start-along)/(start-flat));
+      const laneU=direct(along);
+      if(laneU===berth.lane)return p;
+      const [x,z]=world(laneU,along);
+      return {...p,x,z,busOffset:bus(along)-laneU};
+    });
     // Descend around the block between Yacht Street and the return slip.
     // The eastbound leg passes under the main deck north of its own fork.
     const a=lane(north,1),b=lane(429,1);
@@ -169,7 +196,7 @@ const TIDE_INTERCHANGE=(()=>{
       type:'terminal',highways:[main.id],roads:['air-curb','air-arrive','airlink','sail-09'],ramps,
       x:956+moveX,z:355+moveZ,deckY:upper});
     routes.push({id:'departures',name:'双岛大桥 → 白帆机场出发',sections:[up.id,platform.id,down.id],
-      points:up.points.concat(platform.points.slice(1),down.points.slice(1))});
+      points:up.points.concat(outbound.slice(1),down.points.slice(1))});
     routes.push({id:'arrivals',name:'白帆 → 机场到达',sections:[arr.id,'air-arrive','air-curb','sail-09',leave.id],
       points:arr.points.concat(curb.slice(1),leave.points.slice(1))});
     return routes;

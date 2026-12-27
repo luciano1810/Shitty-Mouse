@@ -5,6 +5,7 @@ function passageViewpoint(space,passage,landing){
   function flightAt(plan,x,z){
     if(space.climb)return space.climb.s;
     const a=plan.arrivalFlight;
+    if(plan.museum)return x<MuseumPlan.cx?a:plan.flight;
     return a&&Math.abs(x-a.x)<a.half+1.5&&z>a.back-1&&z<a.front+2?a:plan.flight;
   }
   function passageHint(){
@@ -16,88 +17,108 @@ function passageViewpoint(space,passage,landing){
       if(space.ride.phase==='close')return '正在关门 · 前往 '+dest;
       return (space.ride.to>space.ride.from?'↑ ':'↓ ')+floorLabel(space.elevatorRig.level)+'  ·  前往 '+dest;
     }
-    if(space.climb?.gallery)return '中庭步梯 · '+floorLabel(space.climb.to);
+    if(space.climb?.gallery)return (space.climb.gallery.name||'中庭步梯')+' · '+floorLabel(space.climb.to);
     const s=flightAt(plan,x,z);
     if(space.climb){
-      if(z<=s.turn-HERO3.active.body.waist)
-        return '半层平台 · 横穿平台，沿另一侧折返';
+      if(s.landings){
+        const up=space.climb.to>level,index=space.climb.index;
+        const done=up?index+1:s.landings-index;
+        const turn=LANDING3.closedFront(s,x,index)&&z>=s.toe+HERO3.active.body.waist||
+          z<=s.turn-HERO3.active.body.waist;
+        return floorLabel(space.climb.to)+' · 第 '+done+' / '+s.landings+' 段 · '+
+          (turn?'横穿平台折返':up?'上行':'下行');
+      }
+      if(LANDING3.local(s,x,z).z<=s.turn-HERO3.active.body.waist)
+        return s.axis?'半层平台 · 从另一侧折返':'半层平台 · 横穿平台，沿另一侧折返';
       return (space.climb.to>level?'上楼':'下楼')+' · '+floorLabel(level)+' → '+floorLabel(space.climb.to);
     }
-    if(s?.arrivals && z>s.front-.04 && z<s.front+.94 && Math.abs(x-s.x)<s.half+.15)
+    if(plan.hospital&&s?.arrivals&&Math.abs(z-s.front)<1&&Math.abs(x-s.x)<s.half+.15)
+      return level===8?'屋面梯 · 左侧上停机坪':'屋面梯 · 右侧下九楼';
+    if(s?.arrivals && !s.axis && z>s.front-.04 && z<s.front+.94 && Math.abs(x-s.x)<s.half+.15)
       return level?'到达旅客 · 右侧下楼到行李提取厅':'到达单向出口 · 出发请走公共大厅';
     const g=plan.lift;
-    if(g && (byLift() || Math.abs(x-g.x)<g.inner && z>g.rear && z<g.front)){
+    if(g && (byLift() || Math.abs(x-g.x)<g.inner && (z-g.rear)*g.face>0 && (z-g.front)*g.face<0)){
       if(space.lift?.phase==='calling')return '已呼梯 · 电梯在 '+floorLabel(space.elevatorRig.level);
       if(space.lift?.phase==='opening')return '电梯开门中';
     }
     return '';
   }
-  // u 从敞开的楼梯口指向半层平台，v 横跨两跑。入口外也留出镜头过渡距离。
-  function passageView(x,z){
-    if(!space.current)return null;
-    const s=flightAt(space.current.plan,x,z);
-    if(s && !space.ride && (!s.arrivals||space.current.level||space.climb)){
-      const u=s.front-z,v=x-s.x;
-      if(space.climb)return {s,u,v};
-      if(u<=0 && u>-1.2 && Math.abs(v)<s.lane+.15){
-        const flight=LANDING3.segment(space.current.plan,s,v<0?1:-1);
-        if(flight)return {s:flight,u,v,gap:-u};
-      }
-    }
-    const g=space.current.plan.lift;
-    if(!g || x<g.left || x>g.right || z<g.rear || z>g.front+.84)return null;
-    const out=Math.max(0,z-g.front),opening=space.current.plan.aperture;
-    const edge=clamp((g.inner-Math.abs(x-g.x))/.14,0,1);
-    const approach=out>0?opening*edge*(1-out/.84):1;
-    if(approach<=0)return null;
-    return {left:g.left,right:g.right,rear:g.rear,front:g.door,above:g.half<.6?1.24:1.68,
-      opening:g.gap*opening,blend:approach*approach*(3-2*approach)};
-  }
   function stairHeading(p,yaw,prev){
-    return space.climb&&!space.climb.gallery?LANDING3.heading(space.climb.s,p.x,p.z,yaw,prev,HERO3.active.body):yaw;
+    if(!space.climb||space.climb.gallery)return yaw;
+    const {s}=space.climb,q=LANDING3.local(s,p.x,p.z);
+    return LANDING3.worldYaw(s,LANDING3.heading(s,q.x,q.z,LANDING3.localYaw(s,yaw),LANDING3.localYaw(s,prev),HERO3.active.body));
   }
   function fitStairTurn(p,yaw){
     if(!space.climb)return;
-    if(!space.climb.gallery)LANDING3.fitTurn(space.climb.s,p,yaw,HERO3.active.body);
+    if(space.climb.s?.axis||space.climb.s?.mirror){
+      const {s,index}=space.climb,q=LANDING3.local(s,p.x,p.z);
+      LANDING3.fitTurn(s,q,LANDING3.localYaw(s,yaw),HERO3.active.body,index);
+      Object.assign(p,LANDING3.world(s,q.x,q.z));
+      return;
+    }
+    if(!space.climb.gallery)LANDING3.fitTurn(space.climb.s,p,yaw,HERO3.active.body,
+      (space.current.plan.hospital||space.current.plan.tvTower||space.current.plan.policeStation)?space.climb.index:undefined);
+    if((space.current.plan.hospital||space.current.plan.tvTower||space.current.plan.policeStation))return; // fitFlight 按四爪的实际接触点校准高度。
     const upper=space.climb.to>space.climb.from?space.climb.plan:space.current.plan;
     if(!space.climb.gallery && upper.stairs?.downRise==null)return;
     // 前爪越过踏步边沿时按梯级高度过渡。
-    const n=space.climb.gallery?newBayGallery.steps:2*space.climb.s.count;
+    const n=space.climb.gallery?space.climb.gallery.steps:2*space.climb.s.count*(space.climb.s.landings||1);
     const rise=space.climb.gallery?space.climb.rise:Math.abs(floorAt(space.climb.to)-floorAt(space.climb.from));
     const step=(space.climb.to>space.climb.from?space.climb.k:1-space.climb.k)*n;
     const t=step-Math.floor(step),ramp=clamp(t/.55,0,1);
     p.y+=(ramp*ramp*(3-2*ramp)-t)*rise/n;
   }
-  function stairSlope(x,z){
+  function stairSlope(x,z,yaw=0){
     if(space.climb?.gallery){
-      const {toe,top}=newBayGallery;
-      return space.climb.rise/(top-toe)*clamp(Math.min(z-toe,top-z)/.22,0,1);
+      const g=space.climb.gallery,s=g.along(x,z);
+      return space.climb.rise/g.run*clamp(Math.min(s,g.run-s)/.22,0,1)*Math.cos(yaw-g.yaw);
     }
     if(!space.climb)return 0;
     const {s}=space.climb;
-    const fading=clamp(Math.min(z-s.turn,s.front-z)/.121,0,1);
-    return Math.sign(x-s.x)*fading*Math.abs(floorAt(space.climb.to)-floorAt(space.climb.from))*.5/s.run;
+    if(s.axis||s.mirror){({x,z}=LANDING3.local(s,x,z));yaw=LANDING3.localYaw(s,yaw);}
+    const fading=clamp(Math.min(z-s.turn,(s.toe??s.front)-z)/.121,0,1);
+    return Math.sign(x-s.x)*fading*s.rise*.5/s.run*Math.cos(yaw);
   }
   function stairTail(p,r){
     if(!space.climb)return;
     if(space.climb.gallery){
-      const {toe,top,steps,rail}=newBayGallery;
-      const t=clamp((p.z-toe)/(top-toe),0,1);
+      const g=space.climb.gallery,{steps,rail}=g;
+      const s=g.along(p.x,p.z),t=clamp(s/g.run,0,1);
       p.y=Math.max(p.y,space.climb.base+Math.ceil(t*steps-.00001)*space.climb.rise/steps+r+.008);
-      if(t>0&&t<1)p.x=clamp(p.x,space.climb.axis-rail+.05+r,space.climb.axis+rail-.05-r);
+      if(t>0&&t<1)[p.x,p.z]=g.point(s,clamp(g.cross(p.x,p.z),-rail+.05+r,rail-.05-r));
       return;
     }
     const {s,from,to}=space.climb;
+    const bodyPos=LANDING3.local(s,rat.x/TILE,rat.y/TILE);
+    if(s.axis||s.mirror)Object.assign(p,LANDING3.local(s,p.x,p.z));
     p.x=clamp(p.x,s.x-s.lane+r,s.x+s.lane-r);
     p.z=Math.max(p.z,s.back+s.side+r);
-    if(p.z>s.turn-r && rat.y/TILE>s.turn-r){
-      p.x=rat.x/TILE<s.x?Math.min(p.x,s.x-s.center-r):Math.max(p.x,s.x+s.center+r);
+    const closed=LANDING3.closedFront(s,bodyPos.x,space.climb.index);
+    if(closed)p.z=Math.min(p.z,s.front-s.side-r);
+    if(((space.current.plan.hospital||space.current.plan.tvTower||space.current.plan.policeStation)||s.axis)&&Math.abs(p.x-s.x)<s.center+r){
+      if(bodyPos.z<=s.turn-r)p.z=Math.min(p.z,s.turn-r);
+      if(closed&&bodyPos.z>=s.toe+r)p.z=Math.max(p.z,s.toe+r);
     }
-    const tick=2*s.count;
-    const k=Math.ceil(LANDING3.height(s,p.x,p.z)*tick-.00001)/tick;
+    if(p.z>s.turn-r && bodyPos.z>s.turn-r && (!closed||bodyPos.z<s.toe+r)){
+      p.x=bodyPos.x<s.x?Math.min(p.x,s.x-s.center-r):Math.max(p.x,s.x+s.center+r);
+    }
+    if((space.current.plan.hospital||space.current.plan.tvTower||space.current.plan.policeStation)||s.axis){
+      // 下楼最后一级，身子已到平台，尾尖可能还在上一级。逐节取同一连续梯段的实际踏面。
+      const n=s.landings||1;
+      const body=LANDING3.height(s,bodyPos.x,bodyPos.z,space.climb.index)*n;
+      const tread=LANDING3.tread(s,p.x,p.z)/s.rise;
+      const k=clamp((tread+Math.round(body-tread))/n,0,1);
+      p.y=Math.max(p.y,floorAt(Math.min(from,to)+k)+r+.006);
+      if(s.axis||s.mirror)Object.assign(p,LANDING3.world(s,p.x,p.z));
+      return;
+    }
+    const tick=2*s.count*(s.landings||1);
+    const k=s.landings&&rat.y/TILE>=s.toe?
+      LANDING3.height(s,bodyPos.x,bodyPos.z,space.climb.index):
+      Math.ceil(LANDING3.height(s,p.x,p.z,space.climb.index)*tick-.00001)/tick;
     p.y=Math.max(p.y,floorAt(Math.min(from,to)+k)+r+.018);
   }
   const onStairs=()=>!!space.climb;
   const stairPlan=()=>space.climb?.plan;
-  return {flightAt,passageHint,passageView,stairHeading,fitStairTurn,stairSlope,stairTail,onStairs,stairPlan};
+  return {flightAt,passageHint,stairHeading,fitStairTurn,stairSlope,stairTail,onStairs,stairPlan};
 }

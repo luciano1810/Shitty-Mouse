@@ -113,11 +113,15 @@ const Pranks=(()=>{
     if(!p||!b||p.airport||!p.objs||!p.spawn||!MAP[0].free?.length)return;
     const center=px(p.x0+p.w/2,p.y0+p.h/2);
     const preference=(x,z)=>px(p.x0+p.w*x,p.y0+p.h*z);
-    if(p.work?.type==='desks'||p.work?.type==='archive')copier(lane(0,preference(.29,.64)));
+    if(p.work?.type==='desks'||p.work?.type==='archive'){
+      const dock=p.copyStation;
+      copier(lane(0,dock?px(dock.x,dock.z):preference(.29,.64)));
+    }
     if(b.kind==='hotel'||b.use==='hotel')hotel(p,center);
-    if(p.program==='gym'){
+    if(p.program==='gym'&&!p.practiceCourt){
       const equipment=p.objs.find(o=>!o.broken&&o.kind==='treadmill');
-      state.world.gym=walkway(lane(2,equipment?place(equipment):center)||lane(1.3,center),true);
+      const origin=p.runningDeck?px(...p.runningDeck):equipment?place(equipment):center;
+      state.world.gym=walkway(lane(2,origin)||lane(1.3,origin),true);
     }
     if(hasFittedShops(b)||!isMallHub(b))return;
     state.world.belt=walkway(lane(3.6,preference(.45,.19)),false);

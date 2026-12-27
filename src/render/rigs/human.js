@@ -113,11 +113,19 @@ const RIGHUMAN = (function(){
     let cup=null,snack=null,looseShoe=null,sock=null,blanket=null;
     if(look.officeCup||look.takeaway){
       const parts=[];
-      addPart(parts,cylG(.052,.04,.126,14),'#fff1d5',0,0,0);
-      addPart(parts,cylG(.049,.045,.062,14),'#39776c',0,-.003,0);
-      addPart(parts,cylG(.056,.056,.013,14),'#402b22',0,.065,0);
-      addPart(parts,cylG(.049,.051,.009,14),'#634131',0,.075,0);
-      cup=meshOf(parts,clothMat);cup.name='office:coffee';cup.visible=false;upper.add(cup);
+      const tea=look.cupStyle==='tea';
+      if(tea){
+        addPart(parts,cylG(.037,.034,.017,16),'#dfa759',0,-.036,0);
+        addPart(parts,cylG(.059,.037,.073,16),'#fffae5',0,.008,0);
+        addPart(parts,cylG(.055,.054,.006,16),'#468c85',0,.026,0);
+        addPart(parts,cylG(.051,.051,.004,16),'#a85125',0,.045,0);
+      }else{
+        addPart(parts,cylG(.052,.04,.126,14),'#fff1d5',0,0,0);
+        addPart(parts,cylG(.049,.045,.062,14),'#39776c',0,-.003,0);
+        addPart(parts,cylG(.056,.056,.013,14),'#402b22',0,.065,0);
+        addPart(parts,cylG(.049,.051,.009,14),'#634131',0,.075,0);
+      }
+      cup=meshOf(parts,clothMat);cup.name=tea?'office:tea':'office:coffee';cup.visible=false;upper.add(cup);
     }
     // 给有固定接触点的动作反解两节手臂。肘尖偏外、偏下，够不着时限制在臂长内。
     const down=new V3(0,-1,0),wrist=new V3(0,-.3,.07).normalize();
@@ -328,6 +336,8 @@ const RIGHUMAN = (function(){
     /* 阴影：躺着时拉长 */
     const blob = shadowBlob(0.95, .82);
     root.add(blob);
+    const carePose=look.care?medicalPose(look,S,{root,pose,legs,upper,headPivot,arms,handPivot,
+      lidPivot,lidMesh,jawPivot,EYE_Y,gaze,clothMat,blob,gripRoot,phoneMesh}):null;
 
     /* =========================================================
        姿态通道：基础层与动作层都往这里写目标值
@@ -1592,8 +1602,9 @@ const RIGHUMAN = (function(){
         for(let i=0;i<2;i++){
           const mouse=i===1 && cue==='mouse',phase=t*19+i*2.7+seedOff;
           const x=mouse?.286+.015*Math.sin(t*4):arms[i].s*.107+.019*Math.sin(phase*.28);
-          const y=.824+(mouse?.004:.016)*Math.sin(phase);
-          gripAt(i,x/S,.84+(y-Passengers.seatedHip)/S,(mouse?.511:.49+.02*Math.cos(phase*.4))/S,seated,true);
+          const reach=a.post?.seat?.keyReach??.49;
+          const y=(a.post?.seat?.keyY??.824)+(mouse?.004:.016)*Math.sin(phase);
+          gripAt(i,x/S,.84+(y-Passengers.seatedHip)/S,(reach+(mouse?.021:.02*Math.cos(phase*.4)))/S,seated,true);
         }
       }else if(ordinary && seated && a.post?.office && (cue==='listen'||cue==='explain')){
         const beat=cue==='explain'?bump(a.activityPhase,.06,.92):0;
@@ -1886,6 +1897,10 @@ const RIGHUMAN = (function(){
       blob.position.z = narrow?0:-P.lie * 0.58;
       blob.position.x = 0;
       blob.material.opacity = (.8 - P.lie * 0.12) * (1 - airK * 0.55);
+      if(carePose){
+        if(look.mask)jawMesh.visible=false;
+        carePose(a,now);
+      }
     }
 
     /* 验收/调试读数：受击角度、手臂滞后、转头角 */

@@ -17,7 +17,7 @@ function wallLayout({corner,closest,hasPane}){
       const dist=(q.cx-x)**2+(q.cz-z)**2;
       if(dist<d){best=q;d=dist;}
     }
-    return {...best,lv,base:b.floors[lv]?.y||0};
+    return {...best,lv,base:b.floors[lv+(b.streetLevel||0)]?.y||0};
   }
   // 外围承重墙标记（默认 1F 四角外围；每处承重角覆盖相邻两条外墙端格，从任一街侧炸毁均计为该承重角损毁）。
   function bearingInfo(b){
@@ -25,7 +25,31 @@ function wallLayout({corner,closest,hasPane}){
     if(info)return info;
     info=wallSupports();
     const {bind}=info;
-    if(b.stadium){
+    if(b.hospital){
+      const [u,v,width]=HospitalPlan.glass(b.hospitalWest,0);
+      for(const [label,dx] of [['w',-1],['e',1]])for(const [side,dz] of [['n',-1],['s',1]]){
+        const face=new Set();
+        for(const q of HospitalPlan.panels(b.hospitalWest,0)){
+          const x=(q.cx-HospitalPlan.cx-u)*dx,z=(q.cz-HospitalPlan.cz-v)*dz;
+          if(x<0||z<0)continue;
+          face.add(BuildingDamage.key(0,q.x,q.z));
+          if(Math.abs(x-width/2+1)<.78)bind(side+label,q.x,q.z);
+        }
+        info.faces.push([...face]);
+      }
+    }else if(b.tvTower||b.policeStation||b.museum){
+      // 椭圆基座按四道斜向肋定位，避开地契矩形的空角。
+      const {cx,cz,panels}=b.policeStation?PolicePlan:b.museum?MuseumPlan:TVTowerPlan;
+      for(const [label,dx] of [['w',-1],['e',1]])for(const [side,dz] of [['n',-1],['s',1]]){
+        const face=new Set();
+        for(const q of panels(0)){
+          if((q.cx-cx)*dx<0||(q.cz-cz)*dz<0)continue;
+          face.add(BuildingDamage.key(0,q.x,q.z));
+          if(Math.abs(q.cx-cx-dx*(b.policeStation?17.1-1.5*dx:b.museum?18.2:6.9))<1.05)bind(side+label,q.x,q.z);
+        }
+        info.faces.push([...face]);
+      }
+    }else if(b.stadium){
       for(const [id,x,z] of [['nw',583,428],['ne',626,422],['sw',583,453],['se',631,459]]){
         for(const dx of [-1,0,1]){
           const q=stadiumEdge(b,x+dx,z,0);bind(id,q.x,q.z);
@@ -51,6 +75,8 @@ function wallLayout({corner,closest,hasPane}){
     return info;
   }
   function edge(b,x,z,lv){
+    if(b.hospital)return HospitalPlan.nearest(b.hospitalWest,lv,Math.floor(x)+.5,Math.floor(z)+.5);
+    if(b.tvTower||b.policeStation||b.museum)return (b.policeStation?PolicePlan:b.museum?MuseumPlan:TVTowerPlan).nearest(lv,Math.floor(x)+.5,Math.floor(z)+.5);
     if(b.stadium)return stadiumEdge(b,Math.floor(x)+.5,Math.floor(z)+.5,lv);
     if(b.marina)return closest(lv,x,z);
     x=clamp(Math.floor(x),b.x0,b.x1);z=clamp(Math.floor(z),b.y0,b.y1);
@@ -67,6 +93,8 @@ function wallLayout({corner,closest,hasPane}){
   }
   // 在转角附近可能同时碰到两面墙。比较到实际墙段的距离，不把冲击点先吸到整格。
   function nearestPanel(b,x,z,lv){
+    if(b.hospital)return HospitalPlan.nearest(b.hospitalWest,lv,x,z);
+    if(b.tvTower||b.policeStation||b.museum)return (b.policeStation?PolicePlan:b.museum?MuseumPlan:TVTowerPlan).nearest(lv,x,z);
     if(b.stadium)return stadiumEdge(b,x,z,lv);
     const left=x<=b.x0+b.w/2,top=z<=b.y0+b.d/2;
     const px=clamp(x,b.x0+1,b.x1),pz=clamp(z,b.y0+1,b.y1);
@@ -76,6 +104,15 @@ function wallLayout({corner,closest,hasPane}){
       :edge(b,Math.min(px,b.x1-1),top?b.y0:b.y1,lv);
   }
   function adjacent(b,h,span,visit){
+    if(b.hospital||b.tvTower||b.policeStation||b.museum){
+      const seen=new Set();
+      for(const p of b.hospital?HospitalPlan.panels(b.hospitalWest,h.lv):(b.policeStation?PolicePlan:b.museum?MuseumPlan:TVTowerPlan).panels(h.lv)){
+        if(Math.hypot(p.cx-h.cx,p.cz-h.cz)>span+.5)continue;
+        const key=p.x+p.z*2048;
+        if(!seen.has(key)){visit(p.x,p.z);seen.add(key);}
+      }
+      return;
+    }
     for(let k=-span;k<=span;k++){
       const x=h.x+h.nz*k,z=h.z+h.nx*k;
       if(h.nx?(z<=b.y0||z>=b.y1):(x<=b.x0||x>=b.x1))continue;

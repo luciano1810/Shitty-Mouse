@@ -5,7 +5,10 @@ function weatherOutside(x,z,floor=0,actor=null){
     const cover=TIDE_MARINA.shelter(x,z);
     if(cover!==null)return !cover;
   }
-  if(G.inBuilding)return CITYGAME.current().plan.program==='roof'&&!G.inBuilding.riding;
+  if(G.inBuilding){
+    const p=CITYGAME.current().plan;
+    return p.program==='roof'&&!G.inBuilding.riding&&x>=p.x0&&x<p.x1+1&&z>=p.y0&&z<p.y1+1;
+  }
   if(actor){
     if(BAYRAIL.active())return false;
     if(actor.deck)return true;
@@ -25,6 +28,10 @@ const WX = createWeather(G, rat, {
   TILE, ROWS, COLS,
   isRoadPoint,
   inYard: (x,z,pad)=>CITY3D.worksite.contains(x,z,pad),
+  strikeScope:()=>{
+    const scope=WorldManager.layer();
+    return scope==='metro'||scope==='attic'||G.inBuilding?.riding?null:scope;
+  },
   forward: ()=>C3.forward(),
   lightning: (x,y,floor)=>CX.lightning(x,y,floor),
   outdoorAt:(x,y,floor,actor)=>weatherOutside(x/TILE,y/TILE,floor,actor)

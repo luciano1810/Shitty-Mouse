@@ -46,7 +46,7 @@
     for(let i=0;i<n;i++){
       const x=rat.x,z=rat.y,h=Tide.railState()?.y??CITYGAME.floorBaseY();
       rat.vx=dx*2*TILE;rat.vy=dz*2*TILE;
-      if(!BAYRAIL.move(rat,dt)&&!CITYGAME.moveVertical(dt,{x:dx,y:dz,run:false}))
+      if(!BAYRAIL.move(rat,dt)&&!CITYGAME.moveVertical(dt))
         CONTACT3.move(rat,rat.vx*dt,rat.vy*dt,11);
       if(update)CITYGAME.update(dt);
       const y=Tide.railState()?.y??CITYGAME.floorBaseY();

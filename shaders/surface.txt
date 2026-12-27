@@ -271,6 +271,40 @@ vec3 window_room(vec2 uv,vec3 ray,vec3 outward){
     return linearize(room*(1.-.34*smoothstep(.37,.51,reveal)));
 }
 
+// Painted lines share the grass surface. All dimensions are in pitch-local metres.
+// The academy pitch uses a single semicircle at each end.
+float pitch_paint(vec2 pt, vec2 half_size, bool academy) {
+    vec2 q=abs(pt),border=q-half_size;
+    float bound=max(border.x,border.y);
+    float paint_line=min(abs(bound),max(q.x,border.y));
+    float radius=length(pt);
+    paint_line=min(paint_line,abs(radius-(academy?2.25:3.)));
+    vec2 goal=vec2(border.x,max(0.,q.y-(academy?0.:1.5)));
+    paint_line=min(paint_line,max(abs(length(goal)-(academy?3.66:6.)),bound));
+    float spot=min(radius-(academy?.094:.143),length(q-vec2(academy?5.03:16.,0.))-(academy?.088:.131));
+    if(!academy){
+        paint_line=min(paint_line,max(abs(length(border)-.39),bound));
+        paint_line=min(paint_line,max(min(abs(q.x-5.),abs(q.x-10.)),abs(pt.y-half_size.y)-.29));
+        spot=min(spot,length(q-vec2(13.,0.))-.131);
+    }
+    return min(paint_line-(academy?.043:.054),spot);
+}
+
+// Two overlapping, offset combs of tapered leaf tips. Filter them out below
+// pixel scale and retain the mip-filtered fibre grain at grazing angles.
+float grass_tips(vec2 q, float lay) {
+    vec2 root=floor(q);
+    float seed=hash21(root);
+    vec2 blade=fract(q)-.5;
+    blade.x+=(seed-.5)*.38;
+    blade.y+=(seed-.5)*.14;
+    float t=blade.y+.43;
+    float tilt=.46*sin(seed*31.)+.21*lay;
+    float width=.145-.095*t;
+    float cover=(1.-smoothstep(width*.48,width+.048,abs(blade.x-tilt*blade.y)));
+    return cover*smoothstep(.0,.16,t)*(1.-smoothstep(.65,.91,t))*(seed-.38+t*.34);
+}
+
 void fragment() {
 #ifdef TIDE_CUT
     float breach_scorch = 0.;
@@ -593,7 +627,7 @@ void fragment() {
     coat=glaze*(1.+.29*exterior);
     rough=clamp(rough-.10*glaze*exterior,.085,.98);
 #else
-    if((family>0 && family<=13) || (family>=20 && family<=23) || family==26 || family==27){
+    if((family>0 && family<=13) || (family>=20 && family<=23) || family==26 || family==27 || family==28){
         vec2 footprint=max(fwidth(p),vec2(.0001));
         float fine=1.-smoothstep(.004,.024,max(footprint.x,footprint.y));
         // Mip-filtered pores, grain, weave and brushed fibres. Packed A is
@@ -832,6 +866,49 @@ void fragment() {
                     base.a+=.33*fresnel*(1.-base.a);
                 }
             }
+        }else if(family==28){
+            // The full pitch is one draw. UV carries half-length and half-width,
+            // independent of the stadium bearing and the training hall axis.
+            bool academy=UV.x<12.;
+            float pixel=max(footprint.x,footprint.y);
+            float cloud=grain(p*.31+vec2(2.7,1.4))-.5;
+            float tuft_tone=grain(p*1.52+cloud*.43)-.5;
+            float tuft=fast_grain(p*6.38+vec2(1.23,4.27),has_detail)-.5;
+            float micro=1.-smoothstep(.004,.019,pixel);
+            // Opposing mower passes rotate the blades. A much fainter cross cut
+            // and wheel tracks keep their orientation when the camera orbits.
+            float cut=(p.x+.031*tuft_tone+.009*tuft)*(academy?4.:6.)/UV.x;
+            float lay=smoothstep(-.085,.085,sin(cut*3.141593))*2.-1.;
+            float cross_cut=smoothstep(-.12,.12,sin(p.y*1.19+.058*cloud))*2.-1.;
+            float track=1.-smoothstep(.018,.056,abs(fract(cut)-.10));
+            vec2 comb=vec2(p.x+.21*p.y,p.y-.21*p.x)+vec2(.012*film,.016*tuft);
+            vec4 strands=texture(light_map,comb*vec2(.92,.67))-.5;
+            float tips=0.;
+            if(micro>.001){
+                vec2 cell=vec2(p.x-.37*p.y,p.y+.37*p.x)*vec2(62.,41.);
+                tips=(grass_tips(cell,lay)+grass_tips(cell.yx*vec2(1.49,.82)+.47,-lay)-.112)*micro;
+            }
+            float fibre=(.58*strands.a+.36*g.b+.26*strands.r)*detail+.55*tips;
+            float lay_light=mix(.78,1.14,edge)*lay;
+            variation=.142*cloud+.125*tuft_tone+.29*tuft+.24*film+fibre
+                +(academy?.042:.084)*lay_light+.026*cross_cut-.033*track;
+            base.rgb*=mix(vec3(.89,.97,1.06),vec3(1.14,1.025,.91),clamp(.51+cloud+.39*tuft_tone,0.,1.));
+            // Sparse, dry blades at both goal mouths, the penalty spot and kickoff.
+            vec2 q=abs(p);
+            float mouth=length(vec2((q.x-UV.x+1.08)*.61,q.y*.44));
+            float wear=1.-smoothstep(.16,1.25,mouth+.33*tuft_tone+.28*tuft);
+            wear+=.57*(1.-smoothstep(.06,.86,length(p)+.25*tuft_tone));
+            wear+=.60*(1.-smoothstep(.07,.64,length(q-vec2(academy?5.03:16.,0.))+.29*tuft_tone));
+            float scuff=clamp(wear*(.54+.37*tuft_tone+.48*tuft+.37*film),0.,.85)*(academy?.25:1.);
+            base.rgb=mix(base.rgb,vec3(.297,.232,.085),scuff);
+            float paint_dist=pitch_paint(p,UV,academy)+(.013*fibre+.007*tuft)*detail;
+            float aa=max(.006,min(.18,pixel*.53));
+            float paint=1.-smoothstep(-aa,aa,paint_dist);
+            base.rgb=mix(base.rgb,vec3(.815,.85,.724),paint*(.948-.18*scuff));
+            variation*=1.-paint*.46;
+            relief=.0046*fibre+.0025*film+.0021*tuft+.00055*paint;
+            rough=.93-.09*paint;
+            damp=academy?0.:.28;
         }else if(family==10){
             float clump=detail>.01 ? fast_grain(p*6.2,has_detail) : .5;
             float turf=smoothstep(.82,.96,wnormal.y);
@@ -1257,7 +1334,7 @@ void fragment() {
     // Differentiate the whole patch. A per-fragment height threshold previously
     // discarded the slopes at the zero crossings of fine grain and ripples.
     bool emboss=(family>=1 && family<=5) || family==7 || (family>=10 && family<=13) ||
-        family==23 || family==26 || family==27;
+        family==23 || family==26 || family==27 || family==28;
 #ifdef TIDE_ATLAS
     emboss=false;
 #endif

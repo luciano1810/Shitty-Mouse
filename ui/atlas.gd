@@ -22,9 +22,11 @@ var bus=preload("res://ui/atlas_bus.gd").new()
 var map_layer=0
 var details=false
 var map_view: SubViewport
+var aerial_view: SubViewport
 var detail_view: SubViewport
 var streets: Array=[]
 var room
+var mini_plan
 var ruins: Dictionary = {}
 var damaged: Array = []
 var lines: Dictionary = {}
@@ -45,6 +47,9 @@ var station_door=true
 var bay_station_hit=Rect2()
 var west_station_hit=Rect2()
 var station_exit_hits: Array=[]
+var venue_hits: Array=[]
+var stadium_bowl=PackedVector2Array()
+var stadium_bounds=Rect2()
 var wanxinli_hit=Rect2()
 var bay_footprint=PackedVector2Array()
 var bay_grounds=PackedVector2Array()
@@ -57,7 +62,6 @@ var player: Vector2:
 		return floor_player
 var aim = 0.
 var tracking = false
-var map_texture
 var tracks: Array=[]
 var print_scale=0.
 var lettering: Dictionary={}
@@ -78,12 +82,13 @@ func build(screen) -> void:
 	if atlas.has("airport"):
 		terminal_frame=Layer.terminal_frame(atlas.airport.building)
 	map_view=_base_view(Vector2i((Vector2(atlas.cols,atlas.rows)+Layer.OFFSET)*Layer.SCALE))
+	# Bake both overviews during city preparation, outside the tab click.
+	aerial_view=_base_view(map_view.size,true)
 	var layer=map_view.get_child(0)
 	_index_streets(layer)
 	bus.build(ui,atlas.bus,layer)
 	if atlas.has("isles"):
 		ferry_path=layer.line_coords(atlas.isles.route)
-	map_texture=map_view.get_texture()
 	for line in atlas.lines:
 		lines[line.id]=Layer.route_color(line)
 		line_codes[line.id]=line.code
@@ -95,8 +100,12 @@ func build(screen) -> void:
 				tracks.append([line.id,rail.slice(0,split+1),true])
 			if split<rail.size()-1:
 				tracks.append([line.id,rail.slice(split),false])
-	for gate in atlas.get("stationExits",[]):
-		gate.path=layer.line_coords(gate.path)
+	if atlas.has("jinghu"):
+		stadium_bowl=layer.line_coords(atlas.jinghu.bowl)
+		stadium_bounds=Rect2(stadium_bowl[0],Vector2.ZERO)
+		for point in stadium_bowl:
+			stadium_bounds=stadium_bounds.expand(point)
+	atlas.venues=Layer.Venues.index(atlas,stadium_bounds)
 	for stop in atlas.stations:
 		for site in stop[6]:
 			site[3]=layer.line_coords(site[3])
@@ -104,6 +113,9 @@ func build(screen) -> void:
 			for vertex in site[3]:
 				bounds=bounds.expand(vertex)
 			site.append(bounds)
+	for gate in atlas.get("stationExits",[]):
+		var curve=_passage_curve(layer.line_coords([gate.hub]+gate.path))
+		gate.path=_outside_station(curve)
 	for b in atlas.buildings:
 		if b[8]=="" or b[6]==null or b[7]==null:
 			continue
@@ -121,11 +133,6 @@ func overview() -> void:
 func set_layer(index: int) -> void:
 	if (index==2)!=(map_layer==2):
 		ui.game.enqueue(["bus_overlay",index==2])
-	if (index==3)!=(map_layer==3):
-		for viewport in [map_view,detail_view]:
-			if viewport:
-				viewport.get_child(0).aerial=index==3
-		_refresh_base()
 	map_layer=index
 	if index==2 and zoom==1.:
 		overview()
@@ -149,14 +156,38 @@ func receive(city: Dictionary,hud: Dictionary) -> void:
 	aim=hud.player[2]
 	if city.has("room"):
 		room=city.room
+	if city.has("miniPlan"):
+		mini_plan=null
+		if city.miniPlan:
+			var layer=map_view.get_child(0)
+			var bounds=Rect2()
+			var shapes=[]
+			for shape in city.miniPlan.shapes:
+				var path=layer.line_coords(shape[1])
+				if path.size()<3:
+					continue
+				if shapes.is_empty():
+					bounds.position=path[0]
+				for p in path:
+					bounds=bounds.expand(p)
+				shapes.append([shape[0],path])
+			if bounds.has_area():
+				mini_plan={"label":city.miniPlan.label,"bounds":bounds,"shapes":shapes}
 	if city.has("ruins"):
 		damaged=city.get("damaged",[])
-		ruins.clear()
+		var lost={}
 		for id in city.ruins:
-			ruins[id]=true
-		atlas.lost=ruins
-		if map_layer==3:
-			_refresh_base()
+			lost[id]=true
+		if lost!=ruins:
+			var changed=false
+			for id in atlas.venues:
+				if lost.has(id)!=ruins.has(id):
+					changed=true
+					break
+			ruins=lost
+			atlas.lost=ruins
+			# Custom venue silhouettes are also baked into the street plan.
+			_refresh_base(not changed)
 	if atlas.has("newBay") and atlas.newBay.get("ruined",false)!=ruins.has(atlas.newBay.id):
 		atlas.newBay.ruined=ruins.has(atlas.newBay.id)
 		_refresh_base()
@@ -287,9 +318,12 @@ func choose(pixel: Vector2) -> void:
 					break
 		var point_of_interest=_marina_target(dest)
 		if map_layer==1 and ratio>=STATION_DETAIL:
+			var link_radius=_passage_link_radius()+1.
 			for gate in atlas.get("stationExits",[]):
 				var entry=Vector2(gate.x,gate.z)
-				if dest.distance_to(entry)<10./ratio:
+				var link=project(gate.path[0])
+				var on_link=region.grow(-link_radius).has_point(link) and pixel.distance_to(link)<link_radius
+				if dest.distance_to(entry)<13./ratio or on_link:
 					point_of_interest=[entry,gate.name]
 					break
 			for hit in station_exit_hits:
@@ -300,6 +334,28 @@ func choose(pixel: Vector2) -> void:
 			point_of_interest=_new_bay_target(dest)
 		if not selected and point_of_interest.is_empty():
 			point_of_interest=_wanxinli_target(dest)
+		if not selected and point_of_interest.is_empty():
+			for hit in venue_hits:
+				if hit[0].has_point(pixel) and not ruins.has(hit[1].id):
+					point_of_interest=[hit[1].door,hit[1].name]
+					break
+		# 门前的导航点位于建筑地块之外。车站及公交站台仍优先响应。
+		if not selected and point_of_interest.is_empty():
+			for venue in atlas.venues.values():
+				if not ruins.has(venue.id) and dest.distance_to(venue.door)<minf(1.25,7./ratio):
+					point_of_interest=[venue.door,venue.name]
+					break
+		if not selected and point_of_interest.is_empty() and atlas.has("jinghu"):
+			var stadium=atlas.jinghu
+			var east=Vector2(stadium.busGate[0],stadium.busGate[1])
+			var team=Vector2(stadium.teamGate[0],stadium.teamGate[1])
+			if not ruins.has(stadium.id):
+				if dest.distance_to(team)<2.3:
+					point_of_interest=[team,stadium.name+" · 球员入口"]
+				elif dest.distance_to(east)<3.:
+					point_of_interest=[east,stadium.name+" · 公交东门"]
+				elif stadium_bounds.has_point(dest) and Geometry2D.is_point_in_polygon(dest,stadium_bowl):
+					point_of_interest=[Vector2(stadium.south[0],stadium.south[1]),stadium.name]
 		if point_of_interest.is_empty():
 			point_of_interest=_island_target(dest)
 		var screen=atlas.get("screen")
@@ -335,6 +391,18 @@ func choose(pixel: Vector2) -> void:
 		for area in room.areas:
 			if area[4] and plan_box(area).has_point(pixel):
 				label=area[4]+" · "+room.displayFloor
+		for flight in room.get("galleryFlights",[]):
+			var landing=Vector2(flight.landing[0],flight.landing[1])
+			if dest.distance_to(landing)<1. or Geometry2D.is_point_in_polygon(dest,map_view.get_child(0).line_coords(flight.path)):
+				dest=landing
+				label=flight.label
+				break
+		if room.id==atlas.get("jinghu",{}).get("id") and room.get("sideExit"):
+			var gate=room.sideExit
+			var centre=Vector2(room.x+gate[0]+.5,room.z+gate[1]+gate[3]*.5)
+			if dest.distance_to(centre)<1.8:
+				dest=centre
+				label="公交东门 · 12 路"
 		if room.get("marina"):
 			var point_of_interest=_marina_floor_target(dest,pixel,label)
 			if point_of_interest.is_empty():
@@ -533,11 +601,13 @@ func print_at(key: String,point: Vector2,index: int=-1) -> void:
 	var pos=((base+point)*print_scale).round()/print_scale-base
 	ui.draw_texture_rect_region(texture,Rect2(pos,step/print_scale),Rect2(offset,step))
 
-func _tag(label: String,pt: Vector2,color: Color,font_size: int,occupied: Array,halo: Color=WHITE) -> void:
+func _tag(label: String,pt: Vector2,color: Color,font_size: int,occupied: Array,halo: Color=WHITE,symbol: String="") -> void:
 	if label.is_empty():
 		return
-	var w=ui.tw(label,font_size,1)+12.
-	var r=Rect2(pt.x-w*.5,pt.y-font_size*.5-3,w,font_size+7)
+	var inset=28. if symbol else 0.
+	var w=ui.tw(label,font_size,1)+12.+inset
+	var height=maxf(font_size+7,inset)
+	var r=Rect2(pt.x-w*.5,pt.y-height*.5+.5,w,height)
 	if not region.encloses(r.grow(1)):
 		return
 	for other in occupied:
@@ -548,12 +618,14 @@ func _tag(label: String,pt: Vector2,color: Color,font_size: int,occupied: Array,
 		print_at("stations",pt,glyph)
 		occupied.append(r)
 		return
-	var baseline=Vector2(r.position.x,r.get_center().y+font_size*.36)
-	ui.draw_string_outline(ui.font_strong,baseline,label,HORIZONTAL_ALIGNMENT_CENTER,r.size.x,font_size,5,halo)
-	ui.draw_string(ui.font_strong,baseline,label,HORIZONTAL_ALIGNMENT_CENTER,r.size.x,font_size,color)
+	if symbol:
+		Layer.Venues.badge(ui,Vector2(r.position.x+14,pt.y),symbol)
+	var baseline=Vector2(r.position.x+inset,r.get_center().y+font_size*.36)
+	ui.draw_string_outline(ui.font_strong,baseline,label,HORIZONTAL_ALIGNMENT_CENTER,w-inset,font_size,5,halo)
+	ui.draw_string(ui.font_strong,baseline,label,HORIZONTAL_ALIGNMENT_CENTER,w-inset,font_size,color)
 	occupied.append(r)
 
-func _waypoint(mini: bool) -> void:
+func _waypoint(mini: bool,mini_radius: float=10.) -> void:
 	var target=ui.data.city.waypoint
 	var crop=region.grow(-10)
 	var on_plan=room!=null and (indoor or mini)
@@ -586,9 +658,9 @@ func _waypoint(mini: bool) -> void:
 		var heading=aim
 		if not on_plan and room and room.get("airport",false):
 			heading+=terminal_frame.get_rotation()
-		_marker(here,heading,10. if mini else 15.)
+		_marker(here,heading,mini_radius if mini else 15.)
 
-func _base_view(size: Vector2i) -> SubViewport:
+func _base_view(size: Vector2i,aerial: bool=false) -> SubViewport:
 	var view=SubViewport.new()
 	view.size=size
 	view.disable_3d=true
@@ -598,15 +670,20 @@ func _base_view(size: Vector2i) -> SubViewport:
 	ui.add_child(view)
 	var layer=Layer.new()
 	layer.carto=atlas
-	layer.aerial=map_layer==3
+	layer.aerial=aerial
 	view.add_child(layer)
 	return view
 
-func _refresh_base() -> void:
-	for view in [map_view,detail_view]:
-		if view:
-			view.get_child(0).queue_redraw()
-			view.render_target_update_mode=SubViewport.UPDATE_ONCE
+func _refresh_base(aerial_only: bool=false) -> void:
+	for view in [map_view,aerial_view,detail_view]:
+		if not view:
+			continue
+		for layer in view.get_children():
+			if aerial_only and not layer.aerial:
+				continue
+			layer.queue_redraw()
+			if view.canvas_cull_mask & layer.visibility_layer:
+				view.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func _draw_base(mini: bool) -> void:
 	# Keep the overview for the HUD. At street scale rasterize only a screen-sized
@@ -617,10 +694,19 @@ func _draw_base(mini: bool) -> void:
 			detail_view=_base_view(pixels)
 			detail_view.msaa_2d=Viewport.MSAA_4X
 			detail_view.get_child(0).smooth_strokes=false
+			# Keep both sets of drawing commands but share the large MSAA target.
+			var aerial=Layer.new()
+			aerial.carto=atlas
+			aerial.aerial=true
+			aerial.smooth_strokes=false
+			aerial.visibility_layer=2
+			detail_view.add_child(aerial)
+		var mask=2 if map_layer==3 else 1
 		var scale_px=Vector2(pixels)/region.size*ratio
 		var offset=-(world(region.position)+Layer.OFFSET)*scale_px
 		var camera=Transform2D(0.,scale_px/Layer.SCALE,0.,offset)
-		if detail_view.size!=pixels or detail_view.canvas_transform!=camera:
+		if detail_view.size!=pixels or detail_view.canvas_transform!=camera or detail_view.canvas_cull_mask!=mask:
+			detail_view.canvas_cull_mask=mask
 			detail_view.size=pixels
 			detail_view.canvas_transform=camera
 			detail_view.render_target_update_mode=SubViewport.UPDATE_ONCE
@@ -630,7 +716,8 @@ func _draw_base(mini: bool) -> void:
 	var clipped=src.intersection(Rect2(Vector2.ZERO,map_view.size))
 	if clipped.has_area():
 		var dst=Rect2(region.position+(clipped.position-src.position)*ratio/Layer.SCALE,clipped.size*ratio/Layer.SCALE)
-		ui.draw_texture_rect_region(map_texture,dst,clipped)
+		var view=aerial_view if map_layer==3 else map_view
+		ui.draw_texture_rect_region(view.get_texture(),dst,clipped)
 
 # Local seeded shuffle keeps names stable across visits without touching game RNG.
 func _index_streets(layer: Layer) -> void:
@@ -728,17 +815,19 @@ func _inside_hotspot(id: String, pos: Vector2) -> bool:
 			return true
 	return false
 
-func _heat_markers(taken: Array) -> void:
-	var badges=[]
-	var here=project(player)
-	var bounds=region.grow(-19.)
-	var story=ui.data.hud.get("storyMap")
-	var spot=story.get("spot") if story is Dictionary else null
-	if spot is Array and spot.size()>=3:
+func _reserve_task(taken: Array) -> void:
+	var spot=modes.task_spot(ui.data.hud)
+	if not spot.is_empty():
 		var anchor=project(Vector2(spot[0],spot[1]))
 		taken.append(Rect2(anchor-Vector2(19,19),Vector2(38,38)))
 		var width=ui.tw(spot[2],16,1)+12.
 		taken.append(Rect2(anchor-Vector2(width*.5,38),Vector2(width,24)))
+
+func _heat_markers(taken: Array) -> void:
+	var badges=[]
+	var here=project(player)
+	var bounds=region.grow(-19.)
+	_reserve_task(taken)
 	for hot in hotspots:
 		var point=project(Vector2(hot[0],hot[1]))
 		if not bounds.has_point(point):
@@ -782,6 +871,7 @@ func _city(mini: bool) -> void:
 		bay_station_hit=Rect2()
 		west_station_hit=Rect2()
 		station_exit_hits.clear()
+		venue_hits.clear()
 		wanxinli_hit=Rect2()
 	var landmarks=map_layer==3 and details
 	water_grid(region,Color("#275B65") if map_layer==3 else Layer.SEA,mini or map_layer==3)
@@ -793,7 +883,7 @@ func _city(mini: bool) -> void:
 	var b=world(region.end)
 	var done={}
 	var places=[]
-	if not mini or ratio>1.0:
+	if (landmarks or not ruins.is_empty()) and (not mini or ratio>1.0):
 		for j in range(floori(a.y/32.),floori(b.y/32.)+1):
 			for i in range(floori(a.x/32.),floori(b.x/32.)+1):
 				for lot in building_bins.get(i+64*j,[]):
@@ -813,7 +903,7 @@ func _city(mini: bool) -> void:
 					var point=project(Vector2(lot[6],lot[7]))
 					if landmarks and ratio>=2.7 and region.grow(-3).has_point(point):
 						ui.draw_circle(point,1.25 if mini else 2.15,MINT,true,-1,true)
-					if landmarks and not mini and (ratio>5 or (ratio>1.5 and lot[4]>=2)):
+					if landmarks and not mini and (ratio>5 or (ratio>1.5 and lot[4]>=2)) and not atlas.venues.has(id):
 						places.append([lot[5],rect.get_center(),lot[4]])
 	if atlas.has("airport"):
 		_airport_overlay(places,mini)
@@ -825,10 +915,19 @@ func _city(mini: bool) -> void:
 			Vector2(region.end.x,region.position.y),region.end,Vector2(region.position.x,region.end.y)]))
 		for polygon in clipped:
 			ui.draw_colored_polygon(polygon,Color("#993D27AE"))
+	# 给底图上的塔徽留出位置。公交层沿用站名，不叠加第二组同名门牌。
+	if not mini and ratio>=1.13 and atlas.has("tvTower") and not ruins.has(atlas.tvTower.id):
+		var centre=project(atlas.venues[atlas.tvTower.id].bounds.get_center())
+		var r=atlas.tvTower.roofRadius*ratio
+		taken.append(Rect2(centre-Vector2.ONE*r,Vector2.ONE*r*2.))
+	if not mini and map_layer==0:
+		_reserve_task(taken)
 	match map_layer:
 		0: modes.trip(self,taken,mini)
 		1: rail_overlay(taken,mini)
 		2: bus.draw(self,taken,mini)
+	if not mini and ratio>=1.13 and (map_layer in [0,1] or landmarks):
+		_venue_overlay(taken)
 	if not landmarks:
 		_waypoint(mini)
 		return
@@ -848,6 +947,21 @@ func _city(mini: bool) -> void:
 		_new_bay_overlay(taken)
 	if atlas.has("wanxinli") and not mini:
 		_wanxinli_overlay(taken)
+	if atlas.has("jinghu") and ratio>=4.8 and not ruins.has(atlas.jinghu.id):
+		var squad=atlas.jinghu.teamGate
+		var team=project(Vector2(squad[0],squad[1]))
+		if region.grow(-7).has_point(team):
+			ui.draw_circle(team,5.,TRIM,true,-1,true)
+			ui.draw_circle(team,3.1,Color("d4994a"),true,-1,true)
+			if not mini:
+				_tag("球员入口",team+Vector2(-33,13),TRIM,15,taken)
+		var gate=atlas.jinghu.busGate
+		var east=project(Vector2(gate[0],gate[1]))
+		if region.grow(-7).has_point(east):
+			ui.draw_circle(east,5.,TRIM,true,-1,true)
+			ui.draw_circle(east,3.1,MINT,true,-1,true)
+			if not mini:
+				_tag("公交东门",east+Vector2(-42,0),TRIM,15,taken)
 	if atlas.has("marina") and not mini:
 		_marina_overlay(taken)
 	for light in atlas.get("lights",[]):
@@ -892,6 +1006,36 @@ func _city(mini: bool) -> void:
 				taken.append(Rect2(pin-Vector2(19,53),Vector2(38,72)))
 			_street_labels(taken)
 	_waypoint(mini)
+
+func _venue_overlay(taken: Array) -> void:
+	var size=20 if ratio>=5. else 18
+	# 优先在屋檐外排字，避开玩家、导航针和交通标识。
+	var occupied=taken.duplicate()
+	occupied.append(Rect2(project(player)-Vector2(21,21),Vector2(42,42)))
+	occupied.append(Rect2(region.end.x-90,region.position.y+12,76,233))
+	if ui.data.city.waypoint:
+		var pin=project(_map_pin(ui.data.city.waypoint,false))
+		occupied.append(Rect2(pin-Vector2(19,53),Vector2(38,72)))
+	for venue in atlas.venues.values():
+		var bounds: Rect2=venue.bounds
+		var centre=project(bounds.get_center())
+		var dy=bounds.size.y*ratio*.5+21.
+		if ruins.has(venue.id) or not region.grow(dy).has_point(centre):
+			continue
+		# 蓝线从球场东北角经过，在街区尺度上将整块门牌收在边线以西。
+		if map_layer==1 and venue.symbol=="football":
+			var corner=project(Vector2(atlas.jinghu.pitch[1][0],atlas.jinghu.pitch[1][1]))
+			centre.x=minf(centre.x,corner.x-ui.tw(venue.name,size,1)*.5-27.)
+		var above=dy+(ratio if venue.symbol=="music" else 0.)
+		var below=dy+(9.*ratio if venue.symbol=="music" else 0.)
+		var offsets=[-above,below] if venue.symbol=="tower" else [-above,below,0.]
+		for offset in offsets:
+			var count=occupied.size()
+			_tag(venue.name,centre+Vector2(0,offset),TRIM,size,occupied,WHITE,venue.symbol)
+			if occupied.size()>count:
+				taken.append(occupied[-1])
+				venue_hits.append([occupied[-1],venue])
+				break
 
 func _new_bay_overlay(taken: Array) -> void:
 	var hub=atlas.newBay
@@ -1298,6 +1442,14 @@ func _marina_gates(taken: Array,mini: bool) -> void:
 			offset.x=14
 		_marina_link(spot.label,at+offset,dest,taken)
 
+func _stair_footprint(path: PackedVector2Array) -> void:
+	ui.draw_colored_polygon(path,GOLD)
+	path.append(path[0])
+	ui.draw_polyline(path,TRIM,1.2,true)
+	if path.size()==5:
+		for i in range(1,5):
+			ui.draw_line(path[0].lerp(path[1],i*.2),path[3].lerp(path[2],i*.2),TRIM,.85,true)
+
 func _room(rect: Rect2,mini: bool) -> void:
 	if not mini:
 		room_links.clear()
@@ -1346,6 +1498,9 @@ func _room(rect: Rect2,mini: bool) -> void:
 			ui.draw_rect(plan_box(pad),Color("#C7E1D7") if concourse.green else Color("#EFD3BF"))
 		for seam in concourse.seams:
 			ui.draw_rect(plan_box(seam),Color("#187555") if concourse.green else RED)
+	for flight in room.get("galleryFlights",[]):
+		var path=map_view.get_child(0).line_coords(flight.path)
+		_stair_footprint(Transform2D(0.,Vector2.ONE*ratio,0.,project(Vector2.ZERO))*path)
 	for section in room.get("damage",[]):
 		var scar=plan_box(section)
 		if scar.has_area():
@@ -1407,7 +1562,8 @@ func _room(rect: Rect2,mini: bool) -> void:
 			if room.atrium:
 				taken.append(plan_box(room.atrium).grow(-3.))
 		_marina_gates(taken,mini)
-	for mark in [[room.lift,"电梯",GOLD],[room.stairs,"楼梯",GOLD],[null if hub else room.exit,"出口",MINT],[room.get("arrivalStairs"),"到达楼梯",GOLD],[null if hub else room.get("sideExit"),"侧门",MINT]]:
+	var side_name="公交东门" if room.id==atlas.get("jinghu",{}).get("id") else "侧门"
+	for mark in [[room.lift,"电梯",GOLD],[room.stairs,"楼梯",GOLD],[null if hub else room.exit,"出口",MINT],[room.get("arrivalStairs"),"到达楼梯",GOLD],[null if hub else room.get("sideExit"),side_name,MINT]]:
 		var r=plan_box(mark[0])
 		if r.has_area():
 			ui.draw_rect(r,mark[2])
@@ -1497,11 +1653,43 @@ func _sewer(rect: Rect2, mini: bool, net: Dictionary) -> void:
 	else:
 		ui.center("北 ↑     黄色方块  出口     红点  水阀与补给     黄线  排水洞通轨道",Rect2(rect.position+Vector2(20,12),Vector2(610,32)),18,WHITE)
 
+# These interiors share street coordinates. Keep their HUD projection separate
+# from the building selected for full-map navigation.
+const MINI_COLORS={
+	"floor":WHITE,"wall":TRIM,"fixture":Color("#CEB892"),"track":Color("#637570"),
+	"exit":MINT,"stairs":GOLD,"lift":Color("#49AC9B")
+}
+
+func _mini_floor(rect: Rect2) -> void:
+	water_grid(rect,Color("#B6C8AE"),true)
+	var area=Rect2(rect.position+Vector2(13,32),rect.size-Vector2(26,45))
+	var bounds: Rect2=mini_plan.bounds.expand(floor_player)
+	var scale=minf(area.size.x/bounds.size.x,area.size.y/bounds.size.y)
+	plane_rect(area.grow(10),bounds.get_center(),scale)
+	var view=Transform2D(0.,Vector2.ONE*scale,0.,project(Vector2.ZERO))
+	for shape in mini_plan.shapes:
+		var kind=shape[0]
+		var path: PackedVector2Array=view*shape[1]
+		if kind=="stairs":
+			_stair_footprint(path)
+			continue
+		ui.draw_colored_polygon(path,MINI_COLORS[kind])
+		if kind in ["floor","track","lift"]:
+			path.append(path[0])
+			ui.draw_polyline(path,TRIM,1.2,true)
+	var title: String=mini_plan.label
+	var tag=Rect2(rect.position+Vector2(6,6),Vector2(clampf(ui.tw(title,12,1)+16,45,rect.size.x-52),22))
+	ui.box(tag,PARCHMENT,5)
+	ui.center(title,tag,12,GOLD)
+	_waypoint(true,7.)
+
 func local(rect: Rect2) -> void:
 	if ui.data.hud.get("sewer"):
 		_sewer(rect,true,ui.data.hud.sewer)
 	elif room:
 		_room(rect,true)
+	elif mini_plan:
+		_mini_floor(rect)
 	else:
 		plane_rect(rect,player,rect.size.x/42.)
 		_city(true)
@@ -1532,6 +1720,7 @@ func dotted(path: PackedVector2Array,col: Color,width: float,spacing: float=1.25
 	var dash=width*spacing
 	var todo=dash
 	var lit=true
+	var stroke=PackedVector2Array()
 	for i in range(1,path.size()):
 		var a=path[i-1]
 		var b=path[i]
@@ -1541,15 +1730,26 @@ func dotted(path: PackedVector2Array,col: Color,width: float,spacing: float=1.25
 			var length=minf(todo,remaining)
 			var p=a+dir*length
 			if lit:
-				ui.draw_line(a,p,col,width,true)
-				ui.draw_circle(a,width*.5,col,true,-1,true)
-				ui.draw_circle(p,width*.5,col,true,-1,true)
+				# A dash often spans many survey points. Round its two ends only.
+				if stroke.is_empty():
+					stroke.append(a)
+				stroke.append(p)
+				if todo-length<.001:
+					_draw_dash(stroke,col,width)
+					stroke.clear()
 			todo-=length
 			remaining-=length
 			a=p
 			if todo<.001:
 				lit=not lit
 				todo=dash if lit else width*(spacing+.125)
+	if not stroke.is_empty():
+		_draw_dash(stroke,col,width)
+
+func _draw_dash(stroke: PackedVector2Array,col: Color,width: float) -> void:
+	ui.draw_polyline(stroke,col,width,true)
+	ui.draw_circle(stroke[0],width*.5,col,true,-1,true)
+	ui.draw_circle(stroke[-1],width*.5,col,true,-1,true)
 
 const STOP_SIDE={
 	"海角站":Vector2.LEFT,"西关站":Vector2(-1,1),"海湾中央站":Vector2(1,1),
@@ -1597,12 +1797,117 @@ func interchange(stop: Array,taken: Array,mini: bool,polygon: PackedVector2Array
 				var start=i*arc-PI*.5
 				ui.draw_arc(node[0],radius*.195,start,start+arc,12,col,radius*.39,true)
 
+# 只圆整地图笔画，行走数据和两端的落点不变。梯井折返到同一侧的街口时，
+# 省去平面投影里多出来的一小段回头线。
+func _passage_curve(path: PackedVector2Array) -> PackedVector2Array:
+	if path.size()<3:
+		return path
+	if (path[-1]-path[-2]).dot(path[-2]-path[-3])<0.:
+		path.remove_at(path.size()-2)
+	var curve=PackedVector2Array([path[0]])
+	for i in range(1,path.size()-1):
+		var p=path[i]
+		var r=minf(4.,.45*minf(p.distance_to(path[i-1]),p.distance_to(path[i+1])))
+		var a=p+p.direction_to(path[i-1])*r
+		var b=p+p.direction_to(path[i+1])*r
+		for j in 7:
+			var t=j/6.
+			curve.append(a.lerp(p,t).lerp(p.lerp(b,t),t))
+	curve.append(path[-1])
+	return curve
+
+# 圆角处理后按站房外墙裁线，只保留通往街口的一段，方向始终从外墙到街口。
+func _outside_station(curve: PackedVector2Array) -> PackedVector2Array:
+	for stop in atlas.stations:
+		if Vector2(stop[0],stop[1])!=curve[0]:
+			continue
+		for site in stop[6]:
+			if not Geometry2D.is_point_in_polygon(curve[0],site[3]):
+				continue
+			for part in Geometry2D.clip_polyline_with_polygon(curve,site[3]):
+				if part[0].is_equal_approx(curve[-1]):
+					part.reverse()
+				if part[-1].is_equal_approx(curve[-1]):
+					return part
+	return curve
+
+func _passage(path: PackedVector2Array,col: Color,mini: bool) -> void:
+	var w=3.2 if mini else 5.4
+	ui.draw_polyline(path,Color(TRIM,.39),w+4.8,true)
+	ui.draw_polyline(path,WHITE,w+3.5,true)
+	ui.draw_polyline(path,col,w,true)
+	if mini:
+		return
+	# 步行点按弧长等距排列，经过折角时不重新起算。
+	var step=16.
+	for i in range(1,path.size()):
+		var length=path[i-1].distance_to(path[i])
+		while step<length:
+			ui.draw_circle(path[i-1].lerp(path[i],step/length),1.08,WHITE,true,-1,true)
+			step+=14.
+		step-=length
+
+func _passage_marker(pos: Vector2,r: float,col: Color,taken: Array) -> bool:
+	if not region.grow(-r-1).has_point(pos):
+		return false
+	ui.draw_circle(pos,r+1,TRIM,true,-1,true)
+	ui.draw_circle(pos,r,WHITE,true,-1,true)
+	ui.draw_circle(pos,r-1.8,col.lerp(TRIM,.23),true,-1,true)
+	taken.append(Rect2(pos,Vector2.ZERO).grow(r+1))
+	return true
+
+func _passage_link_radius() -> float:
+	# 刚进入站房细节层时，给蓝线上的车站圆标留出间隙。
+	return minf(12.,ratio*3.5)
+
+func _passage_link(gate: Dictionary,taken: Array,mini: bool) -> void:
+	var pos=project(gate.path[0])
+	var r=7. if mini else _passage_link_radius()
+	if not _passage_marker(pos,r,Color(gate.color),taken):
+		return
+	# 站房端只画门框和向外的箭头，街口端保留楼梯和名称。
+	var facing=-1. if gate.x<gate.path[0].x else 1.
+	var s=r/12.
+	var icon=Transform2D(0.,Vector2(facing,1.)*s,0.,pos)
+	var door=PackedVector2Array([Vector2(.5,-3.1),Vector2(.5,-5.6),Vector2(-5.4,-5.6),
+		Vector2(-5.4,5.6),Vector2(.5,5.6),Vector2(.5,3.1)])
+	var arrow=PackedVector2Array([Vector2(3,-3.4),Vector2(6.5,0),Vector2(3,3.4)])
+	ui.draw_polyline(icon*door,WHITE,1.85*s,true)
+	ui.draw_line(icon*Vector2(-2.5,0),icon*Vector2(6.5,0),WHITE,2.*s,true)
+	ui.draw_polyline(icon*arrow,WHITE,2.*s,true)
+
+func _passage_exit(gate: Dictionary,taken: Array,mini: bool) -> void:
+	var entry=Vector2(gate.x,gate.z)
+	var pos=project(entry)
+	var r=6. if mini else 12.
+	if not _passage_marker(pos,r,Color(gate.color),taken) or mini:
+		return
+	var stairs=PackedVector2Array()
+	for i in 3:
+		var p=pos+Vector2(i*3.7-5.6,5.1-i*3.5)
+		stairs.append(p)
+		stairs.append(p+Vector2(3.7,0))
+	stairs.append(pos+Vector2(5.5,-5.4))
+	ui.draw_polyline(stairs,WHITE,2.1,true)
+	var dx=(ui.tw(gate.label,16,1)*.5+21.)*signf(gate.path[0].x-entry.x)
+	for offset in [Vector2(dx,-19),Vector2.UP*30.,Vector2(-dx,-19),Vector2.DOWN*30.]:
+		var before=taken.size()
+		_tag(gate.label,pos+offset,TRIM,16,taken)
+		if taken.size()>before:
+			station_exit_hits.append([taken[-1],entry,gate.name])
+			break
+
 func rail_overlay(taken: Array,mini: bool) -> void:
 	var w=3.4 if mini else 8.*MAP_UNIT
 	var cut=region.grow(-w)
 	var polygon=PackedVector2Array([cut.position,Vector2(cut.end.x,cut.position.y),cut.end,Vector2(cut.position.x,cut.end.y)])
 	var origin=project(Vector2.ZERO)
 	var xform=Transform2D(0.,Vector2.ONE*ratio,0.,origin)
+	if not mini:
+		taken.append(Rect2(region.position.x+15,region.end.y-68,712,51))
+		taken.append(Rect2(region.end.x-85,region.position.y+26,59,193))
+		var here=project(player)
+		taken.append(Rect2(here-Vector2(20,20),Vector2(40,40)))
 	# At street scale show the full station beneath the tracks. The centre
 	# symbol alone can be a carriage away from a player at the front.
 	if ratio>=STATION_DETAIL:
@@ -1610,23 +1915,7 @@ func rail_overlay(taken: Array,mini: bool) -> void:
 			var col=Color(gate.color)
 			for path in Geometry2D.intersect_polyline_with_polygon(xform*gate.path,polygon):
 				if path.size()>1:
-					ui.draw_polyline(path,TRIM,5.,true)
-					dotted(path,col,3.,1.75)
-			var entry=Vector2(gate.x,gate.z)
-			var pos=project(entry)
-			if not region.grow(-9).has_point(pos):
-				continue
-			var box=Rect2(pos-Vector2(7,7),Vector2(14,14))
-			ui.draw_rect(box,TRIM)
-			ui.draw_rect(box.grow(-2),col)
-			taken.append(box.grow(2))
-			if not mini:
-				for offset in [Vector2.UP*26.,Vector2.DOWN*26.,Vector2.LEFT*52.,Vector2.RIGHT*52.]:
-					var before=taken.size()
-					_tag(gate.label,pos+offset,TRIM,16,taken)
-					if taken.size()>before:
-						station_exit_hits.append([taken[-1],entry,gate.name])
-						break
+					_passage(path,col,mini)
 		for stop in atlas.stations:
 			# The interchange is already drawn as one integrated TOD footprint.
 			if stop[2]=="海湾中央站" and atlas.has("newBay"):
@@ -1643,6 +1932,9 @@ func rail_overlay(taken: Array,mini: bool) -> void:
 				for edge in Geometry2D.intersect_polyline_with_polygon(outline,polygon):
 					if edge.size()>1:
 						ui.draw_polyline(edge,TRIM,1.5,true)
+		for gate in atlas.get("stationExits",[]):
+			_passage_link(gate,taken,mini)
+			_passage_exit(gate,taken,mini)
 	for track in tracks:
 		var down=track[0] in ui.data.city.down
 		var col=ui.QUIET if down else lines[track[0]]
@@ -1654,11 +1946,6 @@ func rail_overlay(taken: Array,mini: bool) -> void:
 				dotted(segment,col,w)
 			else:
 				ui.draw_polyline(segment,col,w,true)
-	if not mini:
-		taken.append(Rect2(region.position.x+15,region.end.y-68,712,51))
-		taken.append(Rect2(region.end.x-85,region.position.y+26,59,193))
-		var here=project(player)
-		taken.append(Rect2(here-Vector2(16,16),Vector2(32,32)))
 	for stop in atlas.stations:
 		if ratio>=STATION_DETAIL and not (stop[2]=="海湾中央站" and atlas.has("newBay")):
 			var entry=project(Vector2(stop[4],stop[5]))

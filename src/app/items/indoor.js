@@ -9,6 +9,14 @@ const TideIndoorSystems=(()=>{
   let lastScopeKey = '';
   let activeLandmark = null;
 
+  function programHook(p){
+    if(p.hospital){
+      // 不能把康复花园的花箱当作可瞬间降到 CT 室的检修口。
+      if(p.program==='roof')return null;
+      if(p.hospitalWest&&p.program==='medical')return {...PROGRAM_HOOKS.medical,kinds:['desk','workstation']};
+    }
+    return PROGRAM_HOOKS[p.program];
+  }
   function currentCtx(){
     if(!G.inBuilding)return null;
     const cur=CITYGAME.current();
@@ -28,24 +36,39 @@ const TideIndoorSystems=(()=>{
         if(curJumpY>=top-.075&&jumpVy<=.8)return {top,moving:false,platform:true};
       }
     }
+    // 跳高相对脚下地形，碰撞盒高度相对楼板。跨演播台斜边时只结算一次高差。
+    if((ctx.plan.tvTower||ctx.plan.policeStation||ctx.plan.hospital||ctx.plan.museum)&&ctx.plan.loss?.gap(wx,wz))return null;
+    const rise=ctx.plan.tvTower&&ctx.level===1?TVTowerPlan.stageRise(wx,wz):0;
     let best=null;
     for(const o of CITYPARTS.solidsAt(ctx.scope,wx-.14,wz-.14,wx+.14,wz+.14)){
       if(!o.pieces)continue;
       for(const b of o.contacts){
-        if((!best||b.high>best.top)&&ItemPlatforms.canLand(curJumpY,jumpVy,b.high)&&
-           ContactMath.distanceSq(b,wx,wz)<=.14*.14)best={top:b.high,moving:false,platform:o};
+        const top=b.high-rise;
+        if(top>0&&(!best||top>best.top)&&ItemPlatforms.canLand(curJumpY,jumpVy,top)&&
+           ContactMath.distanceSq(b,wx,wz)<=.14*.14)best={top,moving:false,platform:o};
+      }
+    }
+    if(ctx.plan.boneCells){
+      const i=Math.floor((wx-MuseumPlan.cx)*4)+34,j=Math.floor((wz-MuseumPlan.cz)*4)+12;
+      if(i>=0&&i<62&&j>=0&&j<24){
+        const cell=ctx.plan.boneCells[j*62+i];
+        if(cell.high>(best?.top||0)&&ItemPlatforms.canLand(curJumpY,jumpVy,cell.high))
+          best={top:cell.high,moving:false,platform:cell};
       }
     }
     // 固定柜台、凳面和桌面沿用房间碰撞的尺寸和家具的落脚判定。
     if(ctx.plan.fittings)for(const a of ctx.plan.fittings){
-      if(a.key||best&&a.h<=best.top||a.round&&Math.hypot(wx-a.x,wz-a.z)>a.w/2+.14)continue;
-      if(ItemPlatforms.supports(wx,wz,curJumpY,jumpVy,a.x,a.z,a.w/2,a.d/2,a.h))
-        best={top:a.h,moving:false,platform:a};
+      if(!Number.isFinite(a.h))continue;
+      const top=a.h-rise;
+      if(a.type==='support'&&ctx.plan.folded||a.key||a.slot!=null&&ctx.plan.slots[a.slot]?.broken||top<=0||best&&top<=best.top||a.round&&Math.hypot(wx-a.x,wz-a.z)>a.w/2+.14)continue;
+      const c=Math.cos(a.yaw||0),s=Math.sin(a.yaw||0),x=wx-a.x,z=wz-a.z;
+      if(ItemPlatforms.supports(c*x-s*z,s*x+c*z,curJumpY,jumpVy,0,0,a.w/2,a.d/2,top))
+        best={top,moving:false,platform:a.slot==null?a:ctx.plan.slots[a.slot]};
     }
     for (const o of ctx.plan.objs) {
-      if (o.broken) continue;
-      const topY = FURNITURE_TOP[o.kind];
-      if (!topY) continue;
+      if (o.broken||o.fixtureName) continue;
+      const topY = (FURNITURE_TOP[o.kind]||0)-rise;
+      if (topY<=0) continue;
       const hw=(o.w||1)/2,hd=(o.h||1)/2;
       if((!best||topY>best.top)&&ItemPlatforms.supports(wx,wz,curJumpY,jumpVy,o.x+hw,o.y+hd,hw,hd,topY)){
         best={top:topY,moving:false,car:null,platform:o};
@@ -56,8 +79,10 @@ const TideIndoorSystems=(()=>{
 
   function clearLandmark(){
     if(!activeLandmark)return;
-    CITYPARTS.unregisterGroup(landmarkRoot);
-    landmarkRoot.removeFromParent();
+    if(landmarkRoot){
+      CITYPARTS.unregisterGroup(landmarkRoot);
+      landmarkRoot.removeFromParent();
+    }
     activeLandmark.mesh=null;
     landmarkRoot=activeLandmark=null;
   }
@@ -65,6 +90,8 @@ const TideIndoorSystems=(()=>{
   function locate(ctx){
     const spec=detectLandmark(ctx);
     if(!spec)return;
+    if(spec.fixture)return {...spec,x:spec.wx*T,y:spec.wz*T,baseY:ctx.plan.floorY,
+      scope:ctx.scope,indoor:true,used:false,get broken(){return CITYDAMAGE.destroyed(spec.fixture);}};
     // 在本层安全空地里挑选靠近中部的摆放点
     const free = MAP[0]?.free || [];
     const cx = ctx.plan.x0 + ctx.plan.w * 0.5, cz = ctx.plan.y0 + ctx.plan.h * 0.5;
@@ -88,6 +115,7 @@ const TideIndoorSystems=(()=>{
     const lm=landmarks.get(ctx.scope);
     if(!lm||lm.broken||!R3.scene)return;
     activeLandmark=lm;
+    if(lm.fixture)return;
     landmarkRoot=new THREE.Group();
     landmarkRoot.position.set(lm.wx,lm.baseY,lm.wz);
     lm.mesh=LandmarkModel.build(lm);
@@ -106,8 +134,12 @@ const TideIndoorSystems=(()=>{
   function offer() {
     const ctx = currentCtx();
     if (!ctx) return null;
+    if(ctx.plan.policeStation){
+      const offer=POLICE_STATION.offer(ctx);
+      if(offer)return offer;
+    }
     // 1) 优先提示本层地标精修大机关
-    if (activeLandmark && !activeLandmark.used && activeLandmark.scope === ctx.scope) {
+    if (activeLandmark && !activeLandmark.broken && !activeLandmark.used && activeLandmark.scope === ctx.scope) {
       if (Math.hypot(activeLandmark.x - rat.x, activeLandmark.y - rat.y) < 2.3 * T) {
         return {
           kind: 'indoorLandmark', ref: activeLandmark, x: activeLandmark.x, y: activeLandmark.y,
@@ -118,7 +150,7 @@ const TideIndoorSystems=(()=>{
     }
     // 2) 业态专属家具机制
 
-    const hook=PROGRAM_HOOKS[ctx.plan.program];
+    const hook=programHook(ctx.plan);
     const candidate=stock.nearest(ctx,hook,2.1*T,rat.x,rat.y);
     if(!candidate)return null;
     const {o,wx,wz}=candidate;
@@ -130,6 +162,7 @@ const TideIndoorSystems=(()=>{
   function use(t) {
     const ctx = currentCtx();
     if (!ctx || !t) return false;
+    if(t.ref?.station&&ctx.plan.policeStation)return POLICE_STATION.use(ctx,t);
     if (t.kind === 'indoorLandmark') return triggerLandmark(t.ref, ctx);
     if (t.kind === 'indoorProgram' && t.ref) return triggerProgramObject(t.ref.o, t.ref.hook, ctx);
     return false;
@@ -156,11 +189,11 @@ const TideIndoorSystems=(()=>{
       });
     }
     if(rat.dashT<=0)return;
-    if(activeLandmark&&!activeLandmark.used&&Math.hypot(activeLandmark.x-rat.x,activeLandmark.y-rat.y)<1.7*T){
+    if(activeLandmark&&!activeLandmark.broken&&!activeLandmark.used&&Math.hypot(activeLandmark.x-rat.x,activeLandmark.y-rat.y)<1.7*T){
       triggerLandmark(activeLandmark,ctx);
       return;
     }
-    const hook=PROGRAM_HOOKS[ctx.plan.program];
+    const hook=programHook(ctx.plan);
     const candidate=stock.nearest(ctx,hook,1.35*T,rat.x,rat.y);
     if(candidate)triggerProgramObject(candidate.o,hook,ctx);
   }

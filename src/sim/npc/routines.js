@@ -187,6 +187,7 @@ function dailyRoutines(world){
       }
     }
     for(const n of members){
+      if(plan.hospital&&n.dutyHours)continue;
       if((plan.newBay||plan.hours)&&n.post&&n.floorRole)continue;
       n.dailyRole=n.kind;
       if(area==='school')n.dailyRole=n.kind==='staff'?'teacher':'kid';
@@ -241,7 +242,7 @@ function dailyRoutines(world){
       if(offShift(n,group.area,m)){
         if(index<0)continue;
         if(n.meeting)world.endMeeting(n);
-        if(enter || n.shiftDone){
+        if(enter || n.shiftDone&&!n.shiftExit?.shiftVisible?.()){
           G.npcs.splice(index,1);n.shiftDone=false;n.shiftExit=null;
         }else if(!n.shiftExit){
           if(n.post?.seat)n.post.docked=false;
@@ -257,9 +258,17 @@ function dailyRoutines(world){
             if(near(rat) || G.npcs.some(near) || G.owners.some(near))return false;
             return !(world.blocked(p.x,p.y,11,0,1.65));
           };
-          const door=n.shiftDoor||group.door;
-          let q=enter || !vacant(door)?home:door;
+          const door=n.shiftDoor?.arrival||n.shiftDoor||group.door;
+          // 初次布置和唤醒休眠层照常到岗。电视塔营业中换班只经可用、看不见的门点。
+          const useDoor=!enter&&vacant(door);
+          if(!enter&&(n.shiftDoor?.arrival&&!useDoor||door.shiftVisible&&(!useDoor||door.shiftVisible()))){
+            n.deferShift=true;
+            continue;
+          }
+          let q=useDoor?door:home;
           if(!vacant(q)){
+            // 有独立入口和出口的岗位只能在指定门口或自己的岗位出现。
+            if(n.shiftDoor?.arrival||n.shiftDoor?.fixedEntry){n.deferShift=true;continue;}
             const free=MAP[0].free.find(cell=>{
               const p=point(cell);
               return vacant(p);

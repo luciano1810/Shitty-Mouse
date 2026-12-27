@@ -11,6 +11,7 @@ const OFFSET = Vector2(128,64)
 const SCALE = 1.5
 const BayPlan = preload("res://ui/new_bay_map.gd")
 const WanxinliPlan = preload("res://ui/wanxinli_map.gd")
+const Venues = preload("res://ui/atlas_venues.gd")
 
 func line_coords(data: Array) -> PackedVector2Array:
 	var pts=PackedVector2Array()
@@ -56,7 +57,7 @@ func _draw() -> void:
 				draw_rect(Rect2(start,row,end-start,1.02),Color("#FFFFFF") if code=="=" else Color("#B0AE90"))
 			start=end
 	for b in carto.buildings:
-		if carto.has("jinghu") and b[8]==carto.jinghu.id:
+		if carto.venues.has(b[8]):
 			continue
 		var bar = Rect2(b[0],b[1],b[2],b[3])
 		draw_rect(bar,Color("#B9B797"))
@@ -89,8 +90,7 @@ func _draw() -> void:
 		streets.append([aisle,3.3])
 	for street in streets:
 		draw_polyline(street[0],Color.WHITE,street[1],smooth_strokes)
-	if carto.has("jinghu"):
-		_jinghu(carto.jinghu,false)
+	Venues.draw(self)
 	if carto.has("wanxinli"):
 		_wanxinli(carto.wanxinli)
 	if carto.has("newBay"):
@@ -128,28 +128,6 @@ func _new_bay(hub: Dictionary) -> void:
 	draw_set_transform((OFFSET+plan.origin)*SCALE,0,plan.get_scale()*SCALE)
 	BayPlan.new().draw(self,hub.get("ruined",false),not smooth_strokes)
 	draw_set_transform(OFFSET*SCALE,0,Vector2.ONE*SCALE)
-
-# 平面图保留桥下路口和地面两翼，航拍图展示完整上盖。
-func _jinghu(site: Dictionary, aerial: bool) -> void:
-	if carto.get("lost",{}).has(site.id):
-		return
-	var contour=line_coords(site.outline)
-	var field=line_coords(site.pitch)
-	if aerial:
-		draw_colored_polygon(contour,Color("#EBDDBF"))
-		draw_colored_polygon(line_coords(site.bowl),Color("#2F696A"))
-	else:
-		draw_colored_polygon(line_coords(site.lower),Color("#B7B797"))
-		draw_colored_polygon(line_coords(site.east),Color("#A8B299"))
-	contour.append(contour[0])
-	draw_polyline(contour,Color("#547F75"),0.49,smooth_strokes)
-	draw_colored_polygon(field,Color("#5D9769") if aerial else Color("#87AD7A"))
-	var top=field[0].lerp(field[1],0.5)
-	var bottom=field[2].lerp(field[3],0.5)
-	field.append(field[0])
-	draw_polyline(field,Color("#F1ECCE"),0.46,smooth_strokes)
-	draw_line(top,bottom,Color("#F1ECCE"),0.39,smooth_strokes)
-	draw_arc(top.lerp(bottom,0.5),3.75,0,TAU,24,Color("#F1ECCE"),0.4,smooth_strokes)
 
 static func wanxinli_lot(hub: Dictionary) -> Rect2:
 	var r=hub.lot

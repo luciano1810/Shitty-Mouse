@@ -12,6 +12,7 @@ var lines: Dictionary={}
 var stops: Dictionary={}
 var names: Dictionary={}
 var runs: Array=[]
+var route_view: Array=[]
 var live: Dictionary={}
 var selected=-1
 var platform=""
@@ -183,16 +184,24 @@ func draw(atlas,taken: Array,mini: bool) -> void:
 	var clip=PackedVector2Array([frame.position,Vector2(frame.end.x,frame.position.y),frame.end,Vector2(frame.position.x,frame.end.y)])
 	var width=3.1 if mini else (5.4 if selected>=0 else clampf(2.4+atlas.ratio*.68,2.8,4.3))
 	var bounds=Rect2(atlas.world(frame.position),frame.size/atlas.ratio).grow(32.)
+	# Reuse exactly the paths used for picking. Vehicle positions, labels and
+	# service colours stay live even when the camera hasn't moved.
+	var view=[frame,atlas.focus,atlas.ratio,selected,mini]
+	var changed=view!=route_view
+	route_view=view
 	var active=[]
 	labels.clear()
 	if not mini:
 		taken.append(Rect2(atlas.region.end.x-90,atlas.region.position.y+12,76,233))
 		taken.append(Rect2(atlas.project(atlas.player)-Vector2(20,20),Vector2(40,40)))
 	for run in runs:
-		run.drawn=[]
-		if selected>=0 and run.id!=selected or not bounds.intersects(run.bounds):
+		if changed:
+			if selected>=0 and run.id!=selected or not bounds.intersects(run.bounds):
+				run.drawn=[]
+			else:
+				run.drawn=_route(atlas,run,clip,width,selected<0 and not mini)
+		if run.drawn.is_empty():
 			continue
-		run.drawn=_route(atlas,run,clip,width,selected<0 and not mini)
 		active.append(run)
 		for seg in run.drawn:
 			if seg.size()>1:

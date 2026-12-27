@@ -318,19 +318,22 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
     const court=new Kit(branch(root,'西北服务区'),17);
     serviceCourt(court);court.finish();
     shades=[];
+    const holes=TIDE_T1.shaftOpenings(b.core);
     for(const lv of [0,1]){
       const inner=branch(outer,'候机楼透景 '+lv,0,lv*b.floorHeight,0);
       const k=new Kit(inner,24,true);
-      k.box(34,-.143,21,68,.26,42,0x9ba8a8);
-      // The view through the glass still includes the other storey.
-      // End its pillars inside its own ceiling, clear of the slab above.
+      // 玻璃后还能看见相邻层。它的楼板、隔断和灯槽也要让出实际井道。
+      const panel=(x,y,z,w,h,d,c,finish,cuts=holes)=>
+        slabPanels3(x-w/2,z-d/2,x+w/2,z+d/2,cuts,(l,t,r,b)=>
+          k.box((l+r)/2,y,(t+b)/2,r-l,h,b-t,c,finish));
+      panel(34,-.143,21,68,.26,42,0x9ba8a8,undefined,lv?holes:[]);
       const ceiling=lv?5.05:4.25;
-      k.box(34,ceiling,21,67.88,.11,41.9,0xe9e5d6);
+      panel(34,ceiling,21,67.88,.11,41.9,0xe9e5d6,undefined,lv?[]:holes);
       for(let i=0;i<9;i++){
-        k.box(3+i*7.5,lv?4.952:4.162,21,.15,.044,40.19,warm,'emit');
+        panel(3+i*7.5,lv?4.952:4.162,21,.15,.044,40.19,warm,'emit');
         for(const z of [4,20,38])k.cyl(3+i*7.5,ceiling*.5,z,.215,ceiling,kWhite);
       }
-      for(const z of [10,32])k.box(34,1.334,z,52,2.657,.47,0x426477,'tint');
+      for(const z of [10,32])panel(34,1.334,z,52,2.657,.47,0x426477,'tint');
       k.finish();shades.push(inner);
     }
     planes=branch(root,'停机坪 · 靠桥航班');

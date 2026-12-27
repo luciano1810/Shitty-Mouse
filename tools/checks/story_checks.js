@@ -44,7 +44,7 @@
     check(CITYGAME.enterBuilding(site.id,site.targetLevel),'enter '+site.id);
     yield;
     const pos=StoryRoutes.position(site);
-    if(site.copier==='optional'){
+    if(site.copier==='optional'&&!alternate){
       use('ch3TowerCopy',{x:pos.subX,z:pos.subZ});
       yield;
     }

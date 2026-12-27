@@ -112,9 +112,10 @@ const NEAR3=(()=>{
   function refresh(p,world,slab){
     bits.length=0;drips.length=0;
     const grid=MAP[G.floor]?.grid;
-    if(!grid||G.inBuilding?.building?.newBay)return;
+    const venue=G.inBuilding?.building;
+    if(!grid||venue?.newBay||venue?.policeStation||venue?.hospital)return;
     const tx=Math.floor(p.x),tz=Math.floor(p.z),r=[4,6,8,10][Graphics.level];
-    const b=G.inBuilding?.building,base=world.base(),density=Graphics.preset.detail;
+    const b=venue,base=world.base(),density=Graphics.preset.detail;
     const outside=!G.inBuilding&&!G.floor;
     for(let j=tz-r;j<=tz+r;j++)for(let i=tx-r;i<=tx+r;i++){
       // 只剔除整格都在淡出圈以外的地块，跨格时不能删掉仍在圈内的物件。
@@ -129,7 +130,7 @@ const NEAR3=(()=>{
       if(!indoor&&(TIDE_SITE.designed(i+.5,j+.5)||TIDE_SITE.airfield(i+.5,j+.5)))continue;
       const h=(a)=>hash(i*19+seed+a,j*47+a*31);
       const x=i+.16+.68*h(7),z=j+.16+.68*h(9);
-      if(slab?.gap(x,z))continue;
+      if(slab?.gap(x,z)||outside&&world.openCutAt(x,z))continue;
       const walls=[grid[j-1]?.[i],grid[j]?.[i+1],grid[j+1]?.[i],grid[j]?.[i-1]];
       const edge=walls.indexOf('#');
       const outer=edge>=0;

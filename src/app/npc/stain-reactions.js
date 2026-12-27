@@ -73,12 +73,27 @@ function poopCoverDowned(p, isSpray){
     burst(hitHead?headX:a.x,hitHead?headY:a.y,6,col,95);
   }
 }
+// 闻到新鲜污迹就捂鼻。是否能走开、由谁开口，交给所在空间处理。
+function npcSmell(n,p){
+  const ready=(n.grossCd||0)<=G.t;
+  if(ready)n.grossCd=G.t+1.15;
+  n.stinkUntil=Math.max(n.stinkUntil||0,G.t+3.2);
+  n.stinkFrom={x:p.x,y:p.y};
+  return ready;
+}
 // 新鲜污迹直接落在脚边：即使这次没滑倒，也要立刻捂鼻、低头看鞋、绕开。
 // 滑倒仍由 stepOnPoop 的 60% 判定负责，这里不额外扣滑度也不改概率。
 // 落点在主角后胯，人和主角之间还隔着双脚站距和主角的头身。所以除了落点贴脚，
 // 主角本身贴在人脚边拉的也算，卡皮巴拉迎面拉时落点离人约一米。
 function poopLandedAtFeet(p, skip){
-  if(!p || p.deckY<-.35 || p.debris || p.trail || p.drip || p.expired || (p.grip ?? 2)<1) return;
+  if(!p || p.debris || p.trail || p.drip || p.expired || (p.grip ?? 2)<1) return;
+  // 按污迹的实际承载空间分派，车顶、摊位和车内都不能穿透到街面。
+  if(p.onSupport){
+    const car=pileCabin(p);
+    if(car&&p.fromRat)BusPassengers.spill(car,p);
+    return;
+  }
+  if(p.deckY<-.35)return;
   poopCoverDowned(p,false);
 
   const reach=humanSlipRadius(p)+14;
@@ -102,10 +117,7 @@ function poopLandedAtFeet(p, skip){
     if(!feet && (d>nearR || !lineOfSight(p.x,p.y,n.x,n.y))) continue;
     const cleaner=isCleaningPoop(n);
     if(!feet && cleaner) continue;
-    const readyGross=(n.grossCd||0)<=G.t;
-    if(readyGross)n.grossCd=G.t+1.15;
-    n.stinkUntil=Math.max(n.stinkUntil||0,G.t+3.2);
-    n.stinkFrom={x:p.x,y:p.y};
+    const readyGross=npcSmell(n,p);
     const petting=n.state==='pet'||n.state==='petgo';
     if(petting)npcEndPet(n,feet?'betray':'left');
     else if(readyGross)npcSay(n,'gross',true);

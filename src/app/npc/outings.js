@@ -100,13 +100,13 @@ function npcDestination(n){
 
 function npcStroll(n,dt){
   n.crossCd-=dt;
+  const g=n.interest;
+  if(g && (g.ref&&!CityFixtures.landmarkOpen(g.ref) || g.source&&!ItemStore.registered(g.id))){
+    n.interest=n.activity=null;n.restT=n.restDuration=n.pathT=0;n.path=[];
+  }
   if(n.restT>0){
     n.restT-=dt;n.vx*=Math.exp(-10*dt);n.vy*=Math.exp(-10*dt);
     if(n.restDuration && n.restT>0 && !n.seesRat && !n.alarm && !n.listening){
-      const g=n.interest;
-      if(g && (g.ref?.broken || g.ref?.destroyed || g.source && !ItemStore.registered(g.id))){
-        n.restT=0;n.activity=null;return;
-      }
       n.activityPhase=1-n.restT/n.restDuration;
       if(g){
         n.activity=g.action;
@@ -157,7 +157,7 @@ function tickWalk(n,dt,background,playerD,spreadNow){
   // 避开明火、着火的同伴、即将爆炸的事故车，优先于一切日常行为（包括拖地）。
   if(!background && npcAvoidFire(n,dt))return;
   // 洁癖：附近有屎就去拖（清理者不躲屎）
-  if (!background && n.persona.mop && n.t > 1.2 && !n.post?.office){
+  if (!background && n.persona.mop && n.t > 1.2 && !n.post?.office && !n.post?.care){
     const tgt = nearestPoopTo(n,n.x,n.y,220);
     if (tgt){ n.state = 'mop'; n.mopTarget = tgt; n.t = 0; n.path = []; return; }
   }
@@ -165,6 +165,11 @@ function tickWalk(n,dt,background,playerD,spreadNow){
   if(!background && npcAvoidPoop(n,dt))return;
   if(!background && npcAvoidPursuit(n,dt))return;
   if(!background && TideStory.guideNpc(n,dt))return;
+  if(n.post?.care&&!n.shiftExit&&!n.grudge){
+    npcAlarm(n,dt);
+    if(n.state==='walk')npcAtPost(n,dt);
+    return;
+  }
   if(!background && npcReactToRat(n,playerD,dt))return;
   npcAlarm(n,dt);
   if(n.state!=='walk')return;

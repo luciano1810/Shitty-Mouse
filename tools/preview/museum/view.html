@@ -1,0 +1,64 @@
+<!doctype html><html lang="zh-Hans"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>潮湾自然博物馆 · 镜湖</title><link rel="icon" href="data:,">
+<style>
+:root{--paper:#f7f5ed;--ink:#123e3a;--faint:#586c61;--line:#c9d1c6;--rust:#b44525}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.56 "PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+button,a{color:inherit;font:inherit;cursor:pointer;background:none;text-decoration:none;padding:0;border:0;touch-action:manipulation}
+button:hover,a:hover{color:var(--rust)}button:focus-visible,a:focus-visible{outline:2px solid #df6c3e;outline-offset:1px}
+[hidden]{display:none!important}main{height:100svh;display:grid;grid-template-columns:minmax(0,1fr) clamp(335px,26vw,420px)}
+#stage{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(#91b7c4,#d0e0df 28%,#fff4db 54%,#e5dbbc)}
+#stage.indoor{background:radial-gradient(ellipse at 48% 44%,#fffef6 12%,#e7e7d9 74%,#d2dacc)}
+#stage.dark{background:linear-gradient(#102740,#2c4761 30%,#8d7073 60%,#213944)}
+canvas{display:block;touch-action:none;width:100%;height:100%;cursor:grab}canvas:active{cursor:grabbing}
+#wait{position:absolute;top:48%;left:10%;width:80%;text-align:center}
+#buttons,#scale,#zoom{position:absolute;display:flex;gap:4px;flex-wrap:wrap}
+#buttons{right:24px;top:24px;justify-content:flex-end}#scale{left:25px;bottom:24px}#zoom{right:24px;bottom:24px}
+#stage button{background:#fffff6ec;color:var(--ink);padding:8px 13px;border-radius:3px;font-weight:600;font-size:13px;border:1px solid #52625b30;box-shadow:0 1px 5px #29353612}
+#stage #zoom button{height:37px;width:37px;font:500 21px Avenir,sans-serif;padding:0}
+#stage button.on,#stage button:hover,#stage #scale button{background:var(--ink);color:#fff}
+#pins{position:absolute;pointer-events:none;inset:0}
+.pin{position:absolute;transform:translate(-50%,calc(-100% - 22px));background:#0e3a34ed;border-radius:2px;color:#fffdf4;white-space:nowrap;padding:5px 10px;font-weight:600;font-size:12px}
+.pin:after{content:"";position:absolute;top:100%;left:50%;width:1px;height:20px;background:var(--ink)}
+.pin:before{content:"";position:absolute;top:calc(100% + 18px);left:calc(50% - 4px);border:1px solid white;border-radius:50%;width:7px;height:7px;background:#e9763b}
+#place{position:absolute;left:25px;top:24px;display:flex;gap:11px;align-items:center;background:var(--paper);padding:9px 13px;border-radius:3px;pointer-events:none;font-weight:600;font-size:12px}
+#place em{font:600 12px Avenir,sans-serif;letter-spacing:1px;color:var(--rust);border-right:1px solid var(--line);padding-right:12px}
+aside{padding:clamp(23px,2vw,34px);display:flex;flex-direction:column;gap:19px;overflow:auto}
+header,footer,#actions,#counter{display:flex;justify-content:space-between;align-items:center}
+header{justify-content:flex-start;border-bottom:1px solid var(--line);padding-bottom:20px;gap:13px}
+header svg{width:46px;height:46px;flex-shrink:0}h1{font-size:clamp(23px,1.72vw,29px);margin:0;font-weight:650;letter-spacing:.065em;line-height:1.48}
+header small{display:block;font:600 9.5px Avenir,sans-serif;letter-spacing:.08em}
+#counter{font:600 11px Avenir,sans-serif;letter-spacing:.09em;color:var(--rust)}
+h2{font-size:clamp(20px,1.43vw,26px);margin:11px 0 6px;line-height:1.44;font-weight:650}
+p{margin:0;color:var(--faint);line-height:1.85;font-size:14px}
+nav{border-top:1px solid var(--line)}nav button{width:100%;display:grid;grid-template-columns:34px auto auto;text-align:left;font-weight:600;align-items:center;border-bottom:1px solid var(--line);padding:clamp(8px,1.1vh,14px) 11px}
+nav small,nav i{font:600 11px Avenir,sans-serif;color:var(--faint)}nav small{justify-self:end}nav .on{color:var(--paper);background:var(--ink);border-radius:3px}
+nav button[data-key=play]:not(.on),nav button[data-key=play]:not(.on) small{color:var(--rust)}nav .on small,nav .on i{color:#f1cb92}
+footer{font-size:12px;color:var(--faint);margin-top:auto}footer a{font-weight:650;color:var(--ink)}
+#game{margin-top:11px}#actions{gap:7px}#actions button{padding:9px;color:white;background:var(--rust);font-weight:600;flex:1;border-radius:3px}#actions #again{background:#dce2d5;color:var(--ink);flex:0 0 67px}#actions button:disabled{opacity:.55}
+#status{display:block;margin-top:7px;color:var(--rust);font-size:13px}
+#hint{font-size:12px;color:var(--faint)}
+body.clean main{display:block}body.clean #stage{height:100svh}body.clean #stage>div,body.clean aside{display:none}body.clean #stage.withLabels #pins{display:block}body.clean .pin{font-size:18px;padding:6px 15px}
+@media(max-height:880px){aside{gap:12px;padding:20px 24px}header{padding-bottom:13px}h2{margin-top:6px}nav button{padding:8px 11px}p{font-size:13px}header svg{width:40px;height:40px}}
+@media(max-width:1060px){#place{display:none}#buttons{right:14px;top:14px}#scale{bottom:13px;left:14px}#zoom{bottom:13px;right:14px}}
+@media(max-width:800px){main{display:block;height:auto}#stage{height:54svh;min-height:281px;position:sticky;top:0;z-index:2}aside{padding:18px 20px;gap:14px}#stage button{padding:6px 9px;font-size:12px}#stage #zoom button{height:32px;width:32px}nav button{padding:10px}header{padding-bottom:13px}header svg{width:40px;height:40px}#counter{display:none}h2{margin-top:0}.pin{font-size:10px;padding:3px 6px}}
+</style></head>
+<body><main><section id="stage" aria-label="交互建筑模型">
+<div id="wait">正在装配展馆…</div><div id="pins"></div>
+<div id="place"><em>JINGHU</em>潮湾市　镜湖 · 博物馆街</div>
+<div id="buttons"><button id="before">原街区</button><button id="env">邻楼</button><button id="tag">标注</button><button id="night">夜景</button></div>
+<div id="scale"><button id="near">进入展厅　↗</button></div>
+<div id="zoom"><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="reset" aria-label="复位">↺</button></div>
+</section><aside>
+<header><svg viewBox="0 0 50 50" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+<path d="M46 39C54 12 35-1 17 5C-2 11-2 36 14 44C27 51 43 42 42 27C41 12 21 9 15 20C9 31 21 41 30 34C36 29 31 20 25 22C20 23 21 30 25 29M45 39L40 35M46.8 29L42 28M46 19L41 21M40 10L36 16M31 5L30 13M20 5L22 14M11 8L17 17M5 16L14 22M3 26L13 27M6 35L15 31M12 43L19 35M23 46L23 37M33 44L28 36M40 37L32 33M41 26L34 27M37 19L32 23M29 15L28 21M20 16L24 22M15 23L21 25M16 30L22 28"/></svg>
+<div><h1>潮湾自然博物馆</h1><small>TIDE BAY NATURAL HISTORY MUSEUM</small></div></header>
+<section><div id="counter"><span>博物馆街　/　街区改建设计</span><span id="page"></span></div><h2 id="title"></h2><p id="desc"></p>
+<div id="game" hidden><div id="actions"><button id="push">推倒骨架　E</button><button id="again">重置</button></div><span id="status" aria-live="polite"></span></div>
+</section><nav id="menu" aria-label="分层视图"></nav>
+<div id="hint">拖动旋转　滚轮或双指缩放　Shift 拖动平移</div>
+<footer><span>游戏建筑 · 独立设计稿</span><a id="file" download="潮湾自然博物馆.glb">下载 GLB　↓</a></footer></aside></main>
+<script>/*THREE*/</script><script>
+/*DATA*/
+/*VIEWER*/
+</script></body></html>

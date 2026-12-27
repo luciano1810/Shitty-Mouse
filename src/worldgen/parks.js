@@ -56,7 +56,7 @@ function parkPlots(cityRef,props,roads){
     F.accent=district?.color;
     F.cap = (f.under && f.deckY) ? Math.max(0.5, f.deckY - 1.15) : 1e9;
     const raised=f.kind==='steps'||f.kind==='skate'||f.kind==='dogpark'||f.kind==='allotment';
-    const checkPlot=raised||F.arcade||f.northQuay||(F.zone==='commercial'&&f.theme==='grass');
+    const checkPlot=raised||f.forecourt||f.kind==='art'||F.arcade||f.northQuay||(F.zone==='commercial'&&f.theme==='grass');
     // 只在布局阶段检查一次。复杂铺装通常整片可用，个别位置紧邻
     // 门前步道、入口折返平台或路缘，才为该块分配一张禁放表。
     for(let j=0;j<h;j++)for(let i=0;i<w;i++){

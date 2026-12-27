@@ -60,6 +60,13 @@ function facadeLevels(state,options,detail,far){
       const d=Math.hypot(pointRectDist(camX,camZ,b.x0,b.z0,b.x1c,b.z1c),Math.max(0,camY-b.height-6));
       b._dist = d;
       let lod;
+      // 玻璃背后的展厅、屋顶花园和两块馆牌是一体的。隔街或在高架上也不换成空壳。
+      if(b.raw.planningHall&&(b.indoor||d<94)){
+        if(!b.lod0Built)buildLOD0(b);
+        applyLOD(b,0);
+        setFarMatrix(b,false);
+        continue;
+      }
       if (b.indoor){
         lod = 0;
       } else if (b.collapsing || (sweepRange && d <= lodMid + 8)){

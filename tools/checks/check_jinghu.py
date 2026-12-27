@@ -15,7 +15,7 @@ def main():
         with (dest / "runtime/scripts.lst").open("a") as scripts:
             scripts.write("\njinghu_checks.js\n")
         run("gameplay_checks.gd", ["--jinghu"], capture=args.capture,
-            frames=650, size="1360x850", timeout=320, markers=["[PASS] gameplay checks"])
+            frames=1000, size="1360x850", timeout=320, markers=["[PASS] gameplay checks"])
 
 
 if __name__ == "__main__":

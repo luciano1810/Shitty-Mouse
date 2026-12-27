@@ -26,7 +26,7 @@ function releasePile(force, escaping=false){
   Comedy.size(poo,escaping);
   Evidence.begin('drop','第 '+(G.total+1)+' 坨 · '+base.name,poo);
   placePile(poo,onRail,changingFloor);
-  if(!escaping && !onRail && !changingFloor && !rat.deck && !poo.onSupport && poo.floor===G.floor)poopLandedAtFeet(poo);
+  if(!escaping && !onRail && !changingFloor && !rat.deck && poo.floor===G.floor)poopLandedAtFeet(poo);
   if (overEdge){
     addText(dropAt.x, dropAt.y - 20, '越过栏杆，掉到马路上', '#c8d8ff', 12);
     ring(dropAt.x, dropAt.y, '#c8d8ff', 6, 46, 0.4);

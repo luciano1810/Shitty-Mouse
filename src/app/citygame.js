@@ -22,7 +22,7 @@ const CITYGAME=(()=>{
   const {callLift,liftState,atLiftGate,liftTarget}=landing;
   const {enterFloor,useLift}=journey;
   const {climbFloor,moveVertical}=stairs;
-  const {passageHint,passageView,stairHeading,fitStairTurn,stairSlope,stairTail,onStairs,stairPlan}=look;
+  const {passageHint,stairHeading,fitStairTurn,stairSlope,stairTail,onStairs,stairPlan}=look;
   const {floorBaseY,transitPiles,onCarFloor,dropInTransit,transitCats,arrivalCats,landingCatY,
     footwayCats,finishFootway}=passage;
   return {
@@ -34,10 +34,10 @@ const CITYGAME=(()=>{
     enterBuilding,leaveBuilding,dropFloor,jumpOffRoof,
     elevatorRig:()=>space.elevatorRig,isRiding:()=>!!space.ride,
     callLift,liftState,atLiftGate,liftTarget,enterFloor,useLift,climbFloor,moveVertical,
-    passageHint,passageView,stairHeading,fitStairTurn,stairSlope,stairTail,onStairs,stairPlan,
+    passageHint,stairHeading,fitStairTurn,stairSlope,stairTail,onStairs,stairPlan,
     transitPiles,onCarFloor,dropInTransit,transitCats,arrivalCats,landingCatY,footwayCats,finishFootway,
     ...cityActions(space,entry,landing,journey),
     ...cityArrival(space,entry,passage,landing,transfer),
-    ...cityFrame(space,entry,passage,landing,journey,stairs)
+    ...cityFrame(space,entry,passage,landing,journey,stairs,transfer)
   };
 })();

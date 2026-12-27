@@ -20,6 +20,8 @@ function liftRide(space,passage,landing,transfer){
     if(!stop || stop.liftStop===false || stop.enterable===false)return false;
     if(to===space.current.level)return true;
     const {building,level}=space.current;
+    if(space.current.plan.museum&&WorldManager.concourse()?.peer===MuseumPlan.id)
+      WorldManager.releaseConcourse();
     const room=CityRooms.acquire(building,to),{plan}=room;
     const current=space.current.plan,g=current.lift;
     if(!BuildingDamage.aligned(current,plan,'elevator')||
@@ -27,13 +29,11 @@ function liftRide(space,passage,landing,transfer){
       CityRooms.put(room);
       return false;
     }
-    PlayInput.clear(true);
-    rat.vx=rat.vy=rat.dashT=0;
     // 不把厅外的猫吸进来。只有追到门线的猫才可能随行。
-    const cats=boarding(2.5,c=>c.y/TILE<g.front+.045 && c.y/TILE>g.rear &&
+    const cats=boarding(2.5,c=>(c.y/TILE-g.front)*g.face<.045 && (c.y/TILE-g.rear)*g.face>0 &&
       Math.abs(c.x/TILE-g.x)<g.inner);
     space.ride={...room,cats,from:level,to,t:0,phase:'close',y:currentFloorY(),fromY:currentFloorY(),
-      toY:floorAt(to),duration:.56+Math.min(3.6,Math.abs(to-level)*.145),
+      toY:floorAt(to),duration:.56+Math.min(building.hospital?4.2:3.6,landing.travelTime(level,to)),
       grid:room.grid||interiorGrid(plan)};
     G.inBuilding.riding=true;
     return true;
@@ -42,11 +42,21 @@ function liftRide(space,passage,landing,transfer){
     const {ride,elevatorRig:rig}=space;
     ride.t+=dt;
     if(ride.phase==='close'){
+      // 门还没关好就走回门线，留在原层并回开，不能把厅外的角色带进井道。
+      if(!landing.inCar()){
+        CityRooms.put(ride);
+        space.ride=null;
+        G.inBuilding.riding=false;
+        disembark(ride);
+        space.lift.phase='opening';
+        space.lift.time=0;
+        return;
+      }
       const k=Math.min(1,ride.t/.54);
       aperture(1-easeInOut(k));
       const g=space.current.plan.lift;
       for(const c of ride.cats){
-        const z=Math.min(c.entry.y,(g.door-.39)*TILE);
+        const z=g.face*Math.min(c.entry.y*g.face,(g.door*g.face-.39)*TILE);
         follow(c,c.x,c.entry.y+(z-c.entry.y)*Math.min(k*2,1),ride.y,dt);
       }
       if(k<1)return;
@@ -56,23 +66,26 @@ function liftRide(space,passage,landing,transfer){
       const k=easeInOut(Math.min(1,ride.t/ride.duration));
       ride.y=ride.fromY+(ride.toY-ride.fromY)*k;
       rig.setCarY(ride.y);
-      // 轿厢显示距离当前标高最近的停靠层，跨过的非停靠层不进入显示序列。
-      let number=Math.min(ride.from,ride.to);
-      const last=Math.max(ride.from,ride.to);
-      for(let i=number+1;i<=last;i++){
-        if(space.current.building.floors[i].liftStop===false)continue;
-        if(Math.abs(floorAt(i)-ride.y)<Math.abs(floorAt(number)-ride.y))number=i;
+      if(!ride.sealed&&Math.abs(ride.y-ride.fromY)>2.55){
+        const doors=space.current.built.group.getObjectByName('ci3:lift-shell');
+        if(doors)doors.visible=true;
+        ride.sealed=true;
       }
+      // 轿厢显示距离当前标高最近的停靠层，跨过的非停靠层不进入显示序列。
+      const number=landing.nearestStop(ride.from,ride.to,ride.y);
       if(number!==rig.level)rig.setLevel(number);
       for(const c of ride.cats)follow(c,c.x,c.y,ride.y,dt);
       if(k<1)return;
-      // 楼层更替只更新环境，保持玩家进厢时的偏移、朝向和镜头。
+      // 楼层更替只更新环境，保留玩家当前的位置、速度和朝向。
+      if(ride.plan.lift.fixedLanding)ride.plan.liftAway=false;
+      rig.showLanding(ride.built.group);
       activate(ride,{riding:true,walk:true});
       space.lift.level=ride.to;
       landing.remember(space.lift.level);
-      ride.phase='open';ride.t=0;
+      // 先让目标层的角色和道具完成几帧更新，再露出门缝。
+      ride.phase='open';ride.t=ride.plan.lift.fixedLanding?-.12:0;
     }else{
-      const k=Math.min(1,ride.t/.51);
+      const k=clamp(ride.t/.51,0,1);
       aperture(easeInOut(k));
       for(const c of ride.cats)follow(c,c.x,c.y,ride.y,dt);
       if(k<1)return;

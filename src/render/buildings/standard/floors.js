@@ -23,11 +23,14 @@ function interiorFloors({C,mixHex,shade,ensureGeo}){
   function buildFloor(plan,batch,marina,visible=null){
     const {w,h}=plan;
     // 首层铺装略高于室外简化底图（.013），门槛和地毯仍铺在地面之上。
-    const baseY = plan.level ? .012 : .016;
+    const baseY = plan.planningHall ? .055 : plan.level ? .012 : .016;
     plan.surfaceY=baseY;
+    const prev=batch.preview;
+    if(plan.planningHall)batch.preview=true;
     const floorChar = PROGRAMS[plan.program].floor;
     batch.b.floor={pos:[],nor:[],uv:[],col:[]};
     batch.floorMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.72,metalness:.025});
+    if(plan.planningHall)batch.floorMat.color.setRGB(1.38,1.43,1.54);
     const code=plan.atrium?',':floorChar==='g'?'c':floorChar;
     // 内墙是薄墙，地板经过整格，遮蔽只沿外沿添加。
     const mask=Array.from({length:h},()=>Array(w).fill(code));
@@ -39,7 +42,7 @@ function interiorFloors({C,mixHex,shade,ensureGeo}){
       for(let y=r.y;y<Math.min(r.y+r.h,h);y++)for(let x=r.x;x<Math.min(r.x+r.w,w);x++)
         mask[y][x]=finish;
     }
-    SURFACE3.ground(batch.floorMat,mask,0,0,w,h,plan.x0,plan.y0);
+    if(!plan.planningHall)SURFACE3.ground(batch.floorMat,mask,0,0,w,h,plan.x0,plan.y0);
     for (let y = 0; y < h; y++){
       for (let x = 0; x < w; x++){
         const a=plan.atrium,s=plan.stairs,e=plan.elevator;
@@ -50,12 +53,18 @@ function interiorFloors({C,mixHex,shade,ensureGeo}){
         // 薄隔墙两侧现在可通行，地板在墙底连续铺设。
         const wx = plan.x0 + x + 0.5, wz = plan.y0 + y + 0.5;
         if(visible&&!visible(wx,wz))continue;
+        if(plan.planningHall){
+          // 整块密铺，交替的两种象牙色保留分格。原先砖边的两毫米空隙会漏出楼下。
+          batch.add(ensureGeo().box,(x+y)%2?0xebe3d1:0xeee7d5,'floor',wx,baseY-.091,wz,0,0,0,1,.182,1,true);
+          continue;
+        }
         const color=plan.marina ? marina.floorColor(plan,x,y,mask[y][x]) :
           a?((x+y)%2?0xd7c7b1:0xcab9a8):floorColor(plan,mask[y][x]===code?floorChar:mask[y][x],x,y);
         if(plan.marina && marina.trimTile(plan,batch,x,y,color))continue;
         batch.add(ensureGeo().plane, color, 'floor', wx, baseY, wz, -Math.PI / 2, 0, 0, 1, 1, 1);
       }
     }
+    if(plan.planningHall){batch.preview=prev;return;}
     // 嵌边与过道同一平面构图，避让每一块已有地毯、楼梯井、门槛和破损楼板。
     const home=plan.program==='apartment',hotel=plan.program==='hotel';
     const hall=['lobby','medical','office','retail','restaurant'].includes(plan.program);
@@ -106,7 +115,7 @@ function interiorFloors({C,mixHex,shade,ensureGeo}){
     }
 
     /* 入口脚垫随门方向旋转，橡胶收边、嵌条与防滑肋合批。 */
-    if (plan.exit && !plan.marina && (!visible||visible(plan.exit.x,plan.exit.y))){
+    if (plan.exit && !plan.marina && !plan.planningHall && (!visible||visible(plan.exit.x,plan.exit.y))){
       const ex = plan.exit.x, ez = plan.exit.y;
       const vertical=/[WE]/.test(plan.exit.side||plan.entrance?.dir||'');
       const col=mixHex(PROGRAMS[plan.program].accent,0x48382b,.41);
@@ -127,13 +136,16 @@ function interiorFloors({C,mixHex,shade,ensureGeo}){
     const border=plan.meta.thinWalls?0:.5;
     const up=plan.level+1<plan.storeys;
     const holes=verticalOpenings(plan,up);
-    const bottom=plan.ceilY-plan.floorY-.005;
-    const thick=FLOOR_H-bottom;
+    const bottom=plan.planningHall?FLOOR_H-.127:plan.ceilY-plan.floorY-.005;
+    // 展馆的相邻层同时可见。地砖底面在层线下 127 毫米，另做 24 毫米饰面，
+    // 避免两个朝下的面在同一深度闪烁。结构和镜头仍按原楼板底面计算。
+    const lining=plan.planningHall?.024:0;
+    const thick=FLOOR_H-bottom+lining;
     const pal=PROGRAMS[plan.program];
-    const plaster=plan.work?0xb4bec6:mixHex(0xeeeae0,pal.wall,.19);
+    const plaster=plan.planningHall?0xeee7d5:plan.work?0xb4bec6:mixHex(0xeeeae0,pal.wall,.19);
     // 实心板从外墙顶接到上一层地面。首层预览也用这份模型，不随相机朝向剖切。
     slabPanels3(x0+border,y0+border,x0+w-border,y0+h-border,holes,(l,t,r,b)=>{
-      batch.box(plaster,r-l,thick,b-t,(l+r)/2,bottom+thick/2,(t+b)/2);
+      batch.box(plaster,r-l,thick,b-t,(l+r)/2,bottom-lining+thick/2,(t+b)/2);
       plan.slabs.push(slabBox3(l,t,r,b,plan.floorY+bottom,plan.floorY+FLOOR_H));
     });
 
@@ -146,6 +158,19 @@ function interiorFloors({C,mixHex,shade,ensureGeo}){
     const plaster=plan.work?0xb4bec6:mixHex(0xeeeae0,pal.wall,.19);
     const inCore=(x,z)=>[plan.stairs,plan.elevator].some(k=>k &&
       x>=k.gx && x<k.gx+k.w && z>=k.gy && z<k.gy+k.h);
+    if(plan.planningHall){
+      // 原设计的灯槽嵌在窗头，保留照度计算，不在展柜上方追加通用灯架。
+      // 两排漫射光分别覆盖展台和另一侧的工作、等候区，避开玻璃外的街面。
+      if(put){
+        const model=plan.objs.find(o=>o.diorama);
+        const center=model.y-plan.y0+model.h/2;
+        for(const x of [plan.w/2-2.44,plan.w/2+2.44])for(const z of [center,plan.h-center]){
+          const focus=z===center;
+          put(x,z,bottom-.06,5.64,focus?1.57:1.03,null,null,false,3.55,0).color=0xfff7e8;
+        }
+      }
+      return;
+    }
     if(plan.work){
       for(let z=0;z<h;z++)for(let x=0;x<w;x++){
         if(inCore(x,z))continue;

@@ -8,7 +8,10 @@ function pedestrianStep(n,dt,tick,inView){
     return null;
   }
   if(walking && d2>(20*TILE)**2){
-    const interval=d2>(60*TILE)**2||!inView(n.x/TILE,n.y/TILE,0) ? 6 : d2>(32*TILE)**2 ? 3 : 1;
+    const stride=d2>(60*TILE)**2||!inView(n.x/TILE,n.y/TILE,0) ? 6 : d2>(32*TILE)**2 ? 3 : 1;
+    // 低频预览下，分段上岗和离岗路线的累计步长不能反复超过 .16 秒上限。
+    const interval=G.inBuilding&&(n.shiftExit?.points||n.post?.points)?
+      Math.min(stride,Math.max(1,Math.floor(.16/dt))):stride;
     if(interval>1){
       n._bgDt=(n._bgDt||0)+dt;
       if((((n.seed|0)&255)+tick)%interval)return null;
@@ -49,6 +52,7 @@ const RoomShifts=(()=>{
   const current=()=>shifts.get(G.npcs);
   function update(dt,enter=false){
     const shift=current();
+    if(shift?.resumeRoster)shift.lastActive=G.t;
     if(shift)shift.sync(shift,dt,enter);
   }
   function release(n,state){
@@ -87,17 +91,21 @@ const RoomShifts=(()=>{
     for(const {target,key,slot} of links)target[key]=plan.slots[slot];
     const seen=new Set();
     const shift=current();
+    if(shift?.resumeRoster)shift.resumeRoster(plan);
     const people=shift?[...shift.members,...G.npcs]:G.npcs;
     for(const n of people){
       if(!n||seen.has(n))continue;
       seen.add(n);
       const seat=n.vehicleSeat?.seat||n.post?.seat;
       const seatObj=seat?.obj||seat;
-      if(seatObj&&(seatObj.broken||seatObj._hidden)){
+      if(seatObj&&(seatObj.broken||seatObj._hidden||seatObj.destroyed||seatObj.thrown||n.post?.table?.broken)){
         if(n.tripT1&&onLeave)onLeave(n);
         else{
           if(seat)seat.occupied=false;
-          if(n.post?.seat)n.post.seat=null;
+          // 公共座位失效后，访客恢复自由走动，办公人员仍保留自己的岗位。
+          if(n.post?.seat?.sip)n.cup=false;
+          if(n.post?.seat?.publicSeat)n.post=null;
+          else if(n.post?.seat){n.post.seat=null;n.post.table=null;n.post.type='work';n.post.docked=false;}
           n.seatMix=0;
         }
       }else if(seat&&!seat.broken&&!seat._hidden){

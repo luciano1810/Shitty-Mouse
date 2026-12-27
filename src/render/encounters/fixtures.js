@@ -527,39 +527,7 @@ const DistrictModels = (() => {
   function makeDinoFossilMesh(){
     const g=new THREE.Group();
     g.name='区域奇遇 · 化石展台';
-    const ped=encounterPart('博物馆展台',(box,cyl,sph,form,coat)=>{
-      const {pad}=EncounterCraft(box,cyl,sph,form,coat);
-      coat('stone',()=>{
-        pad(0x7c8079,0,.052,0,2.212,.105,1.269);
-        pad(0xc5b594,0,.437,0,1.999,.682,1.114);
-        pad(0x756a58,0,.77,0,2.111,.049,1.216);
-      });
-      pad(0x3b4f4c,0,.427,.571,1.059,.31,.048);
-      for(const s of [-1,1])for(let i=0;i<6;i++)box(0x897a62,s*(.654+i*.051),.431,.557,.021,.37,.032);
-    });
-    const bones=encounterPart('恐龙骨架',(box,cyl,sph,form,coat)=>{
-      const {pad,wire,fine}=EncounterCraft(box,cyl,sph,form,coat);
-      const bone=0xc5b692,brown=0x796849;
-      wire(bone,[.024,.046,.078,.088,.048,.068],[[-1.124,1.077,-.107],[-.824,1.107,-.016],[-.296,1.338,0],[.351,1.429,0],[.596,1.582,0],[.722,1.583,0]],'rough',false);
-      for(let i=0;i<8;i++){
-        const x=-.397+i*.113,y=1.368+.017*i,r=.151+.096*Math.sin(i*.373);
-        cyl(brown,x,y,0,.071,.048,.013,P/2+.142);
-        for(const s of [-1,1])wire(bone,[.031,.022,.016],[[x,y,0],[x-.052,y-.113,s*r],[x-.054,y-.283,s*r*.58]],'rough',i%2===1);
-      }
-      for(const s of [-1,1]){
-        wire(bone,[.066,.057,.044,.029],[[-.239,1.341,.073*s],[-.076+.14*s,1.12,.229*s],[-.213+.14*s,.848,.225*s],[-.081+.14*s,.807,.225*s]],'rough',false);
-        wire(bone,[.04,.032,.019],[[.356,1.429,.074*s],[.297,1.221,.206*s],[.44,1.142,.21*s]],'rough',false);
-        sph(bone,-.064+.14*s,.817,.226*s,.111,.031,.077);
-      }
-      sph(bone,.761,1.608,0,.184,.161,.152);
-      for(const s of [-1,1])sph(0x4d493c,.813,1.643,s*.121,.063,.066,.042);
-      pad(bone,.948,1.566,0,.293,.089,.213,0,-.134);
-      pad(bone,.923,1.453,0,.267,.042,.169,0,-.183);
-      fine('matte',()=>{
-        for(let i=0;i<5;i++)for(const s of [-1,1])cyl(0xeadfc5,.854+i*.052,1.508-i*.009,s*.08,.014,.061);
-      });
-      cyl(0x544d3d,.274,1.107,0,.022,.632);
-    });
+    const ped=fossilPlinth();
     const monument=encounterPart('白垩纪鼠标牌',(box,cyl,sph,form,coat)=>{
       const {pad,wire}=EncounterCraft(box,cyl,sph,form,coat);
       cyl(0xb79049,-.527,1.326,-.367,.023,1.106);
@@ -571,10 +539,10 @@ const DistrictModels = (() => {
       wire(0x865a47,.014,[[-.211,.949,.373],[-.312,.821,.402],[-.416,.808,.52]],'rough',false);
       cyl(0xb38a4b,0,.81,.391,.22,.053);
     });
-    EncounterPrint(ped,1.011,.256,0,.423,.6,'#345149','#f5d393','海湾自然博物馆');
+    monument.position.y=-.31;
     EncounterPrint(monument,1.068,.242,-.527,1.879,-.334,'#a44337','#ffdd7d','白垩纪巨鼠');
     monument.visible=false;
-    g.monument=monument;g.add(ped,bones,monument);
+    g.monument=monument;g.add(ped,monument);
     return g;
   }
 

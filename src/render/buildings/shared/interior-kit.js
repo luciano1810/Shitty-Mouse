@@ -32,6 +32,10 @@ function interiorKit(CONTACT3,partFinish){
     MATS.rough = new THREE.MeshStandardMaterial({
       vertexColors: true, roughness: .84, metalness: .04
     });
+    // 展馆的细小构件采用整块哑光漆面，避免通用实物纹理在厘米级模型上重复。
+    MATS.gallery = new THREE.MeshStandardMaterial({
+      vertexColors:true, roughness:.74, metalness:.015, color:new THREE.Color(1.24,1.36,1.19)
+    });
     MATS.metal = new THREE.MeshStandardMaterial({
       vertexColors: true, roughness: .36, metalness: .72
     });
@@ -64,6 +68,7 @@ function interiorKit(CONTACT3,partFinish){
     };
   }
   Batch.prototype.add = function(geo, color, fin, x, y, z, rx, ry, rz, sx=1, sy=1, sz=1, decorative=false){
+    if(fin==='gallery')this.b.gallery??={pos:[],nor:[],uv:[],col:[]};
     if(color===C.ceramic&&(!fin||fin==='rough'||fin==='gloss'))fin='ceramic';
     if(color===C.plastic&&(!fin||fin==='rough'||fin==='gloss'))fin='plastic';
     const key = this.b[fin] ? fin : 'rough';
@@ -80,12 +85,14 @@ function interiorKit(CONTACT3,partFinish){
     if(!decorative && this.shellPlan && geo===GEO.box && fin!=='emit'){
       CONTACT3.wall(this.shellPlan,x,y,z,sx,sy,sz,ry,this.partition);
     } else if(!this.preview && fin!=='emit' && geo===GEO.box && Math.min(sx,sy,sz)>=.048 && Math.max(sx,sy,sz)>.14 && Math.max(sx,sy,sz)<3.5){
-      geo=fin==='cloth'?FORM3.cushion(sx,sy,sz):FORM3.bevel(sx,sy,sz);
+      geo=fin==='cloth'?FORM3.cushion(sx,sy,sz):FORM3.bevel(sx,sy,sz,fin==='gallery'?.006:undefined);
       M.compose(_v,_q,_s.set(1,1,1));
     }
     if(this.contactOnly)return;
     const start=b.pos.length;
-    MeshKit.append(b,geo,M,color,{linear:true,mode:'paint',surface,
+    // 还原原稿中浅色地面给暗色漆面的反射，避免实景的阴影色阶把青色压成纯黑。
+    const paint=key==='gallery'?ColorHex.blend(color,0xede4cb,.046):color;
+    MeshKit.append(b,geo,M,paint,{linear:true,mode:'paint',surface,
       shade:key!=='emit'&&key!=='floor'&&key!=='glass'});
     if(this.partition||this.collider){
       (b.cuts??=[]).push({owner:this.collider||this.partition,start,end:b.pos.length});
@@ -126,6 +133,10 @@ function interiorKit(CONTACT3,partFinish){
     const group = new THREE.Group();
     group.name = name;
     batch.instances?.finish(group,false,owned);
+    if(batch.markings){
+      for(const sign of batch.markings.children)owned.geos.push(sign.geometry);
+      group.add(batch.markings);
+    }
     for (const k in batch.b){
       const b = batch.b[k];
       if (!b.pos.length) continue;

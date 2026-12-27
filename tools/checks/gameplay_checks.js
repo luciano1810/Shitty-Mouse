@@ -867,12 +867,51 @@
     for(let j=0;j<n;j++){
       const x=rat.x,z=rat.y,h=Tide.railState()?.y??CITYGAME.floorBaseY();
       rat.vx=dx*2*TILE;rat.vy=dz*2*TILE;
-      if(!BAYRAIL.move(rat,dt)&&!CITYGAME.moveVertical(dt,{x:dx,y:dz,run:false}))
+      if(!BAYRAIL.move(rat,dt)&&!CITYGAME.moveVertical(dt))
         CONTACT3.move(rat,rat.vx*dt,rat.vy*dt,11);
       maxStep=Math.max(maxStep,Math.hypot((rat.x-x)/TILE,(rat.y-z)/TILE,(Tide.railState()?.y??CITYGAME.floorBaseY())-h));
     }
     rat.vx=rat.vy=0;
     return maxStep;
+  }
+  function bayDoorViews(){
+    const yaw=C3.yaw,pitch=C3.pitch,zoom=C3.dist,shake=G.shake;
+    const step=()=>{C3.update(.025);C3.finishFrame();};
+    Tide.inspectionCamera=null;Tide.editorPreview=false;
+    G.shake=0;
+    // 从站内、室内两侧看同一门洞。每步 5cm，停步后也观察到阻尼结束。
+    for(const [level,angle,tilt,distance] of [
+      [6,Math.PI,-.30,2.45],[6,Math.PI-.35,.42,2.45],[6,0,.42,3.6],[0,Math.PI,.42,2.45]
+    ]){
+      BAYRAIL.reset(false);
+      CITYGAME.enterBuilding('xinwancheng',level);
+      const gate=StationEntry.bayDoor(level?'central':'central-b');
+      move(gate.x,gate.z+.88);rat.jumpY=rat.jumpVy=0;
+      C3.yaw=angle;C3.pitch=tilt;C3.setZoom(distance);C3.snap();
+      for(let i=0;i<50;i++)step();
+      const eye=C3.camera.position.clone(),rotation=C3.camera.quaternion.clone();
+      const model=CITYGAME.current().built.group,people=G.npcs;
+      let turn=0,stride=0;
+      for(const dir of [-1,1]){
+        for(let i=0;i<76;i++){
+          if(i<44)walkBay(0,dir,1);
+          if(i<44&&(BAYRAIL.active()||WorldManager.concourse()))WorldManager.update();
+          step();
+          stride=Math.max(stride,eye.distanceTo(C3.camera.position));
+          eye.copy(C3.camera.position);
+          turn=Math.max(turn,rotation.angleTo(C3.camera.quaternion));
+        }
+        check(dir<0?Tide.railState()?.mode==='hall':G.inBuilding?.level===level,
+          'cross central passage',[level,dir,rat.x/TILE,rat.y/TILE]);
+        const preview=WorldManager.concourse();
+        check(dir<0?preview?.room?.built.group===model&&model.parent&&model.visible&&preview.state.npcs===people:
+          !preview&&CITYGAME.current()?.built.group===model&&G.npcs===people,
+          'keep central room and occupants across passage',[level,dir]);
+      }
+      check(stride<.18&&turn<.055,'continuous central passage camera',{level,angle,tilt,distance,stride,turn});
+      CITYGAME.leaveBuilding();
+    }
+    C3.yaw=yaw;C3.pitch=pitch;C3.setZoom(zoom);G.shake=shake;
   }
   function newBay(){
     clean();rat.inv=420;VisualSettings.setHour(13);
@@ -907,8 +946,32 @@
       check(pts.length>1&&!bad,'lane alignment '+road,bad);
     }
     const walks=paths.filter(p=>p.roadId.startsWith('bay-walk-'));
-    const badFoot=walks.flatMap(p=>p.pts).find(q=>newBayRoads.noFoot(q.x,q.z)||CITY3D.buildingAt(Math.floor(q.x),Math.floor(q.z)));
+    const samples=walks.flatMap(p=>p.pts);
+    const badFoot=samples.find(q=>newBayRoads.noFoot(q.x,q.z)||CITY3D.buildingAt(Math.floor(q.x),Math.floor(q.z)));
     check(walks.length===newBayRoads.walks.length&&!badFoot,'pedestrian routes outside portals and buildings',badFoot);
+    const solid=(x,z,r=8)=>CONTACT3.blocked(x*TILE,z*TILE,r,0,.3);
+    const obstacles=samples.filter(q=>newBayRoads.plaza(q.x,q.z)&&solid(q.x,q.z));
+    check(!obstacles.length,'public footways clear of walls, planters and railings',obstacles);
+    const leak=newBayFrontage.panels.find(q=>!solid(q.x,q.z,1));
+    check(!leak,'continuous street contact at the curved plinth',leak);
+    // The two wings are wound in opposite directions. Probe the same strip
+    // of pavement just outside each face, including partially occupied cells.
+    const ghost=newBayFrontage.panels.find(({x,z,d,yaw},i)=>{
+      if(Math.abs(x-newBayFrame.x)<(z<221?10:8))return false; // projecting doorway piers
+      const step=(i<newBayFrontage.segments?1:-1)*(d/2+.38);
+      return solid(x+step*Math.sin(yaw),z+step*Math.cos(yaw),5);
+    });
+    check(!ghost,'clear pavement along both curved wings',ghost);
+    for(const [x,z] of [[586.5,228.5],[592,203.55],[652.6,213.55],[607.46,242.1],[657.8,225.1]])
+      check(!solid(x,z),'no leftover plot or furniture collision',[x,z]);
+    const missing=[...newBayGardens.north,...newBayGardens.beds].find(([x,z])=>!solid(x,z));
+    check(!missing,'seating and tree wells have solid bases',missing);
+    move(656,212.8);rat.ang=Math.PI/2;
+    for(let i=0;i<94;i++)CONTACT3.move(rat,0,3,11);
+    check(!rat.bayTunnel&&rat.y/TILE>219.75&&CITYGAME.ratGroundY()>=0,'walk over east ramp roof',[rat.x/TILE,rat.y/TILE]);
+    const covered=newBayRoads.project(656,216.5);
+    check(!covered.ramp&&covered.y< -3&&newBayRoads.ramp(659,216.5)&&solid(newBayRoads.eastMouth-.1,216.5),
+      'sloping east lane below deck, parapet at the open end',covered);
     check(!CITY3D.intersections.some(q=>q.roads.includes('st-n7')&&q.roads.includes('st-n9')),'retired surface crossing');
     move(544.98,216.5);
     for(let i=0;i<245;i++)CONTACT3.move(rat,4,0,11);
@@ -927,29 +990,43 @@
     check(!G.evt&&!eventScene().walkers.length,'tunnel excludes random events');
     G.evtNext=999;
     move(611,241);
+    CITYGAME.update(1/60);WorldManager.refreshConcourse();
+    const drive=CITYGAME.previewPlan();
+    check(drive?.level===1&&drive.newBay,'B1 visible from the approach road');
     for(let i=0;i<25;i++){CONTACT3.move(rat,4,0,11);CITYGAME.update(1/60);}
     check(G.inBuilding?.level===1,'driveway to B1',rat.x/TILE);
+    check(CITYGAME.current().plan===drive,'retain the garage across the driveway');
     CITYGAME.leaveBuilding();
     PURSUIT.update(1/60,true);
     check(!rat.bayTunnel&&pursuit.map===MAP[0]&&PURSUIT.eligible(officer),'street patrol resumes outside');
     const screen=TideBoard.frame();
     for(const [z,dir,xs] of [[203,1,[612.6,616.5,619.5,624.5,626.3]],[239,-1,[614.6,617,619.5,622,624.3]]]){
+      move(619.5,z-12*dir);CITYGAME.update(1/60);WorldManager.refreshConcourse();
+      const lobby=CITYGAME.previewPlan(),view=WorldManager.concourse();
+      const customer=view?.state.npcs.find(n=>n.shop&&n.kind==='shopper');
+      check(lobby?.level===2&&lobby.newBay&&view?.plan===lobby&&customer,'live shops visible from square',z);
+      const machine=CITYACT.listIndoor(lobby).find(t=>t.ref?.variant?.shop)?.ref;
       move(619.5,z-dir);CITYGAME.update(1/60);
       for(const x of [xs[0]-1.2,xs.at(-1)+1.2])
         check(CONTACT3.blocked(x*TILE,(z-dir*.38)*TILE,6,0,.3),'solid porch pier',[x,z]);
       for(const x of xs){
         cross(x,z-dir*.5,dir,true);
+        check(CITYGAME.current().plan===lobby&&G.npcs.includes(customer)&&machine&&
+          CITYACT.listIndoor(lobby).some(t=>t.ref===machine),'keep room, customer and machine when entering',[x,z]);
         const indoor=TideBoard.frame();
         check(indoor&&screen&&indoor.x===screen.x&&indoor.y===screen.y&&indoor.z===screen.z,'continuous plaza screen',[x,z]);
         cross(x,z+dir*.5,-dir,false);
+        check(CITYGAME.previewPlan()===lobby&&WorldManager.concourse()?.state.npcs.includes(customer),
+          'keep the same room and customer when looking back',[x,z]);
       }
     }
     cross(624.5,202.5,1,true);
     for(const side of [-1,1])for(const [dir,to] of [[1,3],[1,4],[-1,3],[-1,2]]){
       const x=newBayTree.x+side*newBayGallery.offset+.63*dir;
       move(x,dir>0?216.8:225.2);
+      rat.vy=dir*2.4*TILE;
       for(let i=0;i<73;i++){
-        CITYGAME.moveVertical(.05,{x:0,y:dir,run:false});
+        CITYGAME.moveVertical(.05);
         if(i===30)check(CITYGAME.onStairs()&&rat.vy*dir>0&&Math.abs(rat.x/TILE-x)<.01,'stair gait',[side,dir,to]);
       }
       check(G.inBuilding?.level===to&&!CITYGAME.onStairs(),'gallery stairs',[side,dir,to]);
@@ -981,12 +1058,13 @@
     rat.vy=-2*TILE;
     check(CITYGAME.climbFloor(3),'enter return stair');
     for(let i=0;i<20;i++){
-      CITYGAME.moveVertical(.025,{x:0,y:-1});
+      CITYGAME.moveVertical(.025);
       const tail={x:rat.x/TILE,z:rat.y/TILE,y:0};
       CITYGAME.stairTail(tail,.02);
       check(Number.isFinite(tail.y)&&tail.y>=CITYGAME.floorBaseY(),'tail follows stair tread',tail);
     }
-    for(let i=0;i<26&&CITYGAME.onStairs();i++)CITYGAME.moveVertical(.025,{x:0,y:1});
+    rat.vy=2*TILE;
+    for(let i=0;i<26&&CITYGAME.onStairs();i++)CITYGAME.moveVertical(.025);
     check(!CITYGAME.onStairs()&&G.inBuilding.level===2,'return to 1F landing');
     for(const [route,path] of Object.entries(newBayRoads.routes)){
       check(path.every(([x,z,y])=>Math.abs(newBayRoads.grade(x,z)-y)<.02),'road grade '+route);
@@ -995,7 +1073,40 @@
       check(CITYGAME.enterBuilding(b.id,lv),'visit '+lv);
       const {plan:p,built,grid:{free}}=CITYGAME.current();
       check(p.floorY===CITYGAME.floorBaseY()&&built.group.userData.plan===p,'rendered '+p.label);
+      check(built.group.userData.lights.some(l=>l.userData.castPoolShadow&&l.userData.downBeam<1&&
+        l.intensity>0&&l.position.y>1.6)&&built.group.lightBars?.some(l=>l.color&&l.power>0),
+        'accent and indirect lighting '+p.label);
+      if(lv===2)for(const side of [-1,1]){
+        const x=newBayTree.x+side*newBayGallery.offset;
+        check(CONTACT3.roomBlocked(p,x,217.19,.045)&&[-1.26,-1,0,1,1.26].every(u=>
+          !CONTACT3.roomBlocked(p,x+u,222.4,.09)),'solid first step, open space below upper treads',side);
+      }
+      if(lv===4||lv===5){
+        for(const [x,z] of newBayShops.suites[lv]){
+          check(!CONTACT3.roomBlocked(p,x,z,.074)&&CONTACT3.roomBlocked(p,x+(lv===5?2.39:1.56)*.293,z,.074),
+            'clear below table between supports',[x,z]);
+        }
+        if(lv===5){
+          check(p.objs.filter(o=>o.bayChair&&o.desk!=null).length===4,'office seats paired with desks');
+          const {x,z}=p.copyStation;
+          check(!CONTACT3.blocked(x*TILE,z*TILE,.37*TILE,0,.55)&&
+            [-1,1].every(s=>CONTACT3.roomBlocked(p,x+s,z,.055)),'copy alcove clear between cabinets');
+        }
+      }
       if(lv>=2&&lv<=4){
+        const south=newBayShops.south[lv];
+        check(south.length===(lv===2?4:7)&&south.every(b=>{
+          const edge=b.z-b.depth;
+          return CONTACT3.roomBlocked(p,b.x,edge+.055,.03)&&!CONTACT3.roomBlocked(p,b.x,edge-.145,.09)&&
+            built.group.lightBars.some(l=>Math.abs(l.x-b.x)<.01&&Math.abs(l.z-b.z+.899)<.01);
+        }),'lit south wall fittings with clear fronts '+p.label);
+        if(lv>2){
+          let obstacle;
+          for(let x=605;x<=634&&!obstacle;x+=.25)for(const z of [233.7,234.5,235.3]){
+            if(CONTACT3.blocked(x*TILE,z*TILE,.16*TILE,0,.3)){obstacle=[x,z];break;}
+          }
+          check(!obstacle,'south walk past lift and stairs '+p.label,obstacle);
+        }
         check(!G.owners.length,'no residents '+p.label);
         const staff=G.npcs.filter(n=>n.shop&&n.kind!=='shopper'),customers=G.npcs.filter(n=>n.shop&&n.kind==='shopper');
         check(staff.length===6&&customers.length===6,'staff and shoppers '+p.label,[staff.map(n=>n.shop),customers.map(n=>n.shop)]);
@@ -1136,21 +1247,37 @@
       const result=Tide.railExercise(mode);
       check(result.ok,mode,result.detail);
     }
+    bayDoorViews();
     CITYGAME.goto(634,195);rat.ang=Math.PI/2;C3.snap();
   }
   function bayHallView(view){
     clean();
     BAYRAIL.reset(false);
     CITYGAME.enterBuilding('xinwancheng',6);
+    if(view==='towardHall'){
+      move(newBayTree.x,226.6);rat.ang=-Math.PI/2;C3.yaw=0;C3.pitch=-.30;C3.snap();return;
+    }
     move(newBayTree.x,225.3);walkBay(0,-1,44);
     check(Tide.railState()?.mode==='hall','5F station view');
     const s=Tide.railState();
+    if(view==='towardMall'||view==='officeBefore'||view==='officeAfter'){
+      if(view==='towardMall')walkBay(0,-1,23);
+      else walkBay(0,1,view==='officeBefore'?20:34);
+      rat.ang=Math.PI/2;C3.yaw=Math.PI-.16;C3.pitch=view==='towardMall'?-.30:.04;C3.snap();return;
+    }
     s.u=view==='lift'?s.st.bayU-5.7:view==='platform'?-4.6:2.33;
+    if(view==='fare')s.u=s.st.hallLeft+4.2;
     s.v=view==='platform'?2.24:0;
     if(view==='platform')s.mode='platform';
     const line=CITY3D.railways.find(l=>l.id===s.st.lineId),p=line.at(s.st.s+s.u,s.v);
     if(view==='platform')s.y=p.y+RailSection.profile.platform;
     move(p.x,p.z);rat.ang=view?0:Math.PI;C3.yaw=view?-Math.PI/2:Math.PI/2;C3.pitch=.22;C3.snap();
+    if(view==='fare'){
+      const cam=new THREE.PerspectiveCamera(58,1.6,.045,1600);
+      cam.position.set(p.x+1.5,s.y+1.76,p.z-.35);
+      cam.lookAt(p.x-4,s.y+2.02,p.z);cam.updateMatrixWorld(true);
+      Tide.inspectionCamera=cam;Tide.editorPreview=true;
+    }
   }
   function bayOverview(view){
     clean();
@@ -1184,6 +1311,10 @@
       north:[620,28,185,619,10,218,76],
       atrium:[625,2.1,211,618,3.8,222,73],
       forecourt:[629,9.3,187.5,621,1.2,198.5,72],
+      northGarden:[601,5.9,188.1,613,2.3,198.7,65],
+      southWalk:[604,3.6,246.5,621,1.5,241.6,69],
+      eastWalk:[655.85,3.3,211,656,1.12,220,73],
+      busWalk:[650,2.2,198.1,660,1.35,199.3,68],
       entryNorth:[620,1.12,198,620,1.3,206,76],
       entrySouth:[619.5,1.24,246,619.5,1.28,235,74],
       marketSteps:[634.5,-5.67,232.95,634.5,-7.05,226.9,74],
@@ -1205,8 +1336,15 @@
       rear:[591,8.49,216,595.75,8.52,212.6,79],
       atriumSteps:[609,8.36,226.49,606.9,6.75,220,79],
       southWall:[614,4.13,233.8,621,5.1,238.6,83],
+      southTea:[623.4,8.44,233.95,619.76,8.49,237.54,78],
       gallery:[617,5.16,228,606,5.1,220,74],
       dining:[614.5,8.43,214.35,629,8.53,209.8,72],
+      restaurant:[615.33,8.21,213.89,617.42,7.96,211.79,61],
+      cafe:[612.43,12.51,228.31,609.62,12.42,225.8,61],
+      copyBay:[604.26,12.56,228.24,604.51,12.44,224.72,65],
+      garden:[612.76,1.31,214.27,620.35,3.19,221.29,74],
+      sculpture:[625.52,4.94,214.68,616.89,5.17,210.53,68],
+      foyer:[619.38,1.38,237.51,613.91,1.28,233.08,70],
       kitchen:[631.2,8.47,212.33,638,8.57,213,72],
       office:[614,13.01,229,603,12.76,230,73],
       dispatch:[630.9,17.8,229.5,640,17.6,230,77],
@@ -1233,7 +1371,7 @@
       if(view==='basementSide'){rat.ang=0;C3.yaw=-Math.PI/2;C3.pitch=.23;C3.snap();return;}
       C3.yaw=Math.PI;C3.pitch=.22;C3.snap();return;
     }
-    const level={rear:4,atriumSteps:4,southWall:3,marketLobby:0,marketSteps:0,upperDoor:6,officeStair:6,officeEdge:5,reading:1,lounge:5,lineBoard:6,market:0,produce:0,books:1,lobby:2,shops:2,gallery:3,studio:3,dining:4,kitchen:4,office:5,dispatch:6}[view];
+    const level={restaurant:4,cafe:5,copyBay:5,garden:2,sculpture:3,foyer:2,rear:4,atriumSteps:4,southWall:3,southTea:4,marketLobby:0,marketSteps:0,upperDoor:6,officeStair:6,officeEdge:5,reading:1,lounge:5,lineBoard:6,market:0,produce:0,books:1,lobby:2,shops:2,gallery:3,studio:3,dining:4,kitchen:4,office:5,dispatch:6}[view];
     if(level!=null){
       CITYGAME.enterBuilding('xinwancheng',level);
       move(views[view][0],views[view][2]);
@@ -1299,6 +1437,9 @@
     CITYGAME.leaveBuilding();
     CITYGAME.goto(624,196);
     check(CITYBREACH.hit(b,635,203,100,true,false)&&CITYBREACH.open(b.id,0,635,203),'local breach');
+    const face=newBayFrontage.panels.find(q=>q.z<202&&Math.abs(q.x-635.5)<.32);
+    check(face&&![...CONTACT3.nearOwners(face.x,.15,face.z,.1,.2)].some(o=>o.bayWall),
+      'breach releases projected street wall',face);
     check(!CITYBREACH.ruined(b.id),'local damage preserves building');
     for(const x of [591,592,593])CITYBREACH.hit(b,x,203,100,true,false);
   }

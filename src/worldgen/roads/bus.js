@@ -48,12 +48,21 @@ function terminalBusLanes(city,roads,loops){
       width:4.8,laneOff:1.2,pts,cum:laneF.cum,laneF,guided:true};
   }
   const toCape=approach('cape-east',capeOut.at(-1),-1);
-  const terminal=departures.pts.slice(0,nearest(departures,linkRamp[0])+1);
+  const [ux,uz]=city.site.terminal.along;
+  const nose=nearest(departures,ramp('fy-dep-out')[0]);
+  const terminal=departures.pts.slice(0,nose+1).map(p=>p.busOffset?
+    {...p,x:p.x+p.busOffset*ux,z:p.z+p.busOffset*uz}:p);
   const lower=arrivals.pts.slice(nearest(arrivals,linkRamp.at(-1)),exit.index+1);
+  // 坡脚接道路中心，运行线接有横向偏移的接机车道，避免最后一帧横跳。
+  const toe=linkRamp.at(-1);
+  const descent=linkRamp.map(p=>{
+    const t=CityMath.smooth01(1-(toe.s-p.s)/11);
+    return t?{...p,x:p.x+(lower[0].x-toe.x)*t,z:p.z+(lower[0].z-toe.z)*t}:p;
+  });
   function outbound(id,road,arm){
     const from=approach(road,arm[0],1);
     return link(id,from.node,exit.node,[from.pts,arm,
-      departures.pts.slice(nearest(departures,arm.at(-1))),terminal,linkRamp,lower]);
+      departures.pts.slice(nearest(departures,arm.at(-1))),terminal,descent,lower]);
   }
   return {
     express:outbound('express','st-m6',mirror),

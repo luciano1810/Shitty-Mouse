@@ -75,7 +75,7 @@ function storyDialogue({chapters,sync,recentDeedText,speak,style,dirTo,TideBoard
       lines.push(`潮湾保险刚花八十万包下${dw}海湾中央站北侧 12 米大屏洗地，南湾酒店和环贸好热闹！`);
     }else if(s.facts.expertsHired&&!s.facts.dinoFossil&&!s.facts.modernArt){
       const dw=dirTo('civic-park','南边');
-      lines.push(`听说潮湾保险请了权威专家去${dw}镜湖自然博物馆和雕塑广场开鉴定会辟谣！`);
+      lines.push(`听说潮湾保险请了权威专家去${dw}潮湾自然博物馆和雕塑广场开鉴定会辟谣！`);
     }else if(s.facts.groundLockdown&&!s.pressScheduled){
       const dw=dirTo('metro','旁边');
       lines.push(chapters.Chapter45MirrorMetro.groundRoute()?chapters.Chapter45MirrorMetro.groundHint:

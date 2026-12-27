@@ -73,9 +73,9 @@ const CITYBREACH=(()=>{
     if(!b||ruined(b.id)||states.get(b.id)?.pending?.collapse||!(amount>0))return false;
     if(b.airport&&!planSpace&&!TIDE_FRAME.inside())[x,z]=TIDE_FRAME.plan(x,z);
     // 外墙层号始终相对街面。室内命中在调用处换算，避免站在地下时把街面爆破错记为 B2。
-    if(b.newBay&&lv<0)return false;
+    if(b.streetLevel&&lv<0)return false;
     const h=edge(b,x,z,lv);
-    if(b.newBay)h.base=b.floors[lv+b.streetLevel]?.y??h.base;
+    if(b.streetLevel)h.base=b.floors[lv+b.streetLevel]?.y??h.base;
     if(open(b.id,lv,h.x,h.z))return false;
     const rec=state(b),info=bearingInfo(b);
     const inside=G.inBuilding?.id===b.id && G.inBuilding.level===lv+(b.streetLevel||0);
@@ -125,7 +125,8 @@ const CITYBREACH=(()=>{
     WallDamage.advance(G.t,resolve);
     StructuralDamage.update();
     falls.advance(dt);
-    BreachTrim.update(WorldManager.layer(),Openings.portal,Openings.wallMeshes,Tide.inspectionCamera||R3.camera);
+    BreachTrim.update(WorldManager.layer(),Openings.portal,Openings.wallMeshes,Tide.inspectionCamera||R3.camera,
+      G.inBuilding?.building?.planningHall?CITYGAME.stairPlan():null);
   }
   function reset(){
     falls.reset();

@@ -7,6 +7,7 @@ const StructuralFalls=(()=>{
       !BuildingDamage.missing(id,Math.max(from,to),x,top);
   }
   function opening(b,level,x,z,fd){
+    if(b.museum&&level===2&&MuseumPlan.inside(MuseumPlan.voidRing,x-MuseumPlan.cx,z-MuseumPlan.cz))return true;
     const court=b.court;
     if(court&&level>0&&level<=3&&x>=court[0]&&x<court[2]&&z>=court[1]&&z<court[3])return true;
     return !!(fd?.gap(x,z)||b.newBay&&level>=3&&level<=4&&newBayAtrium.contains(x,z));
@@ -16,7 +17,8 @@ const StructuralFalls=(()=>{
   }
   // 湾心里三楼的东段跨过中街，正下方没有二楼或一楼房间。
   function streetBelow(b,level,x,z){
-    if(b.stadium&&level<2)return !JinghuSite.contains(JinghuForm.lower,x,z);
+    if(b.hospital&&level===0)return !HospitalPlan.contains(b.hospitalWest,0,x,z);
+    if(b.stadium&&level<JinghuSite.link.stadiumLevel)return !JinghuSite.contains(JinghuForm.lower,x,z);
     return b.wanxinli&&level<2&&x>=b.x1+1;
   }
   function landingLevel(b,level,x,z){

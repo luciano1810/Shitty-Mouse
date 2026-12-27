@@ -56,7 +56,9 @@ function streetScenery(city,roads,below,cityPart,signal,dedicatedLots){
     placeUnderDeckSets();
     placeFillerCompanions();
     fillVacancies();
-    return render();
+    const root=render();
+    PlanningFit.landscape(root,city.getBuilding(PlanningHall.id),false,cityPart);
+    return root;
   }
   return {build,update,nearLights,get items(){return allItems();},setMarketFixtures,
     interactables:collectInteractables,roomFor:(x,z,r)=>streetRoom(x,z,'',r),occupiedCell};

@@ -122,7 +122,8 @@ const RoomLayout = (() => {
   }
   function entranceCell(plan){
     if(plan.exit)return plan.exit;
-    const q=plan.elevator||plan.stairs;
+    const q=plan.elevator||plan.stairs||plan.arrivalStairs;
+    if(q.landingX!=null)return {gx:Math.floor(q.landingX)-plan.x0,gy:Math.floor(q.landingZ)-plan.y0};
     return {gx:q.gx,gy:q.gy+q.h};
   }
   function openRoom(p,b){
@@ -196,6 +197,35 @@ const RoomLayout = (() => {
   /* =========================================================
      占用表 / 家具放置
      ========================================================= */
+  // 一圈哨兵隔离边界。家具布置和曲面建筑的一米步行网使用同一套连通性检查。
+  function connectivity(plan){
+    const {w,h,grid:g}=plan;
+    const pitch=w+2, open=new Uint8Array(pitch*(h+2));
+    const queue=new Int32Array(w*h),seen=new Uint8Array(open.length);
+    const cell=(x,y)=>x+1+(y+1)*pitch;
+    const origin=entranceCell(plan);
+    const start=cell(origin.gx,origin.gy);
+    let free=0;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const ch=g[y][x];
+      if(ch!=='#'&&ch!=='X'&&ch!=='V'&&ch!=='~'){open[cell(x,y)]=1;free++;}
+    }
+    function reached(){
+      if(!open[start])return 0;
+      seen.fill(0);
+      let count=1;
+      queue[0]=start;seen[start]=1;
+      for(let i=0;i<count;i++){
+        const n=queue[i];
+        if(open[n-1]&&!seen[n-1]){seen[n-1]=1;queue[count++]=n-1;}
+        if(open[n+1]&&!seen[n+1]){seen[n+1]=1;queue[count++]=n+1;}
+        if(open[n-pitch]&&!seen[n-pitch]){seen[n-pitch]=1;queue[count++]=n-pitch;}
+        if(open[n+pitch]&&!seen[n+pitch]){seen[n+pitch]=1;queue[count++]=n+pitch;}
+      }
+      return count;
+    }
+    return {pitch,open,cell,seen,free,reached};
+  }
   function buildOcc(plan){
     const {w,h,grid:g}=plan, thin=plan.meta.thinWalls;
     const lanes=plan.lanes ||= new Uint8Array(w*h);
@@ -230,32 +260,8 @@ const RoomLayout = (() => {
       for(let j=y-1;j<=y+ah;j++)for(let i=x-1;i<=x+aw;i++)protect(i,j);
     }
 
-    // 共用带一圈哨兵的寻路缓存。一次提交整组家具，拒绝隔断任意一块可走地板的方案。
-    // 先修复建筑骨架，再保持连通性，不用在最终网格中涂掉孤立的地板格。
-    const pitch=w+2, open=new Uint8Array(pitch*(h+2));
-    const queue=new Int32Array(w*h),seen=new Uint8Array(open.length);
-    const cell=(x,y)=>x+1+(y+1)*pitch;
-    const origin=entranceCell(plan);
-    const start=cell(origin.gx,origin.gy);
-    let free=0;
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-      const ch=g[y][x];
-      if(ch!=='#'&&ch!=='X'&&ch!=='V'&&ch!=='~'){open[cell(x,y)]=1;free++;}
-    }
-    function reached(){
-      if(!open[start])return 0;
-      seen.fill(0);
-      let count=1;
-      queue[0]=start;seen[start]=1;
-      for(let i=0;i<count;i++){
-        const n=queue[i];
-        if(open[n-1]&&!seen[n-1]){seen[n-1]=1;queue[count++]=n-1;}
-        if(open[n+1]&&!seen[n+1]){seen[n+1]=1;queue[count++]=n+1;}
-        if(open[n-pitch]&&!seen[n-pitch]){seen[n-pitch]=1;queue[count++]=n-pitch;}
-        if(open[n+pitch]&&!seen[n+pitch]){seen[n+pitch]=1;queue[count++]=n+pitch;}
-      }
-      return count;
-    }
+    // 先修复建筑骨架，再逐组检查家具与门洞的通行。
+    let {pitch,open,cell,seen,free,reached}=connectivity(plan);
     if(!thin){
       while(reached()<free){
         let door=null;
@@ -443,16 +449,21 @@ const RoomLayout = (() => {
     LANDING3.layout(p);
     for(const k of [p.elevator,p.stairs,p.arrivalStairs]){
       if(!k)continue;
+      if(k.landingX!=null){
+        k.approach={gx:Math.floor(k.landingX)-p.x0,gy:Math.floor(k.landingZ)-p.y0,
+          x:k.landingX*TILE,y:k.landingZ*TILE};
+        continue;
+      }
       const gx=k.gx,gy=k.gy+k.h;
       k.approach={gx,gy,x:k.wx,y:(p.y0+gy+.5)*TILE};
     }
-    const origin=p.exit || (p.elevator||p.stairs).approach;
+    const origin=p.exit || (p.elevator||p.stairs||p.arrivalStairs).approach;
     p.spawn={gx:origin.gx,gy:origin.gy,x:origin.wx??origin.x,y:origin.wz??origin.y};
     const kinds=Array.from(new Set(p.objs.map(o=>o.kind))).sort();
     Object.assign(p.meta,{kinds:kinds.length,kindList:kinds,objects:p.objs.length,
       coverage:1,gridCount:p.w*p.h,corridor:{y0:p._corridor.y0,y1:p._corridor.y1}});
   }
 
-  return {PROGRAMS, newGrid, inRect, rectsOverlap, roomPoint, furnishingRecord, fitRoom, installCore, entranceCell, openRoom, placeLandings, innerDoor, entranceInfo, carveEntrance, buildOcc, finishPlan};
+  return {PROGRAMS, newGrid, inRect, rectsOverlap, roomPoint, furnishingRecord, fitRoom, installCore, entranceCell, openRoom, placeLandings, innerDoor, entranceInfo, carveEntrance, connectivity, buildOcc, finishPlan};
 })();
 if (typeof module !== 'undefined') module.exports = RoomLayout;

@@ -22,7 +22,7 @@ const JINGHU=(()=>{
   }
   function stadium(scene,city){
     const m=jinghuComplex(city,false,CONTACT3,shell(field));
-    const p=FloorPlans.generate(city.getBuilding(field),3);
+    const p=FloorPlans.generate(city.getBuilding(field),JinghuMatch.pitchLevel);
     m.devices=[];
     p.objs.forEach((o,i)=>{
       if(o.jinghu)m.devices.push([o.jinghu,AssetDamage.fixtureKey(p,o,i)]);
@@ -31,24 +31,24 @@ const JINGHU=(()=>{
   }
   function step(){
     const here=G.inBuilding;
-    if(!here?.building.jinghu||here.level!==2||here.riding||CITYGAME.onStairs())return;
+    if(!here?.building.jinghu||!CITYGAME.current()?.plan.adjoining||here.riding||CITYGAME.onStairs())return;
     const x=rat.x/TILE,z=rat.y/TILE,v=StationEntry.jinghu.venue;
     if(here.id===field&&x>=v.x&&x<v.x+.66&&z>=v.z0&&z<=v.z1){
-      if(BAYRAIL.jinghuOpen()&&CITYGAME.leaveBuilding({curb:true})){
-        if(BAYRAIL.jinghuBridge(x,z))return;
-        CITYGAME.enterBuilding(field,2,{passage:true});
+      if(BAYRAIL.jinghuOpen(z)&&CITYGAME.leaveBuilding({curb:true})){
+        if(BAYRAIL.jinghuBridge(x,z)){WorldManager.refreshConcourse();return;}
+        CITYGAME.enterBuilding(field,v.level,{passage:true});
       }
       rat.x=(v.x-.32)*TILE;rat.vx=0;
       return;
     }
-    if(x<653||x>=656||Math.abs(z-455)>.8)return;
-    const to=here.id===field&&z>=455?parking:here.id===parking&&z<455?field:null;
-    if(!to)return;
-    if(!CITYBREACH.ruined(to)&&!BuildingDamage.floor(to,2)?.gap(x,z)&&CITYGAME.leaveBuilding({curb:true})){
-      if(CITYGAME.enterBuilding(to,2,{passage:true}))return;
-      CITYGAME.enterBuilding(here.id,2,{passage:true});
+    const link=JinghuSite.link,to=CITYGAME.current().plan.adjoining;
+    if(!to||x<link.x0||x>=link.x1||Math.abs(z-link.z)>.8||(z>=link.z)!==(to===parking))return;
+    const level=to===field?link.stadiumLevel:link.level;
+    if(!CITYBREACH.ruined(to)&&!BuildingDamage.floor(to,level)?.gap(x,z)&&CITYGAME.leaveBuilding({curb:true})){
+      if(CITYGAME.enterBuilding(to,level,{passage:true}))return;
+      CITYGAME.enterBuilding(here.id,here.level,{passage:true});
     }
-    rat.y=(455+(to===parking?-.32:.32))*TILE;rat.vy=0;
+    rat.y=(link.z+(to===parking?-.32:.32))*TILE;rat.vy=0;
   }
   function broken(o,fromRat){
     if(fromRat)UI3.toast(actions[o.jinghu][1],'info',2.6);
@@ -60,14 +60,14 @@ const JINGHU=(()=>{
     const scene=models.get(field);
     if(!scene)return;
     const near=(x,z)=>eye.y>14||Math.abs(eye.x-x)<360&&Math.abs(eye.z-z)<360;
-    root(concert).visible=(!here||here.id===concert)&&near(773,402)&&!CITYBREACH.ruined(concert);
-    root(parking).visible=(!here||inside)&&near(649,465)&&!CITYBREACH.ruined(parking);
-    scene.root.visible=(!here||inside)&&near(613,442)&&!CITYBREACH.ruined(field);
+    const district=!here||here.building.jinghu;
+    root(concert).visible=district&&near(773,402)&&!CITYBREACH.ruined(concert);
+    root(parking).visible=district&&near(649,465)&&!CITYBREACH.ruined(parking);
+    scene.root.visible=district&&near(613,442)&&!CITYBREACH.ruined(field);
     const {parts}=scene;
     for(const [id,key] of scene.devices)parts[id].visible=!AssetDamage.destroyed(key);
     parts.control.visible=parts.score.visible;
-    jinghuAudience.distant(parts,plan?.program==='pitch');
-    JinghuMatch.update(dt,parts,scene.root.visible&&(!inside||here.id===field&&here.level===3));
+    JinghuMatch.update(dt,parts,scene.root.visible&&(!inside||plan?.program==='pitch'||CITYGAME.stairPlan()?.program==='pitch'));
   }
   return {root,music,garage,stadium,step,update,nearby,use,broken};
 })();

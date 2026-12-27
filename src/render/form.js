@@ -334,5 +334,12 @@ const FORM3 = (function(){
       return g;
     });
   }
-  return {bevel,cushion,loft,tube,crown,frond,spherize,section,fracture,tornPiece};
+  // 比赛和球迷店的同款用球共用球径、色带位置和几何模板。
+  function football(){
+    return remember('football',()=>({
+      ball:new THREE.SphereGeometry(.11,16,12),
+      bands:[.95,Math.PI-1.18].map(a=>new THREE.SphereGeometry(.111,16,3,0,2*Math.PI,a,.23))
+    }));
+  }
+  return {bevel,cushion,loft,tube,crown,frond,spherize,section,fracture,tornPiece,football};
 })();

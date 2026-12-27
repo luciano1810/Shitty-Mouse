@@ -13,6 +13,8 @@
 
 ## 用户补充反馈
 
+[车站闸机](art-review/close-fare-signs.jpg) · [小巷让行](art-review/close-alley.jpg) · [广场雕塑](art-review/close-sails.jpg) · [钢管与砖垛](art-review/close-pipebundle.jpg) · [双面导向牌](art-review/close-waymarker.jpg) · [藤架](art-review/close-trellis.jpg)
+
 [出生点手动门](art-review/manual-home.jpg) · [主人主动开门](art-review/close-landlord.jpg) · [开门和拆墙](ART_REVIEW.html#11) · [站口衔接](art-review/station-apron.jpg) · [裂纹贴合](ART_REVIEW.html#33) · [宣传车](ART_REVIEW.html#30) · [广告比例与文案](art-review/print-size.jpg) · [爆炸误伤](art-review/self-blast.jpg) · [装卸场沙堆和铁锹](art-review/close-yard-sand.jpg) · [书柜与电唱机](art-review/people-books.jpg) · [扫地机避让](art-review/people-gap.jpg)
 
 ## 普通建筑与门窗

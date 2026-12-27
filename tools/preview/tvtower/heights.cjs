@@ -29,7 +29,8 @@ module.exports=({layer,box,cyl,sign})=>{
  }
  box(ink,-53,-.35,0,152,.67,3)
  sign('中央电视塔',0,-5,0,26,5.3,0,'#a53c22')
- sign('216 m',0,221,0,20,5.7,0,'#a53c22')
+ const {tip}=require('./levels.cjs')
+ sign(tip+' m',0,tip+5,0,20,5.7,0,'#a53c22')
  for(let i=0;i<24;i++)box('#9e573a',-36+1.5*i,survey.buildings[0].top,0,.9,.18,.18)
  return survey
 }

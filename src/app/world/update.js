@@ -1,4 +1,4 @@
-function cityFrame(space,entry,passage,landing,journey,stairs){
+function cityFrame(space,entry,passage,landing,journey,stairs,transfer){
   const {bayPassage,updateDoor,followThroughDoor,tryCross}=entry;
   const {followFootway}=passage;
   const {tickLift}=landing;
@@ -9,7 +9,12 @@ function cityFrame(space,entry,passage,landing,journey,stairs){
     if(!dt)return;
     if(rat.stairway)return followFootway(rat.stairway,dt);
     if(!space.current)return;
-    if(space.climb&&!space.climb.gallery)updateClimb(dt);
+    if(space.climb&&!space.climb.gallery){
+      const origin=space.current;
+      updateClimb(dt);
+      // 身后已经呼叫的电梯仍驶向出发层，楼梯不冻结它的厅门。
+      if(origin.plan.lift?.fixedLanding&&space.current===origin&&space.climb&&space.lift)tickLift(dt);
+    }
     else if(space.ride)updateRide(dt);
     else if(space.lift)tickLift(dt);
   }
@@ -48,6 +53,7 @@ function cityFrame(space,entry,passage,landing,journey,stairs){
     TIDE_MARINA.step(dt);
     WANXINLI.step();
     JINGHU.step();
+    transfer.crossHospital();
 
     const {current,view}=space;
     const previewing = Tide.editorPreview && Tide.inspectionCamera;
@@ -60,6 +66,10 @@ function cityFrame(space,entry,passage,landing,journey,stairs){
     if(view.groups.islands)TIDE_ISLES.draw(eye);
     TIDE_MARINA.update(eye);
     WANXINLI.update(eye);
+    TVTOWER.update(eye);
+    POLICE_STATION.update(eye,dt);
+    HOSPITAL.update(eye);
+    MUSEUM.update(eye,dt);
     JINGHU.update(dt,eye);
     // 高空、长焦和全城事件需要更多街区。相同的镜头共用同一套距离，
     // 包括进门时的反打、编辑器取景和正常跟随，避免低机位提交全城交通。
@@ -69,6 +79,7 @@ function cityFrame(space,entry,passage,landing,journey,stairs){
       (panorama||Math.abs(eye.x-628)<360&&Math.abs(eye.z-215)<360);
     // The basement is closed by two separate structural floors. Damage to
     // the lower one opens B1 to B2, without making the street visible.
+    const adjacent=WorldManager.concourse()?.room;
     const insideBay=!!current?.plan.newBay,grade=BuildingDamage.floor('xinwancheng',2);
     const under=insideBay&&eye.y<-.69&&newBayRoads.underground(1,eye.x,eye.z);
     const openFloor=!!grade?.removed;
@@ -104,12 +115,13 @@ function cityFrame(space,entry,passage,landing,journey,stairs){
       }
     }
     view.surface.visible=!enclosed;
-    if(view.groups.bay)view.groups.bay.visible=!enclosed;
+    // B2 只隔绝地上街景。站厅和超市之间有敞开的下行楼梯。
+    if(view.groups.bay)view.groups.bay.visible=!enclosed||insideBay&&current.level===0;
     if(view.groups.newBay?.userData.mall){
       const bay=view.groups.newBay.userData;
       bay.mall.visible=!CITYBREACH.ruined('xinwancheng');
-      if(bay.mall.visible&&view.groups.newBay.visible)
-        bay.detail?.(eye,!!current?.plan.newBay,BuildingDamage.states.has('xinwancheng'),
+      if(view.groups.newBay.visible)
+        bay.detail?.(eye,insideBay||!!adjacent?.plan.newBay||!!(rat.bayTunnel&&space.preview?.plan.newBay),BuildingDamage.states.has('xinwancheng'),
           camera.projectionMatrix.elements[5],undergroundOnly,openFloor);
     }
     if(view.groups.quay)TIDE_MARINA_FERRY.update(dt,eye);
@@ -125,6 +137,7 @@ function cityFrame(space,entry,passage,landing,journey,stairs){
       current.built.update(dt);
       if(space.elevatorRig)space.elevatorRig.update(dt);
     }
+    adjacent?.built.update(dt);
 
     // 窗外沿用同一套街景。新湾城敞廊的两侧要同时保留建筑细节。
     CR3.update(dt,camera.position,street);
@@ -141,7 +154,11 @@ function cityFrame(space,entry,passage,landing,journey,stairs){
     CG3.update(dt,eye);
     profile?.mark('c.water_green');
     CW3.update(dt,camera.position);
-    CITYACT.update(dt,{player:p,indoor});
+    const transferPlan=space.climb?.plan||space.ride?.plan;
+    const lobby=space.preview?.plan.liveInterior||space.preview?.building.jinghu?space.preview.plan:null;
+    CITYACT.update(dt,{player:p,indoor,showStreet:current?.plan.liveInterior&&(!insideBay||current.level===current.building.streetLevel),
+      previewPlan:(transferPlan?.liveInterior||transferPlan?.stadium)&&transferPlan!==current?.plan?transferPlan:adjacent?.plan||lobby,
+      warmPlan:!indoor&&!space.preview?space.staged?.plan:null});
 
     CITYUI.update(dt,street);
     if(profile)profile.since=parent;

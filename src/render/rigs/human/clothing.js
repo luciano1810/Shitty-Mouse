@@ -91,7 +91,20 @@ function fittedHat(head,joint,outfit,kind,color){
     wearPart(outfit,joint,kind==='guardcap'?'serviceCap':kind,color);
     return kind==='cap'?.269:kind==='helmet'?.288:.274;
   }
-  if(kind==='beanie'){
+  if(kind==='surgical'){
+    // 软布帽的收口压住发际，后脑留出系带。
+    addPart(head,loft('y',[[.159,.112,.117,0,.005],[.17,.118,.123,0,.005],
+      [.192,.121,.131,0,.008],[.233,.116,.123,0,.009],[.248,.104,.11],
+      [.258,.08,.083],[.261,.024,.028]],24,.86,(i,x,z,j)=>{
+      const k=.97+.08*Math.sin(j*2.3)-.12*(i===0);
+      return [k,k,k];
+    }),color);
+    addPart(head,loft('y',[[.157,.113,.117,0,.005],[.163,.118,.123,0,.005],
+      [.174,.12,.126,0,.005]],24,.87),shadeHex(color,.83));
+    for(const s of [-1,1])addPart(head,FORM3.tube([new RIG.V3(0,.172,-.127),
+      new RIG.V3(.021*s,.157,-.145),new RIG.V3(.036*s,.116,-.138)],[.011,.009,.006],6),color);
+    top=.261;
+  }else if(kind==='beanie'){
     addPart(head,loft('y',[[.169,.116,.12],[.181,.123,.126],[.204,.121,.125],
       [.23,.113,.12],[.257,.088,.098],[.273,.05,.056],[.277,.015,.022]],22,1,
       (i,x,z,j)=>{const k=(j%2?.83:1.08)-.1*(i===0);return [k,k,k];}),color);

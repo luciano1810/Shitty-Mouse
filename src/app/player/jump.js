@@ -2,21 +2,28 @@
 function canRatJump(){
   return G.running&&!G.over&&!BusRide.active()&&!G.inHole&&!G.fall&&!rat.jetLift&&
     !Capture.active()&&!TIDE_RUNAWAY.active()&&!TIDE_ISLES.locked()&&
-    !G.inBuilding?.riding&&!CITYUI.isPickerOpen();
+    !CITYUI.isPickerOpen()&&Tide.railState()?.mode!=='choose';
 }
 function queryCarSupport(curY, vy, x=rat.x, y=rat.y){
-  if (rat.deck?.roof || TideSewer.active() || BAYRAIL.active()) return null;
+  if (rat.deck?.roof || rat.stairway || G.inBuilding?.riding || TideSewer.active() || BAYRAIL.active()) return null;
   if(BusRide.active()){
-    const {car}=rat.ride,k=car.scale;
+    const {car,seat}=rat.ride,k=car.scale;
     const local=RigidSupport.local(VehicleSupport.road(car),x/TILE,rat.ride.y,y/TILE);
+    if(seat){
+      // 后胯超出坐垫时，污迹仍落在坐垫后缘，跟随原车而不穿到椅子底下。
+      return {car,moving:true,cabin:true,source:'traffic',top:0,lx:seat.x*k,h:BusCabin.seatTop*k,
+        lz:clamp(local.lz,(seat.z-.06)*k,(seat.z+.13)*k)};
+    }
     if(Math.abs(local.lx)>.47*k||Math.abs(local.lz)>2.33*k)return null;
-    return {car,moving:true,source:'traffic',top:0,lx:local.lx,lz:local.lz,h:BusCabin.floor*k};
+    return {car,moving:true,cabin:true,source:'traffic',top:0,lx:local.lx,lz:local.lz,h:BusCabin.floor*k};
   }
   const ground=WorldManager.playerBase();
   let sup=TrafficContact.carSupportAt(x/TILE,y/TILE,ground,curY,vy,rat.ride?.car);
   const ecoSup=TideStreetEcology.supportAt(x/TILE,y/TILE,ground,curY,vy);
   if (ecoSup && (!sup || ecoSup.top > sup.top)) sup = ecoSup;
   if(!G.inBuilding&&!G.floor&&!rat.deck&&!rat.bayTunnel){
+    const park=CONTACT3.parkSupportAt(x/TILE,y/TILE,ground,curY,vy);
+    if(park&&(!sup||park.top>sup.top))sup=park;
     const rubble=CONTACT3.ruins.supportAt(x/TILE,y/TILE,ground,curY,vy);
     if(rubble&&(!sup||rubble.top>sup.top))sup=rubble;
   }

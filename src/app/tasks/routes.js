@@ -56,7 +56,9 @@ const StoryRoutes=(()=>{
     },
     specialEntries(b,street,access){
       const out=[];
-      if(b.newBay){
+      if(b.museum){
+        for(const g of MuseumPlan.gates)out.push({level:0,x:g.x,z:g.z});
+      }else if(b.newBay){
         for(const p of newBayArcades){
           for(const h of p.openings){
             out.push({level:2,x:Math.floor(h.cx-h.nx),z:Math.floor(h.cz-h.nz)});
@@ -164,7 +166,7 @@ const StoryRoutes=(()=>{
     return isCinema(b)||Chapter3CBD.owns(b)||Chapter45MirrorMetro.owns(b)||
       Chapter78PortCape.owns(b)||Chapter910SailFinale.owns(b);
   }
-  // 导播塔、火锅宴和董事会原本就能直接触发。只影响提示顺序的前置地点不设为硬门槛。
+  // 电视塔、火锅宴和董事会原本就能直接触发。只影响提示顺序的前置地点不设为硬门槛。
   function blocked(){
     const c2=Chapter2Arcade,c3=Chapter3CBD,c45=Chapter45MirrorMetro;
     const c78=Chapter78PortCape,c9=Chapter910SailFinale;
@@ -179,7 +181,7 @@ const StoryRoutes=(()=>{
     }else if(c45.stage===1){
       if(c45.possible()<2)return [4,'镜湖文化区可完成的现场已不足两处'];
     }else if(c3.stage>0&&c3.stage<4){
-      if(!c3.towerDone&&!canVisit(c3.SITES.tower))return [3,'中央广播塔总控台已毁或无法抵达'];
+      if(!c3.towerDone&&!canVisit(c3.SITES.tower))return [3,'中央电视塔总控台已毁或无法抵达'];
     }else if(c2.stage>0&&!c2.cinDone&&!cinema()){
       return [2,'所有放映场地均已毁或无法抵达'];
     }

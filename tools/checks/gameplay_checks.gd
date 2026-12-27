@@ -378,6 +378,84 @@ func check_accidents():
 	tick([["inspect","reopened"]])
 	ui.visible=true
 
+func check_tower_map():
+	tick([["start","home"]],5)
+	if halted:
+		return
+	tick([["map"]])
+	var chart=ui.atlas
+	var site=chart.atlas.tvTower
+	var tower=chart.atlas.venues[site.id]
+	var centre=tower.bounds.get_center()
+	var gate=tower.door
+	var target=["waypoint",gate.x,gate.y,site.name,null,null]
+	expect(centre==Vector2(727,196) and gate==Vector2(737.5,195.5),"tower centre and east door")
+	expect(tower.symbol=="tower" and site.name=="中央电视塔","dedicated tower mark")
+	var tower_hit=func(hit):return hit[1].id==site.id
+	for view in [["district",0,5.,false],["street",0,20.,false],["rail",1,12.,false],
+			["bus",2,20.,false],["roof",3,16.,false],["landmarks",3,16.,true]]:
+		chart.set_layer(view[1])
+		tick()
+		chart.indoor=false
+		chart.focus=centre
+		chart.zoom=view[2]
+		chart.details=view[3]
+		await sample("tower_map_"+view[0])
+		var labels=chart.venue_hits.filter(tower_hit)
+		var named=view[1] in [0,1] or view[3]
+		expect(labels.size()==(1 if named else 0),"one visible landmark or unlabelled base on "+view[0])
+		var points=[chart.project(centre),chart.project(gate)]
+		if labels.size()==1:
+			var tag=labels[0][0]
+			points.append(tag.position+Vector2(14,14))
+			points.append(tag.get_center())
+		for point in points:
+			chart.choose(point)
+			expect(commands==[target],"tower picks east entrance on "+view[0]+" "+str(commands))
+			commands.clear()
+		if view[1]==2:
+			expect(chart.bus.names[site.name].size()==2,"both directions serve the tower")
+			for stop in chart.bus.names[site.name]:
+				chart.choose(chart.project(stop.point))
+				expect(chart.bus.platform==stop.id and commands.is_empty(),"independent tower bus platform "+stop.id)
+				chart.focus=centre
+			chart.bus.platform=""
+		if view[0] in ["street","bus"]:
+			var image=root.get_texture().get_image()
+			var draw_centre=ui.ui_origin+chart.project(centre)*ui.factor
+			var span=Vector2(54,40)*ui.factor*chart.ratio
+			var block=image.get_region(Rect2i(Rect2(draw_centre-span*.5,span)))
+			expect(block.save_png(capture.path_join("tower_block_"+view[0]+".png"))==OK,"capture tower block")
+	chart.set_layer(0)
+	chart.zoom=5.
+	chart.focus=Vector2(691,436)
+	await sample("tower_map_venues")
+	for symbol in ["football","music"]:
+		expect(chart.venue_hits.any(func(hit):return hit[1].symbol==symbol),"retain "+symbol+" venue")
+	chart.focus=centre
+	chart.zoom=3.
+	ui.data.hud.storyMap={"spot":[gate.x,gate.y,"中央电视塔东门 · 劫持 12 米大屏"]}
+	await sample("tower_map_task")
+	var hits=chart.venue_hits.filter(tower_hit)
+	expect(hits.size()==1 and hits[0][0].position.y>chart.project(centre).y,"tag below active mission")
+	chart.zoom=12.
+	chart.choose(chart.project(centre))
+	tick()
+	await sample("tower_map_pin")
+	var pin=info.city.waypoint
+	expect(pin and Vector2(pin.x,pin.y)==gate and pin.name==site.name,"native waypoint for tower")
+	tick([["waypoint",null]])
+	var city=info.city.duplicate()
+	city.ruins=[site.id]
+	chart.receive(city,info.hud)
+	await sample("tower_map_ruins")
+	chart.choose(chart.project(centre))
+	expect(not chart.venue_hits.any(tower_hit) and commands!=[target],"no marker or navigation to lost tower")
+	city.ruins=[]
+	chart.receive(city,info.hud)
+	await sample("tower_map_restored")
+	expect(chart.venue_hits.any(tower_hit),"restore tower after clearing ruins")
+
 func run_checks():
 	var args=OS.get_cmdline_user_args()
 	if args.size() and not args[0].begins_with("--") and DisplayServer.get_name()!="headless":
@@ -452,6 +530,10 @@ func run_checks():
 					await save_frame(label,3)
 		await finish_checks(info.check.count)
 		return
+	if args.has("--tower-map"):
+		await check_tower_map()
+		await finish_checks(0)
+		return
 	if args.has("--jinghu"):
 		frame_time=.033
 		tick([["start","home"]],5)
@@ -461,7 +543,7 @@ func run_checks():
 		await sample("jinghu_map")
 		tick([["map"]])
 		overlay.visible=false
-		for i in 340:
+		for i in 840:
 			tick([["inspect","jinghu"]])
 			if halted:
 				return
@@ -474,6 +556,79 @@ func run_checks():
 				await process_frame
 		expect(info.check.finished and info.mode=="play","complete Jinghu visits")
 		outcome("Jinghu venues")
+		await finish_checks(info.check.count)
+		return
+	if args.has("--police"):
+		frame_time=.033
+		tick([["start","home"]],5)
+		if halted:
+			return
+		tick([["map"]])
+		var chart=ui.atlas
+		var site=chart.atlas.policeStation
+		var station=chart.atlas.venues[site.id]
+		expect(station.symbol=="police" and station.door==Vector2(512,740.5),"shield and south gate")
+		chart.set_layer(0)
+		tick()
+		chart.focus=station.bounds.get_center()
+		chart.zoom=10.
+		await sample("police_map")
+		chart.choose(chart.project(chart.focus))
+		expect(commands==[["waypoint",512.,740.5,site.name,null,null]],"police station waypoint "+str(commands))
+		commands.clear()
+		tick([["map"]])
+		overlay.visible=false
+		for i in 4200:
+			tick([["inspect","police"]])
+			if halted:
+				return
+			if info.check.finished:
+				break
+			if info.check.shot:
+				print("[POLICE] ",info.check.shot)
+				await save_frame("police_"+info.check.shot,5)
+			elif i%10==0:
+				await process_frame
+		expect(info.check.finished and info.mode=="play","complete police station visit")
+		await finish_checks(info.check.count)
+		return
+	if args.has("--tvtower"):
+		frame_time=.033
+		tick([["start","home"]],5)
+		overlay.visible=false
+		var props = {}
+		var gaps = 0
+		var checked_frames = 0
+		var survey = true
+		for i in 2300:
+			tick([["inspect","tvtower"]])
+			if halted:
+				return
+			if survey and info.has("physics"):
+				for row in info.physics.get("cargoViews",[]):
+					if row[3] > 4.0 and row[1] == "carton":
+						props[int(row[0])] = true
+				if not props.is_empty():
+					checked_frames += 1
+					for id in props:
+						var preview = world.cargo_views.get(id)
+						var live = world.bodies.get(id)
+						if (preview != null) == (live != null) or not (preview if preview else live).visible:
+							gaps += 1
+				if info.check.shot == "panorama":
+					survey = false
+			if info.check.finished:
+				break
+			if info.check.shot:
+				print("[TVTOWER] ",info.check.shot," @ ",info.time)
+				overlay.visible=info.check.shot.begins_with("play_")
+				await save_frame(info.check.shot,5)
+				overlay.visible=false
+			elif i%15==0:
+				await process_frame
+		print("[TVTOWER] tracked ",props.size()," parcels for ",checked_frames," frames, missing or duplicated ",gaps)
+		expect(checked_frames>400 and props.size()>=4 and gaps==0,"one visible model per parcel throughout tower traversal")
+		expect(info.check.finished and info.mode=="over","complete the television tower route and settle the fall")
 		await finish_checks(info.check.count)
 		return
 	if args.has("--wanxinli"):
@@ -524,6 +679,7 @@ func run_checks():
 		ui.atlas.zoom=11.
 		ui.atlas.focus=Vector2(617,219)
 		await sample("newbay_map")
+		ui.atlas.set_layer(1)
 		ui.atlas.zoom=18.
 		await sample("newbay_detail")
 		var atlas=ui.atlas
@@ -546,11 +702,11 @@ func run_checks():
 		if capture:
 			tick([["inspect","bayHallView"]],18)
 			await sample("newbay_hall")
-			for view in ["lift","platform"]:
+			for view in ["lift","platform","towardMall","officeBefore","officeAfter","towardHall","fare"]:
 				tick([["inspect","bayHallView",view]],18)
 				await sample("newbay_"+view)
 			overlay.visible=false
-			for view in ["insideNorth","rear","atriumSteps","southWall","marketLobby","marketSteps","stairsDown","stairsUp","centralTurn","upperDoor","officeStair","officeEdge","lounge","reading","lineBoard","bench","produce","books","lobby","shops","gallery","studio","dining","kitchen","office","dispatch","aerial","forecourt","entryNorth","entrySouth","market","basementSide","front","angle","atrium","parking","liftLobby","basement","north","exterior","city","south","westRamp","eastRamp","northRamp","southRamp","tunnel","bend","exit","railRedOut","railRedIn","railBlueOut","railBlueIn","board"]:
+			for view in ["insideNorth","rear","atriumSteps","southWall","southTea","marketLobby","marketSteps","stairsDown","stairsUp","centralTurn","upperDoor","officeStair","officeEdge","lounge","reading","lineBoard","bench","produce","books","lobby","shops","gallery","studio","dining","kitchen","office","dispatch","aerial","forecourt","entryNorth","entrySouth","market","basementSide","front","angle","atrium","parking","liftLobby","basement","north","exterior","city","south","westRamp","eastRamp","northRamp","southRamp","tunnel","bend","exit","railRedOut","railRedIn","railBlueOut","railBlueIn","board","northGarden","southWalk","eastWalk","busWalk","restaurant","cafe","garden","sculpture","foyer","copyBay"]:
 				tick([["inspect","bayOverview",view]],12)
 				await sample("newbay_"+view)
 		tick([["inspect","bayDamage"]],65)

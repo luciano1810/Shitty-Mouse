@@ -38,69 +38,43 @@ function stairMotion({shape,local,point},world){
     if(u<=0 && du<0)exit(a,0);
     else if(!s.mall && u>=s.run && du>0)exit(a,1);
   }
-  function move(dt,input){
+  function move(dt){
     if(G.inBuilding || rat.deck)return false;
-    const a=rat.stairway;
-    if(a){
-      const {s}=a;
-      if(s.o.broken){
-        rat.stairway=null;
-        rat.jumpY=a.y;rat.jumpVy=0;
-        return false;
-      }
-      const k=(input.run?3.3:2.28)*CFG.stairSpeedScale;
-      const grade=a.u<s.run?s.rise/s.run:0;
-      const du=(s.mall?input.x:input.y)*k/Math.hypot(1,grade);
-      const dv=(s.mall?input.y:input.x)*k;
-      rat.vx=(s.mall?du:dv)*TILE;rat.vy=(s.mall?dv:du)*TILE;rat.dashT=0;
-      const n=Math.max(1,Math.ceil(Math.hypot(du,dv)*dt/.048));
-      for(let i=0;i<n && rat.stairway;i++)advance(a,du*dt/n,dv*dt/n);
-      return true;
-    }
     const dx=rat.vx*dt/TILE,dz=rat.vy*dt/TILE;
     const body=world.body();
-    for(const s of routes){
-      if(s.mall && G.floor || s.o.broken)continue;
-      const {u,v}=local(s,rat.x/TILE,rat.y/TILE);
-      const du=s.mall?dx:dz,dir=G.floor?-1:1;
-      const distance=G.floor?u-s.run:-u;
-      if(distance<-.005 || distance>Math.max(0,dir*du)+body.reach+.03 ||
-         Math.abs(v)>s.side-body.waist)continue;
-      if(dir*du<=0){
-        // 刚离开梯脚时后脚仍在第一级，不能让立板将角色朝外弹开。
-        world.move(rat,dx*TILE,dz*TILE,11,s.o);
-        return true;
-      }
-      const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.045));
-      for(let i=0;i<n;i++){
-        const oldX=rat.x,oldZ=rat.y;
-        // 只在踏步正前方略过这一段的立板。浴缸、货架和其余障碍照常阻挡。
-        world.move(rat,dx*TILE/n,dz*TILE/n,11,s.o);
-        const next=local(s,rat.x/TILE,rat.y/TILE);
-        if(Math.abs(next.v)>s.side-body.waist){
-          rat.x=oldX;rat.y=oldZ;break;
-        }
-        if(dir>0?next.u>=0:next.u<=s.run){
-          const a=rat.stairway={s,...next,y:G.floor?FLOOR1_Y:0,from:G.floor,
-            cats:world.cats()};
-          advance(a,0,0);rat.dashT=0;
-          break;
-        }
-      }
-      return true;
+    let s=rat.stairway?.s;
+    if(s?.o.broken){
+      rat.jumpY=(rat.jumpY||0)+rat.stairway.y;rat.jumpVy=0;
+      rat.stairway=null;
+      return false;
     }
-    return false;
-  }
-  function view(x,z){
-    if(rat.stairway)return rat.stairway;
-    if(G.inBuilding || rat.deck || world.railActive())return null;
-    for(const s of routes){
-      if(s.o.broken || s.mall && G.floor)continue;
-      const {u,v}=local(s,x,z),gap=G.floor?u-s.run:-u;
-      // 只在正对入口的地面上过渡。人在木梯下面走动时继续用净空镜头。
-      if(gap>=0 && gap<1.2 && Math.abs(v)<s.side+.15)return {s,u,v,gap};
+    const dir=G.floor?-1:1;
+    if(!s){
+      s=routes.find(f=>{
+        if(f.mall && G.floor || f.o.broken)return false;
+        const {u,v}=local(f,rat.x/TILE,rat.y/TILE);
+        const distance=G.floor?u-f.run:-u,du=f.mall?dx:dz;
+        return distance>=-.005 && distance<=Math.max(0,dir*du)+body.reach+.03 &&
+          Math.abs(v)<=f.side-body.waist;
+      });
+      if(!s)return false;
     }
-    return null;
+    const entering=!rat.stairway && dir*(s.mall?dx:dz)>0;
+    return walkSurface(dx,dz,(du,dv)=>{
+      if(rat.stairway)return advance(rat.stairway,s.mall?du:dv,s.mall?dv:du);
+      const oldX=rat.x,oldZ=rat.y;
+      world.move(rat,du*TILE,dv*TILE,11,s.o);
+      if(!entering)return;
+      const next=local(s,rat.x/TILE,rat.y/TILE);
+      if(Math.abs(next.v)>s.side-body.waist){
+        rat.x=oldX;rat.y=oldZ;
+        return false;
+      }
+      if(dir>0?next.u>=0:next.u<=s.run){
+        const a=rat.stairway={s,...next,y:G.floor?FLOOR1_Y:0,from:G.floor,cats:world.cats()};
+        advance(a,0,0);
+      }
+    });
   }
   function pitch(yaw){
     const {s,u}=rat.stairway;
@@ -114,5 +88,5 @@ function stairMotion({shape,local,point},world){
     p.x=q.x;p.z=q.z;
     p.y=Math.max(p.y,Math.ceil(q.y*s.steps/s.rise-.00001)*s.rise/s.steps+r+.009);
   }
-  return {bind,move,hint,view,pitch,tail};
+  return {bind,move,hint,pitch,tail};
 }

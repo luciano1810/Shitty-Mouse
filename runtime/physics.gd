@@ -10,6 +10,7 @@ var terrain = StaticBody3D.new()
 var structure = StaticBody3D.new()
 var fx = FX.new()
 var bodies: Dictionary = {}
+var cargo_views: Dictionary = {}
 var shapes: Dictionary = {}
 var phys_mats: Dictionary = {}
 var box_pool: Array = []
@@ -72,6 +73,10 @@ func _recycle_shape(node: CollisionShape3D) -> void:
 	node.queue_free()
 
 func _reset_graph() -> void:
+	for node in cargo_views.values():
+		node.visible = false
+		node.queue_free()
+	cargo_views.clear()
 	for o in bodies.values():
 		o.queue_free()
 	for shape in shapes.values():
@@ -349,6 +354,31 @@ var particle_quality = -1
 var pending_effects: Array = []
 var pending_pushes: Array = []
 
+# Use the physical model and its last transform even across the floor boundary.
+# The preview has no collider. A live body always owns the one visible copy.
+func _sync_cargo_views(rows: Array, live: Dictionary) -> void:
+	var seen = {}
+	for a in rows:
+		var id = int(a[0])
+		if live.has(id):
+			continue
+		var node: Node3D = cargo_views.get(id)
+		if not node:
+			node = Node3D.new()
+			forms.construct(node,a[1],Vector3(a[5],a[6],a[7]))
+			cargo_views[id] = node
+			add_child(node)
+		node.position = Vector3(a[2],a[3],a[4])
+		node.quaternion = Quaternion(a[8],a[9],a[10],a[11]).normalized()
+		if a[12] and node.has_node("Liquid"):
+			node.get_node("Liquid").visible = false
+		seen[id] = true
+	for id in cargo_views.keys():
+		if not seen.has(id):
+			cargo_views[id].visible = false
+			cargo_views[id].queue_free()
+			cargo_views.erase(id)
+
 func sync(data: Dictionary, level: int, dt: float) -> void:
 	if scope != data.scope or serial != data.serial:
 		_reset_graph()
@@ -405,8 +435,11 @@ func sync(data: Dictionary, level: int, dt: float) -> void:
 			var wind_force = Vector3(data.wind[0],0,data.wind[1])
 			if wind_force.length_squared() > 36.:
 				body.apply_central_force(wind_force*.003)
+	if data.has("cargoViews") or not cargo_views.is_empty():
+		_sync_cargo_views(data.get("cargoViews",[]),keep)
 	for key in bodies.keys():
 		if not keep.has(key):
+			bodies[key].visible = false
 			bodies[key].queue_free()
 			bodies.erase(key)
 	broken_count += data.removed.size()

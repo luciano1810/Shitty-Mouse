@@ -17,10 +17,16 @@ function visibleSpeech(camera){
   const bubbles=[];
   const {x:cx,z:cz}=camera.position;
   const floor=G.inBuilding?CITYGAME.floorBaseY():G.floor?FLOOR1_Y:null;
-  function add(txt,x,y,z,dist,maxR,life,loud,margin){
+  function add(txt,x,y,z,dist,maxR,life,loud,margin,seat){
     const alpha=Math.min(1,life/.38)*clamp((maxR-dist)/6,0,1);
     if(alpha<=.04)return;
-    const point=ScreenProjection.point(camera,x,y,z,margin);
+    let point=ScreenProjection.point(camera,x,y,z,margin);
+    // 车内低机位常看不到头顶。画外的车内喊话标明身份，乘客和司机各留一行。
+    if(!point&&seat){
+      const driver=seat===BusCabin.driver;
+      txt=(driver?'司机':'乘客')+' · '+txt;
+      point={sx:innerWidth*.5,sy:innerHeight*(driver?.29:.39)};
+    }
     if(!point)return;
     bubbles.push({txt,sx:point.sx,sy:point.sy,dist:+dist.toFixed(1),alpha:+alpha.toFixed(2),loud});
   }
@@ -36,11 +42,12 @@ function visibleSpeech(camera){
       if(d>maxR||(!loud&&d>9&&!lineOfSight(rat.x,rat.y,n.x,n.y)))continue;
       const base=n.deckY??n.vehicleSeat?.y??floor??streetGround(n.x,n.y);
       const y=base+1.88*(n.look?.scale||1)-(n.seatMix||0)*.34+.18;
-      add(txt,x,y,z,d,maxR,life,loud,1.08);
+      add(txt,x,y,z,d,maxR,life,loud,1.08,n.vehicleSeat?.vehicle?.bus&&n.vehicleSeat.seat);
     }
   }
   speak(G.npcs);
   speak(G.owners);
+  if(BusRide.active())speak(rat.ride.car.bus.passengers);
   if(BAYRAIL.active())speak(BAYRAIL.actors().people);
   const van=Chapter2Arcade.vanBubble();
   if(van)add(van.txt,van.x,van.y,van.z,Math.hypot(van.x-cx,van.z-cz),van.maxR,1,true,1.15);

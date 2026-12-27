@@ -14,6 +14,7 @@ const NpcSafety=(()=>{
   }
   // 跨层通路和载具使用角色当前承载面。普通步行沿目的地地形取样。
   function heightAt(n,x=n.x,y=n.y,floor=n.floor){
+    if(n.post?.type==='patient')return WorldManager.groundAt(x,y,floor)+HospitalCare.height(n.post);
     return n.deckY??n.deck?.y??WorldManager.groundAt(x,y,floor);
   }
   function location(n){

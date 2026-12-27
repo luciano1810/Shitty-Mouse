@@ -662,25 +662,67 @@ function streetModels(kit,CONTACT3,registerOverhang){
     }
   };
 
-  /* 立式霓虹招牌（2x1 左右） */
+  // 旧城双柱灯箱。风摆牌和可抛出的原件共用一套骨架，保留原有的接触包络。
+  let marker;
+  function markerModel(){
+    if(marker)return marker;
+    const navy=0x233e4f,edge=0x47626b,silver=0xa3aeaa,brass=0xc48643;
+    const panels=[0xe36d6a,0x50ba9c,0xeeb35a];
+    const model=StoryProps.fixture(({box,rod,part,lod})=>{
+      const steel=(x,y,z,w,h,d,c=navy)=>box(c,x,y,z,w,h,d,'metal');
+      for(const s of [-1,1]){
+        const x=s*.32;
+        steel(x,1.15,0,.09,2.30,.09);
+        steel(x,.036,0,.159,.072,.179,edge);
+        if(lod===2)continue;
+        steel(x,.105,0,.116,.098,.116);
+        steel(x,.156,0,.115,.014,.115,brass);
+        for(const face of [-1,1]){
+          steel(x, .956,face*.046,.022,1.56,.005,edge);
+          steel(x,1.675,face*.051,.11,.057,.021,silver);
+          if(lod)continue;
+          for(const side of [-1,1])
+            part(RIG.cylG(.009,.009,.009,6),silver,x+side*.056,.075,face*.064,'metal');
+        }
+      }
+      steel(0,2.2,0,.84,1.02,.105);
+      steel(0,2.687,0,.855,.047,.156,edge);
+      steel(0,1.706,0,.844,.035,.137,edge);
+      if(!lod){
+        steel(0,2.657,0,.818,.009,.153,brass);
+        for(const s of [-1,1]){
+          steel(s*.396,2.198,0,.022,.94,.139,edge);
+          steel(s*.375,2.198,0,.008,.94,.116,navy);
+        }
+      }
+      for(const side of [-1,1])for(let i=0;i<3;i++){
+        const y=1.88+i*.30;
+        if(lod<2)steel(0,y,side*.06,.755,.277,.022,0x172933);
+        box(panels[i],0,y,side*.078,.716,.247,.036,'gloss');
+        if(lod)continue;
+        for(const a of [-1,1]){
+          part(RIG.cylG(.009,.009,.006,8),silver,a*.365,y,side*.074,'metal',PI/2);
+          steel(a*.372,y,side*.067,.014,.104,.009,edge);
+        }
+      }
+    },.97);
+    const boxes=[[-.32,1.15,0,.09,2.3,.09],[.32,1.15,0,.09,2.3,.09],[0,2.2,0,.84,1.02,.1]];
+    for(const f of [-1,1])for(let i=0;i<3;i++)boxes.push([0,1.88+i*.30,.075*f,.64,.24,.03]);
+    boxes.push([0,2.68,0,.50,.06,.06]);
+    for(const {geometry:g} of model.geometry.lods)g.__keep=g.__shared=true;
+    return marker={name:'oldtown:marker',geometry:model.geometry,material:model.material,
+      boxes,castShadow:false,receiveShadow:true};
+  }
   STREET.sign = function(K){
-    K.shadow(K.w - 0.20, K.h - 0.20);
-    const L = K.L - 0.16, H = 2.30;
-    for (const s of [-1, 1]){
-      K.lbox(0.09, 0.09, H, C.metalD, s * (L / 2 - 0.10), 0, H / 2, { fin: 'metal' });
-    }
-    K.lbox(L, 0.10, 1.02, C.metalD, 0, 0, H - 0.10, { fin: 'metal' });
-    const panels = [C.neonPink, C.neonTeal, C.warm];
-    for (let i = 0; i < 3; i++){
-      const y = H - 0.42 + i * 0.30;
-      K.lbox(L - 0.20, 0.03, 0.24, panels[i], 0, 0.075, y, { fin: 'emit' });
-      K.lbox(L - 0.20, 0.03, 0.24, panels[i], 0, -0.075, y, { fin: 'emit' });
-    }
-    K.lbox(L - 0.34, 0.06, 0.06, C.white, 0, 0, H + 0.38, { fin: 'gloss' });
-    K.glow(0, H - 0.10, 0, C.neonPink);
-    K.pool(0, 0, 1.6, 0xff5f7a);
-    K.spill(0, -0.20, L * 0.92, 2.2, C.neonPink);
+    K.shadow(K.w-.20,K.h-.20);
+    const source=markerModel(),L=K.L-.16;
+    K.lmodel(source,0,0,0,L/.84,1,1);
+    K.glow(0,2.2,0,C.neonPink);
+    K.pool(0,0,1.6,0xff5f7a);
+    K.spill(0,-.20,L*.92,2.2,C.neonPink);
+    return source;
   };
+  STREET.sign.template=markerModel;
 
   STREET.__fallback = function(K){
     const w = K.w - 0.10, d = K.h - 0.10;

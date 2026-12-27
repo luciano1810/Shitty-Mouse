@@ -1,11 +1,12 @@
-// 所有场次只读城市日历。RoomShifts 持有场内球员，市民系统负责进出、
-// 寻路、避让和受惊。街面看见的同一班球员只更新步幅，不参与街面的交互。
+// 城市日历决定场次，CityTime.elapsed 决定场上进度。RoomShifts 持有场内球员，市民系统负责进出、
+// 寻路、避让和受惊。场外镜头复用楼层预览的原班市民，与街面名单隔离。
 const JinghuMatch=(()=>{
+  const {halfWidth,benchZ}=JinghuForm;
   const radius=.11,formation=[[-20.35,0],[-10.5,.17],[-4.1,-8.3],[-3.8,8.62],[-.49,.09]];
-  let players=[],ball=null,round=-1,lastSeen=-1,clock=0,touches=0,home=0,away=0;
+  let players=[],ball=null,round=-1,clock=0,touches=0,home=0,away=0;
   let restart=null,wait=0,cooldown=0,spares=0,playing=false,training=false;
   // 以开局为第 0 天。每七天两次下午场、一次晚场、三次单队训练和一个休整日。
-  function schedule(minute=CityTime.minute(),day=CityTime.days){
+  function calendar(minute,day){
     const index=day%7;
     const kind=index===6?'rest':index===0||index===3||index===5?'match':'training';
     const start=kind==='rest'?0:kind==='training'?510:index===3?1140:870;
@@ -14,7 +15,58 @@ const JinghuMatch=(()=>{
     const phase=minute<from||minute>=to?'empty':minute<start?'warmup':
       minute>=end?'depart':kind==='training'?'training':minute<start+45?'first':
       minute<start+60?'half':'second';
-    return {phase,kind,start,end,from,to,day};
+    return {phase,kind,start,end,from,to,day,minute};
+  }
+  // 以开球为零点，双向映射排班分钟和游戏实际运行秒数。人工调时时反查一次，
+  // 其余时间只读同一个开球时间戳，楼层卸载、低帧率和外景都不会暂停或重开。
+  function project(t,src,dst){
+    let i=1;
+    while(i<src.length-1&&t>src[i])i++;
+    return dst[i-1]+(t-src[i-1])*(dst[i]-dst[i-1])/(src[i]-src[i-1]);
+  }
+  function fixtureTime(s,seconds){
+    const warm=Math.max(30,30*seconds),half=Math.max(70,45*seconds);
+    const pause=Math.max(14,15*seconds),end=2*half+pause,clear=end+Math.max(25,15*seconds);
+    // 两端继续采用城市速度，让检票、餐饮等岗位保留开赛前和散场后的准备时间。
+    const slots=[s.from-1,s.from,s.start,s.start+45,s.start+60,s.end,s.to,s.to+1];
+    const spans=[-warm-seconds,-warm,0,half,half+pause,end,clear,clear+seconds];
+    return {day:s.day,clear,at:m=>project(m,slots,spans),minute:t=>project(t,spans,slots)};
+  }
+  let fixture=null,sample=null,previous=null;
+  function schedule(minute,day=CityTime.days){
+    if(minute!=null)return calendar(minute,day);
+    const {elapsed:now,revision,secondsPerMinute:rate}=CityTime,seconds=rate||1;
+    const seek=sample?.revision!==revision,changed=sample?.rate!==rate;
+    if(!seek&&!changed&&sample.now===now)return sample.value;
+    let value=calendar(CityTime.minute(),day);
+    // 调时立即切换至指定时分的日程。自然过午夜保留原比赛日，次晨冲突的训练让场。
+    if(seek||fixture&&(day>fixture.day+1||changed&&now<fixture.kickoff))fixture=null;
+    if(!fixture&&rate&&!seek&&day>0&&(!sample||sample.day<day)){
+      // 长时间不渲染球场，首次回访时上一天仍可能在比赛。
+      const yesterday=calendar(0,day-1);
+      if(yesterday.kind==='match'){
+        const f=fixtureTime(yesterday,seconds),t=(1440+CityTime.hour*60-yesterday.start)*seconds;
+        if(t<f.clear)fixture={...f,kickoff:now-t};
+      }
+    }
+    if(fixture&&day>fixture.day&&now-fixture.kickoff>=fixture.clear)fixture=null;
+    if(!fixture&&value.kind==='match'&&(rate||value.phase!=='empty')){
+      const f=fixtureTime(value,seconds),m=CityTime.hour*60;
+      // 自然开局锚定开球时刻。手动调时则反查完整曲线，包括到馆、更衣和赛前热身。
+      const t=(!rate||seek&&(sample||m>=value.from-30))?f.at(m):(m-value.start)*seconds;
+      fixture={...f,kickoff:now-t};
+    }
+    if(fixture){
+      const m=Math.floor(fixture.minute(now-fixture.kickoff)+1e-7);
+      value=calendar(m,fixture.day);
+    }
+    sample={now,revision,rate,day,value};
+    return value;
+  }
+  // RoomShifts 查询当前民用分钟是否在班次内，将同一场次的窗口平移到该分钟。
+  function shift(s,minute,from,to){
+    const offset=minute-s.minute;
+    return [from+offset,to+offset];
   }
   const rotate=(dx,dz,a)=>{
     const c=Math.cos(a),s=Math.sin(a);
@@ -38,14 +90,13 @@ const JinghuMatch=(()=>{
     if(players.length)return;
     for(let id=0;id<10;id++){
       const role=id%5,team=id<5?0:1;
-      // 门将先到、最后离开。两队分用楼梯和电梯，同一门口错开两分钟。
-      const week=Array.from({length:7},(_,day)=>{
-        const s=schedule(0,day);
+      // 门将先到、最后离开。两队从各自更衣室上场，同一门口错开两分钟。
+      const hours=minute=>{
+        const s=schedule();
         if(s.kind==='rest'||s.kind==='training'&&team)return [0,0];
-        return [s.from+2*role+team,s.end+2*(5-role)+team+1];
-      });
-      const hours=(minute,day)=>week[day%7];
-      players.push({id,team,dir:team?-1:1,role,hours,seed:npcHash32('jinghu-jersey-'+id)});
+        return shift(s,minute,s.from+2*role+team,s.end+2*(5-role)+team+1);
+      };
+      players.push({id,team,dir:team?-1:1,role,hours,seed:npcHash32('jinghu-player-'+id)});
     }
   }
   function drill(r){
@@ -54,7 +105,7 @@ const JinghuMatch=(()=>{
   }
   function huddle(p){
     const a=(p.role-2)*.54;
-    return [(p.team?9.93:-9.93)+Math.sin(a)*2.32,14.54-1.46*Math.cos(a)];
+    return [(p.team?9.93:-9.93)+Math.sin(a)*2.32,halfWidth-.23-1.46*Math.cos(a)];
   }
   function kickoff(p){
     const [x,z]=formation[p.role];
@@ -63,60 +114,78 @@ const JinghuMatch=(()=>{
   function warmup(p){
     return [-p.dir*(4.6+p.role*3.2),10.4*Math.sin(clock*.38+p.id*1.69)];
   }
+  // 开球前留足回位时间。中场后段先易边，球员从休息点实际跑向另一端。
+  const changeEnds=s=>s.phase==='half'&&s.minute>=s.start+52;
+  const direction=(p,s)=>(p.team?-1:1)*(s.phase==='second'||changeEnds(s)?-1:1);
   function station(p,s){
+    if(changeEnds(s)||s.phase==='warmup'&&s.kind==='match'&&s.minute>=s.start-8)return kickoff(p);
     if(s.phase==='half'||s.phase==='depart')return huddle(p);
     if(s.phase==='warmup')return warmup(p);
     if(s.phase==='training')return drill(p.role);
     return kickoff(p);
   }
-  function enter(plan,random,person){
+  // 球衣、外观和门将顺序由球场名单决定。各楼层的出勤窗口错开，换层后按城市时钟恢复。
+  function playerAt(person,p,[x,z]){
+    return uniform(person('jogger',{x:x-.5,y:z-.5},()=>p.seed/4294967296),p);
+  }
+  function backstage(plan,person){
+    roster();
+    const {squadDoor,squadFlight}=JinghuForm,lobby=plan.level===1;
+    const site=([x,z])=>({x:x*TILE,y:z*TILE});
+    for(const p of players){
+      const {team,role}=p,room=plan.teamRooms?.[team];
+      const locker=lobby?[squadDoor.x,squadDoor.z-1.14]:[588.55+role*1.06,team?457.37:432.62];
+      const n=playerAt(person,p,locker);
+      n.post={type:'queue',...site(locker),ang:team?Math.PI/2:-Math.PI/2,clock:0,duration:8};
+      const street=site(lobby?[squadDoor.x,squadDoor.z-.46]:squadFlight.door);
+      const pitch=site(lobby?squadFlight.entry:room.exit);
+      const inbound={...pitch,arrival:street},outbound={...street,arrival:pitch};
+      n.dutyHours=minute=>{
+        const s=schedule(),inward=s.minute<s.end;
+        n.shiftDoor=inward?inbound:outbound;
+        if(s.kind==='rest'||s.kind==='training'&&team)return [0,0];
+        const first=s.from+2*role+team,last=s.end+2*(5-role)+team+1;
+        const door=inward?first-30:last+30;
+        if(lobby)return shift(s,minute,door,door+1);
+        return inward?shift(s,minute,door+2,first-1):shift(s,minute,last+1,door-1);
+      };
+    }
+  }
+  function enter(plan,person){
     const s=schedule();
     roster();
     for(const p of players){
-      p.dir=(p.team?-1:1)*(s.phase==='second'?-1:1);
-      const seen=p.actor&&p.present&&round===s.day;
-      const [x,z]=seen?[p.actor.x/TILE,p.actor.y/TILE]:JinghuForm.world(...station(p,s));
-      if(!p.actor)p.seed=Math.floor(random()*4294967296);
-      const n=p.actor=uniform(person('jogger',{x:x-.5,y:z-.5},()=>p.seed/4294967296),p);
+      p.dir=direction(p,s);
+      const n=p.actor=playerAt(person,p,JinghuForm.world(...station(p,s)));
       n.def={...n.def,speed:(p.role?4.32:4.68)*TILE};
       n.dutyHours=p.hours;
-      n.shiftDoor=(p.team?plan.elevator:plan.stairs).approach;
+      const [dx,dz]=JinghuForm.teamFlights[p.team].door;
+      const door={x:dx*TILE,y:dz*TILE},gap=p.gap=p.team?4.25:-4.25;
+      const at=(u,v)=>{
+        const [x,z]=JinghuForm.world(u,v);
+        return {x:x*TILE,y:z*TILE};
+      };
+      n.shiftDoor={...door,index:0,pace:1.9*TILE,points:[at(-21.41,gap),at(-23.52,gap),door]};
       n.post=p.job={type:'play',group:plan.buildingId,x:n.x,y:n.y,ang:n.ang,clock:0,duration:6,
         points:[{x:n.x,y:n.y,wait:0}],index:0,pace:3.5*TILE};
     }
   }
-  function gate(p){
-    const [x,,u,v]=p.team?JinghuForm.lift:JinghuForm.stairs;
-    return JinghuForm.local((x+u)/2,v+.5);
-  }
-  function activate(s,inside,initial){
+  function activate(s,people){
     for(const p of players){
-      p.dir=(p.team?-1:1)*(s.phase==='second'?-1:1);
-      const due=RoomShifts.during(p.hours);
-      p.ready=p.leaving=p.inShot=false;
-      if(inside){
-        p.present=!!p.job&&G.npcs.includes(p.actor);
-        // 若门口一时拥挤，排班系统的候补点也设在交通核旁。
-        if(!p.present&&p.job){
-          const door=p.actor.shiftDoor;
-          p.actor.cityHome={x:door.x/TILE+.43+p.role*.31,y:door.y/TILE-.48};
-        }
-      }else{
-        // 市民不在当前活动层时只维护场上的可视位置，绝不改写街面名单。
-        if(p.actor&&G.npcs.includes(p.actor)){p.present=false;continue;}
-        if(!due&&(initial||!p.present)){p.present=false;continue;}
-        if(due&&!p.present){
-          const [u,v]=initial?station(p,s):gate(p),[x,z]=JinghuForm.world(u,v);
-          if(!p.actor)p.actor=uniform(spawnNPC('jogger',x-.5,z-.5,{seed:p.seed}),p);
-          else if(RoomShifts.onDuty(p.actor)){p.actor.x=x*TILE;p.actor.y=z*TILE;}
-          p.present=true;
-        }
-        p.leaving=!due;
-      }
-      if(!p.present)continue;
+      p.dir=direction(p,s);
+      p.present=!!p.job&&people.includes(p.actor);
+      p.ready=false;
       const n=p.actor;
+      if(!p.present){
+        if(n){
+          // 唤醒时五个人的候场位也要满足日常排班的净距，避免被改派到场外空格。
+          const [x,z]=JinghuForm.world(-22.52+p.role*.94,p.gap);
+          n.cityHome={x:x-.5,y:z-.5};
+        }
+        continue;
+      }
       [p.u,p.v]=JinghuForm.local(n.x/TILE,n.y/TILE);
-      p.ready=RoomShifts.onDuty(n)&&(!n.shiftExit||p.leaving);
+      p.ready=RoomShifts.onDuty(n)&&!n.shiftExit;
     }
   }
   function release(){
@@ -129,7 +198,8 @@ const JinghuMatch=(()=>{
   }
   function reset(){
     release();
-    players=[];ball=restart=null;round=lastSeen=-1;playing=training=false;
+    players=[];ball=restart=null;round=-1;playing=training=false;
+    fixture=sample=previous=null;
     clock=touches=home=away=wait=cooldown=spares=0;
   }
   // Jolt 的静止体和运动体半径分别为 12/16 米。交接留足余量，
@@ -183,12 +253,12 @@ const JinghuMatch=(()=>{
           if(scorer)scorer.actor.bubble={txt:'进了！',life:1.5,max:1.5};
         }
       }else{restart={u:Math.sign(u)*19.5,v:clamp(v,-6,6)};wait=.66;}
-    }else if(Math.abs(v)>14+radius){
-      restart={u,v:Math.sign(v)*13.72};wait=.48;
+    }else if(Math.abs(v)>halfWidth+radius){
+      restart={u,v:Math.sign(v)*(halfWidth-.28)};wait=.48;
     }
     if(!restart)return;
     release();ball.du=ball.dv=ball.dy=0;
-    ball.u=clamp(u,-22.73,22.73);ball.v=clamp(v,-14.47,14.47);
+    ball.u=clamp(u,-22.73,22.73);ball.v=clamp(v,-halfWidth-.47,halfWidth+.47);
   }
   // 死球后先让门将或最近的队员上前取球，再把球回传到重开位置。
   function returnBall(dt,nearest){
@@ -209,7 +279,7 @@ const JinghuMatch=(()=>{
     // 训练按五角形隔人传球。比赛优先向前找正在接应的队友。
     let best=1.2,receiver=null;
     if(!shoot)for(const mate of players){
-      if(mate===p||mate.team!==p.team||!mate.ready||mate.leaving)continue;
+      if(mate===p||mate.team!==p.team||!mate.ready)continue;
       if(training){
         if(!receiver||mate.role===(p.role+2)%5)receiver=mate;
         continue;
@@ -236,40 +306,31 @@ const JinghuMatch=(()=>{
     p.actor.ang=Math.atan2(ball.dv,ball.du)-JinghuForm.angle;
     cooldown=shoot?.31:.43;
   }
-  function move(p,x,z,speed,inside,dt,rest=false){
+  function move(p,x,z,speed,rest=false){
     const n=p.actor;
     // 从西端交通核到场内先绕球网，再沿边线散开。
-    if(p.u<-22.8&&x>-22){x=-21.5;z=p.team?3.28:-3.28;}
+    if(p.u<-21.92){x=-21.35;z=p.gap;}
     const [a,b]=JinghuForm.world(x,z);
-    const facing=rest?Math.atan2(14.86-p.v,(p.team?9.93:-9.93)-p.u):
+    const facing=rest?Math.atan2(benchZ-p.v,(p.team?9.93:-9.93)-p.u):
       Math.atan2((ball?.v||0)-p.v,(ball?.u||0)-p.u);
-    if(inside){
-      if(!n.post)n.post=p.job;
-      if(n.post!==p.job)return;
-      const q=n.post.points[0],px=a*TILE,py=b*TILE;
-      // 直线跑位只更新末端。遇阻后的绕行和恐慌恢复仍交给市民寻路。
-      if(n.path.length===1&&n.path[0].x===q.x&&n.path[0].y===q.y){
-        n.path[0].x=px;n.path[0].y=py;
-      }
-      if(!rest&&n.post.pause===q){n.post.pause=null;n.restT=0;}
-      q.x=px;q.y=py;n.post.pace=speed*TILE;
-      q.wait=rest?1.2+(p.seed%11)*.14:0;
-      q.action=p.role%2?'listen':'sip';q.ang=facing-JinghuForm.angle;
-      if(Math.hypot(n.vx,n.vy)<12&&!n.seesRat&&!n.attention)n.ang=q.ang;
-      return;
+    if(!n.post)n.post=p.job;
+    if(n.post!==p.job)return;
+    const q=n.post.points[0],px=a*TILE,py=b*TILE;
+    // 直线跑位只更新末端。遇阻后的绕行和恐慌恢复仍交给市民寻路。
+    if(p.u>-21.9&&n.path.length===1&&n.path[0].x===q.x&&n.path[0].y===q.y){
+      n.path[0].x=px;n.path[0].y=py;
     }
-    const d=Math.hypot(x-p.u,z-p.v),step=Math.min(d,speed*dt),k=step/(d||1);
-    const dx=(a*TILE-n.x)*k,dz=(b*TILE-n.y)*k;
-    n.x+=dx;n.y+=dz;n.vx=dx/(dt||1);n.vy=dz/(dt||1);
-    n.walkSpeed=Math.hypot(n.vx,n.vy);
-    n.ang=step>.001?Math.atan2(dz,dx):facing-JinghuForm.angle;
-    humanStride(n,step,dt);
+    if(!rest&&n.post.pause===q){n.post.pause=null;n.restT=0;}
+    q.x=px;q.y=py;n.post.pace=speed*TILE;
+    q.wait=rest?1.2+(p.seed%11)*.14:0;
+    q.action=p.role%2?'listen':'sip';q.ang=facing-JinghuForm.angle;
+    if(Math.hypot(n.vx,n.vy)<12&&!n.seesRat&&!n.attention)n.ang=q.ang;
   }
   function run(dt,inside,s){
     const lead=[null,null];
     let closest=null;
     if(ball)for(const p of players){
-      if(!p.ready||p.leaving)continue;
+      if(!p.ready)continue;
       p.d=Math.hypot(p.u-ball.u,p.v-ball.v);
       if(!closest||p.d<closest.d)closest=p;
       if(p.role&&(!lead[p.team]||p.d<lead[p.team].d))lead[p.team]=p;
@@ -280,24 +341,14 @@ const JinghuMatch=(()=>{
       if(!p.ready)continue;
       const dir=p.dir,r=p.role;
       let x,z,speed=2.44;
-      if(p.leaving){
-        // 远景没有当前楼层的寻路器。走到井口后才卸掉可视角色。
-        const [u,v]=gate(p);
-        if(Math.hypot(p.u-u,p.v-v)<.22){p.present=false;continue;}
-        const aisle=p.team?3.37:-3.37;
-        if(p.u>-21.3&&Math.abs(p.v-aisle)>1)move(p,-21.42,aisle,2.7,false,dt);
-        else if(p.u>-23.6)move(p,-23.87,aisle,2.7,false,dt);
-        else move(p,u,v,1.62,false,dt);
-        continue;
-      }
-      if(s.phase==='warmup'){
-        [x,z]=s.kind==='match'&&CityTime.minute()>=s.start-6?kickoff(p):warmup(p);
-        speed=3.3;
+      if(s.phase==='warmup'||changeEnds(s)){
+        [x,z]=station(p,s);
+        speed=changeEnds(s)?p.actor.def.speed/TILE:3.3;
       }else if(s.phase==='depart'||s.phase==='empty'){
-        x=-20.8+1.44*r;z=p.team?3.85:-3.85;speed=2.7;
+        x=-20.8+1.44*r;z=p.gap;speed=2.7;
       }else if(!ball){
         [x,z]=huddle(p);
-        move(p,x,z,3.54,inside,dt,true);
+        move(p,x,z,3.54,true);
         continue;
       }else if(restart&&!restart.rolling&&p===closest){
         x=ball.u;z=ball.v;speed=3.3;
@@ -317,43 +368,55 @@ const JinghuMatch=(()=>{
         x=ball.u*.68+dir*[-18,-8.65,1.4,3.75,9.74][r]+wave*1.44;
         z=ball.v*.39+dir*[0,-1,-8.86,8.24,.79][r]+wave*1.63;
       }
-      move(p,clamp(x,-21.68,21.68),clamp(z,-13.79,13.79),speed,inside,dt);
+      move(p,clamp(x,-21.68,21.68),clamp(z,-halfWidth+.21,halfWidth-.21),speed);
     }
   }
-  const onPitch=()=>G.inBuilding?.id===JinghuSite.stadium&&G.inBuilding.level===3&&!G.inBuilding.riding;
+  // 场地预览和开局布置从同一张楼层登记表定位比赛场，地下层不计作看台。
+  const pitch={id:JinghuSite.stadium,level:CITY3D.getBuilding(JinghuSite.stadium).floors.findIndex(f=>f.program==='pitch')};
+  const onPitch=()=>G.inBuilding?.id===pitch.id&&G.inBuilding.level===pitch.level&&!G.inBuilding.riding;
+  function preview(){
+    const eye=Tide.inspectionCamera?.position||R3.camera?.position,y=JinghuForm.grass+.9;
+    if(!eye||eye.y<JinghuForm.grass-.35||Math.hypot(eye.x-609.5,eye.z-442.5)>82||
+       schedule().phase==='empty')return null;
+    if(Tide.inspectionCamera||CL3.inView(609.5,442.5,y)||JinghuForm.gates.some(g=>CL3.inView(...g.door,y)))return pitch;
+    return null;
+  }
   function update(dt,parts,visible){
     if(!parts?.matchBall)return;
     const inside=onPitch(),s=schedule(),minute=CityTime.minute();
     roster();
-    if(round!==s.day){
-      round=s.day;home=away=touches=0;release();ball=restart=null;
+    if(round!==s.day||previous&&previous.minute>=s.start&&s.minute<s.start){
+      round=s.day;home=away=touches=clock=spares=0;
     }
+    if(previous?.day!==s.day||previous.phase!==s.phase){release();ball=restart=null;}
+    previous=s;
     const intact=parts.goalE.visible&&parts.goalW.visible;
     const live=s.phase==='first'||s.phase==='second';
     playing=live&&intact;
     training=s.phase==='training'&&intact;
     const panel=live&&!intact?'paused':s.phase==='depart'&&s.kind==='training'?'empty':s.phase;
     jinghuStadiumScore(parts,home,away,panel);
-    const active=visible&&(inside||Math.hypot(rat.x/TILE-609.5,rat.y/TILE-442.5)<82);
+    const view=WorldManager.concourse();
+    const people=G.inBuilding?.id===pitch.id&&G.inBuilding.level===pitch.level?G.npcs:
+      view?.plan.program==='pitch'?view.state.npcs:null;
     if(!playing&&!training){release();ball=restart=null;}
-    if(!active){
-      parts.matchBall.visible=parts.matchSquad.visible=false;
+    if(!visible||!people){
+      parts.matchBall.visible=false;
       // 房间休眠期间只更新回访的排班落点，不移动缓存中的市民。
       for(const p of players){
         if(!RoomShifts.during(p.hours,minute))p.present=false;
-        if(!p.job||p.homePhase===s.phase)continue;
+        const dir=direction(p,s);
+        if(!p.job||p.homePhase===s.phase&&p.homeDay===s.day&&p.dir===dir)continue;
+        p.homeDay=s.day;
         p.homePhase=s.phase;
-        p.dir=(p.team?-1:1)*(s.phase==='second'?-1:1);
+        p.dir=dir;
         const [x,z]=JinghuForm.world(...station(p,s));
         p.actor.cityHome={x:x-.5,y:z-.5};
       }
-      takePose();release();lastSeen=-1;
+      takePose();release();
       return;
     }
-    const now=1440*s.day+minute;
-    const initial=lastSeen<0||Math.abs(now-lastSeen)>2;
-    activate(s,inside,initial);
-    lastSeen=now;
+    activate(s,people);
     dt=clamp(dt||0,0,.1);
     clock+=dt;cooldown-=dt;
     if(playing||training){
@@ -372,17 +435,10 @@ const JinghuMatch=(()=>{
       parts.matchBall.rotation.x+=ball.dv*dt/radius;
       parts.matchBall.rotation.z-=ball.du*dt/radius;
     }
-    for(const p of players){
-      if(!p.present)continue;
-      const n=p.actor,distant=(n.x-rat.x)**2+(n.y-rat.y)**2>(34*TILE)**2;
-      p.inShot=!n.dead&&(!inside||distant&&G.npcs.includes(n))&&
-        (Tide.strictVerify||CL3.inView(n.x/TILE,n.y/TILE,JinghuForm.grass+.9));
-    }
-    jinghuStadiumVisitors(parts,players,dt,Tide.strictVerify?players.length:1);
   }
   function stats(){
     const present=onPitch()?players.filter(p=>p.job&&G.npcs.includes(p.actor)):players.filter(p=>p.present);
-    return {...schedule(),playing,players:present.length,ball:!!ball,physical:!!ball?.body,home,away};
+    return {...schedule(),playing,players:present.length,ball:!!ball,physical:!!ball?.body,home,away,touches};
   }
-  return {enter,update,reset,schedule,stats};
+  return {enter,backstage,update,reset,schedule,shift,stats,preview,pitchLevel:pitch.level};
 })();

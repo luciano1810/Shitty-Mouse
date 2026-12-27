@@ -5,6 +5,9 @@ const NEWBAY=(()=>{
     toast:UI3.toast,addNoise,eatIngredient
   });
   const layout=newBayFixtures(CONTACT3.bayFixture);
-  const model=newBayBuilding({layout,cityPart:CONTACT3.cityPart,actions,jobs,fixtureAnim:o=>OldFixtures.anim(o)});
+  const model=newBayBuilding({
+    layout,cityPart:CONTACT3.cityPart,nearestPanel:CityWalls.nearestPanel,
+    actions,jobs,fixtureAnim:o=>OldFixtures.anim(o)
+  });
   return {...model,contacts:layout.contacts,nearby,use};
 })();

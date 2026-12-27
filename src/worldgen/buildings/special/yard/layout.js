@@ -31,13 +31,5 @@ function yardLayout(plan){
     const level=clamp(Math.round((last-grade-lift)/H),0,plan.floors-(inside?1:0));
     return grade+level*H+lift;
   }
-  function stairView(x,z){
-    [x,z]=plan.local(x,z);
-    const w=well,u=w.x1-x,v=z-w.split;
-    if(u<=-1.2 || x<w.x0 || z<=w.z0 || z>=w.z1)return null;
-    const s={alongX:true,azimuth:plan.yaw,run:w.x1-w.mid,depth:w.x1-w.x0-.04,lane:w.split-w.z0-.04,
-      center:.047,rise:plan.storey};
-    return {s,u,v,gap:u<0?-u:undefined};
-  }
-  return {plan,grade,footprint,well,apron,gradeAt,inFrame,inStairwell,stairY,stairView};
+  return {plan,grade,footprint,well,apron,gradeAt,inFrame,inStairwell,stairY};
 }

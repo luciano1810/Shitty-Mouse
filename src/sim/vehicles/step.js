@@ -55,7 +55,7 @@ function trafficStep(S,gapGrid,world){
       gapGrid.add(car.x,car.z,car);
       if(i>=STREET_CARS && car.highway && car.loop)car.loop._cars.push(car);
     }
-    if(!S.seeding)for(const body of G.cars){
+    if(!S.seeding)for(const body of world.streetCars()){
       const lane=body.lane;
       if(lane&&!body.crashed)gapGrid.add(lane.x,lane.z,lane);
     }
@@ -93,7 +93,7 @@ function trafficStep(S,gapGrid,world){
     spacing(car);
     gapAhead(car);
     S.driving.stepStreetTraffic(car,dt,S.playerRef);
-    return car.mode==='drive'&&car.edge===car.trip.targetEdge&&
+    return car.mode==='drive'&&car.edge===car.trip.targetEdge&&car.trip.skipDir!==car.dir&&
       car.s>=(car.dir>0?car.trip.sF:car.trip.sB)-.1;
   }
   function highwayGaps(){

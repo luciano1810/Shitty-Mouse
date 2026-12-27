@@ -1,7 +1,7 @@
 function ratHitNPCs(){
   if (rat.dashT <= 0 || G.inHole || rat.hidden > 0 || rat.deck || rat.bayTunnel) return;
   if (rat.smashCool > 0) return;
-  for (const n of G.npcs || []){
+  for (const n of WorldManager.contactNpcs()){
     if (n.dead || n.rail || (n.floor || 0) !== (G.floor || 0)) continue;
     if (n.state === 'slip' || n.state === 'downed' || n.state === 'poopBuried' || n.state === 'poopFaint' || n.launched || n.burning) continue;
     if(dist(n.x,n.y,rat.x,rat.y)>23||!NpcSafety.sameLevel(n,WorldManager.playerSurface()))continue;

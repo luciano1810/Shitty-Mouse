@@ -83,7 +83,15 @@ const WorldEncounters=Encounters.register({
     const isIndoor=spec.kind==='indoor';
     const maxOut=activeTheme().maxOutdoor||MAX_OUTDOOR;
     const traffic=spec.vehicle&&spec.kind==='roving';
-    const placed=StreetModels.assemble(spec,spec.npcs,spec.build,shape=>{
+    // 大厅已有真实承重柱。仅在柱旁的空地未入镜时让原班角色进场，不再生成第二根柱。
+    const clinic=evId==='indoor_hospital_needle'&&G.inBuilding?.id===HospitalPlan.id&&!G.inBuilding.level;
+    const pillar=HospitalPlan.pillar;
+    if(clinic&&!overridePos){
+      const {x,z}=pillar;
+      if(Math.hypot(rat.x/T-x,rat.y/T-z)<3||SpawnView.visible({x0:x+.25,x1:x+2.2,z0:z-.6,z1:z+.6,top:2.4},CITYGAME.floorBaseY())||
+         [x+.84,x+1.75].some(u=>CONTACT3.blocked(u*T,z*T,13,0,2)||G.npcs.some(n=>Math.hypot(n.x/T-u,n.y/T-z)<.67)))return null;
+    }
+    const placed=clinic?{spot:{x:pillar.x*T,y:pillar.z*T,yaw:P/2},mesh:new THREE.Group()}:StreetModels.assemble(spec,spec.npcs,spec.build,shape=>{
       if(overridePos)return overridePos;
       if(isIndoor)return SpawnSites.interior(shape);
       if(!traffic)return pickStreetSpot(shape);
@@ -100,7 +108,7 @@ const WorldEncounters=Encounters.register({
       kind:spec.kind,speed:spec.speed||0,entry:spot.entry,vehicle:spec.vehicle,nextPulse:0,shoutCd:now()+2
     });
     if(spec.vehicle)CONTACT3.vehicles.attach(ev,spec.vehicle,hitRoadVehicle);
-    else api.prop(ev,spec.propType);
+    else if(!clinic)api.prop(ev,spec.propType);
     if(isIndoor){
       indoorEvt=ev;
       if(G.inBuilding)lastIndoorKey=roomKey();
@@ -109,7 +117,7 @@ const WorldEncounters=Encounters.register({
       recentOut.push(spec.id);
       if(recentOut.length>10)recentOut.shift();
     }
-    EncounterScene.cast(ev,spec.npcs,isIndoor);
+    EncounterScene.cast(ev,clinic?spec.npcs.map((n,i)=>({...n,dx:0,dz:i?1.75:.84})):spec.npcs,isIndoor);
     return ev;
   }
 

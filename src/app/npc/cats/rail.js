@@ -58,7 +58,7 @@ function railCatZone({session,pos,inConcourse,inVestibule,currentCar,liftAt}){
       if(st.island)return Math.abs(u)>platformEnd||Math.abs(v)>3.31||catBlocked(u,v)?null:pos(st,u,v,platformY);
       const outer=TIDE_STATION_LINK.apron;
       if(Math.abs(u)>platformEnd || w<platformEdge || w>outer || catBlocked(u,v) ||
-        RailSection.serviceU(u)!=null && w<3.87)return null;
+        RailSection.serviceU(u)!=null && w<RailSection.serviceSteps.end)return null;
       return pos(st,u,v,platformY);
     }};
   }

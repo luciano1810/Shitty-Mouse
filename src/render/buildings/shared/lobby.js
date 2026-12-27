@@ -1,4 +1,4 @@
-function lobbyView(group,plan,owned,release,lights,animate){
+function lobbyView(group,plan,owned,release,lights,animate,activate){
   group.userData.lights=lights;
   group.userData.plan=plan;
   const shell=plan.lift&&group.getObjectByName('ci3:lift-shell');
@@ -13,8 +13,9 @@ function lobbyView(group,plan,owned,release,lights,animate){
     },
     // 室内使用活动轿厢；街面和相邻楼层看到闭合的层门。
     setActive(active){
+      activate?.(plan,active);
       group.visible=true;
-      if(shell)shell.visible=!active;
+      if(shell)shell.visible=!active||!!plan.liftAway;
       for(const side of group.userData.lining||[])side.face.visible=true;
       if(group.userData.gallery)group.userData.gallery.group.visible=true;
       for(const light of lights)light.visible=true;
@@ -22,6 +23,7 @@ function lobbyView(group,plan,owned,release,lights,animate){
     dispose(){
       if(disposed)return;
       disposed=true;
+      activate?.(plan,false);
       group.removeFromParent();
       if(plan.sectionCuts)BuildingCuts.release(plan.sectionCuts);
       release(owned);

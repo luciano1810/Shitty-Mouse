@@ -32,6 +32,41 @@ function interiorLights(buildThinEnvelope,ceilingPanels){
         put(g.x+2,landing,2.33-drop,5,.51,g.id);
         for(const z of [59.5,65,71,77,82.5])put(g.axis,z,1.96-drop,4.3,.42,g.id);
       }
+    }else if(p.policeStation){
+      const h=p.ceilY-p.floorY-.28;
+      for(const x of [-16,-6,2,8,14])for(const z of [-5,2]){
+        if(x===-6&&z<0||p.level===3&&x>8)continue;
+        put(PolicePlan.cx-p.x0+x,PolicePlan.cz-p.y0+z,h,9,.95).color=0xffead2;
+      }
+      // 设计稿里独立的大厅、车库、拍照和调度补光。
+      const accents=[[[6.4,3.687,1.9],[-14.78,3.868,5.498]],[[9,8.373,1.587]],[[8,12.395,-2.772]],[]];
+      for(const [x,y,z] of accents[p.level]){
+        put(PolicePlan.cx-p.x0+x,PolicePlan.cz-p.y0+z,y-p.floorY,10.26,.613).color=0xffdca2;
+      }
+    }else if(p.museum){
+      for(const x of [-20,-12,-5,2,9,16,22]){
+        const z=p.level===2&&x>=-8&&x<10?4.08:-1.36;
+        const h=p.level===1&&Math.abs(x)<8?7.54:p.ceilY-p.floorY-.26;
+        const light=put(26+x,7.5+z,h,h+4,p.level===1?1.35:.91);
+        light.color=p.level===3?0xfff6d7:0xffe6c1;
+      }
+    }else if(p.hospital){
+      if(p.ceiling){
+        const height=p.ceilY-p.floorY-.25;
+        const cols=p.hospitalWest?[700,705,710]:[721.7,727.5,734.6];
+        const rows=p.hospitalWest?[548.6,553,558.3]:[549,553,559.4,563.7];
+        for(const x of cols)for(const z of rows)
+          put(x-p.x0,z-p.y0,height,height+3.5,.79);
+      }
+    }else if(p.tvTower){
+      if(p.level<5){
+        const r=p.level<3?7.5:7.25;
+        const h=[4.58,5.14,3.65,3.46,3.46][p.level];
+        for(let i=0;i<8;i++){
+          const a=i*Math.PI/4;
+          put(p.w/2+r*Math.cos(a),p.h/2+r*Math.sin(a),h,h+3,.78);
+        }
+      }
     }else if(p.newBay){
       BAY_INTERIORS.lighting(p,put);
     }else if(p.marina){
@@ -73,10 +108,11 @@ function interiorLights(buildThinEnvelope,ceilingPanels){
       if(fixture.road)continue; // Already mounted on the permanent garage.
       if(fixture.dx||fixture.dz){
         LIGHT3.bar(group,plan.x0+fixture.x,fixture.height,plan.y0+fixture.z,
-          fixture.dx,fixture.dz,fixture.power,null,fixture.owner,fixture.drop).color=color;
+          fixture.dx,fixture.dz,fixture.power,null,fixture.owner,fixture.drop).color=fixture.color??color;
         continue;
       }
-      const l = new THREE.PointLight(color,fixture.power,fixture.range,2);
+      const l = new THREE.PointLight(fixture.color??color,fixture.power,fixture.range,2);
+      if(fixture.castPoolShadow)l.userData.castPoolShadow=true;
       l.position.set(plan.x0+fixture.x,fixture.height,plan.y0+fixture.z);
       if(fixture.downBeam)l.userData.downBeam=fixture.downBeam;
       else if(!plan.airport&&(!fixture.outdoor||['bar','cafe'].includes(fixture.owner?.gardenRole)))

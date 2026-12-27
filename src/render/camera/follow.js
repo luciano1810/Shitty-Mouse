@@ -1,4 +1,4 @@
-// 第三人称镜头。跟随点和视线都用米，楼梯、矮顶与高家具分别限制可用视野。
+// 第三人称镜头。跟随点和视线都用米，所有步行区域共用同一条避障射线。
 function chaseCamera(world){
   'use strict';
   const api={};
@@ -27,7 +27,6 @@ function chaseCamera(world){
   let lift = 0;                // 贴墙时额外抬角（弧度）
   let liftTarget = 0;
   let lastPitchEff = settings.pitch;
-  let stairReach = Infinity;
 
   /* 跟随点偏移（米）：被抓演出时老鼠被叼到猫嘴边，模型离模拟坐标
      0.3m；直接把跟随点也移过去，画面才不会偏心。平时恒为 0。 */
@@ -56,7 +55,7 @@ function chaseCamera(world){
      只列会挡到镜头的高家具；床/桌/矮柜低于镜头，不列。 */
   const FURN_H = {
     shelf: 1.72, bookshelf: 2.05, wardrobe: 2.06, fridge: 1.90,
-    cabinet: 1.90, hood: 1.85, escalator: 2.70,
+    cabinet: 1.90, hood: 1.85,
     freezer: 1.08, counter2: 1.02, counter: 1.02,
     bin: 0.98, dumpster: 1.25, planter: 1.05, hedge: 1.30,
     cart: 0.98, container: 1.10, crate: 0.82, junk: 0.82,
@@ -343,66 +342,6 @@ function chaseCamera(world){
     lastPitchEff = pEff;
   }
 
-  // u 沿梯段，v 横跨梯段。楼梯口敞开，只有侧墙、平台尽头和中间扶手需要截断视线。
-  // 和普通跟拍共用 yaw，缩放、俯仰仍由玩家控制。
-  function stairOrbit(passage,dt,d0,p0){
-    const {s,u,v,gap=0}=passage;
-    const split=s.center!=null,ux=Math.sin(yaw),uz=Math.cos(yaw);
-    const alongX=s.alongX || s.mall;
-    const local=yaw-(s.azimuth||0);
-    const du=(alongX?Math.sin(local):uz)*(split?-1:1),dv=alongX?Math.cos(local):ux;
-    const pad=lensRadius()+.02;
-    const side=split?s.lane:s.mall && u>=s.run?s.span:s.side;
-    const end=split?s.depth:s.mall?s.run+s.deck:Math.max(u,s.run)+1.1;
-    const dist=cl(d0*.74,1.45,2.4),angle=cl(p0+.2,.56,1.22);
-    const rise=cl(dist*Math.sin(angle),1.02,1.84);
-    let reach=dist*Math.cos(angle);
-    if(du>.0001)reach=Math.min(reach,(end-u-pad)/du);
-    if(du<-.0001)reach=Math.min(reach,(Math.min(0,u)-1.1+pad-u)/du);
-    if(Math.abs(dv)>.0001)reach=Math.min(reach,(Math.sign(dv)*(side-pad)-v)/dv);
-
-    // 斜看转角时，以视线经过扶手的位置为准。人在平台上也不能从栏杆后面穿回梯段。
-    if(split){
-      const bar=s.center+pad,turn=s.run+pad;
-      if(v*dv<0){
-        const t=(Math.abs(v)-bar)/Math.abs(dv);
-        if(t>=0 && u+du*t<turn)reach=Math.min(reach,t);
-      }
-      if(u>=turn && du<-.0001){
-        const t=(turn-u)/du;
-        const gap=Math.abs(v+dv*t)-bar;
-        // 横穿平台前就开始收近，避免看向扶手端点时突然变成垂直俯视。
-        reach=Math.min(reach,t+Math.max(0,gap)*2.5);
-      }
-    }else if(s.mall && u>=s.run && du<0){
-      const t=(u-s.run)/-du;
-      if(Math.abs(v+dv*t)>s.side-pad)reach=Math.min(reach,t);
-    }
-
-    // 下楼时镜头在上坡一侧，要越过踏步鼻口；反向则要留在上一层梯板以下。
-    // 先扣除平台上的平走距离，再按实际坡度限制水平臂长。
-    const flat=Math.max(0,-u,u-s.run);
-    const lane=u>s.run && du<0?v+dv*flat/-du:v;
-    const grade=split?(lane<0?1:-1)*s.rise*.5/s.run:s.rise/s.run;
-    const slope=du*grade;
-    if(slope>.001)reach=Math.min(reach,(rise*.65+flat*Math.abs(grade))/slope);
-    if(slope<-.001 && !s.mall){
-      const ceiling=split?s.rise-.28:world.ceiling(s.x,s.z)-.16;
-      const clearance=ceiling-(pivot.y-baseY)-rise;
-      let limit=(clearance+flat*Math.abs(grade))/-slope;
-      // 木梯上方是贯通的楼板洞口。镜头移进洞口后便可以继续拉远。
-      if(!split)limit=Math.max(limit,(u-pad)/-du);
-      reach=Math.min(reach,limit);
-    }
-    reach=Math.max(.01,reach);
-    // 让开扶手或走上平台后逐渐拉远，收近时也走高速阻尼（末帧 contactFraction 兜底防穿墙）。
-    stairReach=!isFinite(stairReach)?reach:damp(stairReach,reach,reach<stairReach?26:10,dt);
-    const k=cl(Math.min(1-gap/1.2,(side+.15-Math.abs(v))/.23),0,1);
-    const mix=passage.gap!=null?k*k*(3-2*k):1;
-    _to.set(pivot.x+ux*stairReach,pivot.y+rise,pivot.z+uz*stairReach);
-    camera.position.lerp(_to,mix);
-  }
-
   /* =========================================================
      每帧
      ========================================================= */
@@ -413,33 +352,34 @@ function chaseCamera(world){
     // 跨门槛时沿用上一帧的构图，站厅和商场按相同的室内尺度跟随。
     indoorMix=damp(indoorMix,indoorMode||world.inTrain()?1:0,8,dt);
 
-    baseY = world.ground();
+    // 在承载面坐标系内平滑跟随。平台的整体位移与玩家自己的跳跃分开。
+    const ground=world.ground();
+    if(world.carried())pivot.y+=ground-baseY;
+    baseY=ground;
 
     const tx = w3x(rat.x) + targetOffX;
     const tz = w3z(rat.y) + targetOffZ;
     const inSewer = world.sewer.active();
-    const passage=inSewer?null:world.passage(tx,tz);
-    if(!passage?.s)stairReach=Infinity;
-    const atSteps=passage?.s && (passage.gap??0)<=.16;
-    const cap=inSewer||atSteps||G.fall?Infinity:contacts.clearance(tx,tz)??Infinity;
+    const cap=inSewer||G.fall?Infinity:contacts.clearance(tx,tz)??Infinity;
     const under=Number.isFinite(cap);
     const hero=HERO3.active;
-    // 踏面高于模拟用的连续斜坡，尤其是短梯的第一级。
-    const stepLift=passage?.s?.count || passage?.s?.steps ? .085*cl(1-(passage.gap||0)/.55,0,1):0;
     const jumpRatio=(rat.onCar) ? .94 : .62;
     const rawJump=(rat.jumpY>0) ? (rat.deck?.roof?rat.jumpY:Math.min(rat.jumpY*jumpRatio,3.2)) : 0;
     const jumpFollow=under ? Math.min(rawJump,Math.max(0,cap-hero.body.height-.15)) : rawJump;
-    const ty=baseY+(under?hero.body.height*.585:hero.eye+stepLift)+jumpFollow;
+    const ty=baseY+(under?hero.body.height*.585:hero.eye)+jumpFollow;
 
-    /* 位置跟随：转镜头时不晕，走起来跟得住；楼梯上加快阻尼，只在真正瞬移时硬切 */
-    const kXZ = 1 - Math.exp(-(atSteps ? 32 : 26) * dt);
-    const kY = 1 - Math.exp(-(atSteps ? 26 : 18) * dt);
+    const kXZ = 1 - Math.exp(-26 * dt);
+    const kY = 1 - Math.exp(-18 * dt);
     pivot.x += (tx - pivot.x) * kXZ;
     pivot.z += (tz - pivot.z) * kXZ;
     pivot.y += (ty - pivot.y) * kY;
     if(under)pivot.y=Math.min(pivot.y,baseY+cap-lensRadius()-.043);
     if(Math.hypot(tx-pivot.x,tz-pivot.z)>2.2 || Math.abs(pivot.y-ty)>1.8)pivot.set(tx,ty,tz);
-    else if(passage && !passage.s)pivot.lerp(_to.set(tx,ty,tz),passage.blend);
+    else if(indoorMode&&!under&&!G.fall){
+      // 下阶时平滑跟随点可能还留在上一级。起点钻进台面后，避障射线会从背面穿出。
+      const floor=world.ground(pivot.x,pivot.z);
+      pivot.y=Math.max(pivot.y,Math.max(baseY,floor)+Math.min(hero.eye,lensRadius()+.045));
+    }
 
     const sp = Math.hypot(rat.vx || 0, rat.vy || 0);
 
@@ -461,11 +401,6 @@ function chaseCamera(world){
       arm = armTarget = seArm;
       // 清除轨道视角留下的仰角，避免抬头时把地下主角挤出画面。
       lastPitchEff = Math.atan2(_pos.y-pivot.y,Math.hypot(_pos.x-pivot.x,_pos.z-pivot.z));
-    } else if(passage?.s && passage.gap==null){
-      // 不把脚下这一跑当作普通家具，也不把它的遮挡记录带到出口。
-      lift=liftTarget=0;
-      releaseTime=0;
-      _pos.copy(pivot);
     }else normalOrbit(dt,under,cap,hero,d0,p0);
 
     /* 屏幕震动（多频冲击抖动 + 轻微滚动回弹，尊重减弱动效设置） */
@@ -499,26 +434,6 @@ function chaseCamera(world){
     if (world.sewer.active()) {
       camera.position.y = Math.min(camera.position.y, baseY + 2.95);
     }
-    if(passage?.s && !under){
-      stairOrbit(passage,dt,d0,p0);
-    }else if(passage && !passage.s){
-      // 有足够门缝才允许镜头沿玩家原来的朝向穿过门洞。扇叶收拢时，
-      // 机位先退到门线内，全程沿用同一方位，不在跨门槛的一帧切换视角。
-      const {left,right,rear,front,above,opening,blend}=passage;
-      const ux=Math.sin(yaw),uz=Math.cos(yaw),pad=lensRadius()+.025;
-      const room=(p,d,lo,hi)=>Math.abs(d)<.00001?Infinity:((d>0?hi-pad:lo+pad)-p)/d;
-      let through=0;
-      if(uz>.01 && opening>pad){
-        const cross=tx+ux*Math.max(0,(front-tz)/uz);
-        const space=opening-Math.abs(cross-(left+right)*.5)-pad-.074*Math.abs(ux/uz);
-        through=cl(space/.24,0,1);
-      }
-      const length=Math.max(.009,Math.min(above*.84,room(tx,ux,left,right),room(tz,uz,rear,front+1.25*through)));
-      const y=above+cl((p0-.55)*.32,-.102,.216);
-      camera.position.lerp(_to.set(tx+ux*length,baseY+y,tz+uz*length),blend);
-      arm=armTarget=camera.position.distanceTo(pivot);
-      lastPitchEff=Math.atan2(camera.position.y-pivot.y,length);
-    }
     // 楼板限高和受击位移可能再次把相机推入墙内。
     const residual=contactFraction(pivot,camera.position);
     if(residual<1){
@@ -527,11 +442,6 @@ function chaseCamera(world){
       arm=Math.min(arm,camera.position.distanceTo(pivot));
       armTarget=Math.min(armTarget,arm);
     }
-    if(passage?.s && !under){
-      arm=armTarget=camera.position.distanceTo(pivot);
-      lastPitchEff=Math.atan2(camera.position.y-pivot.y,Math.hypot(camera.position.x-pivot.x,camera.position.z-pivot.z));
-    }
-
     /* 看向老鼠前方一点：老鼠落在画面偏下，视野更朝前；仰视（负俯角）时视线向上抬 */
     const fwd = 0.35 * Math.min(1, arm / Math.max(1, d0));
     _look.set(
@@ -539,7 +449,7 @@ function chaseCamera(world){
       pivot.y + .02*Math.min(1,arm/.23),
       pivot.z - Math.cos(yaw) * fwd
     );
-    if(!under&&!passage)world.aim(camera.position,_look,pitch);
+    if(!under)world.aim(camera.position,_look,pitch);
     const lookUp = Math.min(0,lastPitchEff);
     if (!inSewer && lookUp < 0){
       const hd = Math.max(0.25, Math.hypot(camera.position.x - _look.x, camera.position.z - _look.z));
@@ -638,7 +548,6 @@ function chaseCamera(world){
   /* 只把跟随点拍到位（重生/换位用），不动机位朝向 —— 换局用 reset，
      但 reset 会把 yaw 拧回出生朝向，被抓后重生不该突然转镜头。 */
   api.snap = function(){
-    stairReach = Infinity;
     indoorMix=indoorMode||world.inTrain()?1:0;
     releaseTime=lift=liftTarget=0;
     const bx = w3x(rat.x);

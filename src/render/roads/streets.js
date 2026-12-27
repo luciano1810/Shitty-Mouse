@@ -39,9 +39,18 @@ function roadStreets(city,plan,stats,decks,palette,batches,strips,paths){
     const cls = road.class;
     const half = road.width / 2;
     const SY = road.surfaceY;
+    const drive=road.id===PolicePlan.drive.road&&city.getBuilding(PolicePlan.id)?PolicePlan.drive:null;
+    const opening=drive&&RoadSurface.rectFace(drive.left,drive.start-.25,drive.right,757.25);
+    let apronOrigin;
     const MY = SY + PAINT_LIFT;
     const rawAsphalt = hexRGB(st.asphalt);
     const baseCol = classColor(cls, [Math.min(1, rawAsphalt[0] * 1.24), Math.min(1, rawAsphalt[1] * 1.24), Math.min(1, rawAsphalt[2] * 1.24)]);
+    // 同一批沥青一直铺到车库，雨天积水、粗糙度和路面色随环海公路一起变化。
+    if(drive){
+      const {left,right,top,garage,start}=drive;
+      addChunkQuad('asphalt',[left,top,garage],[left,top,start],[right,top,start],[right,top,garage],
+        [0,1,0],[0,(garage-start)/6,0,0,1,0,1,(garage-start)/6],baseCol,(left+right)/2,(garage+start)/2);
+    }
     if(road.bends)for(const {points,face} of road.bends){
       const {x,z}=points[0];
       addChunkQuad('asphalt',...points.map(p=>[p.x,SY,p.z]),[0,1,0],
@@ -159,7 +168,20 @@ function roadStreets(city,plan,stats,decks,palette,batches,strips,paths){
             const q2=plan.shorePoint(b,side*outer),q3=plan.shorePoint(b,side*half);
             const bounds={x0:Math.min(q0.x,q1.x,q2.x,q3.x),x1:Math.max(q0.x,q1.x,q2.x,q3.x),
               z0:Math.min(q0.z,q1.z,q2.z,q3.z),z1:Math.max(q0.z,q1.z,q2.z,q3.z)};
-            const cuts=plan.surfaceCuts(bounds,pid,WALK);
+            let cuts=plan.surfaceCuts(bounds,pid,WALK);
+            if(drive&&side<0&&bounds.x1>drive.left&&bounds.x0<drive.right&&bounds.z1>opening.z0&&bounds.z0<opening.z1){
+              // 只截去出口下的路缘、盲道和步道，不在公路上叠一块矩形路面。
+              (cuts??=new Set()).add(opening);
+              const ramp=drive.span(Ra,Rb,SY);
+              if(ramp){
+                const u=x=>(x-drive.left)/(drive.right-drive.left);
+                const v=x=>lerp(from.d,to.d,(x-Ra.x)/(Rb.x-Ra.x))/6;
+                const l=ramp[0][0],r=ramp[3][0];
+                // 接缝两端分别接场坪横坐标和公路里程，去掉整圈纹理重复。
+                apronOrigin??=Math.floor(v(l));
+                addChunkQuad('asphalt',...ramp,[0,1,0],[u(l),0,0,v(l)-apronOrigin,0,v(r)-apronOrigin,u(r),0],paving,midX,midZ);
+              }
+            }
             if(side>0 && a.berthY!=null && b.berthY!=null){
               arrivalsKerb(a,b,half,curbCol,walkCol,cuts);
               continue;
@@ -209,7 +231,7 @@ function roadStreets(city,plan,stats,decks,palette,batches,strips,paths){
             const off = half + Math.max(0.35, road.walk + 0.28);
             const lx = midX + a.nx * lampSide * off;
             const lz = midZ + a.nz * lampSide * off;
-            if(!(lx>578&&lx<658&&lz>187&&lz<248)&&!plan.inOldCity(lx,lz)&&!city.buildingAt(lx,lz)&&!carriageAt(lx,lz,pid,.18))
+            if(!drive?.mouth(lx,lz)&&!(lx>578&&lx<658&&lz>187&&lz<248)&&!plan.inOldCity(lx,lz)&&!city.buildingAt(lx,lz)&&!carriageAt(lx,lz,pid,.18))
               addGroundLamp(lx,lz,angle,(a.walkY+b.walkY)*.5,lampSide);
             lampSide = -lampSide;
           }

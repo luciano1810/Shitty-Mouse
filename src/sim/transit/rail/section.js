@@ -2,7 +2,14 @@
 const RailSection=(()=>{
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
   const recesses=[-12,17];
-  const serviceU=u=>recesses.find(g=>Math.abs(g-u)<.72);
+  // 检修梯占两块一米站台板。开口和身体留边分开，腾空时可以跨过侧沿。
+  const serviceSteps=Object.freeze({half:1,toe:2.51,end:3.87});
+  const serviceU=(u,inset=0)=>recesses.find(g=>Math.abs(g-u)<serviceSteps.half-inset);
+  // 直轨采样的切线可能带有浮点误差，沿站台边缘平移不能触发跨轨或乘降。
+  function lateralStep(p,dx,dz){
+    const dv=dz*p.dx-dx*p.dz;
+    return Math.abs(dv)<1e-9?0:dv;
+  }
   // 轨头、轮对、检修梯和角色脚底共用同一纵向基准。
   const profile=Object.freeze({railTop:.13,railWidth:.117,railHeight:.042,
     sleeperTop:.0245,halfGauge:.6,platform:.655,trackEdge:2.43,platformEdge:2.71,platformEnd:18.57,steps:5,
@@ -14,9 +21,10 @@ const RailSection=(()=>{
   }
   const stepTop=i=>profile.sleeperTop+(profile.platform-profile.sleeperTop)*i/profile.steps;
   function stairY(w){
-    const u=clamp((w-2.51)*profile.steps/1.36+.44,0,profile.steps);
+    const {toe,end}=serviceSteps;
+    const u=clamp((w-toe)*profile.steps/(end-toe)+.44,0,profile.steps);
     const i=Math.floor(u),t=clamp((u-i)/.44,0,1);
-    return stepTop(i)+.002+(stepTop(Math.min(i+1,profile.steps))-stepTop(i))*t;
+    return Math.min(profile.platform,stepTop(i)+.002+(stepTop(Math.min(i+1,profile.steps))-stepTop(i))*t);
   }
   // 转向架的横向位置和实际渲染使用同一条渡线，不能只看时刻表中的行车方向。
   // Fan the two tracks out over a smooth approach. Rails, bogies, overhead
@@ -57,5 +65,5 @@ const RailSection=(()=>{
   const carFloor=.587,carOrigin=profile.platform-carFloor,wheelRadius=.188;
   const carriage={length:6.90,width:2.08,belly:.31,roof:2.8,carFloor,carOrigin,wheelRadius,axleY:profile.railTop-carOrigin+wheelRadius,
     seatU:2.14,seatV:.754,poleU:1.035,poleV:.54};
-  return {profile,station,fareGates,gateBypass,carriage,recesses,serviceU,footing,stepTop,stairY,spread,pathOffset};
+  return {profile,station,fareGates,gateBypass,carriage,recesses,serviceSteps,serviceU,lateralStep,footing,stepTop,stairY,spread,pathOffset};
 })();

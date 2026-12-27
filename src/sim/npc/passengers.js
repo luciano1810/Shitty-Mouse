@@ -193,21 +193,66 @@ function railPassengers(queries){
           ...bend,land(a,landing(s,k),y)];
       };
       pts.push(...lobby(st,up,lane));
-      const first=floor(st),last=floor(dest),dir=Math.sign(last-first);
+      const mid=flights(pts,hub,floor(st),floor(dest),landing(st,lane),landing(dest,-lane));
+      pts.push(...lobby(dest,down,-lane).reverse());
+      return mid;
+    }
+    // 换乘、进场和返站走同一座双跑梯，始终留出相向行人的半幅梯段。
+    function flights(pts,hub,first,last,firstB,lastB){
+      const land=(a,b,y)=>({...city.entryPoint(hub,a,b),y});
+      const dir=Math.sign(last-first),lane=.28;
+      const centre=(hub.accessLevels[first].y+hub.accessLevels[last].y)*.5;
       const {bottom,turn}=entry;
       let mid;
       for(let i=first;i!==last;i+=dir){
         const y=hub.accessLevels[i].y,Y=hub.accessLevels[i+dir].y,half=(y+Y)*.5;
         const a=dir*.77+lane,b=7.29+dir*lane;
-        const start=i===first?landing(st,lane):2.24-dir*lane;
-        const end=i+dir===last?landing(dest,-lane):2.24-dir*lane;
+        const start=i===first?firstB:2.24-dir*lane;
+        const end=i+dir===last?lastB:2.24-dir*lane;
         pts.push(land(a,start,y),land(a,bottom,y),land(a,turn,half),land(a,b,half));
-        const centre=(st.hallHeight+dest.hallHeight)*.5;
         if(!mid || Math.abs(half-centre)<Math.abs(mid.y-centre))mid=land(0,b,half);
         pts.push(land(-a,b,half),land(-a,turn,half),land(-a,bottom,Y),land(-a,end,Y));
       }
-      pts.push(...lobby(dest,down,-lane).reverse());
       return mid;
+    }
+    // 首尾车门的客流分别经过两条支线，中央车门继续走站内换向路径。
+    // 利用折角断面的真实法线错开往返行人。出站后经过门厅再从另一侧返程。
+    function branchTrip(pts,st,exit,from,to){
+      const {face,accessLevels:levels}=exit,stadium=exit===st.branches.stadium;
+      const top=levels.findIndex(l=>stadium&&from>0?l.venue:l.id==='street');
+      const rows=entry.branchRows(exit),lane=.47,up=1.96,down=2.52;
+      const land=(a,b,y)=>({...city.entryPoint(exit,a,b),y});
+      const hall=(u,v)=>conc(st,u,v);
+      const way=(row,k)=>({...row.at(k),y:st.hallHeight});
+      const gate=entry.jinghu[exit.branch],axis=(gate.lo+gate.hi)*.5;
+      pts.push(hall(1.54,from*4.86));
+      if(stadium)pts.push(hall(1.54,axis-lane));
+      else pts.push(hall(axis+lane,from*4.86));
+      for(const row of rows)pts.push(way(row,lane));
+      pts.push(land(face*(2.8-lane),up,st.hallHeight));
+      flights(pts,exit,0,top,up,up);
+
+      const y=levels[top].y;
+      pts.push(land(2.18,up,y));
+      if(stadium&&!levels[top].venue){
+        // 首层东厅西门在梯井西北，走到门外步道再回身，不横穿车道。
+        pts.push(land(3.47,up,y),land(3.47,6.62,y),land(5.64,6.62,.06),
+          land(5.64,7.45,.06),land(4.27,7.45,y),land(4.27,down,y));
+      }else{
+        // 东厅楼上与站口同高。音乐厅首层从西门两侧穿过票厅通道。
+        const dest=stadium?y:.016;
+        pts.push(land(3.16,up,y),land(3.65,up,dest),land(6.36,up,dest),
+          land(6.36,down,dest),land(3.65,down,dest),land(3.16,down,y));
+      }
+      pts.push(land(2.18,down,y));
+      flights(pts,exit,top,0,down,down);
+      pts.push(land(face*(2.8+lane),down,st.hallHeight));
+      for(let i=rows.length-1;i>=0;i--)pts.push(way(rows[i],-lane));
+      if(stadium)pts.push(hall(.41,axis+lane),hall(.41,to*6.04));
+      else pts.push(hall(axis-lane,to*6.04));
+      // 开局时两列队伍错开经过入口，避开站牌和玩家出生点。
+      if(stadium&&!levels[top].venue)return land(4.27,5.47,y);
+      return from>0?land(5.28,up,y):land(3.96,down,y);
     }
     function route(st,from,to,gate,dest=st){
       const platform=(u,v)=>pos(st,u,st.island?Math.sign(v)*(islandSpan-Math.abs(v)):v,platformY);
@@ -224,10 +269,13 @@ function railPassengers(queries){
         stairPoint(st,end,up),stairPoint(st,start,up));
       }
       pts.push(...throughGate(st,from,false));
-      let mid=null;
+      let mid=null,exit=null,door=null;
       if(st!==dest){
         mid=interchange(pts,st,dest,up,down);
         st=dest;
+      }else if(st.branches&&gate){
+        exit=gate>0?st.branches.stadium:st.branches.music;
+        door=branchTrip(pts,st,exit,from,to);
       }else if(from!==to){
         // 两股对向换乘客流在公共区错开。
         const lane=from>0?2.15:0;
@@ -248,6 +296,10 @@ function railPassengers(queries){
       pts.push(platform(gate+3.82,to*3.64),platform(gate+3.08,to*3.19),platform(gate+1.14,to*3.19));
       }
       const path=walkway(pts);
+      if(exit){
+        path.branch=exit;
+        path.doorAt=path.reduce((a,b)=>gap(a,door)<gap(b,door)?a:b).d;
+      }
       if(mid)path.changeAt=path.reduce((a,b)=>gap(a,mid)<gap(b,mid)?a:b).d;
       return path;
     }
@@ -343,7 +395,13 @@ function railPassengers(queries){
       }
       for(const f of flows){
         f.list.length=0;
-        f.start.forEach((p,i)=>join(f,p,f.length*(1-i/f.start.length)));
+        // 支线很长，按门口两侧的实际里程分配开局在途乘客。仍由同一批
+        // 下车乘客循环补充，不在玩家接近站口时临时生成或重置。
+        const n=f.start.length,door=f.path.doorAt,k=door&&Math.round(n*(1-door/f.length));
+        f.start.forEach((p,i)=>{
+          const d=!k?f.length*(1-i/n):i<=k?f.length-(f.length-door)*i/k:door*(n-i)/(n-k);
+          join(f,p,d);
+        });
       }
       for(const {p,bench} of visits){
         p.d=0;p.seg=1;p.sit=bench && !bench.broken?1:0;p.outward=true;p.wait=16+p.id*7%17;
@@ -731,7 +789,7 @@ function railPassengers(queries){
       locate(p,local.x,local.y,local.z,car.rotation.y+bearing,speed,dt,fast);
     }
     let stepSerial=0;
-    function update(dt){
+    function update(dt,nearEntrance=null){
       if(!dt && !initial)return;
       safePoint=queries.floorCheck();
       const turn=++stepSerial;
@@ -844,7 +902,7 @@ function railPassengers(queries){
       let anyNear=initial;
       for(let si=0;si<stops.length;si++){
         const st=stops[si];
-        if(initial || (st._near!==false && !st._farVis)){
+        if(initial || st===nearEntrance || (st._near!==false && !st._farVis)){
           st._stepNow=true;st._fast=false;
           st._stepDt=dt+(st._accDt||0);st._accDt=0;
           anyNear=true;
@@ -890,6 +948,7 @@ function railPassengers(queries){
     const n=p.actor;
     n.railCar=p.st?p.departing:p.car;
     n.railStation=n.railCar?null:p.st;
+    n.railBranch=n.railStation&&p.flow?.path.branch||null;
     n.deckY=p.y;n.x=p.x*TILE;n.y=p.z*TILE;
     n.seatMix=p.sit;
   }

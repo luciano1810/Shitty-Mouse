@@ -29,18 +29,27 @@ const JinghuForm=(()=>{
     }
     return out;
   }
-  // 首层和训练层的西馆沿两条道路的人行道退让。南口收成平直的一米自动门。
+  // 首层和训练层的西馆沿两条道路的人行道退让。南口收成中间门扇与两侧常开通道。
   const boundary=[(x,z)=>453.06+.12077*(x-579.0711)-z,(x,z)=>632.25-x,
     (x,z)=>630.05+.204*(z-430)-x,(x,z)=>626.86+.39*(z-421)-x].reduce(clip,bowl);
+  // 环湖西路 12 路站牌在 z=436.18，敞廊设在它南面，留出读屏和下客空间。
+  const busDoor={x:631,z0:437,z1:440};
+  // 球队门设在南广场西端，独享门厅、楼梯和内廊。公共客梯和折返梯留在围墙外。
+  const squadDoor={x:589.5,z:454,left:588,right:591};
   const lower=[];
   boundary.forEach((a,i)=>{
     lower.push(a);
-    if(a[1]>454&&a[0]>608&&boundary[(i+1)%boundary.length][0]<603)
+    const next=boundary[(i+1)%boundary.length];
+    if(a[1]<=busDoor.z0&&next[1]>=busDoor.z1&&a[0]>629)
+      lower.push([busDoor.x,busDoor.z0],[busDoor.x,busDoor.z1]);
+    if(a[1]>454&&a[0]>608&&next[0]<603)
       lower.push([608,456.554],[607.35,456.02],[603.65,456.02]);
+    if(a[0]>squadDoor.right&&next[0]<squadDoor.left&&a[1]>453)
+      lower.push([592,454.62],[squadDoor.right,squadDoor.z],[squadDoor.left,squadDoor.z],[587.28,454.05]);
   });
   const hall=[[642,430],[650.5,430],[650.5,450.5],[642,450.5]];
-  const south=[605,456,606],streetDoors=[[435,438],[447,450]];
-  const sidelights=[[604.35,456.02,1.3,.11],[606.65,456.02,1.3,.11],
+  const south=[604,456,607],streetDoors=[[435,438],[447,450]];
+  const sidelights=[[604.02,456.02,.12,.24],[606.98,456.02,.12,.24],
     [603.65,456.02,.16,.33],[607.35,456.02,.16,.33]];
   // 从东北角连续转到停车场，再从桂园街上空回接南看台。
   const eastStart=76,eastBays=65;
@@ -68,55 +77,164 @@ const JinghuForm=(()=>{
   for(let i=0;i<=eastBays*2;i++)outline.push(shoulder(i*.5));
   for(let j=10;j>eastStart-count;j--)outline.push(arc(j));
 
-  const stairs=[581,441,584,445],lift=[582,447,584,449];
+  const stairs=[582,444,585,449],lift=[581,438,583,440];
   const squads=[
     {name:'镜湖',shirt:'197cb5',shorts:'17446c',keeper:'ecaa2d'},
     {name:'南港',shirt:'ee633e',shorts:'952f31',keeper:'795194'}
   ];
-  const stand={w:24.7,d:15.85,r:5.1,dw:4.63,dd:3.48,dr:7.23,height:2.05,steps:10,aisle:1.1,west:5.45};
-  function row(j,t,y){
-    return rim(j,stand.w+stand.dw*t,stand.d+stand.dd*t,stand.r+stand.dr*t,y);
+  // 南厅双梯贯穿训练馆，但仅在街层与环廊停靠。环廊端最后 5.6 米开洞。
+  function express(x,from,rail,name){
+    const to=from-8.6;
+    const flight=LANDING3.straight([x,from],[x,to],rail,35);
+    const cut=level=>[x-rail,to,x+rail,level===3?to+5.6:from];
+    return {...flight,lower:1,upper:3,name,cut};
   }
-  // 每个看台分区以同一条排线给出座面与内圈通道。远景合批和楼层观众共用座号。
-  const sections=[],fans=[],waves=6;
-  const cuts=[0,7,14,21,32,39,48].flatMap(v=>[v,96-v,96+v,192-v]);
-  const sorted=[...new Set(cuts)].sort((a,b)=>a-b);
-  const gap=v=>v%96===0?1.32:v%96===21||v%96===75?.84:.632;
-  for(let j=0;j<sorted.length-1;j++){
-    const lo=sorted[j],hi=sorted[j+1];
-    if(lo===135||lo===144)continue;
-    const a=lo+gap(lo),b=hi-gap(hi);
-    sections.push({lo,a,b,m:gap(lo)});
-    const size=2+(j*7+3)%4;
-    for(let k=0;k<size;k++){
-      const seed=17*j+31*k,r=1+seed%4;
-      const q=a+(.12+.76*((k+.5)/size))*(b-a),t=(r+.51)/5,rise=(r+1)*stand.height/5;
-      const [u,,v]=row(q,t,0),[u1,,v1]=row(q,0,0),[x,z]=world(u,v);
-      const ang=Math.atan2(v1-v,u1-u)-angle;
-      const aisle=world(u1+(u1-u)*.32,v1+(v1-v)*.32);
-      fans.push({x,z,ang,rise,aisle,seed,q,t,wave:seed%waves});
+  const entryFlights=[express(600.5,452.1,1.56,'南厅西梯'),express(610.5,452.1,1.56,'南厅东梯')];
+  const squadFlight=express(squadDoor.x,451.7,1.02,'球队专梯');
+  const expressFlights=[...entryFlights,squadFlight];
+  // 赛事后勤与四角观众楼梯互不借道。低端对准更衣室出口，高端在西球门两翼。
+  const teamFlights=[[583.86,434.32,440.67],[586.10,456.64,450.09]].map(([x,z,v],team)=>({
+    ...LANDING3.straight([x,z],[x,v],.70,27),lower:3,team,name:team?'客队通道':'主队通道'
+  }));
+  // 平层只做低栏分流。从短梯看比赛时，栏顶低于前排视线，跳跃按实体高度处理。
+  const halfWidth=12,benchZ=halfWidth+1.1;
+  const field=[],fence=[],fenceHeight=.72,teamHeight=1.04;
+  const visit=[-23.52,-2.5],westLine=-22.85,split=8.52;
+  for(const [e,s] of [[1,1],[1,-1],[-1,-1],[-1,1]]){
+    const corner=[[e*21.25,s*13.58],[e*22.34,s*13.08]];
+    if(e>0)corner.push([23.52,s*11.62]);
+    else corner.push([westLine,s*11.62],[westLine,s*5.25],[visit[0],s*4.46]);
+    field.push(...(e*s>0?corner:corner.reverse()));
+  }
+  field.forEach((a,i)=>{
+    const b=field[(i+1)%field.length];
+    if(a[0]===visit[0]||b[0]===visit[0])return;
+    fence.push([a,b]);
+  });
+  // 西球门后从北到南为主队、参观和客队三道口。球队通道沿实际井沿围合，
+  // 两端横栏分别连到外壳和场边栏，观众从角厅出来只能沿外圈走向自己的分区。
+  const x=visit[0],visitPosts=[[x,visit[1]-.66],[x,visit[1]+.66]];
+  fence.push([[x,-3.35],visitPosts[0],teamHeight],[visitPosts[1],[x,3.35],teamHeight]);
+  for(const g of teamFlights){
+    const side=g.team?1:-1;
+    const edge=(t,e)=>local(...g.point(t,e*g.dz*g.rail));
+    const west=edge(g.run,-1),east=edge(g.run,1);
+    const along=(a,b,v)=>mix(a,b,(v-a[1])/(b[1]-a[1]));
+    const A=edge(0,-1),B=edge(0,1);
+    const inner=along(A,west,side*3.35),outer=along(B,east,side*5.25);
+    const left=along(A,west,side*split),right=along(B,east,side*split);
+    g.mouth=[[x,side*3.35],[westLine,side*5.25]];
+    fence.push([A,B],[A,left],[B,right],[[-29.91,side*split],left],[right,[westLine,side*split]],
+      [left,inner,teamHeight],[right,east,teamHeight],[inner,g.mouth[0],teamHeight],[outer,g.mouth[1],teamHeight]);
+  }
+  // 四条看台梯沿着球场长边嵌入座席，低端接环廊，高端朝中线。
+  // 门口整条平坡留给疏散，梯井前仍有两排座位。配色、区号和进出路线均随门编号。
+  const gates=[],aisles=[],sections=[],fans=[],waves=6;
+  const stand={back:.873,handrail:.78,pitch:.54,riser:.37};
+  const row=([u,v,x,z],t,y)=>[u+x*t,y,v+z*t];
+  function bank(a,b,rows){
+    const [u,v]=a,w=Math.hypot(b[0]-u,b[1]-v),c=(b[0]-u)/w,s=(v-b[1])/w;
+    const depth=Math.hypot(a[2],a[3]),height=rows*stand.riser;
+    const edge=(t,y)=>({left:0,right:w,v:depth*t,y});
+    const point=(d,t)=>[u+c*d+s*depth*t,v-s*d+c*depth*t];
+    function contains(x,z,pad){
+      const d=(x-u)*c-(z-v)*s,k=(x-u)*s+(z-v)*c;
+      return d>=-pad&&d<=w+pad&&k>=-pad&&k<=depth+pad;
+    }
+    return {a,b,u,v,yaw:angle+Math.atan2(s,c),rows,height,depth,w,point,edge,contains};
+  }
+  const portal=10.24,ring=14.31;
+  // 环路中心、横向通廊和梯前平台也给导向铺装、楼层图和步行验收使用。
+  const concourse={west:597.78,east:631.48,north:429.14,south:454.61,cross:440.26,transfer:643.42};
+  const visitHall=[[582,441.64],[580.33,441.64],[580.33,437.08],[582.05,434.43],[582.05,433],
+    [584.68,430.24],[586.62,concourse.north],[concourse.west,concourse.north]];
+  for(const [east,south,code,tint] of [[-1,-1,'A','217eaf'],[1,-1,'B','178573'],
+    [1,1,'C','bc6536'],[-1,1,'D','77518c']]){
+    const at=(u,v)=>[u*east,v*south],place=(u,v)=>world(...at(u,v));
+    const name=code+'  '+(east>0?'东':'西')+(south>0?'南':'北')+'看台';
+    const gate={...LANDING3.straight(place(18.02,17.92),place(11.12,17.92),1.05,27),
+      lower:3,name,code,tint,east,south};
+    const turn=gate.point(-1.9),x=east<0?concourse.west:concourse.east;
+    const z=south<0?concourse.north:concourse.south;
+    const bend=code==='D'?460.12:z;
+    gate.lobby=[[x,concourse.cross],[x,z]];
+    if(z!==bend)gate.lobby.push([x,bend]);
+    if(Math.abs(x-turn[0])>.05)gate.lobby.push([turn[0],bend]);
+    gate.lobby.push(turn,gate.entry);
+    gates.push(gate);
+    const landing=place(portal,17.92),front=place(portal,ring);
+    gate.apron=[landing,place(portal,15.86),front];
+    // 各段按前缘两端和进深放样，方向统一朝草地。短梯与同排座椅共用高度。
+    function block(p,q,depth,n){
+      const dx=q[0]-p[0],dz=q[1]-p[1],k=depth/Math.hypot(dx,dz);
+      const entry=pt=>[...at(...pt),...at(-dz*k,dx*k)];
+      return east*south>0?bank(entry(p),entry(q),n):bank(entry(q),entry(p),n);
+    }
+    function steps(f,outer){
+      // 靠座席的一侧只留每排的短扶手。连续栏杆设在台阶临空边，避免横断排口。
+      f.rails=outer?[east*south===outer?f.b:f.a]:[];
+      f.steps=2*f.rows;
+      // 末级兼作转身平台，扶手前留 58 厘米，足够最长身形的前后脚同时落地。
+      const run=(f.depth-.58)/(f.steps-1);
+      f.treads=Array.from({length:f.steps+1},(_,i)=>i===f.steps?1:i*run/f.depth);
+      f.stop=1-.51/f.depth;
+      aisles.push(f);
+      return f;
+    }
+    const long=(l,r,n)=>block([l,15.05],[r,15.05],n*.70,n);
+    if(east===1)steps(long(-.83,.83,6));
+    const main=steps(long(7.97,9.19,6),1),wing=steps(long(18.08,19.38,2),1);
+    const corner=steps(block([20.55,16.82],[21.59,15.78],2.08,3),-1);
+    function sector(f,access,number,turns){
+      const id=code+number,chairs=[],path=[...gate.apron,...turns.map(p=>place(...p))];
+      const normal=-Math.PI/2-f.yaw;
+      const atStep=t=>world(...access.point(access.w/2,t));
+      path.push(atStep(-.69/access.depth));
+      const size=Math.floor((f.w-.06)/stand.pitch);
+      for(let r=0;r<f.rows;r++){
+        const t=(r+.54)/f.rows,line=[];
+        for(let k=0;k<size;k++){
+          const d=f.w/2+(k-(size-1)/2)*stand.pitch;
+          const [u,v]=f.point(d,t),[x,z]=world(u,v);
+          const aisle=atStep(access.treads[2*r+1]+.07/access.depth);
+          line.push({sector:id,r,k,u,v,x,z,ang:normal,rise:(r+1)*stand.riser,aisle});
+        }
+        chairs.push(line);
+      }
+      const accessPath=[gate.door,...path,atStep(access.stop)];
+      Object.assign(f,{id,gate,chairs,path,access,accessPath});
+      sections.push(f);
+      // 票根持有真正的椅子。开场和散场依次通过本区出口、平台、场外走道。
+      const count=Math.min(size,number===1?8:number===4?6:4);
+      for(let i=0;i<count;i++){
+        const seed=17*sections.length+31*i,line=chairs[seed%f.rows];
+        const seat=line[Math.floor((i+.5)*size/count)];
+        fans.push(Object.assign(seat,{seed,wave:seed%waves,path}));
+      }
+    }
+    sector(long(.83,7.97,6),main,1,[]);
+    sector(long(11.36,18.08,2),wing,2,[]);
+    sector(block([21.59,15.78],[25.48,11.89],2.08,3),corner,3,[[20.4,ring],[21.97,14.48]]);
+    if(east>0){
+      const end=(l,r)=>block([24.96,r],[24.96,l],4.2,6);
+      if(south>0)steps(end(-.83,.83));
+      const aisle=steps(end(8.52,9.88),-1);
+      sector(end(.83,8.52),aisle,4,[[20.4,ring],[21.97,14.48],[23.35,13.11],[24.25,11.52]]);
     }
   }
-  function rise(x,z){
-    const [u,v]=local(x,z),d=Math.abs(v)-stand.d;
-    if(Math.abs(u)>stand.aisle||d<=0||d>stand.dd)return 0;
-    return Math.ceil(stand.steps*d/stand.dd)*stand.height/stand.steps;
-  }
-  // 座席不穿行。西区留出两座交通核和门前回转区，两条边线中部有登看台的实梯。
+  // 网格供布局和寻路使用，实走和镜头用每排台基、扶手及井壁的实际接触面。
   function pitch(x,z,pad=0,broken){
     const [u,v]=local(x,z),a=Math.abs(u),b=Math.abs(v);
-    if(u<-23.16-pad&&u>=-29.23+pad&&b<=stand.west-pad)return true;
-    if(a<=stand.aisle-pad&&b<=stand.d+stand.dd-pad)return true;
-    const dx=Math.max(0,a-stand.w+stand.r),dz=Math.max(0,b-stand.d+stand.r);
-    if(dx*dx+dz*dz>(stand.r-pad)**2)return false;
-    // 球门口可进入，背网和两侧网片有独立接触面。拆除后即时开放该段场地。
+    if(Math.hypot(Math.max(0,a-17),Math.max(0,b-7))>12.33-pad)return false;
+    if(sections.some(s=>s.contains(u,v,pad))||gates.some(g=>g.inside(x,z,pad)))return false;
     const side=u>0?'E':'W';
     if(!broken?.['goal'+side]&&a>=21.94-pad&&a<=23.16+pad&&b<1.61+pad&&
         (a>=23.04-pad||b>1.49-pad))return false;
-    if(!broken?.['bench'+side]&&v>14.83-pad&&v<15.44+pad&&a>7.74-pad&&a<12.54+pad)return false;
+    if(!broken?.['bench'+side]&&v>benchZ-.29-pad&&v<benchZ+.32+pad&&a>7.74-pad&&a<12.54+pad)return false;
     return true;
   }
-  return {angle,world,local,bowl,lower,hall,outline,south,sidelights,streetDoors,stairs,lift,squads,grass:11.218,
-    coreHeight:3.11,sections,fans,waves,rim,arc,shoulder,count,eastStart,eastBays,stand,row,pitch,rise};
+  return {angle,world,local,bowl,lower,hall,outline,south,sidelights,streetDoors,busDoor,stairs,lift,squads,grass:11.218,
+    coreHeight:3.11,squadDoor,squadFlight,expressFlights,visitHall,concourse,field,halfWidth,benchZ,fence,fenceHeight,visit,visitPosts,entryFlights,teamFlights,gates,sections,fans,waves,
+    rim,arc,shoulder,count,eastStart,eastBays,stand,row,pitch,aisles};
 })();
 if(typeof module!=='undefined')module.exports=JinghuForm;

@@ -75,7 +75,7 @@ const BuildingDoors = (() => {
     const isHotel=kind==='hotel'||use==='hotel'||use==='hospitality';
 
     let style = 'glass_auto';
-    if (complex || kind === 'mall' || kind === 'hospital'){
+    if (b.planningHall || b.policeStation || b.hospital || b.tvTower || b.museum || complex || kind === 'mall' || kind === 'hospital'){
       style = 'glass_auto';
     } else if (kind === 'factory' || use === 'logistics' || use === 'yard' || use === 'silo'){
       style = 'industrial_steel';
@@ -116,25 +116,33 @@ const BuildingDoors = (() => {
       lamp: pal.lamp,
       seed: h
     };
+    if(b.hospital)Object.assign(spec,{frame:0x71959b,glass:0x98d1d6,accent:0x027e7e});
+    if(b.planningHall)Object.assign(spec,{frame:0x183944,glass:0x72b3ba,accent:0xdda45b});
     if (complex) {
       spec.frame = 0x7b6a4a;
       spec.accent = 0xdfc082;
     }
+    if(b.policeStation)Object.assign(spec,{frame:0x1c3344,glass:0xa1d9dc,accent:0x185ca1});
     DOOR_CACHE.set(b,spec);
     return spec;
   }
 
   function threshold(b){
+    if(b.hospital)return {...(b.hospitalWest?HospitalPlan.outpatient:HospitalPlan.main)};
+    if(b.policeStation)return {...PolicePlan.entry};
+    if(b.museum)return {...MuseumPlan.gates[0]};
     const {dir,x,y}=b.entrance;
     const nx=(dir==='E')-(dir==='W'),nz=(dir==='S')-(dir==='N');
     const tx=nx>0?b.x1:nx<0?b.x0:x,tz=b.stadium?y-1:nz>0?b.y1:nz<0?b.y0:y;
-    const cx=tx+.5+nx*.5,cz=tz+.5+nz*.5;
+    // The street address stays on the curb. The sliding door is recessed behind the glazing.
+    const cx=tx+.5+nx*.5-(b.tvTower?.88:0),cz=tz+.5+nz*.5;
+    if(b.planningHall)return {id:b.id,x:tx,z:tz,cx,cz,nx,nz,main:true,half:.88};
     return {id:b.id,x:tx,z:tz,cx,cz,nx,nz,main:true};
   }
 
   function mounting(b){
     const {cx,cz,nx,nz}=threshold(b);
-    const inset=(b.thin||b.infill||b.fringe||b.complex) ? .045:.157;
+    const inset=b.policeStation?.14:b.museum?0:(b.tvTower||b.hospital)?.02:(b.thin||b.infill||b.fringe||b.complex) ? .045:.157;
     return {px:cx+nx*inset,pz:cz+nz*inset,nx,nz};
   }
   return {doorSpec,threshold,mounting};

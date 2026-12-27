@@ -33,14 +33,37 @@ function newBayFixtures(bayFixture){
     if(p.level===6)for(const [x,z,w,d,h] of lobbyFurniture)
       bayFixture(p,newBayTree.x+x,224.2+z,w,d,0,h,0,false);
     if(p.level>=2&&p.level<=4){
-      for(const e of lining)if(e.level===p.level)
+      for(const e of lining)if(e.level===p.level){
         bayFixture(p,e.x,e.z,e.w,.21,0,3.6,e.yaw,false,e);
-      const {offset,half,toe,top}=newBayGallery;
+        // Divide the case at the same joints as the wall. Breaching a panel
+        // removes only that length of its plinth and raised back.
+        for(const b of newBayShops.south[p.level]){
+          if(Math.abs(e.z-.105-b.z)>.01)continue;
+          const left=Math.max(e.x-e.w/2,b.x-b.w/2),right=Math.min(e.x+e.w/2,b.x+b.w/2);
+          if(right<=left)continue;
+          const x=(left+right)/2;
+          bayFixture(p,x,b.z-b.depth/2,right-left,b.depth,0,b.base,0,false,e);
+          bayFixture(p,x,b.z-.103,right-left,.206,b.base,b.height,0,false,e);
+        }
+      }
+      const {offset,half,toe,top,steps,rail}=newBayGallery;
       for(const side of [-1,1]){
         const x=newBayTree.x+side*offset;
+        if(p.level===2){
+          // There is a floor under the first flight. Sample the tread and
+          // lower stringers at each step instead of closing the space below.
+          const run=(top-toe)/steps,rise=(newBayFrame.heights[3]-p.surfaceY)/steps;
+          for(let i=0;i<steps;i++){
+            const z=toe+(i+.5)*run,y=p.surfaceY+i*rise;
+            // 脚下按连续坡面取高，身体前后探针允许跨一阶。板底和两侧扶手仍是实体。
+            bayFixture(p,x,z,2.4,run+.002,y-.012,y+rise,0,false).tread=rise;
+            for(const s of [-1,1])bayFixture(p,x+s*rail,z,.18,run,y-.135,y+rise+.93,0,false);
+          }
+          continue;
+        }
         for(const d of [-1,1])bayFixture(p,x+d*half,221,.1,top-toe,0,1.15,0,false);
         // Keep side entries out of the stair void. The two mouths are
-        // traversed by galleryFlight before ordinary room collision.
+        // crossed on the sloped surface before ordinary room collision.
         bayFixture(p,x,221,half*2,top-toe-.96,0,3.3,0,false);
         if(p.level===4)bayFixture(p,x,toe,half*2,.1,0,1.1,0,false);
       }

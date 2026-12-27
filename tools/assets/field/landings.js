@@ -95,9 +95,10 @@
     if(angle==='breach')return lost(true);
     const f=CITYGAME.current().plan.flight;
     function walk(x,y,until){
+      rat.vx=x*2*TILE;rat.vy=y*2*TILE;
       for(let i=0;i<370;i++){
         if(until())return;
-        G.t+=1/60;CITYGAME.moveVertical(1/60,{x,y});CITYGAME.updateVertical(1/60);
+        G.t+=1/60;CITYGAME.moveVertical(1/60);CITYGAME.updateVertical(1/60);
       }
       throw Error('stalled '+angle);
     }

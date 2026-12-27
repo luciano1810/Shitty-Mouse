@@ -73,7 +73,10 @@ const CITYUI=(()=>{
       for(let j=0;j<p.h;j++)for(let i=0;i<p.w;i++){
         if('#XV~'.includes(p.grid[j][i])||p.loss?.gap(p.x0+i,p.y0+j))continue;
         const a=p.x0+i+.5,b=p.y0+j+.5,k=(a-x)**2+(b-y)**2;
-        if(k<best){best=k;tx=a;tz=b;}
+        if(k>=best)continue;
+        if((p.hospital||p.tvTower||p.policeStation||p.museum)&&!G.inBuilding?.riding&&CONTACT3.blocked(a*TILE,b*TILE,
+          Math.max(.18,HERO3.active.body.waist)*TILE,0,HERO3.active.body.height))continue;
+        best=k;tx=a;tz=b;
       }
       if(best>20.25){UI3.toast('这里无法到达，请选择通道或厅内空地','warn');return;}
       x=tx;y=tz;
@@ -84,7 +87,10 @@ const CITYUI=(()=>{
     return waypoint;
   }
   function showFloorPicker(building,level,cb){
-    const connections=building.stadium?{'3F':'镜湖站 · 体育场口 / 停车楼 P3'}:
+    const connections=building.hospital?Object.fromEntries(building.floors.map((f,i)=>[f.label,
+      HospitalPlan.linked(i)?(building.hospitalWest?'连廊至东楼':'连廊至西翼'):i===8?'西北梯至停机坪':'+'+f.y+' m'])):
+      building.tvTower||building.policeStation||building.museum?Object.fromEntries(building.floors.map(f=>[f.label,'+'+f.y+' m'])):
+      building.stadium?{'1F':'南门 / 公交东门 · 12 路','3F':'镜湖站 · 体育场口 / 停车楼 P3'}:
       building.musicHall?{'1F':'镜湖站 · 音乐厅口'}:building.jinghuParking?{'3F':'足球场 · 东厅'}:building.wanxinli?{'1F':building.approachNames[0],'4F':'西关站 · G02 南北线'}:
       building.newBay&&{B2:RailGuide.landing('blue'),'1F':'地铁 '+RailGuide.board('central'),'5F':RailGuide.landing('red')};
     const open=i=>!BuildingDamage.floor(building.id,i)?.removed||
@@ -280,14 +286,23 @@ const CITYUI=(()=>{
         x:o.x+o.w*.5,z:o.y+o.h*.5,w:o.w,front:o.front||1,kind:o.marinaService,
         label:o.stationKiosk?o.railCode+' · '+(o.railCode==='A'?'机场':o.railDir===-1?'海角':'望潮街'):
           {ticket:'01 售票',check:'02 检票',rail:'旅客服务',wait:'候船座席'}[o.marinaService]}))}:null;
-    return {id:p.buildingId,concourse,displayFloor:p.newBay?p.label:(level+1)+'F',airport:!!p.airport,marina,name:current.building.name,level,tenant:p.tenant||'',program:p.programLabel||labels[p.program]||'',
+    return {id:p.buildingId,concourse,displayFloor:p.newBay||p.stadium?p.label:(level+1)+'F',airport:!!p.airport,marina,name:current.building.name,level,tenant:p.tenant||'',program:p.programLabel||labels[p.program]||'',
       w:p.w,h:p.h,x:p.x0,z:p.y0,grid:p.grid.map((row,j)=>Array.from(row).map((k,i)=>{
-        if((p.wanxinli||p.stadium)&&k==='#'&&!p.lanes[j*p.w+i])return ' ';
+        if((p.wanxinli||p.stadium||p.hospital||p.tvTower||p.policeStation||p.museum)&&k==='#'&&!p.lanes[j*p.w+i])return ' ';
         if(p.marina&&!TIDE_MARINA_FORM.inside(hull,i+.5,j+.5,.18))return '_';
         return p.airport&&j>=42&&k==='#'?'_':k==='#'||k==='V'?'#':k==='~'||k==='X'?'~':k==='='?'=':'.';
       }).join('')),
       damage:p.loss?.sections.map(r=>[r.x0-p.x0,r.z0-p.y0,r.x1-r.x0,r.z1-r.z0,r.suspended]),
       lift:box(p.elevator),stairs:box(p.stairs),arrivalStairs:box(p.arrivalStairs),sideExit:box(p.sideExit),exit:box(p.exit),
+      galleryFlights:p.galleryFlights?.filter(g=>BuildingDamage.flightOpen(p.buildingId,g)).map(g=>{
+        const up=level===g.lower;
+        const to=up?(g.upper??g.lower+1):g.lower;
+        const floor=p.directoryLabels?.[to]?.split(' · ')[0]||to+1+'F';
+        const cut=!up&&g.cut?.(level);
+        const start=cut?g.along(cut[0],cut[3]):0;
+        return {label:g.name+(g.cut?'':'楼梯')+' · '+(up?'上行至 ':'下行至 ')+floor,landing:up?g.entry:g.door,
+          path:[g.point(start,-g.rail),g.point(g.run,-g.rail),g.point(g.run,g.rail),g.point(start,g.rail)]};
+      }),
       doors:(p.doors||[]).map(box),stores:p.marina?[]:(p.atrium?.stores||[]).map(o=>[o.x,o.y,o.name,o.ix,o.iy]),
       areas:(p.airport?p.rooms:p._featureRooms||[]).map(o=>[o.x,o.y,o.w,o.h,labels[o.kind]||({kitchen:'厨房',bath:'洗手间',storage:'仓库',meeting:'会议室',bedroom:'卧室',pantry:'茶水间',living:'起居室',restaurant:'餐厅',desk:'前台'})[o.kind]||o.label||'']),
       atrium:p.court&&level?[p.court[0]-p.x0,p.court[1]-p.y0,p.court[2]-p.court[0],p.court[3]-p.court[1]]:box(p.atrium),fixtures:(p.objs||[]).filter(o=>o.solid&&!o.broken).map(o=>[o.x-p.x0,o.y-p.y0,o.w||1,o.h||1]),
@@ -306,6 +321,8 @@ const CITYUI=(()=>{
     banner:banner&&banner[1]>Tide.time?[banner[0],banner[1]-Tide.time]:null};}
   function invalidateDamage(b){
     if(b&&waypoint&&b.entrance&&Math.hypot(waypoint.x-b.entrance.x-.5,waypoint.y-b.entrance.y-.5)<.2)waypoint=null;
+    if(b?.stadium&&waypoint&&(waypoint.building===b.id||b.passages.some(h=>
+      Math.hypot(waypoint.x-h.cx-h.nx*.5,waypoint.y-h.cz-h.nz*.5)<.2)))waypoint=null;
     if(b?.marina&&waypoint&&(waypoint.building===b.id||
        Math.hypot(waypoint.x-b.pierEntrance.x-.5,waypoint.y-b.pierEntrance.y-.5)<.2))waypoint=null;
     dirty++;Tide.damageSerial=(Tide.damageSerial||0)+1;

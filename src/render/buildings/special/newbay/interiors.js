@@ -3,7 +3,7 @@
 const BAY_INTERIORS=(()=>{
   const {x:ox,z:oz}=newBayFrame,pi=Math.PI;
   const {store,bays}=newBayShops;
-  const oak=0xb78359,ash=0xdab990,milk=0xefe8d9,brass=0xc49b60,metal=0x233f45,lamp=0xffe7ad;
+  const oak=0x8b5c3f,ash=0xcca87b,milk=0xefe8d9,brass=0xc49b60,metal=0x293c3b,lamp=0xffe3b8;
   function plant(k,x,y,z,size=1){
     k.cyl(x,y+.225*size,z,.23*size,.45*size,milk,'stone',0,0,1.22);
     k.cyl(x,y+.451*size,z,.251*size,.021,0x534338);
@@ -38,28 +38,109 @@ const BAY_INTERIORS=(()=>{
       }
     }
   }
+  // Sample dishes sit on two shallow illuminated trays in the restaurant
+  // windows. The taller bottles and steamers get a full shelf to themselves.
+  function menu(k,u,i,side,c){
+    k.at(u,.627,4.34,0,()=>{
+      const tray=(x,y,r,color=milk)=>k.cyl(x,y+.019,0,r,.038,color,'ceramic');
+      const fruit=(x,y,r,color)=>k.ellipse(x,y,0,r,r*.86,r,color,'matte');
+      for(const j of [0,1]){
+        const y=.047+j*.529;
+        k.box(0,y-.024,0,1.625,.048,.457,oak,'wood');
+        k.box(0,y-.019,.236,1.61,.043,.024,brass,'metal');
+        if(j)k.box(0,y-.061,.173,1.54,.017,.052,lamp,'emit');
+        for(let a=-1;a<=1;a++){
+          const x=.497*a,n=(a+3+j+(side>0?1:0))%3;
+          if(i===0){
+            tray(x,y,.192);
+            const color=[0xc76761,0x754535,0x86a778][n];
+            for(let t=0;t<4;t++)k.cyl(x,y+.061+t*.044,0,.137,.044,t%2?milk:color,'matte');
+            fruit(x,y+.259,.107,0xb74238);
+          }else if(i===1){
+            if(a)BAY_CONCOURSE.cup(k,x,y,0);
+            else{
+              k.ellipse(0,y+.157,0,.336,.299,.29,j?milk:c,'ceramic');
+              k.cyl(0,y+.287,0,.105,.039,brass,'metal');
+              k.cyl(0,y+.329,0,.037,.061,c,'gloss');
+              k.beam([.098,y+.121,0],[.248,y+.246,0],.043,j?milk:c,'ceramic');
+              k.piece(new THREE.TorusGeometry(.097,.018,5,12),TIDE_KIT.frame(-.154,y+.18,0),brass,'metal');
+            }
+          }else if(i===2){
+            tray(x,y,.207);
+            if(j){
+              k.cyl(x,y+.115,0,.115,.155,n===1?milk:c,'ceramic',0,0,1.53);
+              k.cyl(x,y+.197,0,.158,.029,0xe3a64d,'gloss');
+            }else{
+              k.ellipse(x,y+.114,0,.284,.169,.216,0xffedc4,'matte');
+              k.ellipse(x-.045,y+.161,.042,.202,.095,.187,0xbb6334,'matte');
+            }
+            for(let t=-1;t<=1;t++)k.ellipse(x+.064*t,y+.214,.04,.078,.082,.128,
+              [0x538343,0xc04f36,0x91a556][t+1],'matte',t*.6);
+          }else if(i===3){
+            k.cyl(x,y+.113,0,.119,.205,n?metal:milk,'ceramic',0,0,1.6);
+            k.cyl(x,y+.218,0,.192,.021,brass,'metal');
+            k.cyl(x,y+.23,0,.169,.014,0xcc8535,'gloss');
+            k.ellipse(x,y+.245,0,.122,.032,.099,milk,'ceramic');
+            for(const s of [-1,1])k.beam([x-.112,y+.237,.034*s],[x+.153,y+.392,.034*s],.012,ash,'wood');
+          }else if(i===4){
+            for(let t=0;t<2;t++){
+              k.cyl(x,y+.057+t*.101,0,.181,.097,ash,'wood');
+              k.cyl(x,y+.096+t*.101,0,.186,.021,oak,'wood');
+            }
+            for(let t=-1;t<=1;t++)k.ellipse(x+t*.096,y+.253,t?.02:-.066,.128,.143,.114,n?milk:0xdba34a,'matte');
+          }else{
+            for(const s of [-1,1]){
+              const v=x+.091*s;
+              k.cyl(v,y+.154,0,.071,.306,[0xe29436,0xb84c44,0x82ac5e][(n+s+1)%3],'gloss',0,0,1.1);
+              k.cyl(v,y+.313,0,.079,.026,milk,'matte');
+              k.cyl(v,y+.362,0,.012,.106,c,'matte',0,s*.17);
+              k.cyl(v,y+.16,.074,.041,.016,milk,'matte',pi/2);
+            }
+          }
+        }
+      }
+      k.sign(0,1.148,-.171,1.36,.197,store(2,i).style[1],'',0,'#293c3b','#ffe8ba',null);
+    });
+  }
   // Two recessed tracks per shop. The market uses four modular fittings
   // per track, with the same centre and a slightly deeper housing.
   function shopTracks(high,draw){
     for(const side of [-1,1])draw(side*1.94,high-.12,.2,7.38);
   }
-  function fitShop(k,l,i,c,style,high){
-    k.box(0,.007,0,6.43,.014,8.93,l===1?0x81766c:0xbc9c74);
+  function fitShop(k,l,i,c,style,high,contact){
+    k.box(0,.007,0,6.43,.014,8.93,l===1?0x81766c:0xb39170,'wood');
+    for(const x of [-2.95,2.95])k.box(x,.016,0,.037,.006,8.8,brass,'metal');
     k.box(0,high/2,-4.45,6.6,high,.16,metal);
     k.box(0,high-.052,0,6.65,.1,9,milk);
     shopTracks(high,(x,y,z,d)=>k.box(x,y,z,.1,.036,d,lamp,'emit'));
     for(const side of [-1,1]){
-      k.box(side*3.23,high/2,0,.14,high,9,0xe0d8c9);
+      k.box(side*3.23,high/2,0,.14,high,9,0xe0d8c9,'matte');
+      if(l===2){
+        k.box(side*3.146,.486,0,.037,.97,8.91,oak,'wood');
+        k.box(side*3.117,.976,0,.048,.032,8.91,brass,'metal');
+        for(const v of [-2.81,-.54,1.73]){
+          k.box(side*3.13,1.657,v,.056,1.109,1.517,brass,'metal');
+          k.box(side*3.091,1.657,v,.038,1.04,1.451,c,'matte');
+          k.cyl(side*3.058,1.687,v,.323,.042,ash,'metal',0,pi/2);
+          for(let n=-2;n<=2;n++)k.box(side*3.028,1.63+n*.089,v+.029*n,.036,.026,.962-Math.abs(n)*.13,milk,'matte');
+          k.box(side*3.072,2.216,v,.195,.055,1.625,oak,'wood');
+          k.box(side*3.012,2.183,v,.039,.018,1.351,lamp,'emit');
+        }
+      }
       // Recessed retail displays flank the opening. Leave the centre clear
       // from the gallery to the usable machine near the rear counter.
       const u=side*2.29;
-      k.box(u,1.05,4.04,1.75,2.1,.086,c);
-      k.box(u,.31,4.32,1.75,.61,.57,c);
+      k.box(u,1.05,4.04,1.75,2.1,.086,metal,'matte');
+      k.box(u,.31,4.32,1.75,.61,.57,c,'matte');
+      for(let q=-6;q<=6;q++)k.box(u+.123*q,.343,4.614,.055,.433,.035,oak,'wood');
+      k.box(u,.592,4.34,1.72,.061,.64,brass,'metal');
       k.box(u,.1,4.613,1.75,.083,.036,metal);
       k.section('sill','x',u,1.989,4.35,1.75,.068,.49,oak,'wood');
       k.box(u,1.94,4.37,1.56,.026,.18,lamp,'emit');
+      k.glass(u,1.28,4.59,1.61,1.304,0xb9d9d6);
       for(const a of [-.84,.84])k.box(u+a,1.11,4.34,.059,2.22,.59,oak);
-      if(!l&&i===0){
+      if(l===2)menu(k,u,i,side,c);
+      else if(!l&&i===0){
         for(const a of [-.48,0,.48])plant(k,u+a,.61,4.32,.84);
       }else racks(k,u,.677,4.34,1.61,i+(side+1),style);
       if(l<2){
@@ -67,19 +148,36 @@ const BAY_INTERIORS=(()=>{
         k.box(side*1.48,.89,1,.92,.068,3.3,ash);
         for(let a=-3;a<=3;a++){
           const f=(a+3+i)%3;
-          k.box(side*1.48,1.081,1+a*.396,.46,.31,.28,[milk,brass,metal][f]);
-          k.box(side*1.48,1.167,1.146+a*.396,.33,.056,.016,c);
+          const x=side*1.48,z=1+a*.396;
+          if(!l&&i===0)plant(k,x,.929,z,.59+.102*f);
+          else if(l===1||i===2){
+            const h=.23+.051*f;
+            k.box(x,.928+h/2,z,.365,h,.08,[milk,brass,c][f],'cloth');
+            if(i<2&&l===1){
+              k.cyl(x,1.052,z+.047,.107,.017,0x202123,'gloss',pi/2);
+              k.cyl(x,1.052,z+.061,.035,.017,brass,'metal',pi/2);
+            }else k.box(x,1.094,z+.047,.247,.027,.019,metal,'metal');
+          }else if(i===1)BAY_CONCOURSE.cup(k,x,.935,z);
+          else if(i===3){
+            k.box(x,.952,z,.56,.046,.311,oak,'wood');
+            for(const q of [-1,0,1])k.ellipse(x+.166*q,1.041,z,.145,.131,.247,f?0xd29a59:0xbc713e,'matte');
+          }else{
+            k.box(x,1.081,z,.46,.31,.28,[milk,brass,metal][f],'matte');
+            k.box(x,1.167,z+.146,.33,.056,.016,c,'matte');
+          }
         }
       }else{
-        k.box(side*1.34,.23,1,.49,.46,.5,oak);
-        k.box(side*1.34,.49,1,.58,.085,.58,c);
-        k.box(side*1.6,.712,1,.085,.46,.56,c);
+        BAY_CONCOURSE.chair(k,side*1.12,1,-side*pi/2,c,contact);
       }
     }
     if(l===2){
       k.cyl(0,.42,1,.12,.84,metal);
-      k.cyl(0,.87,1,.75,.08,ash);
-      for(const a of [-.38,.38])k.cyl(a,.943,1,.19,.073,milk);
+      k.cyl(0,.066,1,.29,.081,brass,'metal');
+      k.cyl(0,.837,1,.751,.036,brass,'metal');
+      k.cyl(0,.879,1,.75,.062,ash,'wood');
+      for(const a of [-.38,.38])BAY_CONCOURSE.cup(k,a,.91,1);
+      contact(0,.42,1,.24,.84,.24,0,true);
+      contact(0,.87,1,1.5,.095,1.5,0,true);
     }
     k.box(0,.53,-2.68,4.23,1.03,1.16,c);
     k.box(0,1.076,-2.68,4.31,.076,1.23,ash);
@@ -139,28 +237,34 @@ const BAY_INTERIORS=(()=>{
   function shop(k,l,i,solid,tenant=store(l,i)){
     const {x,z,s,style:[name,en,c],market}=tenant,y=newBayFrame.heights[l+2]+(l?0:.038);
     const high=shopHeight(l);
-    const style=l===1||!l&&i===2?'cover':l===2||i===3?'bakery':'box';
+    const style=l===1||!l&&i===2?'cover':!l&&i===3?'bakery':'box';
     const block=(u,v,w,d,h)=>solid(ox-x-s*v,y+h/2,oz-z+s*u,d,h,w);
     k.at(x,y,z,s*pi/2,()=>{
       if(market)fitMarket(k,high);
-      else fitShop(k,l,i,c,style,high);
+      else fitShop(k,l,i,c,style,high,(u,h,v,w,t,d,yaw,disc)=>
+        solid(ox-x-s*v,y+h,oz-z+s*u,w,t,d,yaw+s*pi/2,disc));
       block(0,-4.45,6.6,.16,high);
       for(const side of [-1,1]){
         block(side*3.23,0,.14,9,high);
         block(side*2.29,4.325,1.76,.61,2.21);
         if(l<2)block(side*1.48,1,.92,3.3,1.24);
-        else block(side*1.34,1,.63,.6,.94);
       }
-      if(l===2)block(0,1,1.5,1.5,.91);
       block(0,-2.68,4.31,1.23,1.12);
-      k.box(0,(high+2.1)/2,4.38,6.64,high-2.1,.54,c);
-      k.section('sill','x',0,2.16,4.628,6.64,.105,.123,brass);
-      k.section('beam','x',0,high-.17,4.609,6.64,.23,.18,metal);
-      const top=l===2?2.325:2.61;
-      k.box(0,top,4.683,3.38,l===2?.43:.67,.091,metal);
-      k.sign(0,top,4.741,3.25,l===2?.397:.604,name,l===2?'':en,0,'#173841','#fff3d5');
+      const wood=l===1?0x5f4137:0x855434;
+      const bg='#'+c.toString(16).padStart(6,'0');
+      k.box(0,(high+2.1)/2,4.38,6.64,high-2.1,.54,c,'matte');
+      k.section('sill','x',0,2.124,4.645,6.67,.071,.282,brass,'metal');
+      k.box(0,2.079,4.717,6.41,.026,.059,lamp,'emit');
+      k.box(0,high-.028,4.662,6.68,.061,.231,wood,'wood');
+      const top=l===2?2.324:2.616;
+      k.sign(0,top,4.662,3.13,l===2?.315:.66,name,l===2?'':en,0,bg,'#fff2d9',null);
       for(const side of [-1,1]){
-        k.box(side*2.44,top,4.675,1.26,.033,.036,lamp,'emit');
+        for(let j=0;j<10;j++)k.box(side*(1.718+j*.148),top,4.673,.067,high-2.264,.079,wood,'wood');
+        for(const u of [1.413,3.146]){
+          k.box(side*u,1.07,4.613,.079,2.128,.074,wood,'wood');
+          k.box(side*u,1.07,4.655,.017,2.078,.012,brass,'metal');
+        }
+        k.box(side*2.291,.109,4.63,1.69,.035,.038,lamp,'emit');
       }
     });
     rear(k,l,i,solid);
@@ -271,15 +375,6 @@ const BAY_INTERIORS=(()=>{
       }
     });
   }
-  function setting(k,x,y,z,i){
-    k.cyl(x,y+.983,z,.104,.092,0x2c554a);
-    k.ellipse(x,y+1.104,z,.215,.196,.16,0x79a459);
-    for(const side of [-1,1]){
-      k.cyl(x+side*.475,y+.991,z,.183,.042,milk);
-      k.ellipse(x+side*.475,y+1.056,z,.236,.12,.16,i%2?0xde8a37:0xc79149);
-      k.cyl(x+side*.32,y+1.075,z+side*.303,.083,.204,i%2?0xdadcca:0x3a6f75);
-    }
-  }
   function wallBays(k,level){
     for(const b of bays)if(b.level===level)k.at(b.x,0,b.z,pi,()=>{
       const books=!!b.pages,base=books?0x803e32:0x24565d;
@@ -356,7 +451,8 @@ const BAY_INTERIORS=(()=>{
   }
   // The permanent shell and the active room use the same surveyed fixtures.
   // The shell is built in world space. Only lighting() converts to floor space.
-  function ceiling(level,k,emit){
+  function ceiling(level,k,emit,spot){
+    BAY_CONCOURSE.fixtures(level,k,spot);
     const y=newBayFrame.heights[level]+(level===2?.038:0);
     function strip(x,h,z,w,t,d,power,yaw=0){
       k?.box(x,h,z,w,t,d,level<2?0xfff0c7:lamp,'emit',yaw);
@@ -364,11 +460,22 @@ const BAY_INTERIORS=(()=>{
       emit?.(x,h-t/2-.045,z,dx,dz,power);
     }
     if(level<2){
-      // Cross-aisle lights stop before the stair and lift openings.
-      for(const x of [597,603,609,615,621,626,633,637,641])
-        strip(x,y+3.14,221.15,.19,.07,14.5,1.19);
-      for(const x of [597,609,621,633,641])strip(x,y+3.14,230.75,.16,.07,2.18,.65);
-      for(const x of [608,633.5])strip(x,y+3.12,231,20.3,.085,.18,.92);
+      // Recessed rafts follow the shelves. Keep the lift and the B2 stair open.
+      for(const [left,right] of (level?[[594.6,620.3],[621.77,644.1]]:[[594.6,620.3],[621.77,632.45],[636.5,644.1]])){
+        const x=(left+right)/2,w=right-left;
+        for(const z of [220.49,223.51]){
+          k?.box(x,y+3.107,z,w,.162,.93,level?oak:metal,'wood');
+          for(const side of [-1,1]){
+            k?.box(x,y+3.018,z+side*.347,w-.08,.059,.087,brass,'metal');
+            strip(x,y+3.006,z+side*.241,w-.16,.035,.066,.54);
+          }
+        }
+      }
+      for(const x of [597,603,609,615,621,627,633,639,643]){
+        k?.box(x,y+3.1,229.06,.251,.157,4.71,metal,'metal');
+        if(x!==627)strip(x,y+3.017,229.06,.094,.049,4.59,.69);
+      }
+      for(const x of [608,633.5])strip(x,y+3.12,231,20.3,.085,.11,.81);
       if(!level)for(const z of [233.15,236.65])strip(619,y+3.118,z,48,.1,.15,1.02);
       return;
     }
@@ -415,8 +522,8 @@ const BAY_INTERIORS=(()=>{
         const a=(i+.5)*step,dx=10.14*Math.cos(a),dz=6.16*Math.sin(a);
         const yaw=Math.atan2(-6.16*Math.cos(a),-10.14*Math.sin(a));
         const length=Math.hypot(10.14*Math.sin(a),6.16*Math.cos(a))*step;
-        k?.box(ox+dx,y+3.199,oz+dz,length+.03,.14,.243,oak,'stone',yaw);
-        strip(ox+dx,y+3.119,oz+dz,length,.021,.116,1.13,yaw);
+        k?.box(ox+dx,y+3.199,oz+dz,length+.038,.174,.384,oak,'wood',yaw);
+        strip(ox+dx,y+3.098,oz+dz,length+.012,.028,.104,.88,yaw);
       }
       if(level===2)for(const x of [610.8,628.2]){
         k?.box(x,.047,234.5,.112,.012,6.67,brass);
@@ -426,33 +533,18 @@ const BAY_INTERIORS=(()=>{
       // Baffle ceiling below the elevated structure and the service shaft.
       if(k)slabPanels3(ox-23.825,209.88,ox+23.825,223.12,[[627.91,215.26,630.39,217.74]],
         (l,t,r,b)=>k.box((l+r)/2,9.846,(t+b)/2,r-l,.064,b-t,0xe0d1b7));
-      for(const z of [210.61,212.05,214.75,218.25,220.95,222.34]){
+      for(const z of [214.75,218.25,222.34]){
         // End the channels at the shop soffits. Each tenancy has its own pair.
         const width=2*(store(2,z<oz-4?0:1).x-ox-4.66);
         k?.box(ox,9.766,z,width,.1,.235,oak);
         strip(ox,9.71,z,width-.29,.019,.12,.71);
       }
-      for(const [i,u] of [-9,-4.5,0,4.5,9].entries()){
-        const x=ox-u;
-        if(k)setting(k,x,y,210.7,i);
-        k?.cyl(x,9.65,210.7,.021,.345,metal);
-        k?.cyl(x,9.413,210.7,.303,.158,brass,'metal',0,0,.46);
-        k?.cyl(x,9.326,210.7,.279,.028,lamp,'emit');
-        emit?.(x,9.261,210.7,.558,0,.78);
-      }
     }else{
       const top=level===5?15.46:19.12;
-      for(const [i,u] of [-19,-13,8,14,20].entries()){
-        if(k)setting(k,ox-u,y,226.2,i);
-        k?.cyl(ox-u,top-.496,226.2,.016,1.01,metal);
-        k?.cyl(ox-u,top-1.058,226.2,.269,.186,0x336064,'metal',0,0,.52);
-        k?.cyl(ox-u,top-1.16,226.2,.24,.026,lamp,'emit');
-        emit?.(ox-u,top-1.22,226.2,.48,0,level===5?1.65:.84);
-      }
       for(const x of [605,635]){
         // The west end of the top storey is cut back over the coffee bar.
         const west=level===6&&x===605,center=west?606:x,width=west?8.7:10.7;
-        k?.box(x>630?635.4:x,y+.013,230.78,x>630?10.6:11.4,.021,3.51,0x7b8581);
+        k?.box(x>630?635.4:center,y+.013,230.78,x>630?10.6:west?8.7:11.4,.021,3.51,level===5?0x776a59:0x536562,'cloth');
         for(const offset of [-.29,.29]){
           k?.box(center,top-.032,230.6+offset,width+.16,.073,.149,metal);
           strip(center,top-.075,230.6+offset,width,.024,.084,level===5?.87:.63);
@@ -466,8 +558,23 @@ const BAY_INTERIORS=(()=>{
     }
   }
   function lighting(p,put){
-    const emit=(x,y,z,dx,dz,power)=>put(x-p.x0,z-p.y0,y-p.floorY,5.6,power,null,null,false,dx,dz);
-    ceiling(p.level,null,emit);
+    const emit=(x,y,z,dx,dz,power,color=p.level===6?0xfff2db:0xffdaaa)=>{
+      const bar=put(x-p.x0,z-p.y0,y-p.floorY,5.6,power,null,null,false,dx,dz);
+      bar.color=color;
+      return bar;
+    };
+    const spot=(x,y,z,downBeam,strength,color,target)=>{
+      const h=y-p.floorY;
+      const light=put(x-p.x0,z-p.y0,h,h+2.32,LIGHT3.downlight(h-target,strength));
+      Object.assign(light,{color,downBeam,castPoolShadow:true});
+    };
+    ceiling(p.level,null,emit,spot);
+    for(const b of newBayShops.south[p.level]){
+      const h=p.floorY+p.surfaceY+b.height-.21;
+      emit(b.x,h,b.z-.899,b.w-.14,0,.82,0xffd59d);
+      if(b.kind==='vinyl'||b.kind==='tea')for(const s of [-1,1])
+        spot(b.x+s*1.64,h-.05,b.z-.754,.69,.84,0xffdda8,.87);
+    }
     if(p.level===1)newBayGarageLights((x,y,z,w,power)=>{
       emit(x,y-.105,z,w,0,power).road=true;
     });
@@ -476,9 +583,16 @@ const BAY_INTERIORS=(()=>{
       for(let i=0;i<6;i++){
         const {x,z,s,market}=store(l,i);
         shopTracks(shopHeight(l),(u,h,v,length)=>
-          emit(x+s*v,floor+h-(market?.105:.065),z-s*u,length,0,.92));
+          emit(x+s*v,floor+h-(market?.105:.065),z-s*u,length,0,.65,market?0xfff5dd:0xffe5bb));
+        for(const side of [-1,1])
+          spot(x+s*4.48,floor+1.87,z-s*side*2.29,.82,.96,0xffd491,.78);
+        emit(x+s*4.71,floor+2.04,z,0,5.95,.44);
         emit(x-s*5.19,floor+2.19,z,0,5.25,.62);
       }
+    }
+    for(const a of p.bayPoints){
+      const src=put(a.gx,a.gz+a.front*.19,p.level===4?2.15:2.235,4.21,1.82);
+      Object.assign(src,{downBeam:.8,color:0xffe6bb,castPoolShadow:true,owner:p.objs[a.slot]});
     }
     if(p.level===6)for(const j of [3,13])emit(ox,p.floorY+2.78,224.33+j*.15,10.61,0,.58);
     for(const b of bays)if(b.level===p.level)emit(b.x,p.floorY+2.33,b.z-.603,4.72,0,.59);

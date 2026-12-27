@@ -20,7 +20,7 @@ StoryKit.register(Chapter2Arcade,{kinds:['ch2Tea', 'ch2Van', 'ch2Cinema'],priori
 const Chapter3CBD=createChapter3CBD({...stageServices,Chapter2Arcade,EventNPCs,TideBoard,npcMakeCrowd});
 StoryKit.register(Chapter3CBD,{kinds:['ch3Ribbon', 'ch3Finance', 'ch3Mall', 'ch3Hotel', 'ch3TowerCopy', 'ch3Tower'],priority:3});
 
-const Chapter45MirrorMetro=createChapter45MirrorMetro({...stageServices,EventNPCs,METRO_CATS,CITYGAME});
+const Chapter45MirrorMetro=createChapter45MirrorMetro({...stageServices,EventNPCs,METRO_CATS,CITYGAME,pounce:()=>MUSEUM.pounce()});
 StoryKit.register(Chapter45MirrorMetro,{kinds:['ch4Museum', 'ch4Archive', 'ch4Concert'],priority:4});
 
 const Chapter78PortCape=createChapter78PortCape(stageServices);

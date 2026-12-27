@@ -68,14 +68,24 @@ function storyConnectivity(query){
       const b=BuildingDamage.landing(plans[to],shaft,-dir);
       if(a&&b)links[from].push({a,b,to});
     }
+    const landingCell=([x,z])=>({left:Math.floor(x),right:Math.floor(x),z:Math.floor(z)});
     const stops=[];
     for(const p of plans){
       const lv=p.level;
+      // 两层图纸共用同一梯段。只在下层登记一次，双向均由原队列检查落脚格。
+      for(const g of p.galleryFlights||[]){
+        if(g.lower!==lv||!BuildingDamage.flightOpen(b.id,g))continue;
+        const below=landingCell(g.entry),above=landingCell(g.door);
+        const to=g.upper??lv+1;
+        links[lv].push({a:below,b:above,to});
+        links[to].push({a:above,b:below,to:lv});
+      }
       if(p.elevator&&b.floors[lv].enterable!==false)stops[lv]=BuildingDamage.landing(p,'elevator');
       if(!lv)continue;
       connect(lv-1,lv,'stairs',1);
       connect(lv,lv-1,'stairs',-1);
       if(p.arrivalStairs)connect(lv,lv-1,'arrivalStairs',-1);
+      if(p.arrivalStairs?.axis!=null)connect(lv-1,lv,'arrivalStairs',1);
     }
     // 第一次抵达电梯即可展开全部停靠层，避免每层两两连边。
     const at=(p,x,z)=>p&&z===p.z&&x>=p.left&&x<=p.right;

@@ -4,6 +4,11 @@ const TIDE_T1=(()=>{
   const gates=[{id:'01',flight:'CW 213',to:'海陵',x:12.5,axis:18.5},
     {id:'02',flight:'CW 607',to:'星沙',x:44.5,axis:50.5}];
   const hall=42, length=88, landing=60.5, drop=1.58;
+  // 大厅和从幕墙外看到的两层简模共用同一组局部井口。
+  const inbound={gx:37,gy:31,w:3,h:5};
+  function shaftOpenings({elevator,stairs,arrivalStairs=inbound}){
+    return [elevator,stairs,arrivalStairs].map(({gx,gy,w,h})=>[gx,gy,gx+w,gy+h]);
+  }
   // The visible strips and the downward lights share these local coordinates.
   const hallLights={
     rows:[3,14,19,27,39],length:7.731,
@@ -75,10 +80,10 @@ const TIDE_T1=(()=>{
     }
     // Shared by the two inbound gates. The landing is inside baggage claim,
     // beyond the public partition and on the secure side of security upstairs.
-    p.arrivalStairs=roomPoint(p,37,31,{w:3,h:5,front:'S',rise:p.storey,name:'ARRIVALS'});
-    p.arrivalStairs.x+=1;p.arrivalStairs.y+=2;
+    p.arrivalStairs=roomPoint(p,inbound.gx,inbound.gy,{...inbound,front:'S',rise:p.storey,name:'ARRIVALS'});
+    p.arrivalStairs.x+=(inbound.w-1)/2;p.arrivalStairs.y+=(inbound.h-1)/2;
     p.arrivalStairs.wx=p.arrivalStairs.x*40;p.arrivalStairs.wz=p.arrivalStairs.y*40;
-    put('stairs',37,31,3,5,'core',{core:true});
+    put('stairs',inbound.gx,inbound.gy,inbound.w,inbound.h,'core',{core:true});
     const pots=(list)=>list.forEach(([x,y])=>put('planter',x,y,1,1,'planter'));
     const seats=(x,y,n,face=0)=>put('bench',x,y,n,1,'seats',{face});
     const divider=(x,y,w,h)=>put('window',x,y,w,h,'partition',{vertical:h>w});
@@ -199,7 +204,7 @@ const TIDE_T1=(()=>{
   }
   // 座椅基座向舷窗偏移 .071，靠走道的坐垫向内 .265。
   const aisleSeat=o=>o.x+.5-o.side*(.265-.071);
-  return {aisleSeat,gates,hall,hallLights,length,landing,drop,screening,deck,layout,baggage,feeds,ramp,rampGate,apronRoute,arrivalsFloor,
+  return {aisleSeat,gates,hall,hallLights,shaftOpenings,length,landing,drop,screening,deck,layout,baggage,feeds,ramp,rampGate,apronRoute,arrivalsFloor,
     pier};
 })();
 if(typeof module!=='undefined')module.exports=TIDE_T1;

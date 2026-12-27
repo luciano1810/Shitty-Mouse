@@ -15,11 +15,17 @@ global.highwayAlignments=require('../../src/worldgen/roads/highways.js');
 global.railNetwork=require('../../src/worldgen/transit/rail/network.js');
 global.stationApproachesPlan=require('../../src/worldgen/transit/rail/entrances.js');
 global.buildingPrograms=require('../../src/worldgen/buildings/standard/programs.js');
+global.PlanningHall=require('../../src/worldgen/buildings/standard/planning-hall.js');
 global.terminalDefinition=require('../../src/worldgen/buildings/special/airport/definition.js');
 global.marinaDefinition=require('../../src/worldgen/buildings/special/marina/definition.js');
+global.LANDING3=require('../../src/worldgen/landings.js');
 global.JinghuForm=require('../../src/worldgen/buildings/special/jinghu/form.js');
 global.JinghuSite=require('../../src/worldgen/buildings/special/jinghu/definition.js');
 global.musicHallDefinition=require('../../src/worldgen/buildings/special/jinghu/music.js');
+global.MuseumPlan=require('../../src/worldgen/buildings/special/museum/definition.js');
+global.PolicePlan=require('../../src/worldgen/buildings/special/police/definition.js');
+global.HospitalPlan=require('../../src/worldgen/buildings/special/hospital/definition.js');
+global.TVTowerPlan=require('../../src/worldgen/buildings/special/tvtower/definition.js');
 global.wanxinliDefinition=require('../../src/worldgen/buildings/special/wanxinli/definition.js');
 global.newBayDefinition=require('../../src/worldgen/buildings/special/newbay/definition.js');
 global.surveyDistricts=require('../../src/worldgen/planning/districts.js');
@@ -27,10 +33,10 @@ global.PlotUses=require('../../src/worldgen/planning/uses.js');
 global.planOpenSpaces=require('../../src/worldgen/planning/open-space.js');
 global.createCityPlan=require('../../src/worldgen/cityplan.js');
 
-function city(planning){
+function city(planning,options){
   const deeds=require('../../src/content/data/deeds.js');
   const lots=planning?null:require('../../src/content/data/lots.js');
-  return global.CITY3D=createCityPlan(TIDE_SITE,deeds,lots,planning);
+  return global.CITY3D=createCityPlan(TIDE_SITE,deeds,lots,planning,options);
 }
 function survey(){
   return createCityPlan(null,null,null,require('../data/survey.cjs').seed);

@@ -234,14 +234,20 @@ const StationEntryModel=(()=>{
         if(bound>1.42)rail(face*bound,3.07,face*1.42,3.07);
         panel(k*face<0?'←  楼梯':'楼梯  →','换乘  ·  出站',at(face*2.25,2.97,y+1.77),-f.z*k,f.x*k,1.66,.71,graphite);
       }
-      if(faces[i]!==-1)along(-1.53,1.4,bottom,y+1.32,.09,2.64,stone);
+      // 地下层的梯间侧墙封至上层板底。开门侧在通道吊顶以上仍需封梁。
+      const wallH=y<0?ceiling-y:2.64;
+      if(y<0&&faces[i]&&wallH>2.9){
+        const h=hub.branch?3.025:2.9;
+        if(wallH>h)along(faces[i]*1.54,1.36,bottom,y+(h+wallH)/2,.14,wallH-h,stone);
+      }
+      if(faces[i]!==-1)along(-1.53,1.36,bottom,y+wallH/2,.09,wallH,stone);
       if(id==='west'||id==='west-g'){
         // 北口与梯井并排，保留两侧角柱和原有楼梯净宽。
         along(1.54,1.35,bottom,y+2.46,.105,.52,graphite);
         panel(id==='west'?'钟表修配廊':'4F 茶园','湾心里',at(1.47,2.23,y+2.46),-f.x,-f.z,1.41,.48,graphite,brass);
         across(.77,1.56,2.23,y+.019,.16,.036,brass);
         arrow(1.39,2.23,y,1,0,graphite);
-      }else if(faces[i]!==1)along(1.54,1.35,bottom,y+1.32,.105,2.64,y<0?stone:'#626568');
+      }else if(faces[i]!==1)along(1.54,1.35,bottom,y+wallH/2,.105,wallH,y<0?stone:'#626568');
       if(!id)across(-.77,.77,2.23,y+.018,.16,.035,brass);
       for(const dir of [-1,1]){
         const a=.77*dir,to=destination(i,dir);
@@ -260,6 +266,12 @@ const StationEntryModel=(()=>{
       }
       if(id)panel(hub.branch?(i===ground?'街面出口':levels[i].venue?'体育场 3F':'地下通道'):i===ground?(marina?'1F 商场 · 码头':'街面出口'):levels[i].marina?'3F 轨道大堂':'到达站厅',i===ground?hub.name:floorLabel(i),at(0,1.49,y+1.75),
         -f.z*k,f.x*k,2.04,.78,graphite);
+    }
+    // 地下梯井的最低层没有下一跑。封实底板和转角基座，栏杆下不再直通模型外。
+    if(low<0){
+      along(0,bottom,outer,low-.11,3.12,.216,stone);
+      const top=(low+levels[1].y)*.5-.12;
+      along(0,turn,outer,(low+top)*.5,3.06,top-low,stone);
     }
     // 两跑之间是可以转身的平层。中部扶手与碰撞边界共用 b 值。
     for(let i=0;i<levels.length-1;i++){
@@ -281,7 +293,8 @@ const StationEntryModel=(()=>{
         for(let j=0;j<n;j++){
           const b=bottom+(turn-bottom)*j/n,c=bottom+(turn-bottom)*(j+1)/n;
           const h=y0+(half-y0)*(j+.5)/n;
-          along(a,b-.007,c+.007,h-.128,1.50,.257,j%2?'#c1bcb2':'#cbc7bb');
+          const fill=low<0&&!i&&dir>0,base=fill?low-.025:h-.2565;
+          along(a,fill?b:b-.007,fill?c:c+.007,(h+.0005+base)/2,1.50,h+.0005-base,j%2?'#c1bcb2':'#cbc7bb');
           along(a,b,b+.048,h+.01,1.47,.022,'#e4bd79');
         }
         for(const edge of [dir*1.47,dir*.04]){
@@ -352,12 +365,16 @@ const StationEntryModel=(()=>{
     const frame=new THREE.Group();frame.name='station:'+hub.id+':lift';
     frame.position.set(hub.shaft.x,0,hub.shaft.z);frame.rotation.y=Math.atan2(f.x,f.z);
     root.add(frame);
-    const parts=[],doors=[],mat=new THREE.Matrix4();
+    const parts=[],walls=[],doors=[],mat=new THREE.Matrix4();
     const box=(a,b,y,w,d,h,c)=>parts.push({a,b,y,w,d,h,c});
+    const wall=(a,b,y,w,d,h,c)=>{
+      box(a,b,y,w,d,h,c);
+      walls.push({a,b,w,d,low:y-h/2,high:y+h/2});
+    };
     box(0,0,-.104,2.57,2.56,.205,'#bbb3a4');
-    box(0,0,2.54,2.5,2.57,.09,ivory);
+    wall(0,0,2.54,2.5,2.57,.09,ivory);
     for(const side of [-1,1]){
-      box(0,side*1.262,1.24,2.55,.075,2.56,'#b0aaa1');
+      wall(0,side*1.262,1.24,2.55,.075,2.56,'#b0aaa1');
       box(0,side*1.188,.85,2.38,.068,.065,steel);
       box(0,side*1.217,1.76,1.44,.024,1.01,'#dad6c8');
       for(const k of [-1,1]){
@@ -370,8 +387,8 @@ const StationEntryModel=(()=>{
       box(.71,side*1.195,1.14,.38,.038,1.23,graphite);
       for(let n=0;n<levels.length;n++)if(levels[n].id)
         box(.71,side*1.16,.79+n*.11,.104,.027,.071,n===ground?brass:ivory);
-      box(side*1.23,0,2.40,.08,2.45,.23,graphite);
-      for(const k of [-1,1])box(side*1.19,1.13*k,1.15,.11,.225,2.34,steel);
+      wall(side*1.23,0,2.40,.08,2.45,.23,graphite);
+      for(const k of [-1,1])wall(side*1.19,1.13*k,1.15,.11,.225,2.34,steel);
     }
     const shell=new THREE.InstancedMesh(cube,body,parts.length);
     shell.frustumCulled=false;frame.add(shell);
@@ -393,7 +410,7 @@ const StationEntryModel=(()=>{
     const gate=(floor,dir,a)=>{
       for(const k of [-1,1]){
         const add=(b,y,w,h,d,col)=>doors.push({floor,dir,a,b:b*k,y,k,w,h,d,col});
-        add(.51,1.145,1.013,2.29,.083,k>0?'#b3afa6':'#bfbab1');
+        add(.512,1.143,1.024,2.296,.083,k>0?'#b3afa6':'#bfbab1');
         add(.043,1.15,.043,2.29,.095,graphite);
         add(.52,1.71,.83,.054,.095,brass);
       }
@@ -403,7 +420,7 @@ const StationEntryModel=(()=>{
     const leaves=new THREE.InstancedMesh(cube,body,doors.length);
     leaves.frustumCulled=false;frame.add(leaves);
     doors.forEach((d,i)=>leaves.setColorAt(i,color(d.col)));
-    const cab={hub,levels,ground,faces,frame,level:ground,goal:ground,y:street,open:1,wait:0,phase:'open'};
+    const cab={hub,levels,ground,faces,frame,walls,level:ground,goal:ground,y:street,open:1,wait:0,phase:'open'};
     function render(){
       shell.position.y=cab.y;
       doors.forEach((d,i)=>{

@@ -1,4 +1,4 @@
-function worksiteMovement({plan,grade,gradeAt,inFrame,inStairwell,stairY},state,moveBody){
+function worksiteMovement({grade,gradeAt,inFrame,stairY},state,moveBody){
   function clear(r){r.siteY=null;r.siteFall=0;}
   function move(r,dt){
     const startX=r.x/TILE,startZ=r.y/TILE;
@@ -7,9 +7,7 @@ function worksiteMovement({plan,grade,gradeAt,inFrame,inStairwell,stairY},state,
       if(r.siteY!=null)clear(r);
       return false;
     }
-    const scale=!state.collapsed && !r.siteFall && !r.spray && !r.pushed &&
-      inStairwell(...plan.local(startX,startZ)) ? CFG.stairSpeedScale : 1;
-    const dx=r.vx*dt*scale,dz=r.vy*dt*scale;
+    const dx=r.vx*dt,dz=r.vy*dt;
     const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/(.084*TILE)));
     r.siteY??=base;
     for(let i=0;i<n;i++){

@@ -1,7 +1,6 @@
 function npcObjGone(o){
   if(!o)return false;
-  if(o.broken || o._hidden || o.destroyed)return true;
-  return !!(o.wreckKey && CITYDAMAGE.destroyed(o.wreckKey));
+  return !!(o._hidden || o.destroyed || AssetDamage.broken(o));
 }
 
 function npcSeatBroken(n){
@@ -10,7 +9,7 @@ function npcSeatBroken(n){
   if(j?.table && npcObjGone(j.table))return true;
   const s=j?.seat || (n.tripT1 && n.tripT1.index===n.tripT1.path.length ? n.tripT1.seat : null);
   if(s){
-    if(npcObjGone(s) || (s.obj && npcObjGone(s.obj)))return true;
+    if(npcObjGone(s) || s.obj?.thrown || (s.obj && npcObjGone(s.obj)))return true;
     const objects=G.inBuilding ? CITYGAME.current()?.plan?.objs : null;
     if(objects && s.seed!=null){
       let found=false;
@@ -31,10 +30,11 @@ function npcLoseSeat(n,background){
   const j=n.post;
   if(n.tripT1)TIDE_PASSENGERS.leave(n);
   else if(j?.seat?.occupied)j.seat.occupied=false;
+  if(j?.seat?.sip)n.cup=false;
   n.seatMix=0;
   n.activity=null;n.activityPhase=0;n.restT=0;n.path=[];n.pathT=0;
   if(j?.office && !j.seat?.publicSeat){
-    j.type='work';j.seat=null;j.docked=false;j.undock=false;j.returning=true;
+    j.type='work';j.seat=null;j.table=null;j.docked=false;j.undock=false;j.returning=true;
   }else if(j?.type==='sit' || j?.benchKey || j?.seat || j?.table){
     n.post=null;
   }
@@ -56,22 +56,21 @@ function npcLoseSeat(n,background){
 function npcPostBroken(n){
   const j=n.post;
   if(!j)return null;
-  if(j.stopIndex!=null&&!busStopOpen(CL3.busNetwork().stops[j.stopIndex]))return 'stop';
-  if(j.fixture && npcObjGone(j.fixture))return 'fixture';
+  if(j.stopIndex!=null){
+    const stop=CL3.busNetwork().stops[j.stopIndex];
+    if(!busStopOpen(stop))return stop&&AssetDamage.broken(stop)?'stop':'suspended';
+  }
+  if(j.fixture && (npcObjGone(j.fixture)||j.care&&j.fixture.thrown))return 'fixture';
   return null;
 }
 
 function npcLosePost(n,kind,background){
+  npcLeaveActivity(n);
   n.post=null;
-  n.activity=null;n.activityPhase=0;n.restT=0;n.path=[];n.pathT=0;
+  n.interest=null;n.activityPhase=n.restDuration=0;
   if(background || n.dead || n.burning || n.launched ||
      ['slip','downed','poopBuried','poopFaint'].includes(n.state))return;
-  if(!n.bubble){
-    const txt=kind==='stop'
-      ? pick(['站牌都被撞烂了！','这还怎么等车啊？！','公交站没了！'])
-      : pick(['我的柜台！！','柜台塌了！！','谁把服务台拆了？！']);
-    n.bubble={txt,life:2.2,max:2.2};
-  }
+  if(!n.bubble)npcSay(n,kind);
   if(kind==='fixture'){
     n.fear=Math.max(n.fear||0,.78);
     n.state='flee';n.t=0;
@@ -86,6 +85,13 @@ function npcAtPost(n,dt,job=n.post){
   n.activity=null;
   job.clock+=dt;
   const target=job.points?job.points[job.index]:job;
+  if(target.entryDoorId){
+    const door=CITYGAME.doorState();
+    if(door.building!==target.entryDoorId||door.k<.94){
+      n.vx*=Math.exp(-14*dt);n.vy*=Math.exp(-14*dt);
+      return;
+    }
+  }
   // 岗位或工位被明火/事故车或污迹威胁时，停在安全距离外暂不回去。
   if(job!==n.shiftExit && NpcSafety.unsafeGoal(n,target.x,target.y,12)){
     n.vx*=Math.exp(-12*dt);n.vy*=Math.exp(-12*dt);
@@ -107,13 +113,21 @@ function npcAtPost(n,dt,job=n.post){
     n.restT-=dt;n.vx*=Math.exp(-10*dt);n.vy*=Math.exp(-10*dt);return;
   }
   if(job.pause)job.pause=null;
-  if(gap>7){
+  // 途经点允许沿净空切弯。宽门按门洞净宽离场，普通岗位仍须精确到达。
+  const radius=job.points?11*pedestrianScale(n):11;
+  const pass=target.passRadius&&(job.points?.[job.index+1]||(job===n.shiftExit&&target));
+  if(gap>7&&!(pass&&gap<=target.passRadius&&npcClearPath(n,pass,radius))){
     if(n.seatMix>0){n.seatMix=Math.max(0,n.seatMix-2.2*dt);return;}
     if(job.returning){n.path=[];job.returning=false;}
     if(!n.path.length || n.pathT<=0){
-      if(npcClearPath(n,target)){
+      const previous=job.followRoute&&job.points[job.index-1];
+      if(npcClearPath(n,target,radius)){
         n.path=[{x:target.x,y:target.y}];
         n.pathT=1;n.stalled=0;
+      }else if(previous&&Math.hypot(previous.x-n.x,previous.y-n.y)>7&&npcClearPath(n,previous,radius)){
+        // 避让时可能绕到隔栏另一侧，先回到仍可见的拐角，再接着走下一段。
+        n.path=[{x:previous.x,y:previous.y}];
+        n.pathT=.36;n.stalled=0;
       }else{
         const pending=walkBudget.paths<=0;
         n.path=npcFindPath(n,target.x,target.y,n.floor,1);
@@ -121,7 +135,8 @@ function npcAtPost(n,dt,job=n.post){
         if(!pending)n.stalled=0;
       }
       if(!n.path.length){
-        if((job.retry=(job.retry||0)+1)>=3 && !job.office){
+        // 电视塔员工须真正抵达交班点。通道暂时被堵时保留路线，稍后再试。
+        if((job.retry=(job.retry||0)+1)>=3 && !job.office && !job.shiftVisible){
           if(job===n.shiftExit)n.shiftDone=true;
           else n.post=null;
         }
@@ -133,7 +148,11 @@ function npcAtPost(n,dt,job=n.post){
   }
   n.vx*=Math.exp(-14*dt);n.vy*=Math.exp(-14*dt);
   n.path.length=0;job.retry=0;
-  if(job===n.shiftExit){n.shiftDone=true;return;}
+  if(job===n.shiftExit){
+    if(job.points&&job.index+1<job.points.length)job.index++;
+    else n.shiftDone=true;
+    return;
+  }
   if(job.points){
     if(target.wait!=null){
       job.index=(job.index+1)%job.points.length;
@@ -145,6 +164,13 @@ function npcAtPost(n,dt,job=n.post){
     }
     job.index=(job.index+1)%job.points.length;
     n.restT=job.type==='play'?.09:job.type==='carry'?1.8:.66;
+    return;
+  }
+  if(job.care){
+    n.ang=job.ang;
+    const attending=HospitalCare.attending(n);
+    n.activity=attending?job.type:'prepare';
+    if(job.patient)job.reply=attending?n.floorRole[2]:'请先让开床边，我去看看情况。';
     return;
   }
   if(job.office){OFFICE3.arrive(n,dt);return;}
@@ -189,6 +215,7 @@ function npcLeaveRoom(n,state){
   RoomShifts.release(n,state);
   if(n.tripT1)TIDE_PASSENGERS.leave(n);
   else if(n.post?.seat)n.post.seat.occupied=false;
+  if(n.post?.seat?.sip)n.cup=false;
   if(n.meeting)npcEndMeeting(n,state.npcs);
   n.terminalDesk=null;
   n.post=n.shiftExit=n.cityHome=n.interest=n.activity=n.routine=null;

@@ -2,32 +2,40 @@
 // 仅在读写旧城对象、剧情车辆和玩家位置时换算像素。
 const RidingSurface=(()=>{
   function street(){
-    return !G.inBuilding&&!G.floor&&!G.inHole&&!G.fall&&!BAYRAIL.active();
+    return (!G.inBuilding||G.inBuilding.building.policeStation&&G.inBuilding.level===0&&!G.inBuilding.riding)&&!G.floor&&!G.inHole&&!G.fall&&!BAYRAIL.active();
   }
   function nearby(wx,wz,base,visit){
-    CL3.nearCars(wx,wz,7.5,(c,mesh)=>{
-      if(!c.active||c.drop>0||c.effect?.tow||c.effect?.towed)return;
-      visit('traffic',c,c.effect?.rest||VehicleSupport.road(c),mesh,c.type,c.scale||1,c.effect);
-    });
-    for(const c of G.cars){
-      if(c.dead||c.tow||c.towed||Math.abs(c.x/TILE-wx)>7.5||Math.abs(c.y/TILE-wz)>7.5)continue;
-      if(c.kind==='flatbed')visit('service',c,c.pose,Flatbed.TRUCK_SPEC,c.kind,1,c);
-      else visit('story',c,c.rest||VehicleSupport.story(c),{len:c.w/TILE,wid:c.h/TILE},c.kind||'sedan',1,c);
+    const scope=WorldManager.layer();
+    if(!G.inBuilding){
+      CL3.nearCars(wx,wz,7.5,(c,mesh)=>{
+        if(!c.active||c.drop>0||c.effect?.tow||c.effect?.towed)return;
+        visit('traffic',c,c.effect?.rest||VehicleSupport.road(c),mesh,c.type,c.scale||1,c.effect);
+      });
+      for(const c of G.cars){
+        if(c.dead||c.tow||c.towed||Math.abs(c.x/TILE-wx)>7.5||Math.abs(c.y/TILE-wz)>7.5)continue;
+        if(c.kind==='flatbed')visit('service',c,c.pose,Flatbed.TRUCK_SPEC,c.kind,1,c);
+        else visit('story',c,c.rest||VehicleSupport.story(c),{len:c.w/TILE,wid:c.h/TILE},c.kind||'sedan',1,c);
+      }
+      Response3.visitLoads((c,p)=>{
+        if(Math.abs(p.x-wx)<7.5&&Math.abs(p.z-wz)<7.5)visit('wreck',c,p,p.from,p.from.kind,1,c);
+      });
+      for(const o of MAP[0].objs){
+        const p=o._carPose;
+        if(!p||o.broken||Math.abs(p.x-wx)>6||Math.abs(p.z-wz)>6)continue;
+        visit('parkedObj',o,p,p,p.kind,1,o);
+      }
     }
-    Response3.visitLoads((c,p)=>{
-      if(Math.abs(p.x-wx)<7.5&&Math.abs(p.z-wz)<7.5)visit('wreck',c,p,p.from,p.from.kind,1,c);
-    });
-    for(const o of MAP[0].objs){
-      const p=o._carPose;
-      if(!p||o.broken||Math.abs(p.x-wx)>6||Math.abs(p.z-wz)>6)continue;
-      visit('parkedObj',o,p,p,p.kind,1,o);
+    if(G.inBuilding?.building?.policeStation&&!G.inBuilding.level){
+      const c=POLICE_STATION.garage.unit;
+      if(c&&!c.tow&&!c.towed&&!c.lost&&Math.hypot(c.x/TILE-wx,c.y/TILE-wz)<5)
+        visit('story',c,c.rest||VehicleSupport.story(c),{len:c.w/TILE,wid:c.h/TILE},c.kind,1,c);
     }
-    for(const o of CITYPARTS.query(wx,base-.2,wz,5.5,2.5,'street')){
+    for(const o of CITYPARTS.query(wx,base-.2,wz,5.5,2.5,scope)){
       const p=o.vehiclePose;
       if(p&&!o.destroyed)visit('parkedPart',o,p,p,p.kind,1,o);
     }
     for(const w of CITYDAMAGE.parkedWrecks()){
-      if(w.towed||w.tow||w.scope!=='street'||Math.abs(w.x-wx)>6||Math.abs(w.z-wz)>6)continue;
+      if(w.towed||w.tow||w.scope!==scope||Math.abs(w.x-wx)>6||Math.abs(w.z-wz)>6)continue;
       visit('wreck',w,w.rest,w,w.kind,1,w);
     }
   }
@@ -117,7 +125,7 @@ const RidingSurface=(()=>{
   function underCar(){
     rat.underCar=null;
     if(rat.hero==='capybara'||!street()||rat.onCar||rat.jumpY>.12)return null;
-    const wx=rat.x/TILE,wz=rat.y/TILE,base=playerGround();
+    const wx=rat.x/TILE,wz=rat.y/TILE,base=WorldManager.playerBase();
     nearby(wx,wz,base,(kind,ref,p,mesh,type,scale,body)=>{
       if(rat.underCar||body?.exploded||body?.tow)return;
       const baseY=RigidSupport.top(p,wx,wz,0);

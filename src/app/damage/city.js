@@ -13,7 +13,7 @@ const CITYDAMAGE=(()=>{
     },
     warning:p=>WRECK3.scatter(p,'fire',10,1.15)
   });
-  const cars=vehicleDamage(chains);
+  const cars=vehicleDamage(chains,damage);
   const {extractCarPose,spawnParkedWreck,parkedWrecks}=cars;
   const contacts=damageContacts(damage,cars,chains);
   const {point}=contacts;
@@ -61,6 +61,7 @@ const CITYDAMAGE=(()=>{
     if(o.family==='ruin')Ruins.broken(o);
     if(o.bridgeRec)breakBridgePart(o,fromRat);
     if(o.family==='entry')CITYGAME.shatterDoor(o);
+    if(o.family==='cabin'&&o.vehicle?.bus)busRequestStop(o.vehicle);
     if(G.target?.ref===o || G.target?.ref?.owner===o)G.target=null;
   }
   function finish(o,p,fromRat,indirect,realShards=null,gear=null){

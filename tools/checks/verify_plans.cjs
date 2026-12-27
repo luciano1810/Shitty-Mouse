@@ -32,10 +32,25 @@ function walk(p){
     if(!pass(x,y)||seen[n])return;
     seen[n]=1;queue.push(n);
   }
-  push(p.spawn.gx,p.spawn.gy);
-  for(let k=0;k<queue.length;k++){
-    const v=queue[k],x=v%p.w,y=Math.floor(v/p.w);
-    push(x-1,y);push(x+1,y);push(x,y-1);push(x,y+1);
+  function reach(x,y){
+    const first=queue.length;
+    push(x,y);
+    for(let k=first;k<queue.length;k++){
+      const v=queue[k],x=v%p.w,y=Math.floor(v/p.w);
+      push(x-1,y);push(x+1,y);push(x,y-1);push(x,y+1);
+    }
+  }
+  reach(p.spawn.gx,p.spawn.gy);
+  // A separate team entrance must reach its whole suite without joining the public floor.
+  if(p.stadium&&(p.level===p.streetLevel||p.teamRooms)){
+    const {squadDoor:d,squadFlight:f}=JinghuForm;
+    const cell=([x,z])=>[Math.floor(x)-p.x0,Math.floor(z)-p.y0];
+    const from=cell(p.teamRooms?f.door:[d.x,d.z-.5]);
+    const targets=(p.teamRooms?p.teamRooms.flatMap(r=>[r.door,r.exit]):[f.entry]).map(cell);
+    const isolated=([x,y])=>pass(x,y)&&!seen[index(x,y)];
+    check(isolated(from)&&targets.every(isolated),'public crossover or blocked team endpoint',p.label,from,targets);
+    reach(...from);
+    check(targets.every(([x,y])=>seen[index(x,y)]),'unreachable team route',p.label,targets);
   }
   let total=0;
   for(let j=0;j<p.h;j++)for(let i=0;i<p.w;i++)if(pass(i,j))total++;
@@ -140,10 +155,33 @@ const assert=require('node:assert/strict');
 assert.throws(()=>c.catalog.register({...centralMall},'standard'),/重复建筑 xinwancheng/);
 assert.throws(()=>c.catalog.generators([centralMall],FloorPlans.generate,{}),/xinwancheng.*newBay/);
 const production={standard:0,special:0};
+// 镜湖迁址须同时检查有效门牌、原址及相邻小巷，避免街景自动回填医院用地。
+{
+  const hall=c.getBuilding(PlanningHall.id),shop=c.getBuilding(PlanningHall.shop);
+  const hospital=c.getBuilding(PlanningHall.hospital),land=hospital.expansion;
+  check(hall.planningHall&&hall.floorCount===4&&hall.entrance.dir==='S'&&hall.y1===529&&
+    c.allBuildings.filter(b=>b.name==='规划展览馆').length===1,'gallery relocation');
+  check(land.source===hall.id&&land.x0===696&&land.y0===543&&land.w===18&&land.d===19&&
+    hospital.x0===land.x0+land.w+2,'hospital expansion',land);
+  const wing=c.getBuilding(HospitalPlan.wing);
+  check(wing.hospitalWest&&wing.use==='outpatient'&&wing.x0===land.x0&&wing.y0===land.y0&&
+    wing.w===land.w&&wing.d===land.d,'west outpatient wing');
+  for(let z=land.y0;z<land.y0+land.d;z++)for(let x=land.x0;x<land.x0+land.w+2;x++){
+    const inside=HospitalPlan.contains(true,0,x+.5,z+.5);
+    check(c.isReserved(x,z)&&c.landAt(x,z)&&!c.fillAt(x,z)&&
+      (inside?c.buildingAt(x,z)===wing:!c.buildingAt(x,z)&&!['#','V','W','~'].includes(c._ground[z][x])),
+      'incorrect west wing footprint or occupied alley',x,z);
+  }
+  check(shop.floors.length===2&&shop.floors[0].tenant.includes('山海茶铺')&&
+    shop.floors[1].tenant.includes('红砖披萨'),'missing tenants',shop.id);
+  check(c.fillAt(729,524)?.kind==='basketball','missing court east of gallery');
+  for(const b of [hall,shop])for(let z=b.y0;z<=b.y1;z++)for(let x=b.x0;x<=b.x1;x++)
+    check(c.buildingAt(x,z)===b&&!c.roadAt(x+.5,z+.5)?.onRoad,'relocated lot',b.id,x,z);
+}
 const used=new Set(),paths=new Map(),addresses=new Set();
 for(const b of c.allBuildings){
   const {id}=b, key=(x,y)=>x+4096*y;
-  const design=b.stadium?'stadium':b.jinghuParking?'parkingWing':b.musicHall?'musicHall':b.airport?'terminal':b.wanxinli?'wanxinli':b.newBay?'newBay':b.marina?'marina':undefined;
+  const design=b.museum?'museum':b.hospital?(b.hospitalWest?'hospitalWest':'hospital'):b.policeStation?'policeStation':b.tvTower?'tvTower':b.stadium?'stadium':b.jinghuParking?'parkingWing':b.musicHall?'musicHall':b.airport?'terminal':b.wanxinli?'wanxinli':b.newBay?'newBay':b.marina?'marina':undefined;
   check(c.getBuilding(id)===b&&b.production===(design?'special':'standard')&&b.design===design,
     'building production',id,b.production,b.design);
   production[b.production]++;
@@ -164,7 +202,7 @@ for(const b of c.allBuildings){
     check(!paths.has(n),'building on approach',id,paths.get(n));
     used.add(n);
   };
-  if(b.stadium){
+  if(b.stadium||b.hospital){
     for(const [x,z] of b.groundCells){
       occupy(x,z);
       check(!c.roadAt(x+.5,z+.5).onRoad,'stadium on road',x,z);
@@ -179,7 +217,9 @@ for(const b of c.allBuildings){
         check(!c.isSea(x,z)&&marina.inside(0,x+.5-b.x0,z+.5-b.y0),'marina ground parcel',x,z);
     }
     for(const [x,z] of b.groundCells)occupy(x,z);
-  }else for(let j=b.y0;j<=b.y1;j++)for(let i=b.x0;i<=b.x1;i++)occupy(i,j);
+  }else for(let j=b.y0;j<=b.y1;j++)for(let i=b.x0;i<=b.x1;i++){
+    if(!b.museum||MuseumPlan.inLot(i,j))occupy(i,j);
+  }
   for(let i=0;i<b.path;i++){
     const [x,z]=b.airport?TIDE_SITE.world(-i-.5,TIDE_SITE.terminal.entranceV).map(Math.floor):[e.x+i*unit[0],e.y+i*unit[1]],n=key(x,z);
     const ch=x<0||z<0?c.fringe.cell(x,z):c._ground[z]?.[x];
@@ -197,7 +237,22 @@ for(const b of c.allBuildings){
     let p;
     try{p=FloorPlans.generate(b,lv);}catch(err){check(false,'plan',name,err.stack);continue;}
     city.floors++;
-    if(b.wanxinli){
+    if(b.hospital){
+      check(p.hospital&&p.floorY===HospitalPlan.levels[lv]&&b.floorCount===(b.hospitalWest?5:10),
+        'hospital levels',name);
+      check(p.adjoining===(HospitalPlan.linked(lv)?(b.hospitalWest?HospitalPlan.id:HospitalPlan.wing):undefined),
+        'hospital bridges',name);
+      check(p.activities.length===(p.ceiling?4:0)&&p.activities.every(d=>actions.has(d.theme)&&
+        p.objs.some(o=>o.fixtureName===d.fixtureName)&&Number.isFinite(d.cx+d.cy)),'hospital activities',name);
+      check(!p.objs.some(o=>o.diorama),'exhibit left at hospital',name);
+    }else if(b.museum){
+      check(p.museum&&p.floorY===MuseumPlan.heights[lv]&&b.name===MuseumPlan.name,'museum identity',name);
+      check(p.arrivalFlight.axis===-1&&p.flight.axis===1&&p.lift.face===-1,'museum cores',name);
+      check(p.activities.every(d=>actions.has(d.theme)&&p.objs.some(o=>o.fixtureName===d.fixtureName)),'museum actions',name);
+    }else if(b.tvTower){
+      check(b.id==='bld-downtown-010'&&b.height===199&&b.floorCount===6&&p.tvTower,'tv tower identity',name);
+      check(p.floorY===[.13,5.4,11.4,137,141.5,146][lv],'tv tower level',name,p.floorY);
+    }else if(b.wanxinli){
       const devices=p.objs.filter(o=>o.wanxinli);
       check(devices.length===[2,2,2,2,1,3][lv]&&devices.every(o=>o.fixture&&o.anchor),'west devices',name);
       check(p.stairs.first===(lv<4?0:4)&&p.stairs.last===(lv<4?3:5),'disjoint stairways',name);
@@ -210,8 +265,8 @@ for(const b of c.allBuildings){
       city.newBay??={floors:0,services:0,shops:0};
       city.newBay.floors++;city.newBay.services+=points.length;city.newBay.shops+=shops.length;
     }else if(b.jinghu){
-      if(b.musicHall)check(p.musicSeats.length===[0,176,24][lv],'concert seats',name);
-      if(b.stadium&&lv===3)check(p.objs.filter(o=>o.jinghu).length===5,'field equipment',name);
+      if(b.musicHall)check(p.musicSeats.length===[0,140,24][lv],'concert seats',name);
+      if(b.stadium&&p.program==='pitch')check(p.objs.filter(o=>o.jinghu).length===5,'field equipment',name);
     }else if(!b.airport&&!b.marina){
       const additions=p.activities||[];
       const grid=p.grid.map(row=>[...row]);
@@ -222,6 +277,13 @@ for(const b of c.allBuildings){
       }
       const path=walk({...p,grid});
       check(path.count===path.total,'device blocks path',name);
+      if(b.planningHall){
+        const exhibits=p.objs.filter(o=>o.diorama);
+        check(p.elevator&&p.stairs&&p.programLabel===PlanningHall.halls[lv],'gallery circulation',name);
+        check(exhibits.length===1&&exhibits[0].diorama===['harbour','bay','rail','district'][lv]&&
+          path.touches(exhibits[0]),'missing or unreachable exhibit',name);
+        if(!lv)check(p.objs.some(o=>o.kind==='reception'),'missing reception',name);
+      }
       if(['school','medical'].includes(p.program)||p.use==='museum'&&p.program==='club'){
         const spaces=p.use==='museum'?p._featureRooms.filter(r=>r.kind==='gallery'):p._rooms;
         check(p.tenant.startsWith(p.kit),'public floor name',name,p.tenant,p.kit);
@@ -269,7 +331,11 @@ for(const b of c.allBuildings){
       for(const d of p.activities){
         check(actions.has(d.theme)&&a.has(d.x,d.y)&&a.has(d.x,d.y+(d.rot?-1:1)),'venue activity approach',name,d);
       }
-      if(b.stadium&&lv===2)for(const [x,z] of [[644,442],[654,454],[604,439]])
+      if(b.stadium)for(const d of p.shopDevices){
+        const dx=Math.round(Math.sin(d.rot)),dy=Math.round(Math.cos(d.rot));
+        check(a.has(d.x,d.y)&&a.has(d.x+dx,d.y+dy),'blocked stadium device',name,d);
+      }
+      if(b.stadium&&lv===b.streetLevel+2)for(const [x,z] of [[644,442],[654,454],[604,439]])
         check(a.has(x-p.x0,z-p.y0),'inaccessible east hall',name,x,z);
       if(b.jinghuParking&&lv===2)check(a.has(14,0),'no walkway to east hall',name);
       if(b.musicHall&&lv===1)check(a.has(15,5)&&a.has(15,12),'inaccessible stage',name);
@@ -305,15 +371,25 @@ for(const b of c.allBuildings){
     if(lv===(b.streetLevel||0))check(p.exit&&a.has(p.exit.gx,p.exit.gy),'exit',name,p.exit);
     const hasLift=b.production==='special'||b.floorCount>2;
     const lift=hasLift&&b.floors[lv].liftStop!==false;
-    check(!!b.elevator===hasLift&&!!p.elevator===lift&&!!p.stairs===(b.floorCount>1),'vertical access',name);
+    check(!!b.elevator===hasLift&&!!p.elevator===lift&&!!(p.stairs||p.arrivalStairs)===(b.floorCount>1),'vertical access',name);
     if(!lift)check(!p.objs.some(o=>o.kind==='elevator'||o.kind==='elevatorButton'),'phantom elevator',name);
-    if(b.floorCount>1){
+    if(b.hospital){
+      const shape=HospitalPlan.core(b.hospitalWest);
+      for(const [q,[x,z]] of [['stairs',shape.stairs],['elevator',shape.lift],['arrivalStairs',[4,-5.5]]]){
+        const k=p[q];
+        if(!k)continue;
+        check(Math.abs(k.x-HospitalPlan.cx-x)<.001&&Math.abs(k.y-HospitalPlan.cz-z)<.001,
+          'hospital shaft alignment',name,q);
+        check(a.has(k.approach.gx,k.approach.gy),'hospital landing',name,q);
+        city.landings++;shaft.add(id+'/'+q);
+      }
+    }else if(b.floorCount>1){
       for(const q of lift?['stairs','elevator']:['stairs']){
         city.landings++;
         const k=p[q],source=(b.wanxinli&&lv>=4?b.serviceCore:b.core)[q];
         check(k&&k.w===source.w&&k.h===source.h&&k.x===source.x&&k.y===source.y,'alignment',name,q);
         if(!k)continue;
-        const span=Array.from({length:k.w},(_,i)=>a.has(k.gx+i,k.gy+k.h));
+        const span=k.landingX!=null?[a.has(k.approach.gx,k.approach.gy)]:Array.from({length:k.w},(_,i)=>a.has(k.gx+i,k.gy+k.h));
         check(span.every(Boolean),'landing',name,q,k.approach,span);
         shaft.add(id+'/'+q);
       }
@@ -468,8 +544,12 @@ for(const f of marketLots.filter(f=>f.marketCourt)){
 check(exchange.floors.length===5&&exchange.officeLevels===2&&exchange.shops===27&&exchange.gates.length===7,
   'marina programme',exchange.floors.length,exchange.shops,exchange.gates.length);
 check(city.newBay?.floors===7&&city.newBay.services===26&&city.newBay.shops===18,'new bay programme',city.newBay);
-check(city.buildings===deeds.length+deeds.fringe.length+3+marketShops.length,'lost buildings',city.buildings,deeds.length);
-check(city.floors===3658+city.market.levels+5+7+4+2,'lost levels',city.floors);
+check(city.buildings===deeds.length+deeds.fringe.length+3+marketShops.length+1,'lost buildings',city.buildings,deeds.length);
+const stadium=c.getBuilding(JinghuSite.stadium);
+check(stadium.streetLevel===1&&stadium.floors.map(f=>f.label).join(',')==='B1,1F,2F,3F,4F','stadium floor order');
+const hospitalExtra=10+5-deeds.find(row=>row[0]===HospitalPlan.id)[9];
+const galleryExtra=PlanningHall.halls.length-deeds.find(row=>row[0]===PlanningHall.id)[9];
+check(city.floors===3658+city.market.levels+5+7+4+2-14+6+stadium.streetLevel+galleryExtra+hospitalExtra,'lost levels',city.floors);
 for(const h of c.stations){
   const building=c.getBuilding(h.buildingId);
   const owner=({west:'infill-0638',central:'xinwancheng',marina:'marina-tod',airport:TIDE_SITE.terminal.id})[h.id];
@@ -631,7 +711,15 @@ for(const main of mains)for(const next of mains){
 }
 const north=c.interchanges.find(h=>h.id==='ix-north-exit');
 check(north?.number==='01'&&north.roads.includes('st-n5')&&north.landings.length===2,'missing Jinsui access');
-check(ramps.filter(r=>r.airport).length===5,'airport ramp count');
+const airportIds=['fy-dep-in','fy-dep','fy-dep-out','fy-curb-link','fy-arr-in','fy-arr-out'];
+const terminalHub=c.interchanges.find(h=>h.id==='ix-marina');
+for(const ids of [ramps.filter(r=>r.airport).map(r=>r.id),terminalHub?.ramps||[]]){
+  check(ids.length===airportIds.length&&airportIds.every(id=>ids.includes(id)),'airport ramp inventory',ids);
+}
+const departureDeck=roads.get('fy-dep'),outlets=['fy-curb-link','fy-dep-out'].map(id=>roads.get(id));
+function departureOutlet(from,to){
+  return from===departureDeck&&outlets.includes(to)&&to.links[0]===from.id&&Number.isFinite(from.outlets?.[to.id]);
+}
 const supports=[];
 for(const h of c.highways)for(const p of h.piers)for(const f of p.feet)supports.push({...f,y:p.y,id:h.id});
 for(const h of c.railways)for(const p of h.piers)supports.push({...h.at(p.s,p.offset),id:h.id});
@@ -641,6 +729,8 @@ for(const [i,r] of ramps.entries()){
   const hit={};
   for(const k of [0,-1]){
     const to=roads.get(r.links.at(k)),p=r.points.at(k);
+    // 两个出口在同一横断面分叉，下面分别核对带符号的偏距及两侧路缘。
+    if(k===0?departureOutlet(to,r):departureOutlet(r,to))continue;
     // 匝道中心对齐主线外侧车道，距真实桥面边缘 1.55m。
     const offset=to.kind==='deck'&&r.oneWay?to.width*.5-1.55:0;
     const gap=distance(to,p,hit);
@@ -683,11 +773,14 @@ for(const [i,r] of ramps.entries()){
   }
   for(const other of ramps.slice(i)){
     const shared=r.access&&r.access.group===other.access?.group&&r.access.side===other.access.side;
-    const linked=r.links.includes(other.id);
+    const forward=departureOutlet(r,other),reverse=departureOutlet(other,r);
+    const linked=!forward&&!reverse&&r.links.includes(other.id);
     let gap=Infinity;
     for(const p of r.points)for(const q of other.points){
       if(Math.abs(p.y-q.y)>=3.6||r===other&&Math.abs(p.s-q.s)<10)continue;
       if(shared&&p.y<.11&&q.y<.11)continue;
+      // 仅放行相接的端部。两条下行匝道彼此之间仍须保持完整间距。
+      if(forward&&r.length-p.s+q.s<9||reverse&&other.length-q.s+p.s<9)continue;
       if(linked&&Math.min(p.s,r.length-p.s)+Math.min(q.s,other.length-q.s)<9)continue;
       gap=Math.min(gap,Math.hypot(p.x-q.x,p.z-q.z)-(p.w+q.w)/2);
     }
@@ -702,6 +795,48 @@ const deck=require('../../src/worldgen/roads/decks.js')({site:TIDE_SITE,berth:TI
   openDoor:()=>1,deckYAt:()=>null,gap:()=>null});
 const drive=require('../../src/sim/roads/deck-motion.js')(deck,{tile:40,street(){},fall(){throw Error('unexpected fall');}});
 deck.build(c);
+function checkDepartureFork(){
+  const [bus,through]=outlets;
+  if(!departureDeck||!bus||!through)return; // 已由机场匝道清单报告。
+  const from=departureDeck.points.at(-2),tip=departureDeck.points.at(-1);
+  const tx=(tip.x-from.x)/(tip.s-from.s),tz=(tip.z-from.z)/(tip.s-from.s);
+  check(departureDeck.links[1]===through.id&&Object.keys(departureDeck.outlets||{}).length===2&&
+    Math.abs(tip.w-9)<.01&&Math.hypot(tx+t1.forward[0],tz+t1.forward[1])<.01,'T1 departure cross section',tip);
+  const edges=outlets.map(r=>{
+    const [p,q]=r.points,dx=p.x-tip.x,dz=p.z-tip.z,offset=departureDeck.outlets?.[r.id];
+    const lateral=dz*tx-dx*tz;
+    check(departureOutlet(departureDeck,r)&&Math.hypot(dx+tz*offset,dz-tx*offset)<.04&&
+      Math.abs(p.y-tip.y)<.05,'T1 outlet endpoint',r.id,lateral,offset,p.y,tip.y);
+    check(Math.hypot((q.x-p.x)/(q.s-p.s)-tx,(q.z-p.z)/(q.s-p.s)-tz)<.01,'T1 outlet tangent',r.id);
+    return {left:lateral-p.w/2,right:lateral+p.w/2};
+  });
+  check(Math.abs(edges[0].left+tip.w/2)<.04&&Math.abs(edges[1].right-tip.w/2)<.04&&
+    Math.abs(edges[1].left-edges[0].right-.60)<.04,'T1 outer edges and island',edges);
+  // 沿出发车流的实际分道轨迹越过接缝，不重置桥面归属。
+  const route=c.highwayRoutes.find(r=>r.id==='fy-departures')?.points||[];
+  const end=route.indexOf(through.points[1])-1;
+  if(end<10)return check(false,'missing T1 departure route');
+  const [ux,uz]=t1.along;
+  for(const r of outlets){
+    const lane=route.slice(end-10,end+1).map(p=>{
+      const off=r===bus?p.busOffset||0:0;
+      return {x:p.x+ux*off,z:p.z+uz*off,y:p.y,s:p.s};
+    });
+    const last=lane.at(-1),start=r.points[0];
+    check(Math.hypot(last.x-start.x,last.z-start.z,last.y-start.y)<.04,'T1 vehicle lane seam',r.id);
+    let prev={...lane[0],h:departureDeck};
+    for(const q of lane.slice(1).concat(r.points.slice(1,11))){
+      const hit=deck.surface(q.x,q.z,prev,q.x-prev.x,q.z-prev.z);
+      if(!hit||Math.abs(hit.y-q.y)>=.05||hit.h!==departureDeck&&hit.h!==r){
+        check(false,'T1 outlet lost deck',r.id,q.x,q.z,hit?.h.id);
+        break;
+      }
+      prev=hit;
+    }
+    check(prev.h===r,'T1 vehicle missed outlet',r.id);
+  }
+}
+checkDepartureFork();
 function driveAccess(foot){
   const down=roads.get(foot.exit),up=roads.get(foot.entry);
   const a=down.points.at(-1),b=up.points[0];
@@ -876,7 +1011,7 @@ check(sizes.length===2,'missing loops',sizes.length);
 city.activities={buildings:equipped.size,floors:activityFloors,devices:activityCount,themes};
 console.log('Activity coverage',JSON.stringify(city.activities));
 city.production=production;
-check(production.special===7&&production.standard===1155,'building inventory',production);
+check(production.special===12&&production.standard===1147,'building inventory',production);
 check(equipped.size===production.standard,'building activity coverage',equipped.size);
 city.fitted=shaft.size;city.percentage=+(100*city.reachable/city.usable).toFixed(4);
 fs.mkdirSync(path.dirname(reportPath),{recursive:true});

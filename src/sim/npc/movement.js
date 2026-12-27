@@ -30,9 +30,9 @@ function pedestrianMotion(query){
     return contactWorld.ready?
       !contactWorld.blocked(x,y,r,0,1.42,self):!isBlockedAt(x,y,r);
   }
-  function npcClearPath(a,b){
+  function npcClearPath(a,b,r=11){
     const dx=b.x-a.x,dy=b.y-a.y,count=Math.ceil(Math.hypot(dx,dy)/10);
-    for(let i=1;i<=count;i++)if(!npcPassable(a.x+dx*i/count,a.y+dy*i/count))return false;
+    for(let i=1;i<=count;i++)if(!npcPassable(a.x+dx*i/count,a.y+dy*i/count,r))return false;
     return true;
   }
 
@@ -315,7 +315,7 @@ function pedestrianMotion(query){
     if(n.state==='cross' && n.crossDir && !n.crossDir.committed)facing=Math.atan2(n.crossDir.ty-n.y,n.crossDir.tx-n.x);
     else if(n.state==='watch' && n.watchLook!=null && (n.walkSpeed<10||n.backUntil>G.t))facing=n.watchLook;
     else if(n.state==='walk' && n.post && !n.post.points && !n.meeting && n.walkSpeed<5)
-      facing=n.post.type==='sit'?n.post.ang:n.attention?n.lookAngle:n.post.ang;
+      facing=(n.post.type==='sit'||n.post.care)?n.post.ang:n.attention?n.lookAngle:n.post.ang;
     else if(n.state==='walk' && (n.meeting || n.restT>0 && n.attention))facing=n.lookAngle;
     else if(n.state==='mop' && n.mopTarget && n.walkSpeed<10)facing=Math.atan2(n.mopTarget.y-n.y,n.mopTarget.x-n.x);
     else if(n.walkSpeed>8 && !['slip','notice','curious'].includes(n.state))facing=Math.atan2(my,mx);

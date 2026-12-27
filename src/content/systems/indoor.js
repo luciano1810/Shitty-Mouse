@@ -91,7 +91,14 @@ const IndoorActivities = (() => {
   // 判断当前楼层是否属于首批 6 类精修地标建筑，生成专属 3D 机关核心
   function detectLandmark(ctx) {
     const b = ctx.building, prog = ctx.plan.program, dist = b.district || '', name = b.name || '';
-    if(b.wanxinli||b.jinghu)return null;
+    if(b.hospital){
+      // 镜湖的通用展台会堵塞医院电梯。原五层的扬尘机关挂到已有柜台，不再生成第二件家具。
+      if(b.hospitalWest||ctx.level>=5)return null;
+      const o=ctx.plan.objs.find(o=>o.kind===(ctx.level===4?'coffee':'cabinet'));
+      return o?{id:'hospital_storage',label:ctx.level===4?'撞翻休息厅茶几':'撞松储物柜，扬起积尘',
+        effect:'dino_stand',fixture:o.wreckKey,wx:o.centerX,wz:o.centerZ}:null;
+    }
+    if(b.planningHall||b.wanxinli||b.jinghu||(b.tvTower||b.policeStation||b.museum))return null;
     if (ctx.level === 0 && (dist === 'downtown' || /保险|金融|环贸/.test(name)) && (prog === 'lobby' || prog === 'office')) {
       return {
         id: 'ins_vault', name: '「零拒赔」碎纸墙与理赔主服务器',

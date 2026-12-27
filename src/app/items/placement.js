@@ -1,6 +1,8 @@
 // 楼层布置仅执行一次。室外用建筑正门和站点作为现有锚点。
 function loosePlacement({keys,conf,spawn,nearProps}){
+  let interiors=[];
   function seed(){
+    interiors=CITY3D.buildings.filter(b=>b.liveInterior);
     // The fruit that the interaction prompt refers to can roll off the tray.
     spawn('coffee-apple','apple',20.953,.422,15.485,'street',0);
     spawn('coffee-orange','orange',21.044,.422,15.506,'street',0);
@@ -47,11 +49,35 @@ function loosePlacement({keys,conf,spawn,nearProps}){
     if(item&&kind==='trolley'){item.airportCart=true;item.action='推行李车';}
     return !!item;
   }
+  // 在门厅或楼梯另一侧也能看见的物件，从初次接近时起就由同一层的散件库存管理。
+  function furnishPlan(b,level){
+    const {loose,y:base}=b.floors[level];
+    if(!loose)return;
+    const scope=b.id+':'+level,tag=scope+'/loose';
+    if(keys.has(tag))return;
+    keys.add(tag);
+    const floor=BuildingDamage.floor(b.id,level);
+    for(const [i,{kind,x,z}] of loose.entries()){
+      if(!floor?.lost(x,z))spawn(tag+'/'+i,kind,x,base,z,scope,base);
+    }
+  }
+  function visibleBuildings(x,z){
+    if(G.floor)return;
+    const b=G.inBuilding?.building;
+    // 两翼通过玻璃连廊同时可见。不能让先登记的街对面场馆抢走另一翼的散件预览。
+    if(b&&!b.liveInterior)return;
+    const views=interiors.filter(v=>(b?v===b||b.hospital&&v.hospital:
+      Math.hypot(x-v.x0-v.w/2,z-v.y0-v.d/2)<(v.museum?68:v.hospital?54:38))&&!BuildingDamage.ruined(v.id));
+    if(!views.length)return;
+    for(const view of views)for(let i=0;i<view.floors.length;i++)furnishPlan(view,i);
+    return views;
+  }
   function furnish(x,z,base,scope){
     if(rat.deck||BAYRAIL.active()||rat.stairway||G.inBuilding?.riding||G.floor)return;
     const plan=CITYGAME.current()?.plan;
     // 主场只放比赛用球。它在近景进入本地物理求解范围时由比赛进程交接。
-    if(plan?.airport||plan?.musicHall||plan?.stadium&&plan.level===3)return;
+    if(plan&&G.inBuilding.building.floors[plan.level]?.loose)return furnishPlan(G.inBuilding.building,plan.level);
+    if(plan?.airport||plan?.musicHall)return;
     if(plan){
       const tag=scope+'/loose';
       if(keys.has(tag))return;
@@ -148,5 +174,5 @@ function loosePlacement({keys,conf,spawn,nearProps}){
       }
     }
   }
-  return {seed,airportLoose,furnish};
+  return {seed,airportLoose,furnish,visibleBuildings};
 }

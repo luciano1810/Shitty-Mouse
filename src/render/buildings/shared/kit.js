@@ -37,7 +37,7 @@ const TIDE_KIT=(()=>{
     if(labels.has(key))return labels.get(key);
     const w=clamp(Math.round(ratio*164),128,1024),h=Math.round(w/ratio);
     const canvas=inkCanvas(w,h),c=canvas.getContext('2d');
-    c.fillStyle=bg;c.fillRect(0,0,w,h);
+    if(bg){c.fillStyle=bg;c.fillRect(0,0,w,h);}
     if(accent){c.fillStyle=accent;c.fillRect(0,0,w,h*.047);}
     c.textAlign='center';c.textBaseline='middle';
     const type=(text,size,y,col)=>{
@@ -49,7 +49,7 @@ const TIDE_KIT=(()=>{
     type(title,sub?.45:.64,sub?.35:.495,fg);
     if(sub)type(sub,.232,.766,'#d3e7ef');
     const tex=new THREE.CanvasTexture(canvas);tex.encoding=THREE.sRGBEncoding;
-    const m=new THREE.MeshBasicMaterial({map:tex,toneMapped:false,side:THREE.DoubleSide});
+    const m=new THREE.MeshBasicMaterial({map:tex,toneMapped:false,side:THREE.DoubleSide,transparent:bg==null,depthWrite:bg!=null});
     m.__keep=true;labels.set(key,m);return m;
   }
   function frame(x,y,z,yaw=0,pitch=0,roll=0){

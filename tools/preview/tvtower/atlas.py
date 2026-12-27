@@ -9,6 +9,11 @@ from reportlab.lib.utils import ImageReader
 root=Path(__file__).resolve().parents[3]
 src=root/'output/playwright/tvtower'
 out=root/'docs/tvtower'
+survey=json.loads((out/'survey.json').read_text(encoding='utf-8'))
+proposal=survey['proposal']
+tip=proposal['tip']
+deck,tea,roof=proposal['heights'][3:]
+existing=survey['skyline']['buildings'][0]
 for k,n,i in [('C','STHeiti Light',1),('B','STHeiti Medium',1),('A','Avenir Next',0),('D','Avenir Next',2)]:
     pdfmetrics.registerFont(TTFont(k,'/System/Library/Fonts/'+n+'.ttc',subfontIndex=i))
 W,H=1330,940
@@ -62,9 +67,9 @@ txt('中央电视塔',52,295,76,paper,'B')
 txt('剧院巷原址改建设计',58,356,31,paper,'C')
 box(58,410,73,4,'#ef6d3a')
 lines('玻璃幕墙环绕三层椭圆塔座。浅银灰色塔身向上收腰，光滑的曲面在双层环窗下方缓缓展开。细长的发射天线从露天平台中央升起。',58,485,506,22,38,'#d2e5e5')
-for x,v,t in [(58,'216 m','塔尖标高'),(247,'20 × 22 m','原地块'),(475,'6','使用楼层')]:
+for x,v,t in [(58,f'{tip:g} m','总高（含天线）'),(247,'20 × 22 m','原地块'),(475,'6','使用楼层')]:
     txt(v,x,790,33,cream,'D');txt(t,x,830,17,paper)
-txt('建筑与玩法设计稿     /     尚未接入游戏',58,899,15,'#a9c1c9')
+txt('游戏建筑     /     中央电视塔',58,899,15,'#a9c1c9')
 c.showPage()
 begin(2,'只替换原塔，四周照常通行','01   /   SITE')
 photo('site',48,165,800,675)
@@ -78,17 +83,17 @@ note('01','原地块够用','地块面积 440 平方米。模型投影最宽 19.
 note('02','从公交站步行到东门','沿剧院巷西侧，从 P194 站台向南约 10 米到东门。反向站台 P214 在街对面。保留南侧咖啡座和金融街上方的海湾线。',890,438,381)
 note('03','保留既有玩法','都会广场保留第三章快闪展，北辰保险大楼保留门前招牌机关。塔西两栋街屋与对街酒店、街屋和停车楼全部保留。',890,664,381)
 c.showPage()
-begin(3,'观景廊比环贸中心的塔尖还高','02   /   SKYLINE')
+begin(3,f"观景廊比{existing['name']}的塔尖高约 {deck-existing['top']:.0f} 米",'02   /   SKYLINE')
 photo('compare',48,155,540,681)
 photo('night',835,155,447,681)
-txt('216 m',612,247,38,red,'D')
+txt(f'{tip:g} m',612,247,38,red,'D')
 txt('新塔顶端',612,282,20,ink,'B')
-txt('163 m',612,383,34,ink,'D')
+txt(f'{roof:g} m',612,383,34,ink,'D')
 txt('观景露台',612,418,20,ink,'B')
-txt('154 m',612,519,34,ink,'D')
+txt(f'{deck:g} m',612,519,34,ink,'D')
 txt('玻璃观景廊',612,554,20,ink,'B')
-txt('116.96 m',612,655,32,ink,'D')
-txt('环贸中心最高点',612,690,20,ink,'B')
+txt(f"{existing['top']:.2f} m",612,655,32,ink,'D')
+txt(existing['name']+'最高点',612,690,20,ink,'B')
 lines('含屋顶冠部、桅杆和障碍灯。',612,729,183,16,25)
 cap('左图按相同比例比较建筑高度。现有地标以简化立面表示，横向位置仅供排版。',48,865)
 c.showPage()
@@ -108,9 +113,9 @@ note('02','第三章的两种切播方式','可以直接跳上切播键，也可
 c.showPage()
 begin(6,'玻璃步道、茶座与露台','05   /   SKY ROOMS')
 for i,(k,f,t,desc) in enumerate([
- ('deck','4F    /    +154.00 m','观景环廊','沿环窗绕行，经过城市模型和三处望远镜。站在东南侧的玻璃步道上，可以俯看塔身的曲面。'),
- ('tea','5F    /    +158.50 m','云端茶座','六张双人桌沿着环窗排开。客人和服务员从内圈通行，西侧是备茶的吧台。'),
- ('roof','6F    /    +163.00 m','观景露台','露天平台环绕锥形天线座。长椅靠近塔芯，沿外圈的金属栏杆可以绕行一周。')]):
+ ('deck',f'4F    /    +{deck:.2f} m','观景环廊','沿环窗绕行，经过城市模型和三处望远镜。站在东南侧的玻璃步道上，可以俯看塔身的曲面。'),
+ ('tea',f'5F    /    +{tea:.2f} m','云端茶座','六张双人桌沿着环窗排开。客人和服务员从内圈通行，西侧是备茶的吧台。'),
+ ('roof',f'6F    /    +{roof:.2f} m','观景露台','露天平台环绕锥形天线座。长椅靠近塔芯，沿外圈的金属栏杆可以绕行一周。')]):
     x=48+i*415
     photo(k,x,160,399,353)
     txt(f,x,554,17,red,'D');txt(t,x,601,26,ink,'B')
@@ -121,11 +126,11 @@ c.showPage()
 begin(7,'六个使用楼层，一根连续塔芯','06   /   SECTION')
 photo('split',48,153,446,712)
 photo('sky',520,153,762,435)
-for i,(v,t) in enumerate([('163.00','露台'),('158.50','茶座'),('154.00','观景'),('11.40','剪辑'),('5.40','演播'),('0.13','大厅')]):
-    txt('+ '+v,64,268+i*86,14,ink,'D')
+for i,(v,t) in enumerate(zip(reversed(proposal['heights']),['露台','茶座','观景','剪辑','演播','大厅'])):
+    txt(f'+ {v:.2f}',64,268+i*86,14,ink,'D')
     txt(t,65,290+i*86,14,ink,'B')
-note('01','塔冠和天线','银色环边勾勒出观景廊和茶座的双层环窗。露天平台中央的锥形基座托起分节天线，216 米高的塔尖设有一盏红色障碍灯。',520,641,745)
-note('02','设计范围','左图为拉开间距的楼层示意。模型核对了用地和室内布局，网页可独立试玩。正式游戏仍使用原塔，电梯运行、碰撞和任务联调尚未实施。',520,786,745)
+note('01','塔冠和天线',f'银色环边勾勒出观景廊和茶座的双层环窗。露天平台中央的锥形基座托起分节天线，{tip:g} 米高的塔尖设有一盏红色障碍灯。',520,641,745)
+note('02','设计范围','左图为拉开间距的楼层示意。游戏内从东门进入，沿南侧电梯厅前往各层。二楼西北侧是导播室，第三章可以在这里切换直播信号。',520,786,745)
 c.showPage();c.save()
 for k in ['home','plans','base','lobby','studio','edit','compare','crown','street','night','live','pirate','split','site','sky']:
     shutil.copyfile(src/(k+'.png'),out/(k+'.png'))

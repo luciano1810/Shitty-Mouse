@@ -4,7 +4,7 @@ function indoorEffects({used,mark,recordCeilingDrop}){
     if (!lm || lm.used) return false;
     lm.used = true;
     const pt = { x: lm.wx, z: lm.wz, base: lm.baseY, y: lm.baseY + 0.5, scope: lm.scope };
-    LandmarkModel.pose(lm.mesh);
+    if(lm.mesh)LandmarkModel.pose(lm.mesh);
 
     if (lm.effect === 'ins_vault') {
       TideWorldSystems.spawnCashRush(lm.wx, lm.baseY, lm.wz, lm.scope, lm, 18);
@@ -42,7 +42,7 @@ function indoorEffects({used,mark,recordCeilingDrop}){
       CITYDAMAGE.addDustZone(pt, true, { r: 4.2, scale: 'large', color: 0xe6d4b0, life: 26, flammable: false });
       TideWorldSystems.spawnLoose('crate', lm.wx, lm.baseY, lm.wz, lm.scope, 3, 3.0);
       bookIncident('broken', null, { at: pt });
-      addText(lm.x, lm.y - 40, '化石展台震塌！千年灰尘滚滚，千万理赔预定！', '#f0d8a8', 17);
+      addText(lm.x, lm.y - 40, lm.fixture?'积尘飞扬！储物箱滚了一地！':'化石展台震塌！千年灰尘滚滚，千万理赔预定！', '#f0d8a8', 17);
     }
     AU.emit('crash', { x: lm.x, y: lm.y, gain: 0.72 });
     G.shake = Math.max(G.shake || 0, 0.75); G.shakeT = 0.18;
@@ -53,7 +53,7 @@ function indoorEffects({used,mark,recordCeilingDrop}){
   function triggerProgramObject(o, hook, ctx) {
     if (o.broken || used(o)) return false;
     mark(o);
-    const wx = o.x + (o.w || 1) * 0.5, wz = o.y + (o.h || 1) * 0.5;
+    const wx = o.centerX ?? o.x + (o.w || 1) * 0.5, wz = o.frontZ ?? o.centerZ ?? o.y + (o.h || 1) * 0.5;
     const px = wx * T, py = wz * T;
     const pt = { x: wx, z: wz, base: ctx.baseY, y: ctx.baseY + 0.45, scope: ctx.scope };
 

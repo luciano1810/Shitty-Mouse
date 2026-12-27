@@ -52,4 +52,58 @@
     walk(leave,40,true);walk(null,45);
     assert.ok(!BAYRAIL.active()&&rat.jumpY===0&&(fromNorth?rat.y/TILE<cut.z0:rat.y/TILE>cut.z1),'越过低栏回到原侧街面');
   }
+
+  const market=CITY3D.stationIndex.levels.get('market'),green=CITY3D.stationIndex.lineOf(market);
+  function startAt(p){
+    BAYRAIL.reset();PlayInput.clear();C3.yaw=0;playerSupport();
+    Object.assign(rat,{x:p.x*TILE,y:p.z*TILE,vx:0,vy:0,deck:null,stamina:100,
+      jumpY:0,jumpVy:0,jumpBuf:0,glideT:0});
+  }
+  function landed(track){
+    const s=Tide.railState();
+    assert.ok(BAYRAIL.onTrack()&&s.track===track&&!rat.deck&&!rat.onCar,'落地后应由所在轨道接管');
+    assert.equal(rat.jumpY,0);
+    assert.equal(rat.jumpVy,0);
+    const p=track.at(s.mileage,s.offset);
+    assert.ok(Math.abs(playerGround()-p.y-RailSection.footing(s.offset))<.001,'脚底应落在轨枕或钢轨上');
+    assert.ok(Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)<.001,'轨道里程和实际坐标一致');
+    return s.mileage;
+  }
+  // 骑楼站南端，两侧正常起跳均不够越过高护墙，空中加速后可翻入。
+  for(const side of [-1,1]){
+    const outside=green.at(market.s+20,side*4.1),key=side<0?'KeyA':'KeyD';
+    startAt(outside);
+    walk(key,26,true);walk(null,30);
+    assert.ok(!BAYRAIL.active()&&Math.abs(rat.x/TILE-market.x)>3,'低跳不能穿越地面站护墙');
+    startAt(outside);
+    walk(key,14,true);boostInAir(1);walk(key,12);
+    assert.ok(BAYRAIL.onTrack()&&rat.jumpY>0&&rat.jumpVy>0,'翻入后保留上升速度');
+    walk(null,80);
+    const d=landed(green);
+    walk('KeyS',22);
+    assert.ok(landed(green)>d+2,'落地后可以沿坡道走出站场');
+  }
+  // 离开屋顶后的飞行使用独立的移动路径，落点在检修梯旁的站场占位格内。
+  const start=green.at(market.s+17,-8.5);
+  startAt(start);
+  rat.deck={roof:{},air:true,x:start.x,z:start.z,y:0};
+  rat.jumpY=5.6;
+  walk('KeyA',48);walk(null,22);
+  const d=landed(green);
+  assert.ok(Math.abs(d-market.s-17)<.01,'落在骑楼站南侧检修梯旁');
+  walk('KeyS',22);
+  assert.ok(landed(green)>d+2,'落轨后可以离开站场占位格');
+
+  startAt(green.at(market.s+17,-1.36));
+  walk(null,1);
+  landed(green);
+  walk('KeyD',23);
+  assert.equal(Tide.railState()?.mode,'platform','已经卡进道床也能从检修梯走回站台');
+  startAt(green.at(market.s+30,0));
+  walk(null,50,true);
+  assert.ok(!BAYRAIL.active()&&rat.jumpY===0,'在引道梁下起跳不能吸到轨道上');
+  startAt(line.at(cut.end+1,1.36));
+  rat.jumpY=2;rat.jumpVy=-1;
+  walk(null,60);
+  landed(line);
 })();

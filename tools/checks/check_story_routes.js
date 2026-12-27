@@ -94,13 +94,15 @@
 
   // 没有进楼时就打穿展台，实际剧情与任务本要选同一个剩余目标。
   const cbd=Chapter3CBD,{finance,tower}=cbd.SITES;
-  const knock=(site,x,z)=>{
-    assert.ok(CITYDAMAGE.addFloorBreach(site.id,site.targetLevel,x,z,1.2));
+  const knock=(site,x,z,radius=1.2)=>{
+    assert.ok(CITYDAMAGE.addFloorBreach(site.id,site.targetLevel,x,z,radius));
     advance();
   };
   const podium=StoryRoutes.position(finance),consoleDesk=StoryRoutes.position(tower);
   knock(finance,podium.x,podium.z);
-  knock(tower,consoleDesk.subX,consoleDesk.subZ);
+  // 只击穿复印机所在格，保留紧邻的导播室西门。
+  knock(tower,consoleDesk.subX,consoleDesk.subZ,.6);
+  assert.ok(!StoryRoutes.copyReady(tower)&&StoryRoutes.mainReady(tower));
   TideStory.state.chapter=3;
   CITYGAME.goto(cbd.PLAZA.x,cbd.PLAZA.z);
   advance();
@@ -535,7 +537,7 @@
     // 两次真实重开。总控台、受损楼层、损毁数和版本号完全一致，仅断口位置不同。
     const b=CITY3D.getBuilding(tower.id),base=FloorPlans.generate(b,0);
     const blocked=cutCores(base,base.stairs,base.elevator);
-    const open=cutCores(base,base.stairs,{...base.elevator,gx:base.elevator.gx+base.elevator.w});
+    const open=cutCores(base,base.stairs,{...base.elevator,gx:base.elevator.gx-base.elevator.w});
     assert.equal(blocked.removed,open.removed);
     let priorRun;
     for(const cut of [blocked,open]){

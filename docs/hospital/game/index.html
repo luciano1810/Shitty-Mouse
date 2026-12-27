@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>中央医院 · 游戏实景与原稿对照</title>
+<link rel="icon" href="data:,">
+<style>
+:root{font:15px/1.65 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;--paper:#fbfaf5;--ink:#143d41;--muted:#486866;--line:#cddbd4;--green:#006960;background:var(--paper);color:var(--ink)}
+*{box-sizing:border-box}body{margin:0}header,main{max-width:1610px;margin:auto;padding:0 4vw}
+a,button{font:inherit;color:inherit;text-decoration:none;cursor:pointer}
+button{border:none;background:none;padding:0}button:focus-visible,a:focus-visible{outline:3px solid #ffac63;outline-offset:3px}
+header,.row,nav{display:flex;align-items:center;gap:20px}
+header{justify-content:space-between;min-height:82px}header strong{font-size:19px;letter-spacing:.06em;display:flex;align-items:center;gap:12px}
+.cross{width:28px;height:28px;background:linear-gradient(#fff,#fff) center/56% 18% no-repeat,linear-gradient(#fff,#fff) center/18% 56% no-repeat,#d94f3a;border-radius:5px}
+nav{color:var(--green);font-size:14px}nav a:hover{text-decoration:underline}
+.row{padding:18px 0;justify-content:space-between;border-top:1px solid var(--line)}
+h1{font-size:clamp(22px,2.2vw,33px);margin:0;letter-spacing:.015em;font-weight:650;line-height:1.35}
+#position{color:var(--green);font-weight:600;letter-spacing:.08em;font-size:12px;margin-bottom:3px}
+.modes{display:flex;flex-shrink:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.modes button{padding:7px 15px;font-size:14px}.modes [aria-pressed=true]{background:var(--green);color:white}
+#photos{display:grid;gap:14px}#photos.pair{grid-template-columns:1fr 1fr}
+figure{position:relative;background:#e7eee8;margin:0;border-radius:10px;overflow:hidden}
+figure a{display:block;cursor:zoom-in}
+figure img{width:100%;height:clamp(390px,59vh,860px);object-fit:contain;display:block;background:#e7eee8}
+.pair img{height:min(44vw,59vh)}
+figcaption{position:absolute;left:14px;top:14px;color:white;background:#103b40ef;padding:4px 12px;border-radius:5px;font-size:12px;pointer-events:none}
+#text{margin:0;color:var(--muted)}.details{border:0;padding:16px 0 19px}.arrows{display:flex;gap:8px;align-items:center;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:13px}
+.arrows button{width:37px;height:37px;font-size:20px;border:1px solid var(--line);border-radius:50%;line-height:1}
+.arrows button:hover{background:var(--green);color:white}
+#strip{display:flex;overflow:auto;gap:12px;padding:12px 0 16px;border-top:1px solid var(--line);scrollbar-width:thin;scrollbar-color:#8bb9af transparent;scroll-snap-type:x proximity}
+#strip a{flex:0 0 129px;scroll-snap-align:start;font-size:13px;line-height:2.1;color:var(--muted)}
+#strip img{width:100%;aspect-ratio:1.6;object-fit:cover;display:block;border-radius:5px;border:3px solid transparent}
+#strip a[aria-current=true]{color:var(--green);font-weight:700}
+#strip a[aria-current=true] img,#strip a:hover img{border-color:var(--green)}
+#levels{display:flex;gap:6px;overflow:auto;scrollbar-width:thin;margin-bottom:14px}
+#levels a{flex:none;color:var(--green);padding:4px 12px;border-radius:5px;font-size:14px;font-weight:600;white-space:nowrap}
+#levels a[aria-current=true]{background:var(--green);color:white}
+#levels a:hover{box-shadow:inset 0 0 0 1px var(--green)}
+footer{padding:15px 0 30px;font-size:13px;color:var(--muted)}[hidden]{display:none!important}
+@media(max-width:760px){header{min-height:66px}header strong{font-size:16px;gap:7px}.cross{width:22px;height:22px}nav{gap:12px;font-size:13px}.row{gap:10px;align-items:start;flex-direction:column}.modes button{padding:6px 12px}.details{flex-direction:column-reverse}#photos.pair{grid-template-columns:1fr}figure img,.pair img{height:auto}#strip a{flex-basis:109px}figcaption{left:9px;top:9px}}
+</style>
+</head>
+<body>
+<header><strong><span class="cross"></span>中央医院 · 游戏实景</strong><nav><a href="../index.html">三维原稿 ↗</a><a href="../中央医院_原址设计.pdf">图册 ↗</a></nav></header>
+<main>
+<div id="levels" aria-label="逐层查看"></div>
+<div class="row"><div><div id="position"></div><h1 id="heading"></h1></div>
+<div class="modes"><button id="live" aria-pressed="true">游戏实景</button><button id="compare" aria-pressed="false">原稿对照</button></div></div>
+<div id="photos"></div>
+<div class="row details"><p id="text"></p><div class="arrows"><button id="prev" aria-label="上一张">←</button><span id="page"></span><button id="next" aria-label="下一张">→</button></div></div>
+<div id="strip" aria-label="取景位置"></div>
+<footer>分层剖视在游戏副本里临时隐藏其他楼层、外墙和吊顶，与原稿使用相同的正交视角。室内近景保留实际楼板。新增手术区和花园连桥只展示游戏实景。点击图片放大，左右方向键翻页。</footer>
+</main>
+<script>
+const sections=[
+ ['挂号与急诊','门诊大厅、急诊和药房保留原布局。原西翼展厅现为西区挂号导诊和候诊区。'],
+ ['门诊与专科','东楼为四间诊室和两组候诊区，西翼为口腔科、耳鼻喉科和皮肤科。'],
+ ['检验与影像','东侧设检验接待和阅片室。西翼的两台 CT 与控制室分开布置。'],
+ ['输液与手术','东楼保留输液与日间治疗。西翼加建手术层，原稿此处的康复花园上移至五楼。'],
+ ['休息厅与花园','东楼的环形露台通过露天连桥接上西翼康复花园。原稿的花园位于四楼。'],
+ ['双人病房','601 至 603 室临海布置，每间两床。床间帘收在床头柜前方，柜体与帘布分开。'],
+ ['住院护理','701 至 703 室各有两套床头灯和输液架，北侧为护士站。'],
+ ['海景病房','801 至 803 室沿用双人病房的平面。可在下方查看 801 室床边近景。'],
+ ['单人病房','三间病房各有一张病床和陪护座。西北侧增设屋面梯，旁边的桌椅为梯口留出空间。'],
+ ['停机坪','保留环形引导灯、H 标和风向袋。屋面用房南面留出通往九楼的真实楼梯口。']
+];
+const views=[
+ ['home','镜湖南岸','白色双翼','从南港大道望向海湾。东楼九层，西翼四层，西翼屋顶为五楼康复花园。','../home.png'],
+ ['night','镜湖南岸','入夜后的院区','住院楼的竖向院名、窗灯和停机坪引导灯。','../night.png'],
+ ['aerial','院区','屋顶与退台','东楼屋面的停机坪、五楼的休息厅和西翼抬高一层的康复花园。','design-aerial.jpg'],
+ ['seaside','海湾','滨海立面','病房朝南看海。五楼休息厅的玻璃向内退，让出环形露台。','../coast.png'],
+ ['north','首层','北门与急诊','青绿色地线通向门诊，红色地线通向急诊。两条路线在雨棚下分流。','../gate.png'],
+ ...sections.map(([title,note],i)=>['plan-'+(i+1),'分层剖视 · '+(i===9?'RF':i+1+'F'),title,note]),
+ ['play_entrance','东楼 · 1F','玩家视角','从北门进入挂号厅，保留游戏界面和实际跟随镜头。',null],
+ ['hall','东楼 · 1F','挂号导诊','双环灯、木格栅和导诊台位于北门中轴线上。晕针追逐发生在候诊区。'],
+ ['er','东楼 · 1F','急诊分诊','急诊入口与病床之间留有通道，输液架位于床边。'],
+ ['lobby','东楼 · 1F','住院登记与药房','三处窗口沿大厅南侧排列，柜台背后是药品架。'],
+ ['west','西翼 · 1F','西区门诊','展览馆已迁往路北。原沙盘位置改为双面导诊台，周边设自助挂号机和候诊座椅。'],
+ ['consult','东楼 · 2F','内科诊室','诊桌两侧是医患座椅。桌上的监护仪沿用游戏里的报警互动。'],
+ ['board','东楼 · 2F','候诊叫号','排椅面向叫号屏，患者可从两侧通行。'],
+ ['core','东楼 · 2F','电梯厅','客梯旁的门为后勤专用。客梯停靠一至九楼。'],
+ ['flight','东楼 · 2F','折返楼梯','每跑 11 级。浅色踏步与钢制扶手接到木色转角平台。'],
+ ['link','东西两翼 · 2F','玻璃连廊','二至四楼设封闭连廊，五楼为露天连桥。'],
+ ['clinic','西翼 · 2F','专科候诊','从连廊走入西翼，可到达口腔科、耳鼻喉科和皮肤科。'],
+ ['lab','东楼 · 3F','检验与阅片','检验接待台与叫号屏位于北侧，南侧设标本接收、检验室、阅片室和超声室。'],
+ ['ct','西翼 · 3F','影像检查','两台 CT 分区摆放。检查床伸入扫描孔，控制台位于玻璃隔断后。'],
+ ['day','东楼 · 4F','日间输液','靠窗的输液座椅面向治疗区。向西经四楼连廊到手术区。'],
+ ['theatres','西翼 · 4F · 增层','手术区走廊','一号、二号手术室各自开门。走廊连通东楼、护士台和梯厅。',null],
+ ['surgery','西翼 · 4F · 增层','一号手术室','两盏无影灯各有独立悬臂。分段手术台两侧设监护设备和器械车。',null],
+ ['surgery2','西翼 · 4F · 增层','二号手术室','两间手术室采用镜像布局。器械车旁留出医护人员走动的空间。',null],
+ ['prep','西翼 · 4F · 增层','术前准备','护士台面向连廊，背后是双盆刷手区和储物柜。',null],
+ ['lounge','东楼 · 5F','家属休息厅','靠海一侧设花池和会客座位，北面设茶几和护士站。'],
+ ['terrace','东楼 · 5F','环形露台','从休息厅两侧开口走上露台。座椅和树池沿外圈分布。'],
+ ['skywalk','东西两翼 · 5F · 增层','花园连桥','从东楼西侧的露台直接走向康复花园。桥下为四楼手术区走廊。',null],
+ ['garden','西翼 · 5F','康复花园','康复花园从原稿四楼上移 4.2 米，保留步行训练扶手、两排座椅和木格栅廊架。'],
+ ['room','东楼 · 6F','602 双人病房','两床之间有独立的布帘轨道。床尾有脚轮和护栏，床头有灯带、呼叫钮和监护仪。'],
+ ['quiet','东楼 · 7F','703 护理病房','床头柜和帘布各有独立空间。沿走廊可回到北侧护士站。'],
+ ['care','东楼 · 8F','801 海景病房','从房间入口看向海湾，可见两床之间的折叠帘和各自的输液架。'],
+ ['single','东楼 · 9F','单人病房','病床旁有陪护座。西北角的专用楼梯通往屋面。'],
+ ['plant','东楼 · RF','屋面用房','保留原稿的圆角外壳，通风百叶分置于楼梯出口两侧。'],
+ ['roof','东楼 · RF','屋顶停机坪','屋面标高 38.2 米，风向袋顶灯标高 41.53 米。走到风向袋旁可鸣响警报。','design-roof.jpg']
+];
+
+const el=id=>document.getElementById(id),strip=el('strip');
+let index=0,compare=location.search.includes('compare')||location.hash.startsWith('#plan-');
+const levels=el('levels');
+for(const [i,[name]] of sections.entries()){
+ const a=document.createElement('a');a.href='#plan-'+(i+1);a.textContent=i===9?'RF':(i+1)+'F';a.title=name;
+ levels.append(a);
+}
+for(const [name,label] of [['surgery','手术室'],['garden','花园'],['home','全景']]){
+ const a=document.createElement('a');a.href='#'+name;a.textContent=label;levels.append(a)
+}
+for(const [key,level,title] of views){
+ const a=document.createElement('a');a.href='#'+key;a.title=level+' · '+title;
+ const p=new Image();p.src=key+'.jpg';p.alt='';a.append(p,title);strip.append(a);
+}
+function show(){
+ index=Math.max(0,views.findIndex(item=>'#'+item[0]===location.hash));
+ const [key,level,title,note,design='design-'+views[index][0]+'.jpg']=views[index],both=!!(compare&&design);
+ const section=key.startsWith('plan-');
+ for(const a of levels.children)a.setAttribute('aria-current',a.hash==='#'+key);
+ el('position').textContent=level;el('heading').textContent=title;el('text').textContent=note;
+ el('page').textContent=(index+1)+' / '+views.length;
+ el('compare').parentElement.hidden=!design;
+ el('compare').setAttribute('aria-pressed',both);el('live').setAttribute('aria-pressed',!both);
+ const photos=el('photos');photos.classList.toggle('pair',both);photos.replaceChildren();
+ function photo(src,label){
+  const f=document.createElement('figure'),a=document.createElement('a'),cap=document.createElement('figcaption'),image=new Image();
+  a.href=image.src=src;a.target='_blank';a.rel='noopener';image.alt=title+' · '+label;cap.textContent=label;
+  a.append(image);f.append(a,cap);photos.append(f);
+ }
+ if(both)photo(design,key==='west'||key==='plan-1'?'迁馆前原稿':key==='garden'?'原稿 · 4F':'设计原稿');
+ photo(key+'.jpg',section?'游戏分层剖视':'游戏实景');
+ for(const [i,a] of Array.from(strip.children).entries())a.setAttribute('aria-current',i===index);
+ const active=strip.children[index],left=active.offsetLeft-strip.offsetLeft;
+ if(left<strip.scrollLeft||left+active.offsetWidth>strip.scrollLeft+strip.clientWidth)
+  strip.scrollLeft=left-(strip.clientWidth-active.offsetWidth)/2;
+}
+function step(n){location.hash=views[(index+n+views.length)%views.length][0]}
+el('next').onclick=()=>step(1);el('prev').onclick=()=>step(-1);
+el('compare').onclick=()=>{compare=true;show()};el('live').onclick=()=>{compare=false;show()};
+window.addEventListener('hashchange',show);
+document.addEventListener('keydown',e=>{if(!e.altKey&&!e.metaKey&&!e.ctrlKey){if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)}});
+show();
+</script>
+</body></html>

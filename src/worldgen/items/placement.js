@@ -1,4 +1,4 @@
-function fixturePlacement(city,streetItems,catalogue){
+function fixturePlacement(city,streetItems,catalogue,clearway){
   const {OUT_TYPES,TYPE_BY_KEY,shopMischief,shopVariants}=catalogue;
   function groundChar(x,y){
     return x<0||y<0?city.fringe.cell(x,y):city._ground[y]?.[x];
@@ -54,7 +54,8 @@ function fixturePlacement(city,streetItems,catalogue){
       if (seen.has(key) || (city.isReserved && city.isReserved(x,y))) return;
       const ch = groundChar(x, y);
       if (!['y','c','g','z'].includes(ch)) return;
-      if (clear.has(key)) return;
+      // 场馆广场已布置专用摊位和通行带，避免二次随机投放报亭、钢琴等。
+      if (clear.has(key) || clearway?.(x+.5,y+.5) || city.fillAt?.(x,y)?.forecourt) return;
       const n = [groundChar(x + 1, y), groundChar(x - 1, y), groundChar(x, y + 1), groundChar(x, y - 1)];
       const d = (city.districtAt ? city.districtAt(x, y) : null);
       if (!d || (d.id === 'oldtown' && x>=0 && y>=0)) return;
@@ -270,25 +271,36 @@ function fixturePlacement(city,streetItems,catalogue){
     // 交互中心、模型和呼梯距离都按同一套米制坐标取值。
     const {lift}=plan;
     if(lift){
-      const x=lift.x-plan.x0+(lift.half+lift.gap)*.5;
-      const y=lift.front-plan.y0+.085;
+      const x=lift.x-plan.x0+(plan.museum?.966:plan.planningHall?.877:(lift.half+lift.gap)*.5);
+      const y=lift.front-plan.y0+(plan.museum?.11:plan.planningHall?.034:.085)*lift.face;
       chosen.push({type:'elevatorButton',x:plan.elevator.gx,y:plan.elevator.gy,
-        cx:x,cy:y,rot:0,mounted:true});
+        cx:x,cy:y,rot:lift.face<0?Math.PI:0,mounted:true,form:plan.planningHall?'gallery':undefined});
     }
     const e=plan.exit;
-    if(!e||plan.level||plan.program==='apartment')return;
+    if(plan.policeStation)return; // 宽幅滑门的感应器装在横梁上。
+    if(!e||plan.level!==(plan.streetLevel||0)||plan.program==='apartment')return;
+    if(plan.museum){
+      const {cx,cz}=MuseumPlan.gates[0];
+      chosen.push({type:'doorButton',x:e.gx,y:e.gy,cx:cx+2.17-plan.x0,cy:cz+.09-plan.y0,rot:0,mounted:true});
+      return;
+    }
     const side=e.side||plan.entrance?.dir;
     const face=insideNormals.find(n=>n[3]===side);
     if(!face)return;
     const [nx,ny,rot]=face,thin=plan.meta?.thinWalls;
-    const depth=thin ? .121 : .689,offset=thin ? .47 : .46;
+    const depth=plan.tvTower?.982:thin?.121:.689,offset=plan.planningHall?.923:plan.hospital?(plan.hospitalWest?HospitalPlan.outpatient:HospitalPlan.main).half+.14:plan.tvTower?.632:thin?.47:.46;
     const cx=nx?(nx>0?depth:plan.w-depth):e.gx+.5+ny*offset;
-    const cy=ny?(ny>0?depth:(plan.stadium?e.gy+1:plan.h)-depth):e.gy+.5-nx*offset;
+    const cy=plan.hospital?(plan.hospitalWest?HospitalPlan.outpatient:HospitalPlan.main).cz-plan.y0+.106:ny?(ny>0?depth:(plan.stadium?e.gy+1:plan.h)-depth):e.gy+.5-nx*offset;
     chosen.push({type:'doorButton',x:e.gx,y:e.gy,cx,cy,rot,mounted:true});
   }
 
   function planIndoor(plan){
     if(plan.airport)return [];
+    if(plan.planningHall){
+      const controls=[];
+      indoorPanels(plan,controls);
+      return controls;
+    }
     if(plan.workDevice){
       const d=plan.workDevice;
       const chosen=[{...d,variant:TYPE_BY_KEY[d.type].variants[0]}];

@@ -134,6 +134,7 @@ function interiorWalls({mixHex,shade,ensureGeo}){
   }
 
   function buildThinEnvelope(p,shell,put,sideBatch){
+    if(p.planningHall)return PlanningFit.envelope(p,shell,sideBatch,ensureGeo(),put);
     const {x0,y0,w,h,exit:e}=p;
     const mall=!!p.atrium, oak=mall?0x9c6038:0x805d47,edge=mall?0xb89155:0x605246;
     const pal=PROGRAMS[p.program],wall=mall?0xd9cbb5:mixHex(pal.wall,0xe6d7c3,.43);

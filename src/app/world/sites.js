@@ -39,7 +39,7 @@ const SpawnSites=(()=>{
     return (px,py,yaw=0)=>{
       const x=px/TILE,z=py/TILE;
       const b=bounds(shape,x,z,yaw);
-      const h=space===street?CITYGAME.groundYAt(px,py):G.floor?FLOOR1_Y:CITYGAME.floorBaseY();
+      const h=space!==room?CITYGAME.groundYAt(px,py):G.floor?FLOOR1_Y:CITYGAME.floorBaseY();
       return free(b,v,margin,h,space)&&walkable(x,z,14)&&!occupied(b,h);
     };
   }
@@ -149,6 +149,8 @@ const SpawnSites=(()=>{
     }
     return points;
   }
-  return {disrupted,road,interior,pullout,samples,railSite,street:shape=>fits(shape,street,14),
+  // 临时摊位和奇遇也不能占住门口或窄巷。行人和散落食物仍可正常经过。
+  const eventSite={...street,cell:(x,z)=>!STREET_SPACE.passageAt(x,z)&&street.cell(x,z)};
+  return {disrupted,road,interior,pullout,samples,railSite,street:shape=>fits(shape,eventSite,14),
     pedestrian:()=>fits({left:-.28,right:.28,back:-.28,front:.28,top:1.9},street,5)};
 })();

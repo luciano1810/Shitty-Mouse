@@ -16,6 +16,9 @@ function stationApproachesPlan({region, COLS, inLegacy, isNew, landforms, landGr
   var stationCuts=[];
   if(region)for(const [l,t,r,b] of newBayRoads.portals)
     stationCuts.push({hub:'xinwancheng',island:landforms.indexOf(landAt(l,t)),points:t===247?[[l,t],[r-.8,t],[r,b],[l+.8,b]]:[[l,t],[r,t],[r,b],[l,b]]});
+  // 地下练球馆仅在客梯和楼梯穿过街面。地形与海面共用这两个实际井口。
+  if(region)for(const [l,t,r,b] of [JinghuForm.lift,JinghuForm.stairs])
+    stationCuts.push({hub:JinghuSite.stadium,island:landforms.indexOf(landAt((l+r)/2,(t+b)/2)),points:[[l,t],[r,t],[r,b],[l,b]]});
   function entryPoint(hub,a,b){
     var f=hub.facing,k=b*hub.stairSide;
     return {x:hub.shaft.x+a*f.x-k*f.z,z:hub.shaft.z+a*f.z+k*f.x};

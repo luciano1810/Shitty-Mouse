@@ -172,11 +172,32 @@ const PATROL3=(()=>{
     p.units.push(best);p.spawnIn=.85;
     if(best.role!=='drone'&&distance(best,rat)<roles[best.role].sight*TILE&&sees(best))p.watch.alert={role:best.role,until:G.t+1.6};
   }
-  function investigate(p,target){
+  function investigate(p,target,vehicle){
     const w=p.watch;
     if(!w||!PURSUIT.unlocked('police')||p.units.some(u=>u.role==='police'&&!u.borderUntil))return;
     let officer=w.local.filter(u=>u.role==='police'&&!u.engaged&&!NpcRoster.incapacitated(u)&&!u.slipT&&
       !(u.restUntil>G.t)&&distance(u,target)<21*TILE).sort((a,b)=>distance(a,target)-distance(b,target))[0];
+    if(!officer&&vehicle){
+      // 无可接应的近岗时，只从已停稳的警车车门下人。保留原有警力上限和搜寻时限。
+      const id='cruiser:'+vehicle.number;
+      if(w.members.has(id))return;
+      for(const side of [1,-1]){
+        const x=vehicle.x/TILE+side*Math.cos(vehicle.yaw)*1.49;
+        const z=vehicle.y/TILE-side*Math.sin(vehicle.yaw)*1.49;
+        const door={x:x*TILE,y:z*TILE};
+        if(!PATROL_POSTS.walkable(x,z)||!NpcSafety.canStand(door)||isBlockedAt(door.x,door.y,12))continue;
+        // 车门只决定下车位置。撤警后步行到路旁巡逻，报案点也不加入巡线。
+        const post=PATROL_POSTS.roadside(id,x,z);
+        if(!post||!NpcSafety.canStand(post.route[0]))continue;
+        officer=member(post);
+        officer.x=door.x;officer.y=door.y;
+        officer.cruiser=vehicle.number;
+        officer.reserve=true;
+        w.members.set(id,officer);w.local.push(officer);
+        break;
+      }
+      if(!officer)return;
+    }
     if(!officer){
       // 站口等没有近岗的位置，从可行走的街道进入，调查固定报案点。
       for(let i=0;i<32;i++){

@@ -204,11 +204,13 @@ const BAYRAIL = (function(){
     if(session.active?.mode==='train')DistrictPlay.syncMetroCar();
     const camPos=R3.camera?R3.camera.position:state.player;
     updateLights(Tide.inspectionCamera?.position||camPos,state.player);
+    const market=G.inBuilding?.building?.newBay&&G.inBuilding.level===0&&!G.inBuilding.riding;
     const under=(session.active?.y??1)<1;
     for(const st of stops){
       const dp=(state.player.x-st.x)**2+(state.player.z-st.z)**2;
       const dc=(camPos.x-st.x)**2+(camPos.z-st.z)**2;
-      const isActiveSt=!!(session.active && (session.active.st===st || session.active.st?.hubId===st.hubId));
+      const isActiveSt=!!(session.active && (session.active.st===st || session.active.st?.hubId===st.hubId) ||
+        market&&st.id==='central-b');
       st._near=isActiveSt || ((dp<135*135 || dc<155*155) && (!st.underground || under) &&
         (dp<58*58 || CL3.inView(st.x,st.z,st.hallHeight||8,38)));
       st._farVis=st._near && !isActiveSt && dp>45*45 && dc>45*45;
@@ -274,6 +276,7 @@ const BAYRAIL = (function(){
         entryBearings:hub?._entryBearings?.length||0,entryBroken:hub?._entryBrokenBearings?.size||0};
     },
     fromDrain,nearDrain,fromStreet,fromTerminal,terminalOpen,marinaBridge,marinaBridgeOpen,wanxinliBridge,jinghuBridge,jinghuOpen,
+    jinghuLens:access.jinghuLens,
     prepareCover:view=>session.marina?.prepareCover(view),
     renderCrowd,actors:()=>transit,target,dropFood,sameSpace,reachable,witness,
     somePassenger:test=>transit.people.some(test)||farPeople.some(p=>test(p.actor)),

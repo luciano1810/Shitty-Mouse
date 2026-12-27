@@ -13,6 +13,7 @@ function lobbyPreview(space){
       !space.climb && space.ride?.phase!=='move' && WorldManager.inside() ? WorldManager.streetActors().cats : [];
     if(!space.preview)return [];
     const {building,plan}=space.preview;
+    if(plan.liveInterior)return WorldManager.roomActors(plan.buildingId,plan.level)?.cats||[];
     if(!space.preview.cats){
       if(!space.preview.grid)space.preview.grid=interiorGrid(plan);
       space.preview.cats=WorldManager.previewCats(building,plan.level,plan,()=>
@@ -22,6 +23,8 @@ function lobbyPreview(space){
   }
   function releasePreview(keepNearby=false){
     if(space.preview){
+      const view=WorldManager.concourse();
+      if(view?.complete&&view.plan===space.preview.plan)WorldManager.releaseConcourse();
       if(keepNearby){
         space.preview.built.group.removeFromParent();
         const {building,level,built,plan,grid,sig}=space.preview;
@@ -39,10 +42,10 @@ function lobbyPreview(space){
   }
 
   // 远处先生成布局，靠近时分帧上传。真正开门就在这一份楼层上收尾。
-  function prepareLobby(b,finish){
-    if(space.staged&&space.staged.building!==b)discardLobby();
+  function prepareLobby(b,finish,level=b.streetLevel||0){
+    if(space.staged&&(space.staged.building!==b||space.staged.level!==level))discardLobby();
     if(!space.staged){
-      space.staged=CityRooms.acquire(b,b.streetLevel||0);
+      space.staged=CityRooms.acquire(b,level);
       space.staged.warmed=!!space.staged.built;
     }
     const built=CityRooms.build(space.staged,finish);
@@ -52,11 +55,11 @@ function lobbyPreview(space){
       space.staged.warmed=!space.staged.warm||space.staged.warm(2.2);
     }else space.staged.grid??=interiorGrid(space.staged.plan);
   }
-  function showLobby(b){
+  function showLobby(b,level=b.streetLevel||0){
     if(CITYBREACH.ruined(b.id))return false;
-    if(!G.inBuilding&&space.preview?.building!==b){
+    if(!G.inBuilding&&(space.preview?.building!==b||space.preview.level!==level)){
       releasePreview();
-      prepareLobby(b,true);
+      prepareLobby(b,true,level);
       space.preview=space.staged;
       space.staged=null;
       CITYBREACH.applyRoom(space.preview.plan);
@@ -73,7 +76,8 @@ function lobbyPreview(space){
       CONTACT3.threshold(null);
       return;
     }
-    const openings=CITYBREACH.entrances(d.building.id);
+    const holes=CITYBREACH.entrances(d.building.id);
+    const openings=d.building.policeStation?[...PolicePlan.bays,...holes]:holes;
     d.breaches=openings;
     CONTACT3.threshold(p,d.k>.035?[d.opening,...openings]:openings);
   }

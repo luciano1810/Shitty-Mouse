@@ -30,7 +30,7 @@ function busMapLive(network,local=false){
   const vehicles=[],diversions={};
   network.runs.forEach((run,i)=>{
     if(!local){
-      for(const q of run.calls)if(q.next.stop.broken)diversions[i+'_'+q.index]=busNextName(q.next);
+      for(const q of run.calls)if(AssetDamage.broken(q.next.stop))diversions[i+'_'+q.index]=busNextName(q.next);
     }
     for(const car of run.cars){
       if(!car.active||!car.bus.inService||run.line.closed)continue;
@@ -39,5 +39,5 @@ function busMapLive(network,local=false){
     }
   });
   return {vehicles,diversions,down:network.lines.filter(l=>l.closed).map(l=>l.id),
-    broken:network.stops.filter(s=>s.broken).map(s=>s.id)};
+    broken:network.stops.filter(AssetDamage.broken).map(s=>s.id)};
 }

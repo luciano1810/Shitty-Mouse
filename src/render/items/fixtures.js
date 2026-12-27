@@ -615,6 +615,10 @@ function fixtureModels({capture,captureModel,fixture,releaseFixture,record}){
     return { pool: C.red };
   }
   function buildElevatorButton(rec, P){
+    if(rec.form==='gallery'){
+      P.glow.box(.067,.205,.037,0,1.435,0,0xffda8e);
+      return;
+    }
     const s = P.solid, g = P.glow;
     if(rec.mounted){
       // CI3 已把召唤面板装在门套上。这里只点亮原有两枚按键。
@@ -714,7 +718,56 @@ function fixtureModels({capture,captureModel,fixture,releaseFixture,record}){
   }
 
   function buildActivity(rec,P){
+    if(rec.form==='gallery')return PlanningFit.device(rec,P);
     const s=P.solid,g=P.glow,{model,tint:v}=rec.variant;
+    if(model==='scope'&&rec.form==='binocular'){
+      const color=c=>parseInt(c.slice(1),16);
+      observationBinoculars({
+        d:(c,x,y,z,r,h,n)=>s.cyl(r,h,x,y,z,color(c),n),
+        b:(c,x,y,z,w,h,d)=>s.box(w,h,d,x,y,z,color(c)),
+        tube(c,[x,y,z],[u,v,w],r,n){
+          const dx=u-x,dy=v-y,dz=w-z;
+          s.cyl(r,Math.hypot(dx,dy,dz),(u+x)/2,(v+y)/2,(w+z)/2,color(c),n,
+            Math.atan2(dx,dz),Math.atan2(Math.hypot(dx,dz),dy));
+        }
+      });
+      return;
+    }
+    // 电视塔靠窗的茶炉和托车仍是同一件可撞翻的 brew 街具。
+    if(model==='pot'&&rec.form==='teaCart'){
+      const oak=0xa8683e,brass=0xdeac67,ink=0x193b40,china=0xfff1d8,jade=0x489088;
+      for(const x of [-.332,.332])for(const z of [-.268,.268]){
+        s.cyl(.056,.038,x,.056,z,ink,10,0,Math.PI/2);
+        s.cyl(.018,.72,x,.423,z,brass);
+      }
+      for(const y of [.162,.49,.78]){
+        s.box(.78,.051,.67,0,y,0,oak);
+        s.box(.786,.012,.676,0,y-.007,0,brass);
+      }
+      for(let i=-1;i<=1;i++){
+        const x=i*.222;
+        s.cyl(.091,.206,x,.291,.119,[jade,china,ink][i+1]);
+        s.cyl(.095,.029,x,.409,.119,brass);
+        s.box(.063,.09,.01,x,.3,.21,china);
+        for(let j=0;j<3;j++)s.cyl(.095,.026,x,.532+j*.033,.114,china);
+      }
+      s.box(.8,.034,.69,0,.821,0,ink);
+      s.cyl(.16,.035,-.107,.855,0,brass);
+      g.cyl(.142,.01,-.107,.875,0,0xff9336);
+      s.ring(.136,-.107,1.049,0,oak);
+      s.cyl(.104,.055,-.107,.904,0,jade);
+      s.sphere(.131,-.107,.991,0,jade);
+      s.cyl(.11,.032,-.107,1.072,0,brass);
+      s.sphere(.031,-.107,1.119,0,ink);
+      s.cyl(.037,.18,-.264,1.013,0,jade,10,0,0,.98);
+      s.cyl(.04,.013,-.339,1.064,0,brass,10,0,0,.98);
+      for(const z of [-.145,0,.145]){
+        s.cyl(.072,.018,.225,.847,z,oak);
+        s.cyl(.056,.069,.225,.891,z,china);
+        s.cyl(.046,.007,.225,.925,z,0xad5628);
+      }
+      return;
+    }
     if(model==='books'||model==='records'||model==='turntable'){
       const source=ReadingRoomModels.cabinet(rec.variant);
       P.pivot.add(modelMesh(source));
@@ -858,7 +911,7 @@ function fixtureModels({capture,captureModel,fixture,releaseFixture,record}){
     materials();
     const parts = newParts();
     const P = { solid: parts.solid, glow: parts.glow, glass: parts.glass, group: group, pivot: pivot, rec: rec };
-    BUILDERS[rec.type](rec,P);
+    if(!rec.resident)BUILDERS[rec.type](rec,P);
     if (parts.solid && !parts.solid.empty()){
       const m = kitMesh(parts.solid, MAT.solid, 'solid');
       if (m) pivot.add(m);

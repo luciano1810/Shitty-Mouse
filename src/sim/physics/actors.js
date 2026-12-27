@@ -1,3 +1,5 @@
+// 步行寻路和实体接触使用同一个身形比例。窄通道贴边时也要能找回中心线。
+function pedestrianScale(o){return clamp(o.look?.scale||1,.7,1.25);}
 function actorContacts(world){
   const {min,max,abs}=Math;
   const {skin,probeBody,updateBox}=ContactMath;
@@ -24,7 +26,7 @@ function actorContacts(world){
     if(rat.hidden>0 || G.inHole || rat.deck)return;
     const x0=x+min(dx,0)-1,x1=x+max(dx,0)+1,z0=z+min(dz,0)-1,z1=z+max(dz,0)+1;
     let n=0;
-    for(const list of [G.npcs,G.owners,G.cats,G.pursuit?.units]){
+    for(const list of [world.contactNpcs(),G.owners,G.cats,G.pursuit?.units]){
       if(!list || (list===G.cats && rat.dashT>0 && G.pursuit))continue;
       if(list===G.pursuit?.units && G.pursuit.map!==MAP[f])continue;
       for(const o of list){
@@ -37,7 +39,31 @@ function actorContacts(world){
           tank(o,n++,u,v,f);
           continue;
         }
+        const job=o.post;
+        if(job?.type==='patient'){
+          // 接触面与卧姿共用床面标高和离床进度。铺巾在床上，床下没有直立的人墙。
+          if(u<x0-.8||u>x1+.8||v<z0-.8||v>z1+.8)continue;
+          const lift=HospitalCare.height(job),k=job.leaving||0,op=job.care==='surgery';
+          const yaw=Math.PI/2-o.ang,s=pedestrianScale(o);
+          const offset=(op?-.12:.033)*s*(1-k);
+          const b=updateBox(actors,n++,u+offset*Math.cos(o.ang),v+offset*Math.sin(o.ang),
+            (op?.81:job.care==='scan'||job.care==='emergency'?.56:.78)*(1-k)+.42*k,
+            (1.86-1.42*k)*s,yaw,lift,lift+.35+1.34*k);
+          b.disc=false;b.owner=o;candidates.push(b);
+          if(op&&k<.35){
+            const arms=updateBox(actors,n++,u,v-.39,1.55,.28,0,lift-.05,lift+.14);
+            arms.disc=false;arms.owner=o;candidates.push(arms);
+          }
+          continue;
+        }
         if(u<x0||u>x1||v<z0||v>z1)continue;
+        if(job?.patient&&HospitalCare.attending(o)){
+          // 俯身时，手臂和随手器械只占床沿以上的空间。
+          const a=o.ang,reach=job.type==='rounds'?.6:.73;
+          const b=updateBox(actors,n++,u+.44*reach*Math.cos(a),v+.44*reach*Math.sin(a),
+            .48,reach+.16,Math.PI/2-a,.94,1.64);
+          b.disc=false;b.owner=o;candidates.push(b);
+        }
         const cat=list===G.cats;
         // 只有正在追击的猫会拦路，巡逻、打滑和眩晕的猫都让玩家通过。
         if(cat && G.pursuit && (rat.inv>0 || !world.chasing(o)))continue;
@@ -84,7 +110,7 @@ function actorContacts(world){
       if(o.path)o.path.length=0;
       return;
     }
-    const scale=player?1:clamp(o.look?.scale||1,.7,1.25);
+    const scale=player?1:pedestrianScale(o);
     const cat=!player && (o.role==='dog' || o.def?.eye!=null || o.stray!=null);
     const catSize=o.role==='dog'?1.46:(o.id||o.idx)==='fat'?1.14:(o.id||o.idx)==='kitten'?.82:1;
     const radius=player ? mouse.waist : cat ? .153*catSize : Math.max(.256,r/unit)*scale;
@@ -99,6 +125,10 @@ function actorContacts(world){
     const steps=max(1,Math.ceil(Math.hypot(dx,dz)/(player ? min(.078,mouse.snout*.87):radius*.62)));
     const pad=max(.56,player?mouse.reach+.13:radius+.22);
     const y0=feet(o,x,z,f);
+    const street=player&&!G.inBuilding&&!f&&!o.deck&&o.siteY==null&&!o.bayTunnel&&!o.stairway;
+    // 室外滑板场的单级踏步高 .16 米。坡道按小步取高，不把整座坡的高度当成一步。
+    const stepLimit=street ? .17 : G.inBuilding&&!G.inBuilding.riding&&world.plan()?.stepLimit;
+    let tread=street ? y0-(o.jumpY||0) : stepLimit?terrain(x,z,f):0;
     near(x+min(dx,0)-pad,z+min(dz,0)-pad,x+max(dx,0)+pad,z+max(dz,0)+pad,
       min(-1,y0-1),max(12,y0+height+1),f);
     if(player)actorBodies(x,z,dx,dz,f);
@@ -119,14 +149,16 @@ function actorContacts(world){
     if(seat && G.inBuilding){
       for(let i=candidates.length-1;i>=0;i--){
         const owner=candidates[i].owner;
-        if(owner&&(owner===seat.obj||owner.seed===seat.seed&&
+        if(owner&&(owner===seat.obj||seat.seed!=null&&owner.seed===seat.seed&&
             (owner.kind==='chair'||seat.publicSeat&&(owner.marinaService==='wait'||owner.kind==='diningtable'))))candidates.splice(i,1);
       }
     }
     for(let i=0;i<steps;i++){
       const prevX=x,prevZ=z;
       x+=dx/steps;z+=dz/steps;
-      const y=dx===0&&dz===0?y0:feet(o,x,z,f);
+      const targetX=x,targetZ=z;
+      const airborne=stepLimit&&player&&o.jumpY>0;
+      const y=airborne?tread+o.jumpY:dx===0&&dz===0?y0:feet(o,x,z,f);
       const low=y+(player?mouse.step:.098),high=y+height;
       const mantle=(player && (o.jumpY||0)>.14) ? .14 : 0;
       for(let pass=0;pass<8;pass++){
@@ -143,6 +175,25 @@ function actorContacts(world){
         if(!hit.depth)break;
         if(pass===7){x=prevX;z=prevZ;break;}
         x+=hit.x*(hit.depth+skin);z+=hit.z*(hit.depth+skin);
+      }
+      if(stepLimit){
+        // 实体碰撞可能把中心推出踏步。用修正后的落点逐段比较，不能从侧面直接吸上高台。
+        const next=street&&!airborne&&x===targetX&&z===targetZ?y:terrain(x,z,f);
+        const rise=next-tread;
+        // 只约束园林和厂区登记的高面，街道、码头等保留各自的通行规则。
+        if(rise && (airborne || abs(rise)>stepLimit+1e-6) &&
+           (!street || (rise>0?world.raisedPlot(x,z):world.raisedPlot(prevX,prevZ)))){
+          const reach=airborne?o.jumpY+(street?0:mouse.step):0;
+          if(rise>stepLimit+1e-6 && rise>reach){
+            x=prevX;z=prevZ;continue;
+          }
+          // 腾空时保持绝对标高，离开高台边缘后由跳跃控制器处理下落。
+          if(player){
+            o.jumpY=max(0,(o.jumpY||0)-rise);
+            if(!o.jumpY && o.jumpVy<0)o.jumpVy=0;
+          }
+        }
+        tread=next;
       }
     }
     if(!f&&!G.inBuilding&&!o.deck&&world.bridgeGap(x,z)){x=fromX/unit;z=fromZ/unit;}

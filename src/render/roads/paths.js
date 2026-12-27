@@ -11,14 +11,14 @@ function roadPaths(city,plan,stats,palette,batches,strips){
   function buildEntrancePaths(){
     const entrances=new Set();
     let id=-10;
-    for(const b of city.allBuildings){
-      const e=b.entrance,span=b.path;
-      if(!e||!Number.isInteger(span)||span<1||b.airport||b.marina||b.newBay)continue;
-      const dir=b.dir||e.dir,dx=dir==='E'?1:dir==='W'?-1:0,dz=dir==='N'?-1:dir==='S'?1:0;
+    for(const b of city.allBuildings)for(const e of b.entryPaths||[b.entrance]){
+      const span=e?.span??b.path;
+      if(!e||!Number.isInteger(span)||span<1||b.airport||b.marina||b.newBay||b.policeStation)continue;
+      const dir=e.dir||b.dir,dx=dir==='E'?1:dir==='W'?-1:0,dz=dir==='N'?-1:dir==='S'?1:0;
       if(!dx&&!dz)continue;
       const x=e.x+.5-dx*.5,z=e.y+.5-dz*.5;
       const local=(u,v)=>({x:x+u*dx-v*dz,z:z+u*dz+v*dx});
-      let half=(b.complex||b.landmark) ? .98 : b.infill ? .68 : .82;
+      let half=e.half??((b.complex||b.landmark) ? .98 : b.infill ? .68 : .82);
       for(let k=0;k<span;k++){
         const tx=e.x+k*dx,tz=e.y+k*dz;
         if(half>.49&&(city.buildingAt(tx+dz,tz-dx)||city.buildingAt(tx-dz,tz+dx)))half=.49;

@@ -1,6 +1,9 @@
 function newBayLayout(p,building,rec){
   const {fitRoom,openRoom,finishPlan}=RoomLayout;
   p.newBay=true;
+  // The open arcades, lift landings and stairs share their live occupants
+  // and equipment with the preview on the other side of the threshold.
+  p.liveInterior=true;
   p.directoryLabels=building.floors.map(f=>f.label);
   p.ceilY=rec.y+[3.18,3.18,3.3,3.3,3.855,4.13,3.05][p.level];
   p.programLabel=rec.theme;
@@ -19,7 +22,7 @@ function newBayLayout(p,building,rec){
   p._featureRooms=[];p.bayPoints=[];p.lanes=new Uint8Array(p.w*p.h);
   const l=p.level;
   const retail=l>=2&&l<=4,entry=retail&&newBayEntry();
-  if(retail)p.bayReserved=[];
+  p.bayReserved=[];
   const stations=l<2?[[598,226],[609,226],[637,226],[632,224]]:
     l===4?[[610,213],[630,213],[610,231],[631,231]]:
     l<4?[[610,211],[630,211],[610,231],[631,231]]:
@@ -56,6 +59,8 @@ function newBayLayout(p,building,rec){
         if(l<4&&Math.abs(u+1)<1.7&&Math.abs(v-1.48)<.52)wall=true;
       }
     }
+    const fitted=!wall&&newBayShops.fittedCell(l,x,z);
+    if(fitted)wall=true;
     if(newBayShops.bayCell(l,x,z))wall=true;
     if(l===1&&z>=newBayRoads.basement.south){
       if(z<237&&z>=233&&(Math.abs(x-621.25)<.4||Math.abs(x-625.75)<.4))wall=true;
@@ -63,7 +68,7 @@ function newBayLayout(p,building,rec){
     }
     if(wall&&p.grid[j][i]!=='X'){
       p.grid[j][i]='#';
-      if(retail)p.bayReserved.push([p.x0+i,p.y0+j]);
+      if(retail||fitted)p.bayReserved.push([p.x0+i,p.y0+j]);
     }
     else p.lanes[j*p.w+i]=1;
   }
@@ -78,21 +83,14 @@ function newBayLayout(p,building,rec){
     p.bayPoints.push({label,key,gx:x-p.x0+.5,gz:z-p.y0+.5,front,slot:p.objs.indexOf(o)});
   });
   if(l>=2&&l<=4)p.shopDevices=newBayShops.devices(p);
-  if(l===2){
-    // Two seating bays beside the lift. Leave the south entrance axis open.
-    for(const x of [606,633]){
-      put('sofa',x,233,2,1,{front:-1,flip:true});
-      put('planter',x+2,233);
-      put('bench',x,230,2,1,{front:1});
-    }
-  }
   if(p.work){
+    if(l===5)p.copyStation=newBayShops.copyStation;
     p.workDevice={type:l===5?'drawerUnit':'waterDispenser',x:615-p.x0,y:232-p.y0,rot:Math.PI};
-    for(const x of [604,608,632,638]){
+    for(const x of (l===5?[602,607,632,638]:[607,632,638])){
       const desk=put('workstation',x,231,2,1,{front:-1}),chair=put('chair',x,230);
-      if(desk&&chair)Object.assign(chair,{desk:desk.seed,seatX:desk.x+1,seatZ:desk.y-.24});
+      if(desk&&chair)Object.assign(chair,{bayChair:true,desk:desk.seed,seatX:desk.x+1,seatZ:desk.y-.24});
     }
-    for(const x of [603,607,611,631,637,640])if(l!==6||x>604&&x<640)put('files',x,232,1,1,{front:-1});
+    for(const x of (l===5?[601,604,609,631,634,637]:[606,609,631,634,637]))put('files',x,232,1,1,{front:-1});
     for(const x of [600,614,636])put('planter',x,228);
     if(l===6)put('whiteboard',620,233,3,1,{front:-1,flip:true});
   }

@@ -1,10 +1,25 @@
 // 从开局到重开保留同一个内衬表。破洞同时移除内衬接触与对应三角形。
-function newBayBuilding({layout,cityPart,actions,jobs,fixtureAnim}){
+function newBayBuilding({layout,nearestPanel,cityPart,actions,jobs,fixtureAnim}){
   const id='xinwancheng',ink=0x143f47,stone=0xede6d9,gold=0xb68253;
   const {Kit}=TIDE_KIT,pi=Math.PI;
   let facade,silhouette,roadRoot;
   const displays=[[],[]];
   const {lining}=layout;
+  const streetWalls=[];
+  function streetEnvelope(){
+    streetWalls.length=0;
+    const b=CITY3D.getBuilding(id);
+    for(const {x,z,w,d,yaw} of newBayFrontage.panels){
+      const bayWall=nearestPanel(b,x,z,0);
+      const panel={x,z,w,d,yaw,bayWall,level:2,broken:false,get _hidden(){return BuildingDamage.ruined(id);}};
+      streetWalls.push(panel);
+      cityPart(x,z,w,d,0,3.6,yaw,false,panel);
+    }
+    // 门廊也要在尚未预载大堂时挡住碰撞和相机。
+    const frame={get broken(){return BuildingDamage.ruined(id);}};
+    for(const {cx,nz,piers} of newBayArcades)
+      for(const [u,v,w,h,d] of piers)cityPart(cx-u,newBayFrame.z+nz*v,w,d,0,h,0,false,frame);
+  }
   function enclosure(k,skin){
     lining.length=0;
     const liner=new THREE.BoxGeometry().toNonIndexed();
@@ -16,6 +31,7 @@ function newBayBuilding({layout,cityPart,actions,jobs,fixtureAnim}){
         skin.piece(liner,TIDE_KIT.frame(x,base+h/2,z,yaw).scale(new THREE.Vector3(w,h+.035,.21)),stone,'stone');
         lining.push({x,z,w,yaw,level:l+2,broken:false});
       }
+      BAY_CONCOURSE.southWall(skin,l+2);
     }
     // Bridge the recessed returns up to the two street thresholds.
     for(const [z,d,w] of [[203.29,.84,16],[238.11,2.08,12]])
@@ -28,7 +44,7 @@ function newBayBuilding({layout,cityPart,actions,jobs,fixtureAnim}){
   }
   function breach(h){
     if(!facade)return;
-    const removed=lining.filter(e=>!e.broken&&e.level===h.lv+2&&
+    const removed=lining.concat(streetWalls).filter(e=>!e.broken&&e.level===h.lv+2&&
       Math.abs((e.x-h.cx)*h.nz-(e.z-h.cz)*h.nx)<1.16&&Math.abs((e.x-h.cx)*h.nx+(e.z-h.cz)*h.nz)<5.2);
     for(const e of removed)e.broken=true;
     // A pane can span several metres. A triangle-centre test could remove
@@ -59,8 +75,9 @@ function newBayBuilding({layout,cityPart,actions,jobs,fixtureAnim}){
     }
     if(!cut)return;
     facade.parent.traverse(mesh=>BuildingCuts.aperture(mesh,cut));
-    const gone=lining.filter(e=>!e.broken&&e.level===floor.level&&
-      e.x>=cut.region.x0&&e.x<cut.region.x1&&e.z>=cut.region.z0&&e.z<cut.region.z1);
+    const {center,extents}=cut;
+    const gone=lining.concat(streetWalls).filter(e=>!e.broken&&e.level===floor.level&&
+      Math.abs(e.x-center.x)<extents.x&&Math.abs(e.z-center.z)<extents.z);
     for(const e of gone)e.broken=true;
     return ()=>{for(const e of gone)e.broken=false;};
   }
@@ -155,7 +172,7 @@ function newBayBuilding({layout,cityPart,actions,jobs,fixtureAnim}){
       }
       k.box(a,-5.56,top,.16,3.27,.16,ink);
     }
-    k.sign(x,-4.78,top+.1,3.03,.64,'B   中央线  ↓','B3  站厅     /     B4  站台',0,'#133b55');
+    // 站厅和商场方向的牌面统一由车站模型装在门柱之间。
     k.box(x,-7.18,top+.22,2.96,.028,.28,0xe5ae4e);
     for(let i=0;i<7;i++)k.box(628.7+i*.84,-7.186,232.2,.61,.014,.091,gold);
     k.box(x,-7.186,230.3,.09,.014,3.86,gold);
@@ -166,7 +183,6 @@ function newBayBuilding({layout,cityPart,actions,jobs,fixtureAnim}){
     // A flush threshold bridges the narrow seam between 5F and the red hall.
     upper.box(newBayTree.x,16.168,224.13,3.6,.16,.58,tile);
     for(const s of [-1,1])upper.box(newBayTree.x+s*1.78,17.76,224.24,.14,3.04,.21,ink);
-    upper.sign(newBayTree.x,18.81,224.42,3.49,.66,'R   海湾线  ↑','5F  站厅     /     4F  站台',0,'#143f47');
     stationLobby(upper);
     for(const level of [0,1]){
       const end=level?south:newBayRoads.basement.marketSouth;
@@ -219,56 +235,6 @@ function newBayBuilding({layout,cityPart,actions,jobs,fixtureAnim}){
         level?'B1   湾巷书市':'B2   海风超市','',pi,level?'#844435':'#175652');
     }
   }
-  function forecourts(k,ox,oz){
-    const street=(x,z,w,d,h,c,round=false)=>{
-      if(round)k.cyl(x,.038+h/2,z,w/2,h,c,'stone');
-      else k.box(x,.038+h/2,z,w,h,d,c);
-      cityPart(x,z,w,d,.038,h,0,round);
-    };
-    // Follow the root balls and seat plinths of the shared design at street level.
-    for(const s of [-1,1]){
-      for(let i=0;i<4;i++){
-        const bed=newBayPlanter(s,i);
-        cityPart(ox-bed.x,oz-bed.z,2*bed.r,2*bed.r,0,.29,0,true);
-        cityPart(ox-s*8,oz-22-2.6*i,1.5,.68,0,.48);
-      }
-      for(const u of [12,20,28]){
-        cityPart(ox-u*s,244,6.4,3.25,0,.64);
-        cityPart(ox-u*s,241.86,4.8,.72,0,.64);
-      }
-    }
-    // Paving inlays continue the two entrances. Leave the board sightline
-    // and the chapter-three ribbon ceremony clear of furniture and trees.
-    for(const [x,z,dir,length] of [[624.5,203,-1,12],[619.5,239,1,5]]){
-      for(const s of [-1,1]){
-        const line=t=>[x+s*(2.55+1.6*t*t*t),z+dir*t*length];
-        for(let i=0;i<16;i++){
-          const [a,b]=line(i/16),[u,v]=line((i+1)/16);
-          k.box((a+u)/2,.041,(b+v)/2,Math.hypot(a-u,b-v)+.003,.006,.084-i*.003,0x828889,
-            'stone',Math.atan2(b-v,u-a));
-        }
-        for(let i=1;i<length;i+=3){
-          const [a,b]=line(i/length);
-          k.box(a-s*.16,.043,b,.086,.009,.39,0xffedbd,'emit');
-        }
-      }
-    }
-    for(const x of [580.6,657.13])for(const z of [208,225,235]){
-      street(x,z,1.42,3.48,.49,stone);
-      k.box(x,.56,z,1.26,.11,3.32,0x537f55);
-      k.cyl(x,1.44,z,.109,1.78,0x895f41);
-      k.ellipse(x,2.93,z,2.05,2.84,2.1,0x508957);
-      k.ellipse(x+.32,3.29,z-.23,1.58,2.3,1.63,0x90ad63);
-      street(x,z+2.36,1.34,.62,.43,0xaf8154);
-    }
-    for(const [x,z,yaw,txt,sub] of [[614.7,195,pi,'新湾城   北门','商场  ·  地铁换乘'],
-      [624,244,0,'新湾城   南门','商场客梯   /   B1 停车场']]){
-      street(x,z,1.58,.32,2.05,ink);
-      k.sign(x,1.54,z+.17*Math.cos(yaw),1.48,.66,txt,sub,yaw);
-      k.box(x,2.11,z,1.6,.05,.34,0xffebb4,'emit');
-    }
-  }
-
   function build(){
     const root=new THREE.Group(),mall=new THREE.Group(),T=THREE;
     const upper=TIDE_KIT.branch(mall,'新湾城 · 地上主体'),k=new Kit(upper,0,true);
@@ -344,7 +310,6 @@ function newBayBuilding({layout,cityPart,actions,jobs,fixtureAnim}){
       const group=TIDE_KIT.branch(mall,'新湾城 · B'+(2-l)+' 商架');
       return {group,shelves:new Kit(group,0),goods:new FixtureInstances()};
     });
-    const packaged=['juice','soda','oats','peach','milk','sardine'];
     const fruitFinish=SURFACE3.apply(new T.MeshStandardMaterial({vertexColors:true}),'mixedProp',true);
     const leaf=new T.IcosahedronGeometry(.5,0);
     const fruitColors=[0x93b449,0xe59332,0xd14834,0x78a737,0xe8bd43];
@@ -381,7 +346,19 @@ function newBayBuilding({layout,cityPart,actions,jobs,fixtureAnim}){
     }
     function fillShelf(owner,x,y,z,produce){
       const {shelves,goods}=islands[level];
-      const timber=0xb77943,frame=produce?0x235952:0x543f36;
+      if(!produce){
+        // Paired bookcases use the same owner for their covers, joinery and
+        // contact, including after the fixture breaks or changes detail.
+        const style=Math.abs(Math.round(x*3+z))%3;
+        for(const side of [-1,1]){
+          goods.place(ReadingRoomModels.shelf(3.46,.54,style),ox-x,y,oz-z+.27*side,
+            1,.65,1,side===1?0:pi,null,owner);
+          shelves.box(ox-x,y+1.19,oz-z+.54*side,3.43,.023,.017,0xffdfa1,'emit');
+        }
+        shelves.box(ox-x,y+1.246,oz-z,3.5,.028,1.12,0x68412e,'wood');
+        return;
+      }
+      const timber=0xb77943,frame=0x235952;
       const put=(u,v,w,a,b,d,c)=>shelves.box(ox-x+u,y+v,oz-z+w,a,b,d,c,'wood');
       put(0,.13,0,3.39,.26,.98,frame);
       put(0,.72,0,3.46,1.06,.085,frame);
@@ -396,21 +373,10 @@ function newBayBuilding({layout,cityPart,actions,jobs,fixtureAnim}){
             const seed=Math.round(29*x+71*z+197*level)+137*j+43*s;
             const t=(Math.imul((seed+31*i)^0x9e37,2654435761)>>>9);
             const low=t%5===0;
-            if(produce){
-              put(u,h+.055,.29*s,.52,.046,.47,frame);
-              for(const a of [-1,1])put(u,h+.092,.29*s+a*.222,.52,.105,.023,frame);
-              for(const edge of [-1,1])put(u+edge*.249,h+.089,.29*s,.02,.083,.42,timber);
-              goods.place(crates[(t>>4)%5+(low?5:0)],ox-x+u,y+h+.078,oz-z+.298*s,1,1,1,t%2?pi:0,null,owner);
-            }else{
-              for(let a=-1;a<=1;a++){
-                if(low&&a===((t>>2)%3)-1)continue;
-                const item=MarketModels.model(packaged[((t>>4)+(a===1&&t%3===0?1:0))%packaged.length]);
-                const {min,max}=item.geometry.boundingBox;
-                const scale=Math.min(.153/(max.x-min.x),.279/(max.y-min.y),.31/(max.z-min.z));
-                goods.place(item,ox-x+u+a*.168,y+h+.032-scale*min.y,oz-z+(.327+.019*((t+5+a)%5))*s,
-                  scale,scale,scale,(s<0?pi:0)+.038*((t+4+a)%5-2),null,owner);
-              }
-            }
+            put(u,h+.055,.29*s,.52,.046,.47,frame);
+            for(const a of [-1,1])put(u,h+.092,.29*s+a*.222,.52,.105,.023,frame);
+            for(const edge of [-1,1])put(u+edge*.249,h+.089,.29*s,.02,.083,.42,timber);
+            goods.place(crates[(t>>4)%5+(low?5:0)],ox-x+u,y+h+.078,oz-z+.298*s,1,1,1,t%2?pi:0,null,owner);
             put(u,h+.004,.561*s,.15,.049,.01,low?0xffcf78:0xfff4cc);
             put(u-.047,h+.005,.569*s,.032,.033,.008,low?0xbb4230:frame);
             put(u+.024,h+.005,.569*s,.057,.012,.008,0x493923);
@@ -449,23 +415,29 @@ function newBayBuilding({layout,cityPart,actions,jobs,fixtureAnim}){
     const counter=(x,y,label,i,j)=>BAY_INTERIORS.counter(lower,x,y,label,i,j,solid.bind(null,1-i));
     const parts=newBayParts({T,stockShelf,shop,counter,white:'fffdf1',mesh,box,cyl,sign,paneAt,layer,metal:'213e49',
       clear:'90ced6',directX:-9.685263,directZ:4.5,roof:newBayRoof,indoor:true});
-    parts.landscape();
+    streetEnvelope();
     parts.galleries();
     enclosure(k,skin);
     parts.annex();
     underground(lower,k);
+    const block=(level,x,y,z,w,h,d,yaw,disc)=>solid(level,ox-x,y,oz-z,w,h,d,yaw,disc);
+    BAY_CONCOURSE.build(0,lower,block);
     lower.finish();
     const decor=TIDE_KIT.branch(mall,'新湾城 · 公共区陈设');
     const furniture=new Kit(decor,0,true);
     furniture.readableBack=true;
-    for(let i=2;i<=6;i++)BAY_INTERIORS.ceiling(i,furniture);
+    for(let i=2;i<=6;i++){
+      BAY_INTERIORS.ceiling(i,furniture);
+      BAY_CONCOURSE.build(i,furniture,block);
+    }
     furniture.finish();
     parts.envelope();
     slabPanels3(ox-11.4,221,ox+11.4,238,newBayCore,(l,t,r,b)=>
       k.box((l+r)/2,10.32,(t+b)/2,r-l,.44,b-t,tones.f5f5ed));
     k.sign(624.5,2.98,202.87,4.35,.65,'北门    NORTH','',pi);
     k.sign(619.5,2.98,239.2,4.35,.65,'南门    SOUTH','',0);
-    forecourts(k,ox,oz);
+    // Street furniture stays with the pavement through shell damage and LOD changes.
+    const gardens=newBayForecourts(root,cityPart);
     roadRoot=new T.Group();
     roadRoot.name='新湾城 · 地下道路';
     root.add(roadRoot);
@@ -501,6 +473,8 @@ function newBayBuilding({layout,cityPart,actions,jobs,fixtureAnim}){
       // 以约 72 米宽的商场投影决定远景，长焦保留中景，切换区间避免来回闪动。
       const slant=Math.hypot(distance,Math.max(0,eye.y-19));
       const size=36*projection/Math.max(1,slant);
+      gardens.visible=!undergroundOnly&&(slant<135||size>.36);
+      if(!mall.visible)return;
       const roadView=!inside&&!damaged&&newBayRoads.roadView(eye.x,eye.y,eye.z);
       const low=roadView&&distance>43&&projection<2.55||
         !inside&&eye.y>=0&&slant>72&&
@@ -519,18 +493,19 @@ function newBayBuilding({layout,cityPart,actions,jobs,fixtureAnim}){
       // 站台与车厢所在的轨道层有完整楼板；从窗外仍能看见商铺中景和檐带。
       const platform=!inside&&!damaged&&eye.y>newBayFrame.heights[5]&&eye.y<newBayFrame.heights[6]&&
         Math.abs(eye.z-oz)<5.5&&Math.abs(eye.x-ox)<46;
-      const throughDoors=Math.abs(eye.x-ox)<12&&distance<43;
-      const local=inside||throughDoors||damaged&&distance<42;
+      // Shop interiors and furnishings occupy the same near shell on both
+      // sides of the glass. A lateral step past a pier cannot swap the row.
+      const local=inside||distance<(gallery.visible?76:69)||size>1.05;
       gallery.visible=shops&&!roadView&&!platform&&local;
       // Actual shelves sit on the eye's storey. Keep the other shopfronts
       // across a void, including both adjacent levels on the escalator.
       for(let i=0;i<shopRows.length;i++){
         const h=newBayFrame.heights[i+2]+1.6;
-        shopRows[i].group.visible=gallery.visible&&(Math.abs(eye.y-h)<3.28||openFloor&&i===0);
+        shopRows[i].group.visible=gallery.visible&&(Math.abs(eye.y-h)<(i===0?6.35:4.92)||openFloor&&i===0);
         shopRows[i].front.visible=!shopRows[i].group.visible;
       }
       fronts.visible=shops;
-      decor.visible=!low&&!roadView&&!undergroundOnly&&(inside||size>.96||distance<71);
+      decor.visible=!low&&!roadView&&!undergroundOnly&&local;
       // 保留地下视点和坡道的视线。地上以实际四个出入口判定，隧道盖板外不提交深埋内衬。
       buried.visible=openFloor||eye.y<0||newBayRoads.portals.some(([l,t,r,b])=>{
         const x=Math.max(0,l-eye.x,eye.x-r),z=Math.max(0,t-eye.z,eye.z-b);
@@ -563,7 +538,7 @@ function newBayBuilding({layout,cityPart,actions,jobs,fixtureAnim}){
   function workbench(o,box,cyl){
     const key=o.bayKey,s=o.front,steel=0x29434a,oak=0xb07949;
     const audio=['mix','sound','listen'].includes(key);
-    const office=['review','dispatch','draft','print','bind','map'].includes(key);
+    const office=['review','dispatch','draft','print','bind','map','ticket'].includes(key);
     const base=audio?0x493556:office?0x275966:0x35685b;
     // The backing stays inside the workstation footprint, clear of the aisle.
     box(base,.96,2.19,.075,0,.04,-s*.445);
@@ -616,6 +591,15 @@ function newBayBuilding({layout,cityPart,actions,jobs,fixtureAnim}){
         box(0xa3b6ad,.06,.036,.06,.274*Math.cos(a),1.092,.274*Math.sin(a),'metal');
       }
       screen(.46,.18,1.31);
+    }else if(key==='ticket'){
+      for(const a of [-1,1]){
+        const x=a*.208,c=a===1?0x93573b:ink;
+        box(c,.357,.453,.271,x,.94,.022);
+        box(gold,.363,.031,.275,x,1.176,.022,'metal');
+        for(const t of [-1,1])box(steel,.029,.061,.035,x+t*.083,1.395,.027,'metal');
+        box(steel,.192,.032,.04,x,1.447,.026,'metal');
+        box(stone,.087,.123,.019,x+.071,1.221,.162);
+      }
     }else if(key==='print'||key==='bind'){
       box(steel,.82,.28,.59,0,.94,0);
       box(stone,.78,.07,.54,0,1.23,0);
@@ -653,11 +637,15 @@ function newBayBuilding({layout,cityPart,actions,jobs,fixtureAnim}){
     const tone=tones[p.level],bg='#'+tone.toString(16),indicators=[],handoffs=[];
     for(const a of p.bayPoints){
       const side=a.front,px=x+a.gx,pz=z+a.gz;
-      const ceiling=p.level<2?3.18:p.level<4?3.3:p.level===4?2.6:p.level===5?4.26:3.7;
+      const ceiling=p.level===4?2.6:p.ceilY-p.floorY;
       const signY=p.level===4?2.387:2.57,signH=p.level===4?.34:.53;
       for(const dx of [-.7,.7])k.cyl(px+dx,(ceiling+signY+signH*.45)/2,pz,.019,ceiling-signY-signH*.45,ink);
       k.box(px,signY,pz,2.25,signH,.098,tone);
-      k.sign(px,signY,pz+.055*side,2.21,signH-.02,a.label,p.level===4?'':p.label+'  /  '+actions[a.key],side>0?0:pi,bg);
+      // The sign has a solid back box. Put one readable face on each side.
+      k.readableBack=false;
+      for(const face of [side,-side])k.sign(px,signY,pz+.055*face,2.21,signH-.02,a.label,
+        p.level===4?'':p.label+'  /  '+actions[a.key],face>0?0:pi,bg);
+      k.readableBack=true;
       const index=jobs.findIndex(j=>j.some(q=>q[0]===a.key));
       if(index>=0){
         const step=jobs[index].findIndex(q=>q[0]===a.key);
@@ -710,8 +698,15 @@ function newBayBuilding({layout,cityPart,actions,jobs,fixtureAnim}){
         k.box(px,(p.surfaceY||0)+.03,pz+side*1.32,1.16,.015,.05,gold);
       }
     }
-    if(p.level!==0)k.sign(623.5,2.58,231,4.8,.59,
-      p.label+'   '+p.tenant,'客梯      NEW BAY CITY      楼梯 →',0,bg);
+    if(p.level!==0){
+      const top=p.level===4?2.68:p.ceilY-p.floorY;
+      const high=Math.min(top-.26,2.74);
+      for(const dx of [-1.82,1.82])k.cyl(623.5+dx,(top+high)/2,230.55,.017,top-high,gold);
+      k.box(623.5,high,230.55,4.85,.5,.12,0x392f28,'metal');
+      k.box(623.5,high-.24,230.55,4.82,.027,.139,0xffd999,'emit');
+      k.sign(623.5,high,230.617,4.8,.46,
+      p.label+'   '+p.tenant,'客梯      NEW BAY CITY      楼梯 →',0,'#253b39','#ffedc9',null);
+    }
     k.finish();
     const refresh=(t=0)=>{
       for(const q of handoffs){

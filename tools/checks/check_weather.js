@@ -38,4 +38,21 @@
   const fresh=WX3.stats();
   assert.equal(fresh.type,'clear');
   assert.equal(fresh.bolts+fresh.screenBolts+fresh.flash+fresh.warning+fresh.lightning,0);
+
+  // 街面与体育场各层都用 floor 0。预警不能跟人进场，下一轮也不能穿顶落雷。
+  rat.x=street.entrance.wx;
+  rat.y=street.entrance.wz;
+  C3.reset();
+  WX.set('storm',{instant:true,seed:147});
+  for(let i=0;i<60&&!G.weather.warning;i++)WX.update(.05);
+  assert.ok(G.weather.warning,'街面已发出雷击预警');
+  const stadium=CITY3D.getBuilding(JinghuSite.stadium);
+  assert.ok(CITYGAME.enterBuilding(stadium.id,(stadium.streetLevel||0)+1));
+  assert.equal(CITYGAME.current().plan.program,'gym');
+  rat.x=605.5*TILE;rat.y=431.5*TILE;
+  WX.update(.05);
+  assert.ok(G.weather.indoor&&!G.weather.warning,'换层后撤销原街面预警');
+  for(let i=0;i<520;i++)WX.update(.05);
+  assert.equal(G.weather.strikeWarnings,1,'两轮以上室内雷暴均无可用落点');
+  assert.equal(G.weather.strikeCount+G.blasts.length+G.fires.length,0,'北廊没有无源爆炸或火点');
 })();

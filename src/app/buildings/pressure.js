@@ -12,6 +12,7 @@ function facadePressure(hit,scheduleCollapse){
   function strike(b,x,z,lv,p,r,fromRat,profile,thermal,depth=0){
     if(ruined(b.id)||states.get(b.id)?.pending?.collapse)return 0;
     // 湾心里只有两层骑楼墙面与地契对齐，上层栏杆和钟楼不产生临街破口。
+    if(b.streetLevel&&lv<0)return 0;
     if((b.stadium||b.wanxinli)&&lv>=2)return 0;
     const impact={thermal,at:{x,z,y:p.y},depth};
     const indoor=p.scope&&p.scope!=='street';
@@ -57,8 +58,10 @@ function facadePressure(hit,scheduleCollapse){
     const y=p.y??p.base??0;
     if(y>b.height+.32||y<-.52)return 0;
     const [x,z]=b.airport?TIDE_FRAME.plan(p.x,p.z):[p.x,p.z];
-    const lv=b.newBay||b.wanxinli||b.jinghu?Math.max(0,b.floors.findLastIndex(f=>f.y<=y)-(b.streetLevel||0)):
+    const lv=b.newBay||b.wanxinli||b.jinghu||(b.hospital||b.tvTower||b.policeStation||b.museum)?Math.max(0,b.floors.findLastIndex(f=>f.y<=y)-(b.streetLevel||0)):
       clamp(Math.floor(y/(b.floorHeight||3.2)),0,b.floors.length-1);
+    // 井架和天线没有公共楼层的窗墙，不能把高空爆炸投影到下方编辑室。
+    if((b.hospital||b.tvTower||b.policeStation||b.museum)&&y>b.floors[lv].y+b.floors[lv].height+r)return 0;
     return strike(b,x,z,lv,p,r,fromRat,profile,thermal,depth);
   }
   function eachBuilding({x,z},r,visit){

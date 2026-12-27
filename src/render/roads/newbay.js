@@ -3,7 +3,7 @@ function newBayGarageLights(draw){
 }
 
 function buildNewBayRoads(k,cityPart,liner=k){
-  const {routes,parked}=newBayRoads;
+  const {routes,parked,eastMouth}=newBayRoads;
   const white=0xe8dfc8,concrete=0x918e87,asphalt=0x424950,amber=0xe9aa46;
   const box=(...v)=>k.box(...v);
   // Both faces of the liner share the very same cross-section at every
@@ -44,11 +44,14 @@ function buildNewBayRoads(k,cityPart,liner=k){
       if(id==='bay-park'&&A.x>=613)continue;
       if(id==='st-n9'&&A.x===608.6&&A.z===241){A.nx=-1;A.nz=0;}
       const ramp=A.h!==B.h,d=Math.hypot(A.x-B.x,A.z-B.z);
+      // Only the exposed length gets rails. Keep the original sloping
+      // asphalt and lane markings under the level pedestrian deck.
+      const lid=ramp&&id==='st-n7'&&A.h<0?(eastMouth-A.x)/d:0;
       const at=(t,q,y)=>[A.x+(B.x-A.x)*t+q*(A.nx+(B.nx-A.nx)*t),
         A.h+(B.h-A.h)*t+y,A.z+(B.z-A.z)*t+q*(A.nz+(B.nz-A.nz)*t)];
       const span=(a,b,h,g,c,kind='stone',s=0,t=1,thick=.028)=>{
         const v=[at(s,a,h),at(t,a,h),at(t,b,g),at(s,b,g)];
-        if(ramp&&a===b&&h<0&&g>h){v[2][1]=v[3][1]=.74;}
+        if(ramp&&a===b&&h<0&&g>h){v[2][1]=v[3][1]=t<=lid?-.13:.74;}
         const n=new THREE.Vector3().subVectors(new THREE.Vector3(...v[1]),new THREE.Vector3(...v[0]))
           .cross(new THREE.Vector3(...v[3]).sub(new THREE.Vector3(...v[0]))).normalize();
         const out=!ramp&&A.h+3.31<0?liner:k;
@@ -57,19 +60,21 @@ function buildNewBayRoads(k,cityPart,liner=k){
       span(-2.73,2.73,-.062,-.062,asphalt,'stone',0,1,.124);
       if(!ramp)span(-2.78,2.78,3.36,3.36,concrete,'stone',0,1,.23);
       if(ramp){
+        if(lid)box((A.x+eastMouth)/2,-.18,A.z,d*lid,.24,5.56,concrete);
+        const length=d*(1-lid);
         // One level coping and safety rail above each sloped retaining wall.
         for(const side of [-1,1]){
-          const [x,,z]=at(.5,side*2.7,0),yaw=Math.atan2(A.z-B.z,B.x-A.x);
-          box(x,.74,z,d+.04,.09,.23,white,'stone',yaw);
-          box(x,1.03,z,d+.04,.062,.07,0x20454a,'metal',yaw);
-          const n=Math.ceil(d/2.6);
+          const [x,,z]=at((1+lid)/2,side*2.7,0),yaw=Math.atan2(A.z-B.z,B.x-A.x);
+          box(x,.74,z,length+.04,.09,.23,white,'stone',yaw);
+          box(x,1.03,z,length+.04,.062,.07,0x20454a,'metal',yaw);
+          const n=Math.ceil(length/2.6);
           for(let j=0;j<=n;j++){
-            const [px,,pz]=at(j/n,side*2.7,0);
+            const [px,,pz]=at(lid+(1-lid)*j/n,side*2.7,0);
             box(px,.89,pz,.07,.29,.07,0x20454a);
           }
-          cityPart(x,z,d,.22,0,1.07,yaw);
+          cityPart(x,z,length,.22,0,1.07,yaw);
         }
-        const [x,,z]=at(A.h?0:1,0,0),yaw=Math.atan2(A.z-B.z,B.x-A.x);
+        const [x,,z]=at(A.h?lid:1,0,0),yaw=Math.atan2(A.z-B.z,B.x-A.x);
         box(x,.19,z,.28,1.08,5.58,concrete,'stone',yaw);
         box(x,-.32,z,.32,.08,5.54,amber,'stone',yaw);
         cityPart(x,z,.28,5.58,0,.74,yaw);
@@ -97,7 +102,8 @@ function buildNewBayRoads(k,cityPart,liner=k){
       for(const side of [-1,1])run(side,(s,t)=>{
         const q=side*2.7;
         span(side*2.32,side*2.4,.009,.009,white,'stone',s,t,.009);
-        span(q,q,-.13,ramp?.74:2.94,concrete,'stone',s,t,.16);
+        if(lid)span(q,q,-.13,.74,concrete,'stone',0,lid,.16);
+        span(q,q,-.13,ramp?.74:2.94,concrete,'stone',Math.max(s,lid),t,.16);
         span(q*.967,q*.967,.52,.68,amber,'stone',s,t);
         span(side*2.59,side*2.59,.014,.167,0x485355,'stone',s,t,.066);
         if(!ramp){
@@ -113,7 +119,7 @@ function buildNewBayRoads(k,cityPart,liner=k){
         const n=Math.floor((t-s)*d/3.35);
         for(let j=0;j<n;j++){
           const f=s+(j+.5)*(t-s)/n;
-          const top=ramp?.68-at(f,0,0)[1]:2.87;
+          const top=ramp?(f<lid?-.32:.68)-at(f,0,0)[1]:2.87;
           if(top>.83){
             span(side*2.607,side*2.607,.698,top,0x656961,'stone',f-.015/d,f+.015/d,.014);
           }

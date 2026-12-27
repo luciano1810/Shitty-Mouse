@@ -13,11 +13,14 @@ function facadeGalleries(state,options,geometry,panels,fronts){
     const cx = (bb.x0 + bb.x1) * 0.5, cz = (bb.z0 + bb.z1) * 0.5;
     /* 楼梯/电梯核心 */
     const coreW = Math.min(3.8, bb.w * 0.22), coreD = Math.min(3.8, bb.d * 0.22);
-    boxC(W, bb.x0 + coreW * 0.5 + 0.4, b.height * 0.5, bb.z0 + coreD * 0.5 + 0.4,
-      coreW, b.height, coreD, b.style.base, 1, 0);
     const core=b.raw.core,shafts=core&&{stairs:core.stairs,elevator:core.elevator};
     if(shafts)LANDING3.layout(shafts);
     const coreHoles=shafts?verticalOpenings(shafts,true):[];
+    // 梁、灯带和设备间也必须避开贯通楼板的井道。
+    const member=(bucket,x,y,z,w,h,d,color,k)=>
+      slabPanels3(x-w/2,z-d/2,x+w/2,z+d/2,coreHoles,(l,t,r,bot)=>
+        boxC(bucket,(l+r)/2,y,(t+bot)/2,r-l,h,bot-t,color,k,0));
+    member(W,bb.x0+coreW/2+.4,b.height/2,bb.z0+coreD/2+.4,coreW,b.height,coreD,b.style.base,1);
     for (let f = 0; f < floors; f++){
       const y = f * FLOOR1_Y;
       // Align the wearing surface with the same landing as the floor plan.
@@ -39,12 +42,13 @@ function facadeGalleries(state,options,geometry,panels,fronts){
       const nz = Math.max(2, Math.floor(bb.d / 5.2));
       for (let ix = 0; ix <= nx; ix++){
         const x=bb.x0+.35+(bb.w-.7)*ix/nx;
-        boxC(W,x,ceiling-.361,cz,.31,.19,bb.d-.26,b.style.trim,.63,0);
-        if(ix>0&&ix<nx)boxC(N,x,ceiling-.48,cz,.13,.052,Math.min(3,bb.d*.55),0xffebb7,.78,0);
+        member(W,x,ceiling-.361,cz,.31,.19,bb.d-.26,b.style.trim,.63);
+        if(ix>0&&ix<nx)member(N,x,ceiling-.48,cz,.13,.052,Math.min(3,bb.d*.55),0xffebb7,.78);
         for (let iz = 0; iz <= nz; iz++){
           if (ix !== 0 && ix !== nx && iz !== 0 && iz !== nz && (ix + iz) % 2) continue;
           const z = bb.z0 + 0.35 + (bb.d - 0.7) * iz / nz;
           if (f === 0 && Math.hypot(x - b.front.x, z - b.front.z) < 1.36) continue;
+          if(coreHoles.some(([l,t,r,b])=>x+.175>l&&x-.175<r&&z+.175>t&&z-.175<b))continue;
           W.fittings.place(AtelierModels.model('flutedPier'),x,y+1.47,z,.32,2.94,.32);
           if(f<2){
             boxC(M,x,y+.53,z,.337,.81,.337,0x33424c,.82,0);
@@ -153,5 +157,8 @@ function facadeGalleries(state,options,geometry,panels,fronts){
     for(let i=0;i<=d;i++)
       boxC(M,b.cx,H+.74,b.cz-d/2+i,w+.35,.09,.085,base,1,0);
   }
-  return {addParkingShell, retailGallery};
+  function planningGallery(b,W,M,G,N,S){
+    PlanningArchitecture.draw(b,geometry,W,M,N,{panels,glass:G,sign:S});
+  }
+  return {addParkingShell, retailGallery, planningGallery};
 }

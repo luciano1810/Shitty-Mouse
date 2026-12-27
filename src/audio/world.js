@@ -853,10 +853,19 @@ function updateWeather(dt){
     W.siren.boostT = Math.max(0, W.siren.boostT - (dt || 0.016));
     lvK = Math.max(lvK, 1);
   }
+  let pan=.25,nearest=45*TILE;
+  for(const c of G.cars||[]){
+    if(!c.responding||c.crashed||c.phase==='search')continue;
+    const d=Math.hypot(c.x-rat.x,c.y-rat.y);
+    if(d>=nearest)continue;
+    nearest=d;
+    lvK=Math.max(lvK,1.55*(1-d/(45*TILE)));
+    pan=AU.spatial(c.x,c.y).pan||0;
+  }
   W.siren.level += (lvK - W.siren.level) * Math.min(1, (dt || 0.016) * 1.2);
   glide(W.siren.gain.gain, Math.max(0.0001, W.siren.level * LVL.siren * (W.indoor ? 0.5 : 1)), 0.50);
   glide(W.siren.lp.frequency, W.indoor ? 900 : 2100, 0.50);
-  if (W.siren.pan) glide(W.siren.pan.pan, W.indoor ? 0 : 0.25, 0.60);
+  if (W.siren.pan) glide(W.siren.pan.pan, W.indoor ? 0 : pan, 0.60);
 }
 
 /* =========================================================

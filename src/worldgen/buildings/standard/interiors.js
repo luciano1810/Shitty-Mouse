@@ -25,6 +25,7 @@ const StandardLayout = (() => {
       else fitSuite(plan,rng);
     }
     if(plan.kit)fitActivities(plan);
+    if(plan.planningHall)for(const device of plan.activities)device.form='gallery';
     finishPlan(plan);
   }
   function planOpenRoom(p,b,rng){
@@ -63,6 +64,7 @@ const StandardLayout = (() => {
       return false;
     }
     for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(reserved(x,y))lanes[y*w+x]=1;
+    if(b.planningHall){PlanningHall.furnish(p,b);return;}
     if(p.work){buildOcc(p);fitWorkplace(p);return;}
     if(mall){
       const ax=Math.max(3,Math.floor(w*.32)),az=Math.max(3,Math.floor(h*.32));

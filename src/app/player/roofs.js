@@ -76,14 +76,56 @@ const ROOFS3=(()=>{
       return null;
     }
     const current=CITYGAME.current(),a=current?.plan?.roofAccess;
+    if(current?.plan?.policeStation&&current.level===3){
+      if(G.inBuilding.riding||CITYGAME.onStairs()||rat.jumpY>0)return null;
+      for(const o of current.plan.objs){
+        if(o.kind!=='scope'||o.broken)continue;
+        const x=o.centerX,z=o.centerZ;
+        if(Math.hypot(rat.x/TILE-x,rat.y/TILE-z)>1.36)continue;
+        return {kind:'roofView',ref:G.inBuilding,ux:0,uz:-1,x:x*TILE,y:z*TILE,
+          label:G.inBuilding.roofView?'退出观景':'眺望青岬海峡',
+          anchor:{x,z,base:current.plan.floorY+.55,r:.37,h:.93}};
+      }
+    }
+    if(current?.plan?.hospital&&current.level===9&&!G.inBuilding.riding&&!CITYGAME.onStairs()){
+      const x=HospitalPlan.cx+17.262,z=HospitalPlan.cz-5.893,key=current.building.id+':signal';
+      if((cooldowns.get(key)||0)<=G.t&&!current.plan.loss?.gap(x,z)&&Math.hypot(rat.x/TILE-x,rat.y/TILE-z)<1.52)
+        return {kind:'roofAction',ref:{hospital:true,kind:'signal',x,z,key},x:x*TILE,y:z*TILE,label:labels.signal,
+          anchor:{x,z,r:.32,h:1.35,base:current.plan.floorY}};
+    }
+    if(current?.plan?.tvTower&&current.plan.program==='roof'){
+      if(G.inBuilding.riding||rat.stairway||CITYGAME.onStairs()||rat.jumpY>0)return null;
+      const {cx,cz,roofRadius}=TVTowerPlan,dx=rat.x/TILE-cx,dz=rat.y/TILE-cz;
+      const r=Math.hypot(dx,dz);
+      if(r<roofRadius-.95||r>roofRadius)return null;
+      const ux=dx/r,uz=dz/r,x=cx+ux*roofRadius,z=cz+uz*roofRadius;
+      return {kind:'roofView',ref:G.inBuilding,ux,uz,x:x*TILE,y:z*TILE,
+        label:G.inBuilding.roofView?'退出观景':'俯瞰潮湾市',
+        anchor:{x,z,base:CITYGAME.floorBaseY()+.65,r:.22,h:.25}};
+    }
     if(!a||current.plan.loss?.gap(a.x,a.z)||!hatch(current.building)||G.inBuilding.riding||rat.stairway||CITYGAME.onStairs()||
        Math.hypot(rat.x/TILE-a.x,rat.y/TILE-a.z)>.64)return null;
     return {kind:'roofEntry',ref:current.building,label:'打开屋顶检修口',x:a.x*TILE,y:a.z*TILE,
       anchor:{x:a.x,z:a.z,base:CITYGAME.floorBaseY(),h:.12,r:.3}};
   }
+  function stopView(){
+    if(!G.inBuilding?.roofView)return false;
+    delete G.inBuilding.roofView;
+    return true;
+  }
+  function toggleView(t){
+    if(stopView())return;
+    const {ux,uz,anchor}=t;
+    // 原地看向栏杆外，鼠标和手柄仍由跟随镜头处理。
+    t.ref.roofView={x:rat.x,y:rat.y,anchor,ux,uz,
+      turn:CityMath.angleDiff(C3.yaw,Math.atan2(-ux,-uz)),tilt:.31-C3.pitch};
+    rat.ang=Math.atan2(uz,ux);
+  }
   function use(t){
-    const o=t.ref,b=rat.deck.roof.b;
-    if(!roofFixture(rat.deck.roof,o))return;
+    const o=t.ref,b=rat.deck?.roof?.b;
+    if(o.hospital){
+      if(entry()?.ref.key!==o.key)return;
+    }else if(!roofFixture(rat.deck.roof,o))return;
     if(o.kind==='hatch'){
       const prev=rat.deck;rat.deck=null;
       if(prev.roof.ladder){
@@ -106,5 +148,5 @@ const ROOFS3=(()=>{
     burst(rat.x,rat.y,8,o.kind==='tank'?'#7ddafa':'#ffd979',80);
     UI3.toast(msg);
   }
-  return {available,roof,hatch,access,visit,move,approach,land,offer,entry,use,reset(){cooldowns.clear();}};
+  return {available,roof,hatch,access,visit,move,approach,land,offer,entry,use,toggleView,stopView,reset(){cooldowns.clear();}};
 })();

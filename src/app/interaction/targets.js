@@ -23,9 +23,8 @@ function interactables(){
     out.push({ kind:'item', ref:it, x:it.x, y:it.y, r:26, label:it.name });
   }
   if (G.floor === 0){
-    for (let i = 0; i < G.npcs.length; i++){
-      const n = G.npcs[i];
-      if (n.dead || n.state === 'slip') continue;
+    for (const n of WorldManager.contactNpcs()){
+      if (n.dead || n.state === 'slip' || n.post?.asleep) continue;
       if (Math.abs(n.x - rx) > 320 || Math.abs(n.y - ry) > 320) continue;
       if(n.floorRole){
         if(!n.launched && !n.burning && n.state!=='downed')

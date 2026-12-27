@@ -43,15 +43,41 @@ function buildJinghuPassage(entry,env,localSpace){
     const a=rows[i-1],b=rows[i],len=Math.hypot(b.x-a.x,b.z-a.z);
     const dx=(b.x-a.x)/len,dz=(b.z-a.z)/len;
     const pt=(d,v=0)=>({x:a.x+dx*d-dz*v,z:a.z+dz*d+dx*v});
-    const cover=q=>q.r*Math.abs(dx*q.nx+dz*q.nz)+.026;
-    const pad=Math.max(a.r,b.r)+.13;
-    const start=pt(-cover(a)),end=pt(len+cover(b));
-    // 接缝延至外角。装饰带和实际墙身均收至夹角平分线，转弯处不横生短墙。
-    beam(start,end,-.133,pad*2,.26,'#cbc9bc');
-    beam(start,end,3.139,pad*2,.228,'#cec9b8');
+    // 依墙线斜切一副板模，地面、吊顶共用。两段只在同一条边相接，
+    // 不以等宽的矩形搭接，收口段和直角弯都不会出现重叠面。
+    const geometry=new THREE.BoxGeometry(1,1,1),pos=geometry.attributes.position;
+    const width=2*(Math.max(a.r,b.r)+.12);
+    for(let j=0;j<pos.count;j++){
+      const row=pos.getX(j)<0?a:b,p=row.at(Math.sign(pos.getZ(j))*(row.r+.12));
+      const x=p.x-a.x,z=p.z-a.z;
+      pos.setXYZ(j,(x*dx+z*dz)/len-.5,pos.getY(j),(z*dx-x*dz)/width);
+    }
+    geometry.computeVertexNormals();
+    const form={name:entry.id+'-passage-'+i,geometry,padding:width*.5};
+    segment(floor(a,-.133),floor(b,-.133),width,.26,'#cbc9bc',false,false,form);
+    segment(floor(a,3.139),floor(b,3.139),width,.228,'#cec9b8',false,false,form);
+    if(i===1){
+      // 门套跨过站厅矮墙，后衬一直封到结构顶板。方向牌装在门梁前方。
+      for(const sign of [-1,1]){
+        const jamb=sign*(a.r+.104);
+        beam(pt(-.22,jamb),pt(.32,jamb),1.99,.25,4.12,stone);
+        beam(pt(-.23,jamb),pt(-.19,jamb),1.52,.23,3.04,ink);
+        beam(pt(-.24,jamb),pt(-.23,jamb),1.50,.18,.15,color,true);
+        const span=stadium&&sign>0?.65:1.82;
+        beam(pt(.07,jamb),pt(.07,sign*(a.r+span)),2.59,.17,2.99,stone);
+      }
+      const edge=a.r+.24;
+      beam(pt(0,-edge),pt(0,edge),3.54,.49,1.10,stone);
+      beam(pt(-.09,-edge),pt(-.09,edge),2.98,.35,.13,ink);
+      beam(pt(-.27,-edge),pt(-.27,edge),3.05,.028,.062,color,true);
+      beam(pt(-.04,-a.r),pt(-.04,a.r),-.038,.23,.088,slate);
+    }
     beam(a,b,.019,.148,.033,brass);
     for(const s of [-1,1]){
-      wall(a.at(s*(a.r+.07)),b.at(s*(b.r+.07)));
+      const start=a.at(s*(a.r+.07));
+      wall(start,b.at(s*(b.r+.07)));
+      // 转弯的外角用实心压条收边，避免斜视时从两块侧板之间看见室外。
+      if(i>1)env.post(start,hall-.03,hall+3.07,.175,slate);
       beam(a.at(s*(a.r-.21)),b.at(s*(b.r-.21)),.011,.152,.024,color,true);
     }
     const bars=Math.ceil(len/4.9);
@@ -73,13 +99,14 @@ function buildJinghuPassage(entry,env,localSpace){
 
   const local=(a,b)=>city.entryPoint(entry,a*side,b);
   const lo=-1.41,hi=StationEntry.bottom;
-  beam(local(2.68,lo),local(2.68,hi),-.137,2.74,.268,stone);
-  beam(local(2.68,lo),local(2.68,hi),3.139,2.74,.228,stone);
+  beam(local(2.67,lo),local(2.67,hi),-.137,2.82,.268,stone);
+  beam(local(2.67,lo),local(2.67,hi),3.139,2.82,.228,stone);
   wall(local(4.07,lo),local(4.07,hi));
   const back=stadium?hi:lo;
-  wall(local(1.42,back),local(4.07,back));
+  wall(local(1.36,back),local(4.07,back));
+  for(const d of [1.48,4.07])env.post(local(d,stadium?lo:hi),hall-.04,hall+3.09,.19,slate);
   beam(local(2.8,stadium?lo:hi),local(2.8,stadium?2.23:0),.019,.152,.037,brass);
-  for(const v of [0,2.23])beam(local(2.8,v),local(v?-.77*side:1.4,v),.021,.15,.033,brass);
+  for(const v of [0,2.23])beam(local(2.8,v),local(v?.77*side:1.4,v),.023,.15,.035,brass);
   lamp(beam(local(3.27,lo+.28),local(3.27,hi-.28),2.913,.16,.105,lit,true),hall,1.35);
   panel('↑  '+entry.label,'楼梯  ·  无障碍电梯',floor(local(2.78,back+(stadium?-.089:.089)),1.79),0,1,2.2,.64,way);
   panel('镜湖站  B04','中央线站厅  ↓',floor(local(3.98,1.36),1.66),1,0,2.53,.66,'#19538d');

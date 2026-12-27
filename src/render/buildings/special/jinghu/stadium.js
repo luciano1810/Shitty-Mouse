@@ -17,7 +17,7 @@ function jinghuStadium(kit){
   jinghuStreetFront(kit);
   jinghuStadiumWing(kit);
   jinghuStadiumBowl(local);
-  jinghuStadiumSquads(kit);
+  jinghuStadiumBall(kit);
   jinghuStadiumHood(local);
 }
 
@@ -68,7 +68,7 @@ function jinghuPanels({T,mesh}){
 function jinghuStreetFront({layer,box,part,sign}){
   const ink='143946',jade='205a5c',water='338687',glass='9edade',warm='e8dcc3',
     cream='f8eed6',gold='c88c46',white='fffaf2';
-  const {lower,sidelights,hall,streetDoors}=JinghuForm;
+  const {lower,sidelights,hall,streetDoors,busDoor,squadDoor}=JinghuForm;
   // 沿桂园街退让的一段平直门框由门禁共用。活动扇交给通用建筑入口。
   function elevation(base,top){
     for(let i=0;i<lower.length;i++){
@@ -76,7 +76,7 @@ function jinghuStreetFront({layer,box,part,sign}){
       if(len<.01)continue;
       const m=Math.ceil(len/1.62),yaw=-Math.atan2(v-z,u-x),dx=(u-x)/len,dz=(v-z)/len;
       const panel=(c,y,off,w,h,d)=>box(c,(x+u)/2-dz*off,y,(z+v)/2+dx*off,w,h,d,yaw);
-      const entry=x===607.35&&u===603.65&&base<1;
+      const entry=base<1&&(x===607.35&&u===603.65||x===busDoor.x&&u===x||x===squadDoor.right&&u===squadDoor.left);
       if(!entry){
         panel(ink,base+.19,0,len+.01,.38,.25);
         panel(water,top-.67,.012,len,.39,.19);
@@ -105,6 +105,28 @@ function jinghuStreetFront({layer,box,part,sign}){
   }
   box(ink,605.5,2.673,456.02,3.63,.274,.22);
   box('ffda90',605.5,2.704,456.139,2.93,.036,.029);
+  const {x:tx,z:tz,left,right}=squadDoor;
+  for(const x of [left-.055,right+.055]){
+    box(ink,x,1.43,tz,.185,2.62,.45);
+    box(gold,x,1.35,tz+.227,.074,2.2,.047);
+  }
+  box(ink,tx,2.753,tz+.16,4.24,.62,.78);
+  box(gold,tx,2.429,tz+.16,4.24,.044,.79);
+  sign('球 员 入 口    /    赛 务',tx,2.755,tz+.557,3.99,.54,0,ink,white);
+  for(const s of [-1,1]){
+    box(s<0?'197cb5':'ee633e',tx+s*.67,.146,tz-.74,1.27,.011,1.49);
+    box('ffda90',tx+s*.69,2.4,tz+.02,1.24,.018,.101);
+  }
+  const {x:gate,z0:start,z1:end}=busDoor,centre=(start+end)/2;
+  for(const z of [start-.07,end+.07]){
+    box(cream,gate,1.535,z,.356,2.81,.14);
+    box(jade,gate,.343,z,.382,.42,.153);
+  }
+  box(ink,gate,2.751,centre,.47,.572,3.68);
+  box(gold,gate,2.449,centre,.49,.04,3.7);
+  box('ffda90',gate,2.42,centre,.15,.02,2.91);
+  sign('镜湖足球场   ·   东门',gate+.245,2.751,centre,3.49,.502,Math.PI/2,ink,white);
+  sign('东门出口   ↑   公交 12 路',gate-.245,2.751,centre,3.49,.502,-Math.PI/2,ink,white);
   part('trainingFacade',null,()=>{
     elevation(3.3,5.93);
     const a=-.1202;
@@ -139,5 +161,51 @@ function jinghuStreetFront({layer,box,part,sign}){
     }
     box(ink,x,head-.144,mid,.32,.29,z1-z0);
     box(gold,x,head-.281,mid,.34,.09,z1-z0);
+  }
+}
+
+// 从南厅跨过训练馆直达检票层。踏步随建筑常驻，层间换手时不会重复装配。
+function jinghuEntryStairs({layer,box,rod},b){
+  layer('southStairs');
+  const ink='143946',jade='205a5c',gold='d4994a',sand='e3d7bb';
+  const y=l=>b.floors[l].y+.012;
+  for(const g of JinghuForm.expressFlights){
+    const {rail:r,steps,run,lower,upper}=g,x=g.entry[0],base=y(lower),rise=y(upper)-base;
+    const depth=run/steps,step=rise/steps;
+    const at=(s,t,h)=>{
+      const [x,z]=g.point(s,t);
+      return [x,base+h+s/run*rise,z];
+    };
+    for(let i=0;i<steps;i++){
+      const h=(i+1)*step,z=g.point(depth*(i+.5))[1];
+      box(jade,x,base+h/2,z,r*2,h,depth);
+      box(sand,x,base+h-.024,z,r*2+.024,.05,depth+.004);
+      box(i%5?'c58c43':'ffda90',x,base+h+.006,z+depth/2-.032,r*2-.06,.011,.043);
+    }
+    for(const t of [-r+.095,r-.095]){
+      for(const h of [.53,1.046])rod(h>.6?gold:ink,at(.02,t,h),at(run,t,h),.037,8);
+      for(let i=0;i<steps;i+=3){
+        const s=(i+.5)*depth;
+        rod(ink,at(s,t,.06),at(s,t,1.03),.026,6);
+        box('ffda90',...at(s,t,.25),.071,.048,.117);
+      }
+    }
+    // 训练馆四面封栏，环廊面北的一端敞开。下方保留原层的通廊。
+    for(let l=lower+1;l<=upper;l++){
+      const [a,z0,c,z1]=g.cut(l),deck=y(l);
+      const guard=(x,z,w,d)=>{
+        box(jade,x,deck+.115,z,w,.23,d);
+        box(ink,x,deck+.61,z,w,.044,d);
+        box(gold,x,deck+1.064,z,w,.078,d);
+        const n=Math.ceil(Math.max(w,d)/.83);
+        for(let i=0;i<=n;i++){
+          const k=i/n-.5;
+          box(ink,x+k*(w-.085),deck+.612,z+k*(d-.085),.051,.91,.051);
+        }
+      };
+      for(const u of [a,c])guard(u,(z0+z1)/2,.085,z1-z0);
+      guard(x,z1,2*r-.085,.085);
+      if(l!==upper)guard(x,z0,2*r-.085,.085);
+    }
   }
 }

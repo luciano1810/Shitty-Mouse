@@ -1,0 +1,275 @@
+function hospitalShell(k,plan){
+ const {levels,west,east,outline}=plan
+ const garden=k.playable?plan.gardenLevel:3
+ const {C,T,pi,layer,mesh,box,cyl,orb,line,segment,sign,slab,band,path,inset,cross,ring,tree,bush,planter,person,bench}=k
+ const {porcelain:white,deep,teal,ink,steel,wood,oak,light,pearl}=C
+ function floor(c,rect,y,h){
+  const [x,z]=rect[0]<0?[-9.01,1.374]:[14.1,1.138]
+  const hole=k.playable?plan.cuts(rect[0]<0,levels.indexOf(y)):y>levels[0]&&y<levels[9]?path([x,z,2.74,3.87,.05],0,2,1):null
+  const profile=path(rect,0,14,1),cuts=hole?.length?hole:null
+  const soffit=k.playable&&h>.2?.018:0
+  k.solid(c,profile,y-(h-soffit)/2,h-soffit,cuts)
+  if(soffit)k.solid(pearl,profile,y-h+soffit/2,soffit,cuts)
+ }
+ // A continuous changing section, deepest near the corners, reveals a warm underside.
+ function rim(i,rect,y,isWest){
+  const [cx,cz,w,d]=rect,roof=i===9
+  const phase=(x,z)=>(x-cx)*4.27/w+1.69*(z-cz)/d+(i<5?i*.58:i*.37)+(isWest?1.7:0)
+  const rise=(x,z)=>.5+.5*Math.sin(phase(x,z))
+  const hi=(x,z)=>y+(roof?.87:i===5?.6:.46)+rise(x,z)*(i===4||i===2||roof?.93:.51)
+  const lo=(x,z)=>y-.41-.38*rise(x,z)
+  const opening=i<=garden?(a,b)=>Math.abs(a[0]-b[0])<.001&&Math.abs(a[0]-(cx+(isWest?1:-1)*w/2))<.1
+    &&(k.playable?Math.max(a[1],b[1])> -5.63&&Math.min(a[1],b[1])< -2.11:(a[1]+b[1])/2>-5.82&&(a[1]+b[1])/2<-2.03):null
+  band(white,rect,lo,hi,0,.23,opening)
+  band(pearl,rect,(x,z)=>lo(x,z)-.062,lo,.035,.81)
+  band(wood,rect,(x,z)=>lo(x,z)-.115,(x,z)=>lo(x,z)-.058,.15,.63)
+  band(i%2===0?C.led:light,rect,(x,z)=>lo(x,z)-.043,(x,z)=>lo(x,z)+.03,-.006,.047)
+  band(pearl,rect,hi,(x,z)=>hi(x,z)+.048,-.016,.265,opening)
+  band(steel,rect,y-.34,y-.058,.24,.65)
+  if(i===4||i===2||roof)band(teal,rect,(x,z)=>hi(x,z)-.097,(x,z)=>hi(x,z)-.045,-.01,.043,opening)
+ }
+ function facade(rect,y,h,i,isWest,entries=[]){
+  const [x,z,w,d,r]=rect
+  const front=z-d/2,step=i===4&&!isWest
+  const nearDoor=(a,b)=>{
+   const u=(a[0]+b[0])/2,v=(a[1]+b[1])/2
+   return (Math.abs(v-front)<.12&&entries.some(([p,s])=>Math.abs(u-p)<s/2+.05))
+    ||(i>=1&&i<=3&&Math.abs(u-(x+(isWest?1:-1)*w/2))<.05&&v>-5.62&&v<-2.14)
+  }
+  // Glass is panelled separately so that the ground-floor doors and skybridges stay open.
+  const points=path(rect,0,12,1)
+  let j=0
+  for(let n=0;n<points.length;n++){
+   const start=points[n],end=points[(n+1)%points.length]
+   const dx=end[0]-start[0],dz=end[1]-start[1],len=Math.hypot(dx,dz),u=dz/len,v=-dx/len
+   const count=Math.max(1,Math.ceil(len/1.49))
+   for(let t=0;t<count;t++,j++){
+    const p=[start[0]+t*dx/count,start[1]+t*dz/count],endPoint=[p[0]+dx/count,p[1]+dz/count]
+    for(const [a,b] of k.playable?plan.intervals(p,endPoint,isWest,i):[[p,endPoint]]){
+    const q=[(a[0]+b[0])/2,(a[1]+b[1])/2]
+    if(!k.playable&&nearDoor(a,b))continue
+    const angle=Math.atan2(u,v),l=Math.hypot(b[0]-a[0],b[1]-a[1])
+    const glass=i===0||step?C.window:i>4||j%7!==0?C.glass:C.window
+    const warm=(j+i*4)%11<4&&i!==4&&!(v>.9&&i>3&&Math.abs(q[0]-10)<3.88)
+    segment(k.playable&&warm?C.litPane:glass,a,b,y+h/2,h-.016,.039)
+    if(len>1||j%2===0){
+     box(ink,a[0],y+h/2,a[1],.054,h,.097,angle)
+     box(steel,a[0]+u*.052,y+h/2,a[1]+v*.052,.029,h,.042,angle)
+    }
+    // A rhythm of fins on the blind flanks and a finer transom below the sill.
+    if(i>0&&i!==4&&len>1&&Math.abs(u)>.6){
+     box(i>=5?white:oak,a[0]+u*.183,y+h*.5,a[1]+v*.183,.098,h-.23,.39,angle)
+    }
+    if(i>0){
+     segment(ink,a,b,y+1.054,.047,.089)
+     segment(steel,a,b,y+h-.852,.039,.087)
+     if((j+i*5)%13<4&&len>1&&!(v>.9&&i>3&&Math.abs(q[0]-10)<3.88)){
+      for(const s of [-.32,0,.32])box((j+i)%4?C.linen:oak,q[0]-u*.23+dx/count*s,y+h*.51,q[1]-v*.23+dz/count*s,l*.294,h-.65,.052,angle)
+     }
+     if((j+3*i)%9<5)box((j+i)%3?C.lamp:C.light,q[0]-u*.13,y+h-.969,q[1]-v*.13,l*.932,.072,.097,angle)
+     if(!k.playable&&warm){
+      box('#ffbc69',q[0]-u*.312,y+h*.49,q[1]-v*.312,l*.992,h*.673,.024,angle)
+     }
+    }
+    }
+   }
+  }
+  for(const [u,s,label,color] of entries){
+   for(const a of [-1,1]){
+    box(deep,u+a*s*.5,y+1.74,front,.143,3.48,.234)
+    box(C.clear,u+a*s*.36,y+1.69,front,s*.25,3.32,.081)
+    box(steel,u+a*s*.244,y+1.69,front-.06,.038,3.33,.04)
+    box(color,u+a*s*.36,y+1.16,front-.063,s*.255,.087,.04)
+    if(k.playable){
+     box(steel,u+a*s*.235,y+1.39,front,.041,2.78,.072)
+    }
+   }
+   box(color,u,y+3.21,front,s+.19,.82,.32)
+   sign(color===C.red?'EMERGENCY':color===teal?'OUTPATIENT':k.playable?'WEST CLINIC':'CITY GALLERY',u,y+3.047,front-.172,s*.72,.264,pi,C.white)
+   box(C.clear,u,y+(h+3.67)/2,front,s,h-3.67,.05)
+   slab(white,u,y+3.783,front-1.12,s+1.36,.242,2.722,.665)
+   slab(color,u,y+3.67,front-1.112,s+1.33,.32,2.724,.67)
+   sign(label,u,y+3.731,front-2.492,s*.914,.425,pi,C.white,color)
+   box(light,u,y+3.561,front-2.227,s,.06,.078)
+  }
+ }
+ function plantedDeck(rect,y,first,last,step){
+  const p=path(rect,.56,12,8)
+  for(let j=first;j<last;j+=step){
+   const [x,z]=p[j%p.length]
+   if((y===levels[3]||k.playable&&y===levels[4])&&x<0&&z>-6.3&&z<-1.5)continue
+   bush(x,y+.89+.21*Math.sin(j*1.84),z,.37+.122*Math.cos(j*2.622))
+  }
+ }
+ for(let i=0;i<levels.length;i++){
+  const y=levels[i],h=levels[i+1]-y,rect=outline(i)
+  layer('E'+i)
+  floor(i===4?C.linen:i===9?steel:C.floor,inset(rect,.094),y,i===0?.14:.32)
+  if(i<=garden){
+   layer('W'+i)
+   floor(i===garden?oak:C.linen,inset(west,.089),y,i===0?.14:.32)
+  }
+  if(i>0&&i<=garden){
+   layer('B'+i)
+   const z=-3.87,{x:mid,width:reach}=k.playable?plan.span(i):{x:-3,width:3.94}
+   box(white,mid,y-.211,z,Math.max(reach,4.2),.39,3.71)
+   box(i===garden?oak:pearl,mid,y-(k.playable?.008:.013),z,reach+.006,.026,3.49)
+   for(const s of [-1,1]){
+    const a=z+s*1.76
+    box(teal,-3,y-.28,a,4.3,.195,.217)
+    box(C.led,-3,y-.154,a+s*.085,4.25,.052,.052)
+    box(C.clear,mid,y+(i===garden?.54:h/2),a,k.playable?reach:i===3?4.54:3.87,i===garden?1.08:h,.053)
+    box(deep,mid,y+1.087,a,k.playable?reach:3.93,.061,.083)
+    const posts=k.playable?[-.497,-1/6,1/6,.497].map(t=>mid+t*reach):[-4.85,-3.63,-2.38,-1.16]
+    for(const x of posts)box(steel,x,y+(i===garden?.54:h/2),a,.052,i===garden?1.105:h,.086)
+   }
+   person(-3.2,y,z+.13,i%2?-pi/2:pi/2,i===1?C.coral:white,i!==1)
+  }
+  layer('skinE'+i)
+  if(i)rim(i,rect,y,false)
+  if(i<9){
+   const window=k.playable?plan.glass(false,i):i===0?[10,1.05,21.91,21.64,2.72]:i===4?[10.25,1.4,18.54,17.34,4.11]:inset(rect,i===3?1.2:.82)
+   facade(window,y,h,i,false,i?[]:k.playable?plan.doors:[[2.9,3.46,'急诊   24 h',C.red],[9.5,5.16,'中央医院  ·  门诊',teal]])
+   if(i===0){
+    for(const x of [1.3,6.02,13.38,17.91]){
+     cyl(white,x,2.62,-11.37,.155,5.15,16)
+     cyl(steel,x,.36,-11.37,.181,.56,16)
+    }
+    planter(15.73,y,-11.42,3.77)
+    planter(19.1,y,-10.41,1.47)
+    person(12.29,y,-11.94,-2.4,C.coral);person(8.22,y,-11.1,.29,ink)
+    person(3.74,y,-11.47,-.23,white,true)
+    for(const [x,c] of [[2.9,C.red],[9.5,teal]])box(c,x,y+.012,-11.31,1.09,.018,2.93)
+   }
+   if(i===3||i===4){
+    plantedDeck(rect,y,1,17,1);plantedDeck(rect,y,30,45,1);plantedDeck(rect,y,65,76,1)
+   }
+   if(i===4){
+    if(!k.playable){
+    for(const x of [3.15,6.65,12.7,16.57])tree(x,y,-9.22,x===12.7?3.52:2.82)
+    for(const x of [5,14.3])bench(x,y,-8.19,3,-1,wood)
+    for(const x of [6,14])bench(x,y,10.91,4,1,wood)
+    for(const x of [1,19.38])for(const z of [-4.24,3.92])tree(x,y,z,3.33)
+    }
+    const walk=k.playable?(a,b)=>a[0]<-1.48&&b[0]<-1.48&&Math.max(a[1],b[1])>-5.63&&Math.min(a[1],b[1])<-2.11:null
+    band(C.clear,rect,y+.42,y+1.32,.26,.03,walk);band(steel,rect,y+1.32,y+1.363,.26,.07,walk)
+   }
+  }
+  if(i<=garden){
+   layer('skinW'+i)
+   if(i)rim(i===garden?3:i,west,y,true)
+   if(i<garden)facade(i===0?[-13,-2.44,16.4,14.7,3.28]:inset(west,.82),y,h,i,true,
+    i?[]:k.playable?plan.westDoor:[[-13.5,4.76,'规划展览馆',deep]])
+   if(i===0){
+    for(const x of [-18.33,-9.42])cyl(white,x,2.58,-11.02,.137,5.16,14)
+    person(-14.7,y,-11.45,.83,C.brass);planter(-17.81,y,-10.8,2.2);planter(-8.49,y,-10.65,2.81)
+   }
+  }
+ }
+ layer('skinE1')
+ // The original elevated road conceals the shopfront. A second name marks the glass above its parapet.
+ slab(deep,9.5,7.185,-12.174,11.44,1.842,.647,.278)
+ box(C.light,9.5,6.292,-12.508,10.67,.056,.056)
+ sign('中 央 医 院',8.55,7.414,-12.518,8.61,1.285,pi,C.white)
+ sign('J I N G H U    C E N T R A L    H O S P I T A L',8.53,6.655,-12.518,7.384,.28,pi,C.led)
+ box(C.red,13.866,7.19,-12.525,1.409,1.406,.114)
+ cross(13.866,7.19,-12.628,1.071,C.light)
+ layer('skinW1')
+ box(deep,-13,7.17,-12.217,10.66,1.406,.514)
+ sign(k.playable?'门诊西区    /    影像中心':'门诊西区    /    规划展览馆',-13,7.2,-12.491,9.811,.819,pi,C.white)
+ // 饰面挂在本层，剖视时可一并隐藏。吊顶和灯槽均沿真实板洞裁开。
+ for(let i of [0,2,5,6,7,8]){
+  layer(k.playable?'ceiling'+(i===2?'W':'E')+i:'ceiling'+i)
+  const x=i===2?-13:10,z=i===2?-3.5:1,w=i===2?16.2:20.2,d=i===2?17.2:21.4,y=levels[i+1]-.34
+  if(!k.playable)slab(pearl,x,y,z,w,.12,d,3.7)
+  else k.solid(pearl,path([x,z,w,d,3.7],0,14,1),y-.023,.074,plan.cuts(i===2,i+1))
+  for(let j=-2;j<=2;j++){
+   const u=x+j*3
+   let runs=[[z-d/2+1.9,z+d/2-1.9]]
+   if(k.playable)for(const [a,,b] of plan.cuts(i===2,i+1)){
+    if(u+.355<=a[0]||u-.355>=b[0])continue
+    runs=runs.flatMap(([l,r])=>[[l,Math.min(r,a[1]-.08)],[Math.max(l,b[1]+.08),r]]).filter(([l,r])=>r-l>.22)
+   }
+   for(const [l,r] of runs){
+    box(white,u,y-.079,(l+r)/2,.71,.049,r-l)
+    box(light,u,y-.108,(l+r)/2,.16,.022,r-l-.2)
+   }
+  }
+ }
+ layer('beacon')
+ // Night beacon set into the north elevation of the wards.
+ slab(white,14.67,29.98,-10.25,3.75,15.93,1.41,.653)
+ slab(teal,14.67,30.09,-10.47,3.45,15.58,1.137,.54)
+ box(C.signal,14.67,35.9,-11.071,2.916,2.9,.107)
+ cross(14.67,35.9,-11.159,2.23,C.light)
+ for(let i=0;i<4;i++)sign('中央医院'[i],14.67,32.875-i*2.59,-11.075,2.43,2.348,pi,C.white)
+ box(C.led,14.67,23.355,-11.055,2.27,.106,.066)
+ layer('E9')
+ const roof=levels[9],X=10.83,Z=1.87,R=8.326
+ cyl(ink,X,roof+.185,Z,R+.25,.363,84)
+ cyl(deep,X,roof+.386,Z,R,.065,84)
+ for(const [r,t,c]of [[R-.4,.15,white],[R+.242,.081,C.led],[5.97,.285,C.lemon]])ring(c,X,roof+.439,Z,r,t,.029,96)
+ for(const s of [-1,1])box(white,X+s*1.723,roof+.462,Z,1.143,.041,6.31)
+ box(white,X,roof+.46,Z,3.7,.04,1.11)
+ for(let i=0;i<36;i++){
+  const a=pi*i/18,x=X+Math.sin(a)*(R+.062),z=Z+Math.cos(a)*(R+.062)
+  if(k.playable){
+   cyl(ink,x,roof+.399,z,.108,.064,16)
+   cyl(steel,x,roof+.461,z,.087,.078,14)
+   cyl(i%3===0?C.signal:C.led,x,roof+.564,z,.066,.143,16,.078)
+   cyl(pearl,x,roof+.642,z,.062,.015,12)
+  }else cyl(i%3===0?C.signal:C.led,x,roof+.542,z,.08,.214,8)
+  if(i%3===0)box(white,X+Math.sin(a)*6.699,roof+.457,Z+Math.cos(a)*6.699,.18,.042,.687,a)
+ }
+ for(let j=0;j<3;j++)box(pearl,10.55,roof+.07*(j+1),-7.25+j*.267,2.34,.14*(j+1),.277)
+ if(k.playable){
+  // 保留原屋面用房的外轮廓，南侧留真实梯口。
+  const hull=[4.167,-5.91,4.674,3.621,.703]
+  band(pearl,hull,roof,roof+2.54,0,.13,(a,b)=>Math.min(a[1],b[1])>-4.101)
+  for(const [x,w] of [[2.763,.474],[5.52,1.04]])box(pearl,x,roof+1.27,-4.163,w,2.54,.13)
+  // 风口分到门的两边，保留朝南的楼梯出口和门内净空。
+  for(const [u,w] of [[2.745,.368],[5.433,.68]]){
+   box(deep,u,roof+1.171,-4.094,w,1.887,.044)
+   for(let n=0;n<8;n++)mesh(steel,k.forms.bevel(w-.025,.078,.119).clone().rotateX(.25),
+      u,roof+.365+.234*n,-4.042)
+  }
+  for(const u of [2.977,5.023])box(steel,u,roof+1.263,-4.084,.062,2.526,.108)
+  box(teal,4,roof+2.352,-4.099,2.055,.407,.166)
+  sign('↓  9F',4,roof+2.352,-4.011,1.5,.324,0,white)
+  box(light,4,roof+2.15,-4.051,1.939,.032,.044)
+ }else slab(pearl,4.167,roof+1.27,-5.91,4.674,2.54,3.621,.703)
+ slab(white,4.167,roof+2.62,-5.91,4.784,.175,3.795,.774)
+ box(ink,6.513,roof+1.103,-5.99,.05,2.2,1.61)
+ if(k.playable){
+  for(const s of [-1,1])box(deep,6.539,roof+1.098,-5.99+s*.385,.023,2.115,.741)
+  box(steel,6.577,roof+1.113,-5.68,.105,.041,.224)
+  for(let j=0;j<6;j++)box(steel,6.559,roof+.266+j*.068,-5.99,.033,.023,1.096)
+ }
+ cross(4.22,roof+1.403,-7.777,1.166,C.red)
+ if(!k.playable)for(let i=0;i<8;i++)box(steel,3.992,roof+.365+.234*i,-4.074,2.53,.072,.079)
+ cyl(steel,17.262,roof+1.577,-5.893,.053,3.153)
+ if(k.playable){
+  const x=17.262,z=-5.893
+  cyl(steel,x,roof+.072,z,.185,.144,20,.218)
+  cyl(deep,x,roof+3.044,z,.082,.102,16)
+  const at=(i,a,r=.203-.019*i)=>[x-.208-.246*i,roof+3.01-.025*i-.008*i*i+r*Math.cos(a),z+r*Math.sin(a)]
+  for(let i=0;i<5;i++){
+   const v=[],ids=[]
+   for(let j=0;j<=24;j++){
+    const a=j*pi/12,p=2*j
+    v.push(...at(i,a),...at(i+1,a))
+    if(j<24)ids.push(p,p+2,p+1,p+1,p+2,p+3)
+    if(!i&&j<24){
+     line(steel,at(0,a),at(0,a+pi/12),.011,7)
+     if(j%6===0)line(steel,[x,roof+3.044,z],at(0,a),.007,6)
+    }
+   }
+   k.surface(i%2?white:C.signal,v,ids)
+  }
+ }else for(let i=0;i<5;i++){
+  const p=j=>[17.262-.267*j,roof+3.014-j*.067,-5.893]
+  line(i%2?white:C.signal,p(i),p(i+1),.198-.019*i,12)
+ }
+ cyl(C.signal,17.262,roof+3.25,-5.893,.099,.166,10)
+}
+if(typeof module!=='undefined')module.exports=hospitalShell

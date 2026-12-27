@@ -1,5 +1,5 @@
 // 无论停在路边、由剧情驾驶还是在车流里，受击都用实际车身；已交给板车的车辆不留在原位。
-function vehicleDamage(chains){
+function vehicleDamage(chains,damage){
   const parkedWrecks=[];
   const {kind}=DamageMaterial;
   function extractCarPose(o,center){
@@ -117,6 +117,8 @@ function vehicleDamage(chains){
     trafficHit(p,r,(c,mesh)=>{
       if((single&&n)||source&&c.effect===source)return;
       if(single){
+        const door=c.bus?.inService&&BusCabin.struckDoor(c,p,false);
+        if(door){damage(door,amount,false,fromRat,p);n++;return;}
         if(TrafficContact.nudgeTraffic(c,mesh,fromRat))n++;
       }else{
         if(TrafficContact.crashTraffic(c,mesh,fromRat,'boom')){

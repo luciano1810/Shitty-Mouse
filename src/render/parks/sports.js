@@ -1,5 +1,5 @@
 function parkSports(cityPart,plan,kit,paving,fixtures,gardens,batch){
-  const {WX, WZ, Y_DECAL, Y_LINE, Y_PATH, fits, freeRect, roomFor}=plan;
+  const {WX, WZ, Y_DECAL, Y_LINE, Y_PATH, fits, freeRect}=plan;
   const {C, PAL, blob, flatQuad, hash2, quad}=kit;
   const {arcL, bx, bxC, cylL, grassBase, lineL, paintRect, paintTile, rotBoxL, topL, tread}=paving;
   const {barrelAt, benchAt, chainFence, hedgeSeg, lampAt, parkLampAt, treeAt, vRing}=fixtures;
@@ -141,9 +141,11 @@ function parkSports(cityPart,plan,kit,paving,fixtures,gardens,batch){
     if (L >= 6.4) {
       const ru = 3.2;
       const ringR = Math.min(0.58, S * 0.18);
-      vRing(ru, vMid, 0, 1, ringR, ringR * 0.16, 0.45, C(PAL.blue));
-      bxC(ru, vMid - ringR - 0.12, 0.1, 0.1, 0, 1.1, C(PAL.metalD));
-      bxC(ru, vMid + ringR + 0.12, 0.1, 0.1, 0, 1.1, C(PAL.metalD));
+      vRing(ru, vMid, 0, 1, ringR, ringR * 0.82, 0.45, C(PAL.blue));
+      for(const sign of [-1,1]){
+        bxC(ru,vMid+sign*(ringR+.04),.1,.1,0,.52+ringR,C(PAL.metalD));
+        bxC(ru,vMid+sign*ringR,.115,.177,.412+ringR,.095,C(PAL.metalB));
+      }
     }
     if (L >= 8.6 && S >= 4) {
       rampL(4.6, vMid - 0.7, 6.4, vMid + 0.7, 0, 0.8, 0, PAL.woodL);
@@ -195,154 +197,6 @@ function parkSports(cityPart,plan,kit,paving,fixtures,gardens,batch){
     }
     const pt = P(-0.3);
     bxC(pt[0], pt[1], 0.28, 0.06, 0.46, 0.07, c);
-  }
-
-  /* ---------------- 儿童游乐场 ---------------- */
-  function specPlayground() {
-    const L = batch.plot.L, S = batch.plot.S;
-    /* 彩色橡胶地垫：2×2 一色块 */
-    const cols = [C(PAL.rubber1), C(PAL.rubber2), C(PAL.rubber3), C(PAL.rubber4)];
-    for (let v = 0; v < S; v += 2) {
-      for (let u = 0; u < L; u += 2) {
-        const c = cols[(Math.floor(u / 2) + Math.floor(v / 2) * 2) % 4];
-        paintRect(u, v, Math.min(u + 2, L), Math.min(v + 2, S), c);
-      }
-    }
-    /* 深色安全边 */
-    for (let u = 0; u < L; u++) { paintTile(u, 0, C(PAL.rubberD)); paintTile(u, S - 1, C(PAL.rubberD)); }
-    for (let v = 1; v < S - 1; v++) { paintTile(0, v, C(PAL.rubberD)); paintTile(L - 1, v, C(PAL.rubberD)); }
-    const big = L >= 9 && S >= 5.5;
-    /* 沙坑 */
-    const sw = Math.min(2.6, L * 0.34), sd = Math.min(2.4, S * 0.42);
-    const su = 1.05 + sw / 2, sv = 1.05 + sd / 2;
-    if (L >= 4 && S >= 3.2 && fits(su,sv,sw,sd,.55) &&
-        roomFor(WX(su,sv),WZ(su,sv),Math.max(sw,sd)*.53,'sandpit')) {
-      CITYPARTS.group('sandpit',()=>{
-        tread(su-sw/2,sv-sd/2,su+sw/2,sv+sd/2,.28,C(PAL.woodB));
-        topL(su-sw/2+.14,sv-sd/2+.14,su+sw/2-.14,sv+sd/2-.14,.283,C(PAL.sand));
-        bxC(su+sw*.18,sv-sd*.12,.22,.22,.283,.2,C(PAL.blue));
-        bxC(su-sw*.2,sv+sd*.15,.06,.5,.283,.05,C(PAL.yellow));
-      },'park');
-    }
-    /* 滑梯按出口落地区排布，狭长场地沿长边放置。 */
-    if(big)slideAt(Math.min(5.4,L*.56),1.66,Math.PI*.5,1);
-    else if(L>=7&&S>=4)slideAt(L-3.74,S*.54,0,.82);
-    /* 秋千 */
-    if (big) swingAt(L-2.26,2.05,0,1);
-    else if(L>=5&&S>=3)swingAt(L-2.04,S*.5,0,.85);
-    /* 弹簧摇马 */
-    if (S >= 3.2) springAt(1.2, S - 1.1, 0);
-    /* 攀爬架 */
-    if (big) domeAt(L-2.26,S-1.68,.9);
-    /* 长椅 + 园灯 */
-    if (S >= 4.6 && L >= 8) benchAt(Math.max(5.4,L*.55), S-.9, Math.PI, { len: 1.5, col: PAL.blue });
-    parkLampAt(L - 0.7, 0.7);
-    if (L >= 8) parkLampAt(0.7, S - 0.7);
-    /* 低栏 */
-    if (L >= 5 && S >= 3.4) perimeter('fence', 0.62, { side: 2, at: L-3.35, w: 1.8 });
-  }
-  /* 滑梯：平台 + 梯子 + 斜面 + 侧栏 */
-  function slideAt(u, v, theta, s) {
-    s = s || 1;
-    const ca = Math.cos(theta), sa = Math.sin(theta);
-    function P(a, c) { return [u + ca * a - sa * c, v + sa * a + ca * c]; }
-    const topY = 1.45 * s;
-    const tw = 0.9 * s;
-    const mid=P(1.18*s+.19,0);
-    if(!fits(mid[0],mid[1],3.36*s+1.02,1.34,topY+1.24,theta)||
-       !roomFor(WX(...mid),WZ(...mid),1.42*s,'slide'))return;
-    /* 平台四腿 */
-    for (let i = -1; i <= 1; i += 2) for (let k = -1; k <= 1; k += 2) {
-      const p = P(i * tw / 2, k * tw / 2);
-      bxC(p[0], p[1], 0.11, 0.11, 0, topY, C(PAL.metalD));
-    }
-    const p0 = P(0, 0);
-    bxC(p0[0], p0[1], tw, tw, topY, 0.1, C(PAL.yellow));
-    /* 顶棚 */
-    for (let i = -1; i <= 1; i += 2) {
-      const p = P(i * tw / 2, 0);
-      bxC(p[0], p[1], 0.08, 0.08, topY + 0.1, 1.05, C(PAL.metalD));
-    }
-    bxC(p0[0], p0[1], tw + 0.3, tw + 0.3, topY + 1.12, 0.1, C(PAL.red));
-    /* 梯子 */
-    const l0 = P(-tw / 2 - 0.16, -0.28), l1 = P(-tw / 2 - 0.16, 0.28);
-    bxC(l0[0], l0[1], 0.07, 0.07, 0, topY, C(PAL.metalB));
-    bxC(l1[0], l1[1], 0.07, 0.07, 0, topY, C(PAL.metalB));
-    for (let i = 1; i <= 5; i++) {
-      const p = P(-tw / 2 - 0.16, 0);
-      bxC(p[0], p[1], 0.07, 0.56, i * topY / 6, 0.05, C(PAL.metalB));
-    }
-    /* 斜面 */
-    const a0 = P(tw / 2 + 0.05, 0), a1 = P(tw / 2 + 2.35 * s, 0);
-    const halfW = 0.34 * s;
-    const perp = [-sa, ca];
-    const A0 = [WX(a0[0] + perp[0] * halfW, a0[1] + perp[1] * halfW), WZ(a0[0] + perp[0] * halfW, a0[1] + perp[1] * halfW)];
-    const A1 = [WX(a0[0] - perp[0] * halfW, a0[1] - perp[1] * halfW), WZ(a0[0] - perp[0] * halfW, a0[1] - perp[1] * halfW)];
-    const B0 = [WX(a1[0] + perp[0] * halfW, a1[1] + perp[1] * halfW), WZ(a1[0] + perp[0] * halfW, a1[1] + perp[1] * halfW)];
-    const B1 = [WX(a1[0] - perp[0] * halfW, a1[1] - perp[1] * halfW), WZ(a1[0] - perp[0] * halfW, a1[1] - perp[1] * halfW)];
-    const yA = topY + 0.06, yB = 0.22;
-    quad(batch.detail.solid, [A0[0], yA, A0[1]], [B0[0], yB, B0[1]], [B1[0], yB, B1[1]], [A1[0], yA, A1[1]], C(PAL.blue));
-    /* 侧栏 */
-    quad(batch.detail.solid, [A0[0], yA, A0[1]], [B0[0], yB, B0[1]], [B0[0], yB + 0.22, B0[1]], [A0[0], yA + 0.22, A0[1]], C(PAL.yellow));
-    quad(batch.detail.solid, [A1[0], yA, A1[1]], [B1[0], yB, B1[1]], [B1[0], yB + 0.22, B1[1]], [A1[0], yA + 0.22, A1[1]], C(PAL.yellow));
-    /* 滑梯出口小平台 */
-    topL(a1[0] - 0.5, a1[1] - 0.6, a1[0] + 0.5, a1[1] + 0.6, Y_PATH + 0.01, C(PAL.sand));
-  }
-  /* 秋千：A 形架 + 2 个座椅 */
-  function swingAt(u, v, theta, s) {
-    s = s || 1;
-    const ca = Math.cos(theta), sa = Math.sin(theta);
-    function P(a, c) { return [u + ca * a - sa * c, v + sa * a + ca * c]; }
-    const h = 2.35 * s, halfL = 1.35 * s, spread = 0.72 * s;
-    if(!fits(u,v,halfL*2+.21,spread*2+.74,h+.11,theta)||
-       !roomFor(WX(u,v),WZ(u,v),halfL+.1,'swing'))return;
-    for (let e = -1; e <= 1; e += 2) {
-      for (let k = -1; k <= 1; k += 2) {
-        const base = P(e * halfL, k * spread);
-        const top = P(e * halfL, 0);
-        /* 斜腿用两点间的薄板 */
-        const bx0 = WX(base[0], base[1]), bz0 = WZ(base[0], base[1]);
-        const tx = WX(top[0], top[1]), tz = WZ(top[0], top[1]);
-        quad(batch.detail.solid, [bx0 - 0.06, 0, bz0], [bx0 + 0.06, 0, bz0], [tx + 0.05, h, tz], [tx - 0.05, h, tz], C(PAL.metalB));
-        quad(batch.detail.solid, [bx0, 0, bz0 - 0.06], [bx0, 0, bz0 + 0.06], [tx, h, tz + 0.05], [tx, h, tz - 0.05], C(PAL.metalB));
-      }
-    }
-    const t0 = P(-halfL, 0), t1 = P(halfL, 0);
-    bxC((t0[0] + t1[0]) / 2, (t0[1] + t1[1]) / 2, halfL * 2, 0.1, h, 0.1, C(PAL.metalD));
-    /* 两个座 */
-    for (let k = -1; k <= 1; k += 2) {
-      const p = P(k * halfL * 0.42, 0);
-      for (let c = -1; c <= 1; c += 2) {
-        const q = P(k * halfL * 0.42, c * 0.22);
-        bxC(q[0], q[1], 0.035, 0.035, 0.72, h - 0.72, C(PAL.metalB));
-      }
-      bxC(p[0], p[1], 0.46, 0.52, 0.66, 0.07, C(PAL.red));
-    }
-  }
-  /* 弹簧摇马 */
-  function springAt(u, v, theta) {
-    if(!fits(u,v,.92,.55,.82)||!roomFor(WX(u,v),WZ(u,v),.46,'spring'))return;
-    cylL(u, v, 0.28, 0, 0.1, C(PAL.metalD), null, 8);
-    for (let i = 0; i < 3; i++) {
-      cylL(u, v, 0.1, 0.1 + i * 0.1, 0.09, i % 2 ? C(PAL.metalB) : C(PAL.metal), null, 6);
-    }
-    const p = [u, v];
-    bxC(p[0], p[1], 0.6, 0.26, 0.42, 0.24, C(PAL.yellow));
-    bxC(p[0] + 0.28, p[1], 0.26, 0.22, 0.54, 0.22, C(PAL.orange));
-    bxC(p[0] + 0.38, p[1], 0.12, 0.14, 0.62, 0.08, C(PAL.white));
-    bxC(p[0] + 0.02, p[1], 0.05, 0.4, 0.66, 0.05, C(PAL.metalD));
-    void theta;
-  }
-  /* 攀爬穹顶：三个相交竖圆环 */
-  function domeAt(u, v, r) {
-    if(!fits(u,v,2*r,2*r,2*r)||!roomFor(WX(u,v),WZ(u,v),r,'dome'))return;
-    for (let i = 0; i < 3; i++) {
-      const a = i * Math.PI / 3;
-      vRing(u, v, Math.cos(a), Math.sin(a), r, r-.057, 0, C(PAL.yellow));
-    }
-    for (let i = 0; i < 4; i++) {
-      bxC(u + Math.cos(i * Math.PI / 2) * r * 0.72, v + Math.sin(i * Math.PI / 2) * r * 0.72, 0.07, 0.07, 0, 0.4, C(PAL.metalD));
-    }
   }
 
   /* ---------------- 篮球 / 网球 / 滑板 ---------------- */
@@ -545,11 +399,7 @@ function parkSports(cityPart,plan,kit,paving,fixtures,gardens,batch){
     lampAt(L - 0.7, 0.7, 4.6, { cool: true });
     if (L >= 8) lampAt(0.7, S - 0.7, 4.6, { cool: true });
   }
-  slideAt=CITYPARTS.wrap('park','slide',slideAt);
-  swingAt=CITYPARTS.wrap('park','swing',swingAt);
-  springAt=CITYPARTS.wrap('park','spring',springAt);
-  domeAt=CITYPARTS.wrap('park','dome',domeAt);
   hoopAt=CITYPARTS.wrap('park','hoop',hoopAt);
   netAt=CITYPARTS.wrap('park','net',netAt);
-  return {specBasketball, specDogPark, specMaze, specPlayground, specSkate, specTennis};
+  return {specBasketball, specDogPark, specMaze, specSkate, specTennis};
 }

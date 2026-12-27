@@ -128,24 +128,26 @@
     const parker=spawnNPC('walker',46,26,{seed:706});
     Object.assign(parker,{x,y:y+TILE,floor:0,state:'walk',t:0,seatMix:1,
       post:{type:'sit',x,y:y+TILE,ang:0,clock:0,duration:6,benchKey}});
-    // 7. 街头公交站牌破坏后，等车 NPC 应解除排队岗位
-    const stopKey='busstop:47.000:26.000';
+    // 7. 岗位和上车交接共用站台索引，首站的 0 也是有效索引。
+    const stop=CL3.busNetwork().stops[0],wasBroken=stop.broken;
     const waiter=spawnNPC('commuter',47,26,{seed:707});
     Object.assign(waiter,{x:x+TILE,y:y+TILE,floor:0,state:'walk',t:0,
-      post:{type:'queue',x:x+TILE,y:y+TILE,ang:0,clock:0,duration:6,stopKey}});
+      post:{type:'queue',x:x+TILE,y:y+TILE,ang:0,clock:0,duration:6,stopIndex:stop.index}});
+    assert.ok(busStopOpen(stop)&&!npcPostBroken(waiter),'完好站台应保留候车岗位');
     // 8. 航站楼/帆影汇服务台破坏后，职员应离开柜台岗位且保留 terminalDesk 引用以输出损坏台词
     const counterObj={kind:'desk',terminal:'desk',service:'info',broken:false};
     const host=spawnNPC('staff',48,26,{seed:708});
     Object.assign(host,{x:x+2*TILE,y:y+TILE,floor:0,state:'walk',t:0,terminalDesk:counterObj,
       post:{type:'vendor',x:x+2*TILE,y:y+TILE,ang:0,clock:0,duration:8,fixture:counterObj}});
     const origDestroyed=CITYDAMAGE.destroyed;
-    CITYDAMAGE.destroyed=k=>k===benchKey||k===stopKey||origDestroyed(k);
+    CITYDAMAGE.destroyed=k=>k===benchKey||origDestroyed(k);
 
     G.npcs=[clerk,diner,pax,rider,orphan,parker,waiter,host];
     chairObj.broken=true;
     buffetTable.broken=true;
     tSeat.broken=true;
     counterObj.broken=true;
+    stop.broken=true;
     try{
       for(let j=0;j<15;j++){G.t+=dt;updateNPCs(dt);}
 
@@ -173,6 +175,7 @@
       assert.equal(rider.seatMix,1,'电动车骑手不应被座椅检测误起身');
       assert.ok(orphan.seatMix<.2,'无座椅绑定的残留坐姿应自动起身');
     }finally{
+      stop.broken=wasBroken;
       CITYDAMAGE.destroyed=origDestroyed;
       G.npcs=prevNpcs;G.poops=prevPoops;G.inBuilding=prevIn;G.floor=prevFloor;G.t=prevT;rat.x=prevRatX;rat.y=prevRatY;
     }

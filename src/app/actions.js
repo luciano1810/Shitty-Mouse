@@ -11,6 +11,8 @@ Interactions.register(['vignette'],{
 Interactions.register(['prank'],{scan:Pranks.offer,use:Pranks.use,priority:30,lazy:true});
 Interactions.register(['district'],{use:DistrictPlay.use});
 Interactions.register(['busSign'],{use:t=>BusRide.read(t.ref)});
+Interactions.register(['busSeat'],{use:BusRide.toggleSeat});
+Interactions.register(['busButton'],{use:BusRide.pressButton});
 Interactions.register(['ebike'],{use:DeliveryTraffic.use});
 Interactions.probe(()=>{
   const district=DistrictPlay.offer(),bike=DeliveryTraffic.offer();

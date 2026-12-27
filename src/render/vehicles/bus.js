@@ -1,7 +1,7 @@
 // 低地板公交。车头 +Z、路缘 -X。车壳留出门洞和通透过道，近景细节跟随同一副车架。
 function buildBusGeo(){
   const {len:L,wid:W}=RoadFleet.dimensions.bus;
-  const {floor,front,rear,doorWidth,seats,driver,reader,dash,poles}=BusCabin;
+  const {floor,front,rear,doorWidth,seats,seatTop,driver,reader,dash,poles}=BusCabin;
   const paint=[],trim=[],lights=[],panes=[],leaf=[];
   const white='#ffffff',rubber='#20262f',cream='#eee7d5',steel='#a5b4b4',dark='#30434b';
   const yellow='#f6b939',fabric='#397a84',shell='#224859',safety='#f17b32';
@@ -61,7 +61,7 @@ function buildBusGeo(){
       if(i===1||i===5)box(trim,safety,s*.417,1.053,z-.272,.026,.148,.03);
     }
     for(const z of [-2.29,-1.143,.032,.904,1.625])box(lights,'#ffbc47',s*.54,.414,z,.014,.046,.083);
-    // 两段顶置风道、吊环与黄色停车按钮。
+    // 两段顶置风道、吊环与扶杆接头。
     bar(yellow,[s*.206,1.509,-2.23],[s*.206,1.509,1.579],.014);
     for(const z of [-1.82,-.63,.56,1.16]){
       box(trim,rubber,s*.206,1.438,z,.014,.136,.023);
@@ -70,19 +70,28 @@ function buildBusGeo(){
     for(const z of poles){
       bar(yellow,[s*.209,floor,z],[s*.209,1.607,z],.013);
       box(trim,rubber,s*.209,.968,z,.042,.118,.048);
-      box(trim,'#ff5438',s*.187,.98,z,.012,.038,.029);
+      box(trim,steel,s*.187,.98,z,.012,.038,.029);
     }
   }
   // 一副软包座椅网格，前门验票区与后门之间保留贯通过道。
   const back=FORM3.loft('y',[[0,.146,.032],[.233,.144,.038],[.324,.133,.026],[.354,.114,.02]],12,.43);
   const cushion=FORM3.loft('y',[[0,.122,.138],[.023,.144,.154],[.063,.14,.149],[.078,.126,.129]],16,.41);
   for(const seat of [...seats,driver]){
-    const {x,z}=seat,c=seat===driver?'#495565':z>1?'#b66338':fabric;
+    const {x,z}=seat,c=seat===driver?'#495565':seat.priority?'#b66338':fabric;
     box(trim,shell,x,.366,z,.174,.205,.133);
     box(trim,shell,x,.469,z,.29,.045,.296);
-    addPart(trim,cushion,c,x,.483,z+.017);
+    addPart(trim,cushion,c,x,seatTop-.078,z+.017);
     addPart(trim,back,shell,x,.51,z-.127,-.137);
     addPart(trim,boxG(.243,.242,.041),c,x,.679,z-.121,-.137);
+    if(seat.priority){
+      // 在椅背两面标出爱心，从前门和后门走来都能认出。
+      for(const face of [-1,1]){
+        const at=z-.146+face*.046;
+        addPart(trim,boxG(.068,.068,.009),cream,x,.692,at,-.137,0,Math.PI/4);
+        for(const side of [-1,1])
+          addPart(trim,cylG(.034,.034,.009,16),cream,x+side*.024,.716,at-.003,Math.PI/2-.137);
+      }
+    }
     box(trim,steel,x,.848,z-.178,.205,.022,.061);
     bar(steel,[x-.083,.841,z-.177],[x-.083,.886,z-.177]);
     bar(steel,[x+.083,.841,z-.177],[x+.083,.886,z-.177]);
@@ -90,6 +99,20 @@ function buildBusGeo(){
   }
   // 驾驶台、方向盘、双表、刷卡机、线路屏底座及内后视镜。
   box(trim,dark,dash.x,.588,dash.z,dash.w,.553,dash.d);
+  // 驾驶台朝过道的一侧只有一个开门按钮。交互锚点和按钮共用车厢坐标。
+  {
+    const {x,h,z}=BusCabin.button;
+    const span=dash.z-dash.d/2-z;
+    box(trim,dark,x+.042,h-.03,z+span/2,.077,.112,span+.035);
+    box(trim,rubber,x+.023,h,z,.055,.168,.115);
+    box(trim,yellow,x-.009,h,z,.018,.144,.101);
+    addPart(trim,cylG(.038,.038,.024,16),'#ec3726',x-.024,h,z,0,0,Math.PI/2);
+    for(const side of [-1,1]){
+      box(trim,cream,x-.037,h,z+side*.009,.003,.029,.005);
+      for(const d of [-1,1])
+        addPart(trim,boxG(.003,.016,.005),cream,x-.037,h+d*.006,z+side*.021,side*d*.8);
+    }
+  }
   box(trim,rubber,driver.x,.887,2.207,.294,.105,.157);
   for(const s of [-1,1]){
     addPart(trim,cylG(.039,.039,.016,12),'#a2c6cb',driver.x+s*.061,.895,2.129,Math.PI/2);

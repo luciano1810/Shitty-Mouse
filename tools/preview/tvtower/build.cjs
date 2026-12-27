@@ -1,4 +1,4 @@
-// Offline design study. The game generator is read once and is never patched.
+// The model and the game share the building generators, with cutaways for the offline viewer.
 const fs=require('node:fs'),zlib=require('node:zlib'),path=require('node:path')
 const T=require('../../../vendor/three.min.js')
 const city=require('../../checks/city.cjs').city()
@@ -55,15 +55,17 @@ function person(x,y,z,yaw=0,c='#e67c43'){
  cyl(c,x,y+1.08,z,.219,.67,7);cyl('#bb8861',x,y+1.555,z,.147,.306,7);cyl('#34373a',x,y+1.68,z,.159,.108,7)
 }
 
-const api={T,city,layer,mesh,box,cyl,rod,sign,person,out}
+const levels=require('./levels.cjs')
+const skin=require('../../../src/render/buildings/special/tvtower/skin.js')(levels)
+const api={T,city,layer,mesh,box,cyl,rod,sign,person,out,skin,levels}
 const site=require('./site.cjs')(api)
 world=false
-require('./tower.cjs')(api)
-const studio=require('./studio.cjs')(api)
-const sky=require('./sky.cjs')(api)
+require('../../../src/render/buildings/special/tvtower/tower.js')(api)
+const studio=require('../../../src/render/buildings/special/tvtower/studio.js')(api)
+const sky=require('../../../src/render/buildings/special/tvtower/sky.js')(api)
 site.skyline=require('./heights.cjs')(api)
 const views=require('./views.cjs')(studio,sky,site.skyline)
-site.proposal={replace:[plot.id],heights:[.13,5.4,11.4,154,158.5,163],tip:216}
+site.proposal={replace:[plot.id],heights:[.13,5.4,11.4,levels.deck,levels.tea,levels.roof],tip:levels.tip}
 layer('outline')
 for(const s of [-1,1]){
  box('#f95222',0,5.6,s*11,20,.07,.26)
@@ -113,6 +115,6 @@ fs.writeFileSync(path.join(out,'survey.json'),JSON.stringify(site,(k,v)=>typeof 
 
 const html=fs.readFileSync(path.join(__dirname,'view.html'),'utf8')
  .replace('/*THREE*/',()=>fs.readFileSync(require.resolve('../../../vendor/three.min.js'),'utf8'))
- .replace('/*DATA*/',()=>'const views='+JSON.stringify(views)+',signs='+JSON.stringify(labels)+',targets='+JSON.stringify(studio)+',encoded="'+compressed+'"')
+ .replace('/*DATA*/',()=>'const levels='+JSON.stringify(levels)+',views='+JSON.stringify(views)+',signs='+JSON.stringify(labels)+',targets='+JSON.stringify(studio)+',encoded="'+compressed+'"')
 fs.writeFileSync(path.join(out,'index.html'),html)
 console.log('Layers:',[...batches.keys()].join(' '),'GLB',file.length,'HTML',html.length)

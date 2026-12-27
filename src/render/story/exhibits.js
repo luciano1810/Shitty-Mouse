@@ -7,6 +7,12 @@ const StoryExhibits=(()=>{
   // increasing the screen size of the instrument or prop on top.
   const projection={museum:2.2,archive:1.91,concert:2.72,wetland:2.9,hotel:2.26,theatre:2.53,
     art:1.8,starbank:1.85,gate:2.21,projector:1.25,crab:1.65,cryo:1.69,hotpot:1.52};
+  // 同一座台座、管身和喇叭口在常设展陈与剧情期间使用相同的接触轮廓。
+  const concertBodies=[
+    {x:0,z:-.7,w:2.4,d:1.4,low:0,h:.54},
+    {x:.02,z:-.7,w:.87,d:.76,low:.54,h:.85},
+    {x:-.27,z:-.7,w:1.10,d:1.10,low:1.39,h:.26,round:true}
+  ];
   function build(key){
     const mesh=StoryProps.fixture(api=>{
       const {part,box,rod,lod,joint}=api,n=[24,14,8][lod];
@@ -29,8 +35,8 @@ const StoryExhibits=(()=>{
         box(col,0,h-.046,z,w,.092,d,'wood');
         for(const y of [.064,h-.103])box(brass,0,y,z,w-.046,.027,d-.04,'metal');
       }
-      if(['archive','museum','concert'].includes(key))
-        box(key==='concert'?0x822138:0x293946,0,.02,0,4.8,.03,3.8,'cloth');
+      if(key==='concert')box(0x822138,0,.003,0,4.8,.006,3.8,'cloth');
+      else if(key==='archive'||key==='museum')box(0x293946,0,.02,0,4.8,.03,3.8,'cloth');
       switch(key){
         case 'museum':{
           dais(3.4,1.15,.69,-.6,walnut);
@@ -471,5 +477,5 @@ const StoryExhibits=(()=>{
     ExhibitMotion.install(group,parent.children.find(o=>o.userData.exhibit===key),completed);
     return group;
   }
-  return {build,fragments};
+  return {build,fragments,concertBodies};
 })();

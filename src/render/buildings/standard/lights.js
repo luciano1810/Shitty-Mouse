@@ -32,6 +32,12 @@ function facadeLamps(state){
     updateFlicker(dt);
     const lamps=DAY3.view.lamps;
     const mats=state.mats;
+    // 近景玻璃会在入夜后才首次创建。灯火也要跟随首次进入街区的时刻。
+    if(mats.galleryGlass){
+      mats.galleryGlass.emissiveIntensity=.33*lamps;
+      mats.galleryGlass.opacity=.62*(1-.23*lamps);
+    }
+    if(mats.galleryEntryGlass)mats.galleryEntryGlass.opacity=.28*(1-.23*lamps);
     if (state.lastLamps == null || Math.abs(lamps - state.lastLamps) > 5e-4){
       state.lastLamps = lamps;
       mats.win.color.setRGB(.32+.85*lamps,.58+.53*lamps,.84+.16*lamps);

@@ -13,8 +13,8 @@ const StationEntry=(function(){
   const branchApron={back:1.36,front:3.16,left:-1.43,right:3.04,thickness:.132,strip:.036};
   const jinghu={
     stadium:{lo:-7.2,hi:-2.8,at:-6,half:2.2,color:'#dd812f'},
-    music:{lo:-2.6,hi:1.4,at:-7.83,half:1.8,color:'#139879'},
-    venue:{id:'bld-civic-park-128',level:2,x:645.34,z0:440.83,z1:444.53}
+    music:{lo:-2.4,hi:1.2,at:-7.83,half:1.8,color:'#139879'},
+    venue:{id:'bld-civic-park-128',level:3,x:645.34,z0:440.83,z1:444.53}
   };
   function mouth(st,u,v,pad=0){
     if(!st.branches)return null;
@@ -95,10 +95,20 @@ const StationEntry=(function(){
     }
     return best;
   }
+  // 新湾城两层的步行和镜头共用门槛。下层的门槛在超市楼梯顶端。
+  const doors={west:redDoors,'west-g':greenDoors};
+  function bayDoor(id){
+    if(!doors[id]){
+      const {x,half,top}=id==='central'?{x:newBayTree.x,half:1.68,top:224.42}:newBayMarketSteps;
+      doors[id]=[opening({x0:x-half,x1:x+half,z:top,x,half},0,1,true,0)];
+    }
+    return doors[id][0];
+  }
   // 站厅与商场从两侧使用同一处净开口。视线贴近门柱时逐渐缩短可伸出门的距离。
-  function wanxinliView(id,x,z,dx,dz,reach,side=1,lag=0){
+  function openingView(id,x,z,dx,dz,reach,side=1,lag=0){
+    if(!doors[id]&&(id==='central'||id==='central-b'))bayDoor(id);
     let hit=null,first=reach;
-    for(const gate of id==='west'?redDoors:greenDoors){
+    for(const gate of doors[id]||[]){
       const along=dx*gate.nx+dz*gate.nz;
       if(along*side<=0)continue;
       // 从车站退回商场的头几帧，跟随点可能仍在门外。只补偿当前跟随距离，
@@ -109,6 +119,11 @@ const StationEntry=(function(){
       if(t>=first)continue;
       const px=x+dx*t,pz=z+dz*t;
       let gap=gate.margin(px,pz);
+      // 斜看 5F 门洞时，射线在站墙和商场门框的两端都必须留在开口内。
+      if(id==='central'){
+        const back=clamp((gate.z-.31-z)/dz,0,reach);
+        gap=Math.min(gap,gate.margin(x+dx*back,gate.z-.31));
+      }
       // R 厅北侧从商场一直敞开到连桥东栏。控制权交界处没有门柱。
       if(gate===wanxinli.redNorth&&px>gate.x1-.53)gap=gate.bridgeEnd-px;
       if(gate===wanxinli.redWest&&pz>gate.z1-.53&&pz<=gate.z1)gap=.53;
@@ -182,7 +197,7 @@ const StationEntry=(function(){
     const j=Math.round(t),k=clamp(.5+(t-j)/.68,0,1);
     return from+(to-from)*.5*(j-.5+k*k*(3-2*k))/n;
   }
-  return {bottom,turn,outer,street,apron,apronY,apronSampler,passage,wanxinli,wanxinliGate,wanxinliView,hallLocal,layout,steps,footY,
+  return {bottom,turn,outer,street,apron,apronY,apronSampler,passage,wanxinli,wanxinliGate,bayDoor,openingView,hallLocal,layout,steps,footY,
     branchApron,jinghu,mouth,branchRows};
 })();
 if(typeof module!=='undefined')module.exports=StationEntry;

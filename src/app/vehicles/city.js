@@ -17,14 +17,13 @@ const CL3 = (function(){
     return {city,net,highways,busNetwork:buildBusNetwork(city,net,highways)};
   }
   const {stats,debug}=cityTrafficAudit(()=>S,VERSION);
-  const broken=o=>o.broken||CITYDAMAGE.destroyed(o.wreckKey);
 
   function syncBenches(player){
     S.benchOrigin={x:player.x,z:player.z};
     const cand = [];
     for (let i = 0; i < S.sites.anchors.length; i++){
       const a = S.sites.anchors[i];
-      if (!a.bench || broken(a.bench)) continue;
+      if (!a.bench || AssetDamage.broken(a.bench)) continue;
       const d2 = dist2(a.bench.x, a.bench.z, player.x, player.z);
       if (d2 <= 95 * 95) cand.push({ b: a.bench, y: a.y, d2 });
     }
@@ -104,6 +103,7 @@ const CL3 = (function(){
       camera: null,
       viewValid: false,
       cars: [],
+      tripSerial: 0,
       meshes: {},
       textures: [],
       audit: newTrafficAudit(),
@@ -124,7 +124,8 @@ const CL3 = (function(){
       releaseNode:S.junctions.releaseNode
     });
     S.population.buildLineBuckets(city);
-    S.buses=cityBuses(S,{lanes:LaneGraph,closures:WorldManager.busClosures,broken,riders:BusPassengers,riding,inView});
+    S.buses=cityBuses(S,{lanes:LaneGraph,closures:WorldManager.busClosures,riders:BusPassengers,
+      asset:CITYPARTS.asset,riding,inView});
 
     S.instances=streetInstances(S,{
       streetActors:WorldManager.streetActors, clock:()=>G.t, contact:CONTACT3,
@@ -147,6 +148,7 @@ const CL3 = (function(){
       notify:(x,z,text,color)=>addText(x*TILE,z*TILE-66,text,color,15)
     });
     S.traffic=trafficStep(S,gapGrid,{
+      streetCars:()=>WorldManager.streetActors().cars,
       inView:S.instances.inView,inRail:BAYRAIL.active,users:streetParticipants(),
       contact:(car,dt)=>TrafficContact.traffic(car,model(car),dt),
       finishSlide:(car,x,y,z,yaw)=>TrafficContact.finishSlide(car,model(car),x,y,z,yaw),
@@ -157,17 +159,23 @@ const CL3 = (function(){
   }
 
   // 独立模型与批量渲染共用车道、路口和跟车。车道状态只在行驶期间持有。
+  function streetRoute(x,z,{len,wid},range=Infinity){
+    return S?.dispatch.routeTo(x,z,0,{length:len,clearance:RoadFlow.requiredWidth(wid),range,link:0,radius:58});
+  }
   function startTrip(body,stops){
-    const {kind}=body,{len,wid}=RoadFleet.dimensions[kind];
-    const plan=S.dispatch.trip(kind,{x:body.x/TILE,z:body.y/TILE},stops);
-    if(!plan)return false;
-    const {edge,dir,s,legs}=plan;
-    const car={body,type:kind,id:S.cars.length+G.cars.length,length3:len,width3:wid,
-      height3:RoadFleet.carHeight(kind,wid),_near:true,_nearBodies:[],speed:0,trip:legs.shift(),legs};
+    const plan=S.dispatch.trip(body.kind,{x:body.x/TILE,z:body.y/TILE},stops);
+    return !!plan&&joinTrip(body,plan,RoadFleet.dimensions[body.kind]);
+  }
+  // 先在匝道上开到接入点再交给车流，保留定制车身尺寸和入道速度。
+  function joinTrip(body,{edge,dir,s,legs},{len,wid}){
+    const {kind}=body;
+    const car={body,type:kind,id:S.cars.length+S.tripSerial++,length3:len,width3:wid,
+      height3:RoadFleet.carHeight(kind,wid),_near:true,_nearBodies:[],speed:0,trip:legs[0],legs:legs.slice(1)};
     const p=LaneGraph.lanePos(edge,dir,s,{});
     S.population.position(car,edge,dir,s,p);
     const pose={x:car.x,y:car.y,z:car.z,yaw:car.yaw};
     if(TrafficContact.travel(body,pose,{...pose},len,wid,car.height3))return false;
+    car.speed=(body.speed||0)/TILE;
     body.lane=car;
     body.w=len*TILE;body.h=wid*TILE;
     return true;
@@ -355,7 +363,7 @@ const CL3 = (function(){
     vehicleModel: kind=>S?.meshes?.carGeo?.[kind],
     hasCrashedCars: ()=>!!(S && S._crashedCount > 0),
     nearCars,
-    roadAxes,startTrip,endTrip,
+    roadAxes,startTrip,streetRoute,joinTrip,endTrip,
     follow:(car,dt)=>S.traffic.follow(car,dt),
     impactCars(x,y,z,r,hit){
       nearCars(x,z,r+.55,(c,mesh)=>{

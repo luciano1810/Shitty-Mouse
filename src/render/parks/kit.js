@@ -147,7 +147,8 @@ function parkKit(cityPart,plan,batch){
     if (!B.local) {
       const rr = Math.hypot(w, d) / 2;
       if (apronCircle(cx, cz, rr)) return;
-      cityPart(cx,cz,w,d,y0,h,-ang);
+      const b=cityPart(cx,cz,w,d,y0,h,-ang);
+      if(b&&b.owner?.type==='bench'&&d>.08)b.parkTop=true;
       if(B.contactOnly)return CITYPARTS.current();
     }
     const ca = Math.cos(ang), sa = Math.sin(ang);
@@ -173,9 +174,9 @@ function parkKit(cityPart,plan,batch){
     flatQuad(B, [x0, z0], [x1, z0], [x1, z1], [x0, z1], y, col);
   }
   /* 平铺三角形：法线永远朝上，绕序不影响观感 */
-  function flatTri(B, x0, z0, x1, z1, x2, z2, y, col) {
+  function flatTri(B, x0, z0, x1, z1, x2, z2, y, col, center=col) {
     B.need(9);
-    B.v(x0, y, z0, 0, 1, 0, col);
+    B.v(x0, y, z0, 0, 1, 0, center);
     B.v(x1, y, z1, 0, 1, 0, col);
     B.v(x2, y, z2, 0, 1, 0, col);
   }
@@ -198,14 +199,14 @@ function parkKit(cityPart,plan,batch){
     B.v(d[0], y, d[1], 0, 1, 0, col, ad);
   }
   /* 圆盘 */
-  function disc(B, cx, cz, r, y, col, seg) {
+  function disc(B, cx, cz, r, y, col, seg, center) {
     if (!B.local && apronCircle(cx, cz, r)) return;
     seg = seg || 12;
     for (let i = 0; i < seg; i++) {
       const a0 = i / seg * TAU, a1 = (i + 1) / seg * TAU;
       /* 逆序：从上方看是 CCW，配合 DoubleSide 才不会把法线翻成朝下 */
       flatTri(B, cx, cz, cx + Math.cos(a1) * r, cz + Math.sin(a1) * r,
-        cx + Math.cos(a0) * r, cz + Math.sin(a0) * r, y, col);
+        cx + Math.cos(a0) * r, cz + Math.sin(a0) * r, y, col, center);
     }
   }
   /* 渐变光圈：中心亮、边缘黑，加色混合下自然衰减（不需要贴图） */
@@ -299,6 +300,70 @@ function parkKit(cityPart,plan,batch){
     h = Math.imul(h ^ (h >>> 13), 1274126177);
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   }
+  // 局部 X 沿设施长轴，Z 横向。长地块会交换世界 X/Z，同时反转三角形绕序。
+  // 弧面、倒角和管件直接写入已有合批。小五金仅进入近景，不单独占据导航格。
+  function model(u,v,angle=0,scale=1){
+    const {WX,WZ}=plan;
+    const ox=WX(u,v),oz=WZ(u,v),swap=batch.plot.t;
+    const c=Math.cos(angle),s=Math.sin(angle);
+    const xx=swap?s:c,xz=swap?c:s,zx=swap?c:-s,zz=swap?-s:c;
+    const yaw=Math.atan2(-xz,xx);
+    const point=(x,y,z)=>[ox+scale*(xx*x+zx*z),scale*y,oz+scale*(xz*x+zz*z)];
+    function stamp(geo,col,x=0,y=0,z=0,fine=false){
+      const B=fine?batch.fine(ox,oz):batch.detail.solid;
+      const p=geo.attributes.position.array,n=geo.attributes.normal.array,indices=geo.index.array;
+      const [cx,cy,cz]=point(x,y,z);
+      B.need(indices.length*3);
+      for(let j=0;j<indices.length;j++){
+        const k=3*indices[swap?j+2-2*(j%3):j];
+        B.v(cx+scale*(xx*p[k]+zx*p[k+2]),cy+scale*p[k+1],cz+scale*(xz*p[k]+zz*p[k+2]),
+          xx*n[k]+zx*n[k+2],n[k+1],xz*n[k]+zz*n[k+2],col);
+      }
+    }
+    function solid(x,y,z,w,h,d,round=false,top=true){
+      const [X,Y,Z]=point(x,y,z);
+      const b=cityPart(X,Z,w*scale,d*scale,Y,h*scale,yaw,round,CITYPARTS.current());
+      if(b&&top)b.parkTop=true;
+    }
+    function pad(col,x,y,z,w,h,d,r,physical=true){
+      stamp(FORM3.bevel(w,h,d,r),col,x,y,z);
+      if(physical)solid(x,y-h/2,z,w,h,d);
+    }
+    function lathe(col,x,z,profile,sides=12,fine=false){
+      stamp(FORM3.loft('y',profile.map(([h,r,d=r])=>[h,r,d]),sides),col,x,0,z,fine);
+    }
+    function wire(col,r,path,sides=7,fine=false){
+      stamp(FORM3.tube(path.map(p=>new THREE.Vector3(...p)),r,sides),col,0,0,0,fine);
+    }
+    // 斜面按端点和厚度生成斜盒，管件按短段登记，绝不把整个支架包成实心墙。
+    function span(a,b,width,thickness,top=false){
+      const [x,y,z]=point(...a),[X,Y,Z]=point(...b);
+      const dx=X-x,dy=Y-y,dz=Z-z,run=Math.hypot(dx,dz),h=thickness*scale;
+      const part=cityPart((x+X)/2,(z+Z)/2,width*scale,Math.hypot(run,dy),
+        (y+Y-h)/2,h,Math.atan2(dx,dz),false,CITYPARTS.current(),Math.atan2(dy,run));
+      if(part&&top)part.parkTop=true;
+    }
+    function rail(col,r,path,sides=7){
+      wire(col,r,path,sides);
+      for(let j=1;j<path.length;j++){
+        const a=path[j-1],b=path[j],dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2];
+        const run=Math.hypot(dx,dz);
+        if(run<.001){
+          solid(a[0],Math.min(a[1],b[1]),a[2],2*r,Math.abs(dy),2*r,true,false);
+          continue;
+        }
+        const count=Math.max(1,Math.ceil(Math.min(run/.095,Math.abs(dy)/.18)));
+        const at=t=>[a[0]+dx*t,a[1]+dy*t,a[2]+dz*t];
+        for(let i=0;i<count;i++)span(at(i/count),at((i+1)/count),2*r,2*r);
+      }
+    }
+    return {point,stamp,solid,pad,lathe,wire,rail,span};
+  }
+  function finish(hex,material){
+    const value=shade(C(hex),1);
+    value.finish=SURFACE3.codes[material];
+    return value;
+  }
   const wrap=fn=>{
     const wrapped=CITYPARTS.wrap('park','fixture',fn);
     return (...args)=>args[0]?.local?fn(...args):wrapped(...args);
@@ -309,7 +374,7 @@ function parkKit(cityPart,plan,batch){
   cone=wrap(cone);
   blob=wrap(blob);
   return {Buf, C, PAL, blob, box, cone, cyl, disc, flatQuad, glowDisc, hash2, mix, quad,
-    ringFlat, rotBox, shade, top, tri};
+    finish, model, ringFlat, rotBox, shade, top, tri};
 }
 
 function parkMaterials() {
@@ -329,11 +394,12 @@ function parkMaterials() {
     transparent: true, depthWrite: false
   });
   M.water = new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.16, metalness: 0.25, transparent: true, opacity: 0.82,
+    vertexColors: true, roughness: 0.18, metalness: 0.045, transparent: true, opacity: 0.82,
     side: THREE.DoubleSide, depthWrite: true
   });
   M.glow = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  SURFACE3.group(M,{solid:'mixedProp',metal:'metal',flat:'mixedProp',paint:'plaster',water:'water'});
+  // 海面着色会覆盖法线和水色。小池和弧形水束保留各自的高光、顶点色。
+  SURFACE3.group(M,{solid:'mixedProp',metal:'metal',flat:'mixedProp',paint:'plaster',water:'glass'});
   M.mesh = new THREE.MeshBasicMaterial({
     vertexColors: true, transparent: true, opacity: 0.15, side: THREE.DoubleSide,
     depthWrite: false

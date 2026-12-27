@@ -135,7 +135,8 @@ function patrolTeam({walkable,flyable,route:planRoute,move:stepOnFoot,spot}){
       u.waypoint+=u.direction;
       u.stuck=0;
     }
-    if(u.reserve)steer(u,route[u.waypoint],speed,dt);
+    // 随车警员离开车道后，和街面警岗一样逐段走完人行道上的短巡线。
+    if(u.reserve&&!u.cruiser)steer(u,route[u.waypoint],speed,dt);
     else move(u,route[u.waypoint],speed,dt);
     // 临时障碍挡住前路时原路折返。
     if(u.stuck>.65){

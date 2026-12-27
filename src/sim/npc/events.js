@@ -44,6 +44,23 @@ function eventBehaviors({passable,speak,npcKickRat}){
     if(d>=maxDist){stop(n);return true;}
     return walkToward(n,n.x+dx/d*5*TILE,n.y+dy/d*5*TILE,speed,dt);
   }
+  // 排内是座椅前的窄踏板，不属于地面寻路网格。只在本排挪步，到梯道就交还给通用行人。
+  function walkRow(n,r,dt){
+    const a=r.rowWalk,p=a.points[a.index],dx=p.x-n.x,dy=p.y-n.y,d=Math.hypot(dx,dy);
+    const step=Math.min(d,(r.disrupted?2.2:1.28)*TILE*dt);
+    n.ang=a.row.ang;
+    if(d>.001){
+      n.x+=dx*step/d;n.y+=dy*step/d;
+      n.walkSpeed=step/dt;n.vx=dx*n.walkSpeed/d;n.vy=dy*n.walkSpeed/d;
+      humanStride(n,step/TILE,dt);
+    }
+    if(step<d||++a.index<a.points.length)return;
+    stop(n);
+    r.rowWalk=null;
+    if(a.leaving){r.ai='native';return;}
+    r.seated=true;r.seatAnchor={row:a.row,y:a.y};
+    r.homeX=n.x;r.homeY=n.y;r.homeAng=n.ang;n.seatMix=1;
+  }
   const roles={
     // 推销员 / 算命师 / 健身地推 / 托儿，主动凑近路人或主角推销；扰乱后转向追击猫推销或开溜
     pitchman(n,r,dt,t,ev){
@@ -69,10 +86,10 @@ function eventBehaviors({passable,speak,npcKickRat}){
       }
     },
     // 网红主播 / 摄影师 / 记者 / 观鸟老法师，举手机拍照闪光；见主角自动把镜头对准主角；扰乱后边退边抢救手机
-    photographer(n,r,dt,t,ev){
+    photographer(n,r,dt,t,ev,background){
       if(!r.disrupted){
-        const tx=gap(n,rat)<9*TILE?rat.x:ev.x, ty=gap(n,rat)<9*TILE?rat.y:ev.y;
-        n.ang=Math.atan2(ty-n.y,tx-n.x);
+        const target=!background&&gap(n,rat)<9*TILE?rat:ev;
+        n.ang=Math.atan2(target.y-n.y,target.x-n.x);
         stop(n);
         n.activity='photo';n.activityPhase=(t*.55+r.phase)%1;
         if(Math.sin(t*3.2+r.phase)>.92)n.flash=.18;
@@ -84,8 +101,14 @@ function eventBehaviors({passable,speak,npcKickRat}){
     // 画大饼老板 / 团建老板 / 验收员，在队伍前来回踱步激情演讲；扰乱后立刻狼狈逃离现场
     boss_lecture(n,r,dt,t,ev){
       if(!r.disrupted){
-        const ox=Math.cos(t*.9+r.phase)*1.4*TILE, oy=Math.sin(t*.9+r.phase)*.5*TILE;
-        walkToward(n,r.homeX+ox,r.homeY+oy,1.2,dt);
+        if(r.tag==='lectern'){
+          // 固定话筒前只转身讲解。受到惊扰后仍由原来的避障与逃跑动作接管。
+          stop(n);
+          turnToward(n,r.homeAng+Math.sin(t*.86+r.phase)*.16,dt);
+        }else{
+          const ox=Math.cos(t*.9+r.phase)*1.4*TILE, oy=Math.sin(t*.9+r.phase)*.5*TILE;
+          walkToward(n,r.homeX+ox,r.homeY+oy,1.2,dt);
+        }
         n.activity='explain';n.activityPhase=(t*.7)%1;
       }else{
         walkAway(n,ev.x,ev.y,3.6,dt);
@@ -204,6 +227,7 @@ function eventBehaviors({passable,speak,npcKickRat}){
     },
     // 就座受害者（按摩椅/理发椅/麻将桌/钓鱼佬/拍菜同伴），平时坐姿，扰乱或座椅损毁后弹起逃离或气急踱步
     seated_victim(n,r,dt,t,ev){
+      if(r.rowWalk)return walkRow(n,r,dt);
       const seatGone=ev.part?.broken||ev.destroyed;
       if(seatGone)r.disrupted=true;
       if(!r.disrupted){
@@ -288,13 +312,15 @@ function eventBehaviors({passable,speak,npcKickRat}){
       n.activityPhase=(t*(r.disrupted?1.1:.5)+r.phase)%1;
     },
     // 主线捕鼠保安，接入统一 NPC 骨骼与踩屎/榴莲臭气/着火物理；发现主角即展开真实追捕
-    story_guard(n,r,dt,t){
-      if(n.stinkUntil&&n.stinkUntil>t){
+    story_guard(n,r,dt,t,ev,background){
+      if(!background&&n.stinkUntil&&n.stinkUntil>t){
         walkAway(n,rat.x,rat.y,1.4,dt);
         n.activity='coverMouth';n.activityPhase=(t*.8)%1;
         return;
       }
-      const canSee=!G.inHole&&!G.inBuilding&&G.floor===n.floor&&!(rat.hidden>0)&&
+      // 梯口预览会暂时切换室内环境。保安在原层照常回岗，不能跨楼板追人或踢人。
+      const watching=!background&&(r.tag==='indoor'?G.inBuilding&&!G.inBuilding.riding:!G.inBuilding);
+      const canSee=!G.inHole&&watching&&G.floor===n.floor&&!(rat.hidden>0)&&
         actorSeesRat(n);
       const dRat=canSee?gap(n,rat):Infinity;
       if(canSee&&(r.disrupted||dRat<(r.aggroR||14*TILE))){

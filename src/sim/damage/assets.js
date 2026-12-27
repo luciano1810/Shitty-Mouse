@@ -3,6 +3,9 @@ const AssetDamage=(()=>{
   const {strength,heavyConcrete,core}=DamageMaterial;
   const lost=new Set(),wounds=new Map();
   let health=new WeakMap();
+  const destroyed=key=>lost.has(key);
+  // 重建街具和路网后，实体标记与本局损毁登记仍指向同一件设施。
+  const broken=o=>!!(o.broken || o.wreckKey&&destroyed(o.wreckKey));
   function remove(key){
     lost.add(key);
     wounds.delete(key);
@@ -49,12 +52,13 @@ const AssetDamage=(()=>{
       o.hp=wound?.hp??o.maxHp;
       if(wound)o.dent=wound.dent;
       if(lost.has(o.wreckKey)){
-        o.broken=true;o.solid=false;erase(p,o);
+        o.broken=true;o.solid=false;
       }
       return o;
     });
     // 机位停用会从活动物件中移走整个客舱。岗位和库存始终按生成时的序号查找。
     p.slots=p.objs;
+    for(const o of p.slots)if(o.broken)erase(p,o);
     for(let z=0;z<p.h;z++)for(let x=0;x<p.w;x++)
       if(p.grid[z][x]==='#' && lost.has(prefix+'wall:'+(p.x0+x)+','+(p.y0+z)))p.grid[z][x]='x';
     return p;
@@ -62,5 +66,5 @@ const AssetDamage=(()=>{
   function reset(){
     lost.clear();wounds.clear();health=new WeakMap();
   }
-  return {hitDirection,wall,hit,remove,wound:key=>wounds.get(key),fixtureKey,roomPlan,reset,destroyed:key=>lost.has(key),roomDamage:()=>lost.size};
+  return {hitDirection,wall,hit,remove,wound:key=>wounds.get(key),fixtureKey,roomPlan,reset,destroyed,broken,roomDamage:()=>lost.size};
 })();

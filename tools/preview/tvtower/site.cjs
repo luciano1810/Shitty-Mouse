@@ -8,6 +8,8 @@ module.exports=({T,city,layer,mesh,box,cyl,rod,sign,person})=>{
   const overlaps=b=>b.x1>=W&&b.x0<E&&b.y1>=N&&b.y0<S
   const data=b=>({id:b.id,name:b.name,x:b.x0,z:b.y0,w:b.w,d:b.d,height:b.height,door:[b.entrance.x+.5,b.entrance.y+.5]})
   const plot=data(city.allBuildings.find(b=>b.id==='bld-downtown-010'))
+  // Keep the retired fourteen-storey envelope for the before / after switch.
+  Object.assign(plot,{name:'中央广播塔',height:44.8})
   const buildings=city.allBuildings.filter(b=>overlaps(b)&&b.id!==plot.id).map(data)
   const existing=[plot.id]
   const gardens=city.fillers.filter(overlaps).map(b=>({kind:b.kind,x:b.x0,z:b.y0,w:b.x1+1-b.x0,d:b.y1+1-b.y0}))
@@ -125,7 +127,7 @@ module.exports=({T,city,layer,mesh,box,cyl,rod,sign,person})=>{
     panel(ink,0,2.33,0,1.81,.52,.095)
     panel('#de993c',0,2.625,0,1.81,.065,.12)
     sign(b.lines[0]+'  '+b.name,...pt(0,2.33,.054),1.76,.46,yaw,ink,cream)
-    if(b.name!=='中央广播塔')continue
+    if(!['中央电视塔','中央广播塔'].includes(b.name))continue
     panel(cream,1.47,2.79,.19,3.34,.125,1.17)
     panel(teal,1.47,2.69,.755,3.29,.1,.075)
     panel('#9fcfd6',1.5,1.45,-.19,2.91,2.44,.06)

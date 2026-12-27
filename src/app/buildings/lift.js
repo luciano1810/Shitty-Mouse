@@ -1,5 +1,5 @@
 function liftLanding(space,passage,entry){
-  const {currentFloorY}=passage;
+  const {currentFloorY,floorAt}=passage;
   const {doorTarget}=entry;
   const liftStops = new Map();
   function clearElevator(){
@@ -14,6 +14,20 @@ function liftLanding(space,passage,entry){
     space.elevatorRig.group.visible=false;
   }
   function easeInOut(k){ return k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; }
+  function travelTime(from,to){
+    // 遇到地下层或无停站设备井，按楼板的实际高度差运行。
+    if(space.current.plan.hospital||space.current.plan.policeStation)return Math.abs(floorAt(to)-floorAt(from))*.113;
+    const steps=space.current.plan.lift.fixedLanding?Math.abs(floorAt(to)-floorAt(from))/3.2:Math.abs(to-from);
+    return steps*.145;
+  }
+  function nearestStop(from,to,y){
+    let number=Math.min(from,to);
+    for(let i=number+1;i<=Math.max(from,to);i++){
+      if(space.current.building.floors[i].liftStop===false)continue;
+      if(Math.abs(floorAt(i)-y)<Math.abs(floorAt(number)-y))number=i;
+    }
+    return number;
+  }
   // 呼梯不接管玩家。只有轿厢停妥、门完全打开且全身已入内，才允许选层。
   function aperture(k){
     space.current.plan.aperture=k;
@@ -23,13 +37,22 @@ function liftLanding(space,passage,entry){
     liftStops.set(space.current.building.id,level);
   }
   function parkLift(){
-    const g=space.current.plan.lift;
-    if(!space.elevatorRig || !g){space.lift=null;return;}
-    const level=liftStops.get(space.current.building.id)??0;
+    const {plan,built}=space.current,g=plan.lift;
+    if(!space.elevatorRig || !g){
+      if(space.elevatorRig)space.elevatorRig.group.visible=false;
+      space.lift=null;
+      return;
+    }
+    const level=liftStops.get(space.current.building.id)??plan.streetLevel??0;
     space.lift={level,phase:'closed',time:0};
-    space.elevatorRig.group.visible=true;
+    if(g.fixedLanding){
+      // 从楼梯到达时，轿厢仍在原停靠层。厅门关闭，直至实际呼梯运行结束。
+      plan.liftAway=level!==space.current.level;
+    }
+    space.elevatorRig.showLanding(built.group);
+    space.elevatorRig.group.visible=!plan.liftAway;
     space.elevatorRig.setLevel(level);
-    space.elevatorRig.setCarY(currentFloorY());
+    space.elevatorRig.setCarY(g.fixedLanding?floorAt(level):currentFloorY());
     aperture(0);
   }
   function inCar(){
@@ -37,6 +60,7 @@ function liftLanding(space,passage,entry){
       LANDING3.aboard(space.current.plan.lift,rat.x/TILE,rat.y/TILE,rat.ang,HERO3.active.body);
   }
   function canChoose(){
+    if(space.current?.plan.lift?.fixedLanding&&(rat.jumpY>.025||rat.jumpVy>.05))return false;
     return !space.ride && space.lift?.phase==='open' && space.current.plan.aperture===1 && inCar();
   }
   function byLift(){
@@ -46,7 +70,7 @@ function liftLanding(space,passage,entry){
     if(!space.lift || space.ride || space.climb || !BuildingDamage.landing(space.current.plan,'elevator'))return false;
     if(space.lift.phase==='closed'){
       space.lift.time=0;
-      space.lift.wait=.35+Math.min(2.65,Math.abs(space.lift.level-space.current.level)*.145);
+      space.lift.wait=.35+Math.min(2.65,travelTime(space.lift.level,space.current.level));
       space.lift.phase=space.lift.level===space.current.level?'opening':'calling';
     }else if(space.lift.phase==='closing')space.lift.phase='opening';
     else if(space.lift.phase==='open')space.lift.time=0;
@@ -58,9 +82,21 @@ function liftLanding(space,passage,entry){
     space.lift.time+=dt;
     if(space.lift.phase==='calling'){
       const t=Math.min(1,space.lift.time/space.lift.wait);
-      const n=Math.round(space.lift.level+(space.current.level-space.lift.level)*easeInOut(t));
+      const from=space.lift.level,to=space.current.level;
+      let n;
+      if(g.fixedLanding){
+        const y=floorAt(from)+(floorAt(to)-floorAt(from))*easeInOut(t);
+        space.elevatorRig.setCarY(y);
+        n=nearestStop(from,to,y);
+      }else n=Math.round(from+(to-from)*easeInOut(t));
       if(space.elevatorRig.level!==n)space.elevatorRig.setLevel(n);
       if(t<1)return;
+      if(g.fixedLanding){
+        space.current.plan.liftAway=false;
+        const hall=space.current.built.group.getObjectByName('ci3:lift-shell');
+        if(hall)hall.visible=false;
+        space.elevatorRig.group.visible=true;
+      }
       space.lift.level=space.current.level;
       remember(space.current.level);
       space.lift.phase='opening';
@@ -71,7 +107,12 @@ function liftLanding(space,passage,entry){
       return;
     }
     // 有人站在门线或留在轿内就保持开启。已经关到一半也会回开。
-    const beam=(p,r)=>Math.abs(p.x/TILE-g.x)<g.gap+r && p.y/TILE<g.front+r+.096 && p.y/TILE>g.back;
+    const beam=(p,r)=>{
+      const x=p.x/TILE,z=p.y/TILE;
+      // 宽轿厢两侧超出门口光束。靠边站立也应保持选层与出厢通道。
+      if(x>=g.left&&x<=g.right&&(z-g.rear)*g.face>=0&&(z-g.front)*g.face<=0)return true;
+      return Math.abs(x-g.x)<g.gap+r && (z-g.front)*g.face<r+.096 && (z-g.back)*g.face>0;
+    };
     const occupied=beam(rat,HERO3.active.body.reach) ||
       G.cats.some(c=>!c.dead && beam(c,.37)) || G.npcs.some(n=>!n.dead && beam(n,.22));
     if(occupied || CITYUI.isPickerOpen()){
@@ -91,7 +132,7 @@ function liftLanding(space,passage,entry){
   function atLiftGate(){
     if(!space.lift || space.ride || space.climb || !['calling','opening','open'].includes(space.lift.phase))return false;
     const g=space.current.plan.lift;
-    return Math.abs(rat.x/TILE-g.x)<g.gap+.06 && rat.y/TILE>g.back && rat.y/TILE<g.front+.65 &&
+    return Math.abs(rat.x/TILE-g.x)<g.gap+.06 && (rat.y/TILE-g.back)*g.face>0 && (rat.y/TILE-g.front)*g.face<.65 &&
       !doorTarget()?.doorFocus;
   }
   function liftTarget(){
@@ -101,7 +142,7 @@ function liftLanding(space,passage,entry){
     const g=space.current.plan.lift;
     const label=inside?'选择楼层':space.lift.level===space.current.level?'打开电梯门':'呼叫电梯';
     return {kind:'elevator',label,ref:{building:space.current.building,plan:space.current.plan},
-      x:inside?rat.x:g.x*TILE,y:inside?rat.y:(g.front+.34)*TILE,r:52,
+      x:inside?rat.x:g.x*TILE,y:inside?rat.y:(g.front+.34*g.face)*TILE,r:52,
       anchor:{x:g.x,z:inside?g.z:g.front,base:currentFloorY(),r:g.gap,h:1.33}};
   }
   function callLift(button){
@@ -113,6 +154,6 @@ function liftLanding(space,passage,entry){
   function reset(){
     liftStops.clear();
   }
-  return {remember,reset,clearElevator,buildElevator,easeInOut,aperture,parkLift,canChoose,byLift,
+  return {remember,reset,clearElevator,buildElevator,easeInOut,travelTime,nearestStop,aperture,parkLift,inCar,canChoose,byLift,
     requestLift,callLift,tickLift,liftState,atLiftGate,liftTarget};
 }

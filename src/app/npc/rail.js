@@ -9,6 +9,7 @@ function railPeople({
   const {platformY,start,end,stairV}=RailSection.station;
   const {poleU,poleV}=RailSection.carriage;
   const {stops}=CITY3D.stationIndex;
+  const branchStops=stops.filter(st=>st.branches).map(st=>({st,exits:Object.values(st.branches)}));
   function witness(n){
     for(const other of transit.people){
       if(other===n || other.state!=='walk' || !sameSpace(n,other))continue;
@@ -54,6 +55,10 @@ function railPeople({
     const eye=(p.sit>.5?1.11:1.54)*p.actor.look.scale;
     if(s.train)return cabin.limit(s.along,s.cross,p.localX+nearestGate(s.along)-s.along,
       p.localZ-s.cross,eye,.23)>.99;
+    if(s.entry&&s.mode==='lobby'&&s.level===0){
+      const x=rat.x/TILE,z=rat.y/TILE;
+      return s.entry.space.limit(x,z,p.x-x,p.z-z,eye,.23)>.99;
+    }
     const space=s.mode==='hall'?s.st.hallSpace:s.mode==='platform'?s.st.platformSpace:null;
     if(!space)return true;
     const q=pos(s.st,s.u,s.v,0),dx=p.x-q.x,dz=p.z-q.z;
@@ -107,7 +112,8 @@ function railPeople({
     const n=p.actor;
     if(!p.car&&BAYFALL.update(p,dt))return;
     BAYCOMMUTERS.locateActor(p);
-    n.railCanSee=visible && reachable(session.active,n);
+    n.railCanSee=visible && reachable(session.active,n) &&
+      (!session.active?.entry||passengerSight(session.active,p));
     const seat=session.active?.priority;
     n.sideEye=seat&&p.car===seat.car&&p.sit>.5&&Math.abs(p.localX-seat.x)<1.27?
       Math.max(0,seat.until-session.time):0;
@@ -194,11 +200,19 @@ function railPeople({
     if(!session.commuters)session.commuters=createCrowd();
     if(!session.commuters)return;
     const {people}=session.commuters;
-    session.commuters.update(dt);
+    const x=rat.x/TILE,z=rat.y/TILE;
+    // 地下站中心离两座馆很远。客流的近景更新还要跟随街面、场馆内的真实门口，
+    // 否则一出站，步行中的乘客会整体消失或退回每十二帧一次的远景步进。
+    const near=branchStops.find(({exits})=>exits.some(({shaft})=>
+      (shaft.x-x)**2+(shaft.z-z)**2<42*42))?.st;
+    session.commuters.update(dt,near);
     moveBelongings(dt);
     let nearest=1.31;
-    const x=rat.x/TILE,z=rat.y/TILE;
-    const gallery=G.inBuilding?.building?.wanxinli&&!G.inBuilding.riding&&[3,4].includes(G.inBuilding.level);
+    const room=G.inBuilding;
+    const market=room?.building?.newBay&&room.level===0&&!room.riding;
+    const gallery=room&&!room.riding&&(room.building?.wanxinli&&[3,4].includes(room.level)||
+      room.building?.newBay&&[0,6].includes(room.level)||
+      room.building?.musicHall&&room.level===0||room.building?.stadium&&room.level===StationEntry.jinghu.venue.level);
     const base=gallery?CITYGAME.floorBaseY():(session.active?.y??0);
     for(const p of people){
       // A shared stop can have the reverse line's mileage while its floor
@@ -211,8 +225,9 @@ function railPeople({
         continue;
       }
       const dx=x-p.x,dz=z-p.z,d2=dx*dx+dz*dz;
+      const localExit=p.st===near&&p.flow?.path.branch;
       p.visible=p.car?(!p.car.derailed && p.car.visible && d2<210*210):
-        (!p.st || p.st._near) && (p.y>=-2 || (session.active?.y??1)<1) && d2<185*185 && ((session.active && d2<42*42) || d2<24*24 || CL3.inView(p.x,p.z,p.y,4.5));
+        (!p.st || p.st._near || localExit) && (p.y>=-2 || localExit&&p.y>=-4.5 || market&&p.st?.id==='central-b' || (session.active?.y??1)<1) && d2<185*185 && ((session.active && d2<42*42) || d2<24*24 || CL3.inView(p.x,p.z,p.y,4.5));
       const n=p.actor;
       if(!p.visible && !n.railFall && n.state==='walk' && !n.meeting && !n.bubble &&
          !n.alarm && !n.seesRat && !n.evidence && !(n.fear>0) && !n.attention && !n.noticeCd && !n.reactCd){
@@ -224,7 +239,7 @@ function railPeople({
       tickPassenger(p,dt,p.visible);
       // 同一帧只用一个模型。近景和地面 NPC 使用同一套服装、骨架和动作。
       const h=base-p.y;
-      // 商街和站厅同高，门对面的乘客照常显示。互动仍由铁路的 reachable 判断。
+      // 商街一侧仍能看到站厅乘客，互动仍由铁路的 reachable 判断。
       p.detail=!!(p.visible && (G.inBuilding?
         gallery&&Math.abs(h)<1.6&&d2<(p.detail?11*11:9*9):
         n.railFall||d2+h*h<(p.detail?15*15:12*12)));

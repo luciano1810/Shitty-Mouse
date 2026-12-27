@@ -1,12 +1,34 @@
 // 世界切换时只换挂载列表。角色的状态、车辆座位和车厢局部坐标始终归模拟对象。
 const PlayerAnimation={
   clearance:(x,z)=>CONTACT3.clearance(x,z),
-  resting:()=>BAYRAIL.resting(),
+  resting:()=>!!rat.ride?.seat||BAYRAIL.resting()||POLICE_STATION.posing(),
+  portrait:()=>POLICE_STATION.posing()?POLICE_STATION.photo===1?-.048:.308:null,
+  photoModel:policePhotoPose,
   pose:(...args)=>Comedy.pose(...args)
 };
 const ActorModels=(()=>{
   const api={};
   const itemLift=new Map();
+  // 可见楼层共用模型表。每个对象只提交一次，高度固定在自己的楼板上。
+  const roomLayers=new Map();
+  function includeRoom(view){
+    for(const k of view.complete?['npcs','items','foods','poops','owners']:['npcs'])
+      for(const o of view.state[k]||[])roomLayers.set(o,view);
+  }
+  function roomHeight(o){
+    const view=roomLayers.get(o);
+    if(view&&o.post?.type==='patient')return view.plan.floorY+HospitalCare.height(o.post);
+    if(!view||view.state===G&&!CITYGAME.onStairs())return yOf(o);
+    const {plan}=view;
+    if(plan.program==='pitch'||plan.musicHall){
+      const base=o.eventNpc?.seatAnchor?.y??o.eventNpc?.rowWalk?.y??o.deckY;
+      return (o.jetLift||(base??plan.floorY+CONTACT3.roomFooting(plan,o.x/TILE,o.y/TILE)))+(o.prankLift||0);
+    }
+    if(!view.complete)return plan.floorY;
+    const x=o.x/TILE,z=o.y/TILE;
+    const rise=plan.tvTower&&plan.level===1&&!plan.loss?.gap(x,z)?TVTowerPlan.stageRise(x,z):0;
+    return (o.jetLift||(o.deckY??plan.floorY+rise))+(o.prankLift||0);
+  }
   /* 角色模型转向：模拟层的 rat.ang 是瞬时值，模型按最短角自己追过去。
      TURN_CAP 是角速度上限（rad/s），TURN_EASE 是追近的缓动强度。 */
   const TURN_CAP = 16;      // 角速度上限（rad/s）：180° 掉头约 0.2s
@@ -125,16 +147,17 @@ const ActorModels=(()=>{
     const lens=streetView&&innerHeight*.5*streetView.projectionMatrix.elements[5];
     for (let li = 0; li < list.length; li++){
       const o = list[li];
-      const base=o.deckY??viewBase?.(o)??0;
+      const room=roomLayers.get(o),pitch=room?.plan.program==='pitch',complete=room?.complete&&!room.plan.stadium;
+      const base=o.eventNpc?.seatAnchor?.y??o.deckY??room?.plan.floorY??viewBase?.(o)??0;
       let mdl = map.get(o);
       const hidden = shouldHide && shouldHide(o);
       let d = 0;
       if (!hidden){
         const ddx = o.x - rx, ddy = o.y - ry, d2 = ddx * ddx + ddy * ddy;
         // 看台另一侧仍在场内视野中。就座者已有固定标高，无需再采样远处地面。
-        const reach2=o.eventNpc?.seatAnchor?(64*TILE)**2:maxDistPx2;
-        let distant=reach2!==Infinity&&d2>reach2;
-        if(!distant&&streetView&&!o.eventNpc&&!o.vehicleSeat&&!o.launched&&
+        const reach2=pitch?Infinity:o.matchTeam!=null||o.eventNpc?.seatAnchor?(70*TILE)**2:maxDistPx2;
+        let distant=!complete&&reach2!==Infinity&&d2>reach2;
+        if(!complete&&!pitch&&!distant&&streetView&&!o.eventNpc&&!o.vehicleSeat&&!o.launched&&
            !o.prankLift&&(!interacting||d2>9*TILE*TILE)){
           const eye=streetView.position;
           const dx=w3x(o.x)-eye.x,dy=base+.84-eye.y,dz=w3z(o.y)-eye.z;
@@ -167,7 +190,7 @@ const ActorModels=(()=>{
           // Time-budget heavy SkinnedMesh creation so district traversal or transitions
           // never stall 30-60ms in a single frame. Always allow at least 1 close actor per frame.
           // 坦克由共享刚性部件装配，不占人形骨骼的逐帧生成名额。
-          if (isHeavy && !noBudget && o.role!=='tank'){
+          if (isHeavy && !complete && !noBudget && o.role!=='tank'){
             if (d > 7 && !CL3.inView(w3x(o.x), w3z(o.y), base + 1)) continue;
             if (d > 6.5 && (heavySpawnBudget <= 0 || heavySpawnMs >= 1.2)) continue;
             if (d <= 6.5 && nearSpawned >= 1 && heavySpawnMs >= 3.2) continue;
@@ -191,7 +214,7 @@ const ActorModels=(()=>{
         }
       }
       mdl.syncPass = pass;
-      if (map === tracked.npcs && d > 10 && !noBudget && !CL3.inView(w3x(o.x), w3z(o.y), base + 1)){
+      if (map === tracked.npcs && !complete && d > 10 && !noBudget && !CL3.inView(w3x(o.x), w3z(o.y), base + 1)){
         mdl.group.visible = mdl.group.matrixWorldAutoUpdate = false;
         continue;
       }
@@ -211,7 +234,7 @@ const ActorModels=(()=>{
         const followShot=firing||mdl._firing;
         if(o.role==='tank')mdl._firing=firing;
         if (isHeavy && !followShot && !mdl.fitRoad && mdl._poseTick !== undefined && d > 4.0 &&
-            !(o.railFall || o.state === 'slip' || o.state === 'downed' || o.state === 'burn' || o.launched || o.onFire || o.burning || (o.hopUntil && o.hopUntil > G.t))){
+            !(o.post?.leaving || o.post?.drop || o.railFall || o.state === 'slip' || o.state === 'downed' || o.state === 'burn' || o.launched || o.onFire || o.burning || (o.hopUntil && o.hopUntil > G.t))){
           const outOfView = !CL3.inView(w3x(o.x), w3z(o.y), base + 1);
           if (outOfView) stride = 16;
           else if (d > 12) stride = 4;
@@ -244,9 +267,9 @@ const ActorModels=(()=>{
       }
       const bounce=(map===tracked.foods||map===tracked.items)?Comedy.jiggle(o):0;
       mdl.group.position.set(w3x(o.x), y+bounce, w3z(o.y));
-      if(map===tracked.items)CONTACT3.item(o,mdl.solids,y);
+      if(map===tracked.items&&(!room||room.state===G))CONTACT3.item(o,mdl.solids,y);
       // 人和车辆经过镜头时照常由近裁面裁切，不能按脚底到相机的距离整组隐藏。
-      if ((map===tracked.items || map===tracked.poops || map===tracked.foods) &&
+      if (!complete && (map===tracked.items || map===tracked.poops || map===tracked.foods) &&
           R3.camera && mdl.group.position.distanceTo(R3.camera.position)<.22)mdl.group.visible=false;
       if (o.ang !== undefined && !mdl.ownRotation){
         const yaw=Math.PI/2-(o.ang||0);
@@ -303,6 +326,7 @@ const ActorModels=(()=>{
   }
   function baseYOf(o){
     if(o.jetLift)return o.jetLift;
+    if(o.eventNpc?.rowWalk)return o.eventNpc.rowWalk.y;
     const seat=o.eventNpc?.seatAnchor;
     if(seat&&o.seatMix&&seat.row&&!seat.row.broken&&!seat.row._hidden&&!o.dead&&!o.launched)return seat.y;
     if(o.deckY!=null)return o.deckY;
@@ -364,6 +388,7 @@ const ActorModels=(()=>{
 
   api.syncWorld = function(){
     syncFrame++;
+    roomLayers.clear();
     heavySpawnBudget = 1;
     heavySpawnMs = 0;
     nearSpawned = 0;
@@ -385,7 +410,7 @@ const ActorModels=(()=>{
         const root=ratModel.group;
         root.rotation.set(0,ratVisYaw,0);
         const slope=rat.stairway?OLDSTAIRS3.pitch(ratVisYaw):
-          CITYGAME.stairSlope(root.position.x,root.position.z)*Math.cos(ratVisYaw);
+          CITYGAME.stairSlope(root.position.x,root.position.z,ratVisYaw);
         CITYGAME.fitStairTurn(root.position,ratVisYaw);
         if(slope){
           root.rotateX(-Math.atan(slope));
@@ -402,7 +427,11 @@ const ActorModels=(()=>{
       if (ratModel) ratModel.group.visible = true;
       return;
     }
-    if (G.inBuilding && (G.inBuilding.riding || !WorldManager.inside())){
+    // 轿厢停靠时从门缝能看见完整的厅内人物和物品。
+    const atLanding=(G.inBuilding?.building?.liveInterior||G.inBuilding?.building?.jinghu)&&CITYGAME.isRiding()&&CITYGAME.liftState().phase!=='move';
+    const current=CITYGAME.current()?.plan;
+    const onFlight=(current?.liveInterior||current?.stadium)&&CITYGAME.onStairs();
+    if (G.inBuilding && (G.inBuilding.riding&&!atLanding&&!onFlight || !WorldManager.inside())){
       hideTrackedExceptRat();
       if(G.inBuilding.riding){
         syncList(CITYGAME.transitCats().concat(CITYGAME.arrivalCats()),tracked.cats,RIGCAT.create,32,CITYGAME.landingCatY);
@@ -418,39 +447,56 @@ const ActorModels=(()=>{
     const streetRange=(Tide.strictVerify)?26:(BAYRAIL.active()?14:18);
     // Keep nearby street actors on their full models while looking out
     // through New Bay's open doors. They still simulate on the outdoor map.
-    const arcade=G.inBuilding?.building?.newBay&&G.inBuilding.level===G.inBuilding.building.streetLevel;
+    const arcade=G.inBuilding?.building?.newBay&&G.inBuilding.level===G.inBuilding.building.streetLevel||
+      (G.inBuilding?.building?.liveInterior||G.inBuilding?.building?.jinghu)&&G.inBuilding.level===(G.inBuilding.building.streetLevel||0);
     const outside=arcade?WorldManager.streetActors().npcs.filter(n=>
       Math.hypot(n.x-rat.x,n.y-rat.y)<=streetRange*TILE):[];
     const streetSet=outside.length?new Set(outside):null;
     BusPassengers.append(outside,streetRange);
+    // 站厅、街门和梯口都只读模拟层已挂载的同一个邻室。过门时对象本身不变。
     const gallery=WorldManager.concourse();
-    const shops=gallery?new Set(gallery.state.npcs):null;
-    if(shops)outside.push(...shops);
+    if(current?.liveInterior||onFlight)includeRoom({plan:current,state:G,complete:true});
+    const adjacent=[];
+    function include(view){
+      includeRoom(view);
+      outside.push(...view.state.npcs);
+      if(view.complete)adjacent.push(view.state);
+    }
+    if(gallery)include(gallery);
+    for(const view of WorldManager.windowViews())include(view);
+    function both(key,local=G[key]){
+      for(const state of adjacent)if(state[key]?.length)local=local.concat(state[key]);
+      return local;
+    }
+    const place=roomLayers.size?roomHeight:yOf;
     const floor=G.inBuilding?CITYGAME.floorBaseY():0;
     // 模型与视锥剔除取同一层的标高。站厅一侧只显示商街人群，不并入当前的碰撞、互动名单。
-    const viewBase=n=>shops?.has(n)?gallery.plan.floorY:streetSet?.has(n)?0:floor;
+    const viewBase=n=>streetSet?.has(n)?0:floor;
     syncList(outside.length?G.npcs.concat(outside):G.npcs,tracked.npcs,o=>RIGHUMAN.create(o.look,{toolGround}),
-      G.inBuilding?34:streetRange,n=>shops?.has(n)?gallery.plan.floorY:streetSet?.has(n)?
-        (n.deckY??CITYGAME.groundYAt(n.x,n.y))+(n.prankLift||0):yOf(n),hideUpstairs,viewBase);
-    if(G.pursuit && !rat.stairway)CITYCATS.ensureArea();
+      G.inBuilding?34:streetRange,n=>streetSet?.has(n)?
+        (n.deckY??CITYGAME.groundYAt(n.x,n.y))+(n.prankLift||0):place(n),hideUpstairs,viewBase);
+    if(G.pursuit && !rat.stairway && !atLanding && !onFlight)CITYCATS.ensureArea();
     let cats=rat.stairway?G.cats.concat(rat.stairway.cats):
       G.pursuit && !G.floor && !G.inBuilding?G.cats.concat(METRO_CATS.visible()):G.cats;
     const preview=CITYGAME.previewCats();
+    if(onFlight)cats=CITYGAME.transitCats().concat(CITYGAME.arrivalCats());
+    else if(atLanding)cats=cats.concat(CITYGAME.transitCats());
     const previewSet=preview.length?new Set(preview):null;
     if(preview.length)cats=cats.concat(preview);
     // 门对面的猫不能取当前房间的地毯、街道或台阶高度。
-    syncList(cats,tracked.cats,RIGCAT.create,32,previewSet?c=>!previewSet.has(c)?yOf(c):
-      G.inBuilding?(c.deckY??CITY3D.walkHeightAt(c.x/TILE,c.y/TILE)??0):0:yOf,hideUpstairs);
+    syncList(cats,tracked.cats,RIGCAT.create,32,onFlight?CITYGAME.landingCatY:previewSet?c=>!previewSet.has(c)?yOf(c):
+      G.inBuilding?(c.deckY??CITY3D.walkHeightAt(c.x/TILE,c.y/TILE)??0):
+        gallery?.complete?(c.deckY??gallery.plan.floorY):0:yOf,hideUpstairs);
     // 车流已统一由 CL3 以 InstancedMesh 渲染，不再用 G.cars 逐车建模。
     const stains=G.inBuilding || rat.stairway?G.poops.concat(CITYGAME.transitPiles()):G.poops;
-    syncList(stains, tracked.poops, StainModel.createPoop, 26, yOf, hideUpstairs);
+    syncList(both('poops',stains), tracked.poops, StainModel.createPoop, 26, place, hideUpstairs);
     CONTACT3.beginItems();
-    syncList(G.items, tracked.items, EquipmentModel.createItem, 26, yOf, hideUpstairs);
+    syncList(both('items'), tracked.items, EquipmentModel.createItem, 26, place, hideUpstairs);
     if(ratModel)ratModel.group.visible=!TIDE_DISTRICT.fatal()&&!TIDE_CAPSIZE.fatal()&&!CONTACT3.inCover();
-    syncList(G.owners, tracked.owners, o=>RIGHUMAN.createOwner(o,toolGround), 34, yOf, hideUpstairs);
+    syncList(both('owners'), tracked.owners, o=>RIGHUMAN.createOwner(o,toolGround), 34, place, hideUpstairs);
     const p=G.pursuit;
     syncList(PATROL3.visible(p), tracked.pursuers, PURSUIT_ART.create, 42, yOf, hideUpstairs);
-    syncList(G.foods, tracked.foods, newFood, 22, yOf, hideUpstairs);
+    syncList(both('foods'), tracked.foods, newFood, 22, place, hideUpstairs);
   };
 
   api.preparePlayer=()=>{

@@ -136,8 +136,10 @@
         a.box.x1>shape.min.x&&a.box.x0<shape.max.x&&a.box.z1>shape.min.z&&a.box.z0<shape.max.z);
       check(!adjacent.length,p.kind+' clear of machinery, stock and columns',adjacent.map(o=>o.type));
     }
-    const st=SITE3.stairView(...yard.world(96.8,422.9));
-    check(st&&st.s.azimuth===yard.yaw,'rotated landing camera',st);
+    const {well,grade,stairY}=yardLayout(yard);
+    const h0=stairY(...yard.world(96.8,422.9),grade);
+    check(Math.abs(h0-grade-(well.x1-96.8)*yard.storey/(2*(well.x1-well.mid)))<1e-5,
+      'rotated landing surface',h0);
     move(yard.pedestrian.x,yard.pedestrian.z);
     const h=yard.gate.z;
     frame([-39,25,h+34],[-80,7.7,h],52);

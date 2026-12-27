@@ -64,7 +64,9 @@ function facadeMid(state,options,geometry,materials,crowns,roofs){
       }
     }
     const rhythm=(b.seed>>>5)%4;
-    if(!parking&&!factory&&!b.raw.complex){
+    if(b.raw.planningHall){
+      PlanningArchitecture.draw(b,geometry,bucket,bucket,bucket);
+    }else if(!parking&&!factory&&!b.raw.complex){
       for(const tier of b.tiers)for(const e of edgeList(tier.poly)){
         const h=tier.y1-tier.y0;
         if(e.len<5||h<5)continue;

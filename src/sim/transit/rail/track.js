@@ -1,6 +1,6 @@
 // 按站场关系解释轨道里程。两条共轨线路在端点的里程和车门方向互为相反数。
 function railRightOfWay(index,viaductGaps,now){
-  const {profile,footing,spread,stairY,serviceU}=RailSection;
+  const {profile,footing,spread,stairY,serviceSteps,serviceU}=RailSection;
   const line=id=>index.lines.get(id);
   const nearest=(l,d)=>l.stations.reduce((a,b)=>Math.abs(a.s-d)<Math.abs(b.s-d)?a:b);
   const lane=v=>v<0?-1:1;
@@ -12,16 +12,29 @@ function railRightOfWay(index,viaductGaps,now){
   }
   function stair(s,du,dv){
     const st=s.st,g=serviceU(s.u),l=line(st.lineId);
-    const before=stairY(Math.abs(s.v));
-    const w=s.dir*(s.v+dv);
-    s.u=clamp(s.u+du,g-.67,g+.67);s.v=s.dir*w;
-    const p=l.at(st.s+s.u,s.v);p.y+=stairY(w);
-    // 腾空时踏步只改变脚下基准，不能把整段梯高叠加在跳跃上。
-    if(rat.jumpY>0)rat.jumpY=Math.max(0,rat.jumpY+before-stairY(w));
-    if(w>=3.87){s.mode='platform';s.grace=now()+.23;}
+    let u=s.u+du;
+    s.v+=dv;
+    const w=s.dir*s.v;
     if(w<=profile.trackEdge){
-      s.mode='track';s.track=l;s.mileage=st.s+s.u;s.offset=s.v;
+      s.u=u;s.mode='track';s.track=l;s.mileage=st.s+u;s.offset=s.v;
+      return position(s);
     }
+    // 只有脚底尚未越过侧壁时才限宽。刚从站台侧面落入梯口，不能被推向梯心。
+    const {half,toe,end}=serviceSteps;
+    const limit=Math.max(half-HERO3.active.body.waist,Math.abs(s.u-g));
+    if(w<end && Math.abs(u-g)>limit &&
+       (w<toe || s.y+rat.jumpY+1e-6<l.at(st.s+u).y+profile.platform)){
+      u=clamp(u,g-limit,g+limit);
+    }
+    s.u=u;
+    const platform=w>=end || Math.abs(u-g)>=half;
+    if(platform){
+      s.mode='platform';s.grace=now()+.23;
+      // 第一级比站台的安全站位更靠近轨道，跨上去时和直接跳上站台共用留边。
+      s.v=s.dir*Math.max(w,profile.platformEdge);
+    }
+    const p=l.at(st.s+u,s.v);
+    p.y+=platform?profile.platform:stairY(w);
     return p;
   }
   function gapAt(rail,d,end=d){
@@ -30,7 +43,7 @@ function railRightOfWay(index,viaductGaps,now){
     return null;
   }
   function walk(s,dx,dz,airFeet=-Infinity){
-    const t=s.track.at(s.mileage),du=dx*t.dx+dz*t.dz,dv=dz*t.dx-dx*t.dz;
+    const t=s.track.at(s.mileage),du=dx*t.dx+dz*t.dz,dv=RailSection.lateralStep(t,dx,dz);
     const l=s.track;
     let d=s.mileage+du,off=s.offset+dv;
     const previousFlare=spread(l,s.mileage);
@@ -58,7 +71,7 @@ function railRightOfWay(index,viaductGaps,now){
       return position(s);
     }
     const outward=Math.abs(off)>trackEdge && Math.abs(off)>Math.abs(s.offset) && off*dv>0;
-    if(outward && serviceU(s.u)!=null){
+    if(outward && serviceU(s.u,HERO3.active.body.waist)!=null){
       s.mode='trackSteps';s.v=off*near.orient;
       return stair(s,0,0);
     }

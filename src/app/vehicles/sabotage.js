@@ -66,14 +66,14 @@ function vehicleSabotage(vehicleBody,bind,updateVehicleDamage){
       const o=u.obj,pose=u.pose;
       o._sabotageCool=G.t+.45;
       o._sabotageCount=(o._sabotageCount||0)+1;
-      const p={x:pose.x,z:pose.z,base:pose.y||0,y:(pose.y||0)+.24,scope:'street'};
+      const p={x:pose.x,z:pose.z,base:pose.y||0,y:(pose.y||0)+.24,scope:o.scope||'street'};
       sfx.hitBreak();
       sfx.horn();
       addNoise(28,pose.x*TILE,pose.z*TILE,p);
       G.shake=Math.max(G.shake||0,.45); G.shakeT=.12;
       if(o._sabotageCount>=2){
         o._fuelPunctured=true;
-        TideFire.spillFuel(pose.x,pose.y||0,pose.z,'street',1.85,true);
+        TideFire.spillFuel(pose.x,pose.y||0,pose.z,p.scope,1.85,true);
         WRECK3.scatter(p,'water',10,.85);
         addText(pose.x*TILE,pose.z*TILE-36,'油箱咬破漏油了！拉辣椒屎或引明火即可点燃！','#ffae5c',16);
       }else{

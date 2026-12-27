@@ -1,161 +1,179 @@
 function parkArts(plan,kit,paving,fixtures,gardens,batch){
   const {WX, WZ, Y_PATH}=plan;
-  const {C, PAL, box, cone, disc, flatQuad, glowDisc, quad, shade}=kit;
-  const {bx, bxC, cylL, discL, grassBase, lineL, pavingBase, rotBoxL, topL}=paving;
-  const {benchAt, kioskAt, lampAt, lightPoles, shrubAt, umbrellaAt, vRing}=fixtures;
-  const {perimeter, ringFlatC}=gardens;
+  const {C, PAL, disc, glowDisc, quad, shade}=kit;
+  const {bx, bxC, grassBase, lineL, pavingBase, topL}=paving;
+  const {benchAt, kioskAt, lampAt, lightPoles}=fixtures;
+  const {perimeter}=gardens;
   /* ---------------- 公共艺术 ---------------- */
-  function specArt() {
-    const L = batch.plot.L, S = batch.plot.S;
-    pavingBase(PAL.paveB, PAL.paveA, { border: true, edge: PAL.paveD });
-    if (L * S <= 8) {
-      const cu2 = L / 2, cv2 = S / 2, R2 = Math.min(1.2, L * 0.28, S * 0.28);
-      bxC(cu2, cv2, R2 * 2, R2 * 2, 0, 0.34, C(PAL.paveLight));
-      bxC(cu2, cv2, R2 * 1.5, R2 * 1.5, 0.34, 0.08, C(PAL.paveC));
-      const form2 = Math.abs(batch.plot.f.seed || 0) % 3;
-      if (form2 === 0) {
-        for (let i = 0; i < 4; i++) rotBoxL(cu2, cv2, R2 * 1.2, R2 * 0.8, 0.42 + i * 0.2, 0.16, i * 0.4, C(i % 2 ? PAL.blue : PAL.teal));
-      } else if (form2 === 1) {
-        vRing(cu2, cv2, 1, 0, R2 * 0.85, R2 * 0.6, 0.42, C(PAL.orange));
-      } else {
-        for (let i = 0; i < 3; i++) cone(batch.detail.solid, WX(cu2 + (i - 1) * 0.18, cv2), WZ(cu2 + (i - 1) * 0.18, cv2), 0.16, 0.42, 1.0 + i * 0.3, C(i % 2 ? PAL.purple : PAL.teal), 6);
+  function specArt(){
+    const {L,S,f}=batch.plot,u=L/2,v=S/2;
+    pavingBase(PAL.paveB,PAL.paveA,{border:true,edge:PAL.paveD});
+    // 连底座两侧各留一米以上，检查整个绕行区，不在窄地块缩放出迷你路障。
+    if(S<4||!plan.fits(u,v,3.8,3.8,2.9)||!plan.roomFor(WX(u,v),WZ(u,v),1.54,'sculpture'))return;
+    const form=Math.abs(f.seed)%3;
+    const {stamp,solid,pad,lathe,wire}=kit.model(u,v);
+    const stone=kit.finish('#a89b85','stone'),slate=kit.finish('#344754','stone');
+    const brass=kit.finish('#dfad59','metal'),bronze=kit.finish('#92502f','metal');
+    const enamel=['#215071','#15938e','#89cfc0'].map(t=>kit.finish(t,'ceramic'));
+    CITYPARTS.group('sculpture',()=>{
+      lathe(slate,0,0,[[0,.84],[.062,.84],[.102,.768],[.14,.768]],24);
+      lathe(stone,0,0,[[.14,.74],[.178,.768],[.393,.768],[.448,.708]],24);
+      lathe(brass,0,0,[[.448,.694],[.468,.694],[.486,.65]],24);
+      lathe(slate,0,0,[[.486,.643],[.523,.63]],24);
+      solid(0,0,0,1.58,.523,1.58,true);
+      for(const side of [-1,1]){
+        pad(bronze,0,.28,.759*side,.36,.141,.042,.012,false);
+        for(const x of [-.14,.14])wire(brass,.011,[[x,.28,.778*side],[x,.28,.79*side]],6,true);
+        for(const y of [.26,.3])pad(brass,0,y,.782*side,y>.28?.191:.132,.012,.009,.003,false);
       }
-      glowDisc(batch.detail.add, WX(cu2, cv2), WZ(cu2, cv2), 1.3, 0.12, [0.3, 0.45, 0.55], 8);
-      return;
-    }
-    const cu = L / 2, cv = S / 2;
-    const base = Math.min(1.6, L * 0.3, S * 0.3);
-    discL(cu, cv, base * 1.25, Y_PATH, C(PAL.paveC), null, 16);
-    ringFlatC(cu, cv, base * 1.05, base * 1.25, Y_PATH + 0.004, C(PAL.paveLight), 16);
-    /* 基座 */
-    const py = 0.36;
-    bxC(cu, cv, base * 1.35, base * 1.35, 0, py, C(PAL.paveLight));
-    bxC(cu, cv, base * 1.15, base * 1.15, py, 0.08, C(PAL.paveC));
-    const topY = py + 0.08;
-    /* 铭牌（自发光小条） */
-    bx(cu - 0.28, cv + base * 0.68, cu + 0.28, cv + base * 0.68 + 0.04, topY - 0.2, 0.14, C(PAL.glowWarm), batch.detail.glow);
-    /* 三种形态 */
-    const form = Math.abs(batch.plot.f.seed || 0) % 3;
-    if (form === 0) {
-      /* 叠板 */
-      let y = topY;
-      for (let i = 0; i < 5; i++) {
-        const w = base * (1.5 - i * 0.18), d = base * (0.94 - i * 0.1), h = 0.32 + i * 0.04;
-        rotBoxL(cu, cv, w, d, y, h, i * 0.42 + 0.2, C(i % 2 ? PAL.blue : PAL.teal));
-        y += h + 0.03;
+      // 曲面和碰撞共用横截面，保留各卷叶之间的负空间。镶边仅在近景绘制。
+      function blade(rows,col,edge){
+        stamp(FORM3.loft('y',rows,12),col);
+        wire(brass,.018,rows.map(([y,w,d,x,z])=>[x+edge*w,y,-z]),6,true);
+        for(let i=1;i<rows.length;i++){
+          const [y,w,d,x,z]=rows[i-1],[Y,W,D,X,Z]=rows[i];
+          solid((x+X)/2,y,-(z+Z)/2,w+W+Math.abs(x-X)*.5,Y-y,d+D+Math.abs(z-Z)*.5,false,false);
+        }
       }
-      bxC(cu, cv, 0.5, 0.5, y, 0.5, C(PAL.metalB));
-    } else if (form === 1) {
-      /* 立环 */
-      const r = Math.min(0.98, Math.max(0.62, S * 0.24));
-      vRing(cu, cv, 1, 0, r, r * 0.76, topY, C(PAL.orange));
-      for (let i = 0; i < 4; i++) {
-        const a = i / 4 * TAU;
-        const u = cu + Math.cos(a) * (r + 0.02), v = cv + Math.sin(a) * 0.02;
-        const yyy = topY + r + Math.sin(a) * r;
-        box(batch.detail.glow, WX(u, v) - 0.04, WZ(u, v) - 0.04, WX(u, v) + 0.04, WZ(u, v) + 0.04, yyy - 0.04, 0.08, C(PAL.glowWarm));
+      if(form===0){
+        // 双螺旋从同一铜轴展开，在顶端合拢托住圆珠。
+        for(const sign of [-1,1]){
+          const rows=[];
+          for(let j=0;j<=16;j++){
+            const t=j/16,a=t*TAU*.83,flare=Math.sin(Math.PI*t),r=.085+.46*flare;
+            rows.push([.51+1.94*t,.082+.097*flare,.072+.067*flare,sign*r*Math.cos(a),sign*r*Math.sin(a)]);
+          }
+          blade(rows,enamel[sign+1],sign);
+        }
+        lathe(brass,0,0,[[2.4,.094],[2.45,.156],[2.538,.18],[2.63,.156],[2.694,.09],[2.718,.008]],16);
+        solid(0,2.4,0,.32,.32,.32,true);
+      }else if(form===1){
+        // 天球仪。外环与倾斜内环分别固定在底座及黄铜极轴上。
+        lathe(bronze,0,0,[[.523,.29],[.63,.174],[.784,.093]],16);
+        solid(0,.523,0,.36,.26,.36,true);
+        for(let k=0;k<2;k++){
+          const loop=[],r=k?.626:.835;
+          for(let j=0;j<=36;j++){
+            const a=j*TAU/36,c=r*Math.cos(a),s=r*Math.sin(a);
+            loop.push(k?[c*.81,1.56+s,c*.586]:[c,1.56+s,0]);
+          }
+          wire(k?brass:enamel[0],k?.044:.078,loop,10);
+          for(let j=0;j<36;j+=2){
+            const [x,y,z]=loop[j+1];
+            solid(x,y-.16,z,k?.246:.31,.32,k?.19:.154,false,false);
+          }
+        }
+        wire(brass,.029,[[0,.73,0],[0,2.39,0]]);
+        lathe(bronze,0,0,[[1.27,.01],[1.31,.147],[1.415,.251],[1.56,.29],[1.705,.251],[1.81,.147],[1.85,.01]],20);
+        lathe(brass,0,0,[[1.536,.3],[1.584,.3]],20,true);
+        solid(0,.73,0,.06,1.66,.06,true,false);
+        solid(0,1.29,0,.54,.54,.54,true);
+      }else{
+        // 港湾的三面风帆。前后错开，鼓起的帆腹由收窄的帆脚撑起。
+        for(const [i,x,z,h,lean] of [[0,-.16,.32,2.23,-.38],[1,.18,0,1.79,.53],[2,-.12,-.31,1.25,-.57]]){
+          const rows=[];
+          for(let j=0;j<=10;j++){
+            const t=j/10,bow=Math.sin(Math.PI*Math.pow(t,.71));
+            rows.push([.505+h*t,.019+.125*(1-t)+.225*bow,.027+.081*bow,
+              x+lean*t*.94-Math.sign(lean)*.19*bow,z+.058*bow]);
+          }
+          blade(rows,enamel[i],Math.sign(lean));
+        }
       }
-    } else {
-      /* 尖簇 */
-      const n = 5;
-      for (let i = 0; i < n; i++) {
-        const a = i / n * TAU + 0.3, rad = 0.16 + (i % 2) * 0.18;
-        const u = cu + Math.cos(a) * rad, v = cv + Math.sin(a) * rad;
-        cone(batch.detail.solid, WX(u, v), WZ(u, v), 0.19 - i * 0.018, topY, 1.0 + i * 0.32,
-          C([PAL.purple, PAL.teal, PAL.blue, PAL.purple, PAL.teal][i]), 6);
-      }
-      cylL(cu, cv, 0.5, topY, 0.1, C(PAL.paveC), null, 10);
-    }
-    /* 洗墙灯：地面光池 + 竖向发光条 */
-    const upN = (L >= 7 && S >= 7) ? 4 : 2;
-    for (let i = 0; i < upN; i++) {
-      const a = i / upN * TAU + Math.PI / 4;
-      const u = cu + Math.cos(a) * base * 1.5, v = cv + Math.sin(a) * base * 1.5;
-      box(batch.detail.glow, WX(u, v) - 0.08, WZ(u, v) - 0.08, WX(u, v) + 0.08, WZ(u, v) + 0.08, 0.08, 0.14, C(PAL.glowCool));
-      glowDisc(batch.detail.add, WX(u, v), WZ(u, v), 1.0, 0.12, [0.12, 0.24, 0.32], 7);
-    }
-    glowDisc(batch.detail.add, WX(cu, cv), WZ(cu, cv), base * 1.2, 0.12, [0.1, 0.085, 0.06], 9);
-    /* 坐凳 */
-    if (S >= 6.4) benchAt(cu, Math.min(S - 1.1, cv + base + 1.4), Math.PI);
-    if (L >= 8.2) benchAt(Math.max(1.2, cu - base - 1.7), cv, Math.PI / 2);
+    },'park');
   }
 
-  // 共用一圈剖面顶点。压顶直接连接外墙和池内衬，水面伸入内衬下沿。
-  function basinRim(cx,cz,outer,inner,small){
-    const cap=small?.493:.51,stone=C(PAL.paveLight),glaze=shade(C(PAL.teal),1.04);
-    glaze.finish=SURFACE3.codes.ceramic;
-    const sides=small?16:20;
-    function ring(i){
-      const a=i/sides*TAU,c=Math.cos(a),s=Math.sin(a);
-      const k=small?1/Math.max(Math.abs(c),Math.abs(s)):1;
-      const at=(r,h)=>[cx+r*c*k,h,cz+r*s*k];
-      return [at(outer-.018,small?.416:0),at(outer-.018,cap-.073),at(outer,cap-.05),
-        at(outer,cap-.016),at(outer-.017,cap),at(inner+.017,cap),at(inner,cap-.016),
-        at(inner,small?.417:.32)];
+  // 同一份剖面定义踢脚、马赛克带、外挑的压顶、内壁和蓄水深度。
+  function specFountain(){
+    const {L,S}=batch.plot,cu=L/2,cv=S/2,x=WX(cu,cv),z=WZ(cu,cv);
+    pavingBase(PAL.paveB,PAL.paveLight,{border:true,edge:PAL.paveD});
+    const R=PlotSurface.fountainRadius(L,S),square=R<.8;
+    const outer=square?.618:R,inner=square?.502:R-.354,lip=square?.493:.51,water=square?.46:.36;
+    const stone=kit.finish('#d4c6ac','stone'),slate=kit.finish('#526370','stone');
+    const joint=kit.finish('#364a55','stone'),gold=kit.finish('#d5a865','metal');
+    const tiles=['#247686','#3d9a9b','#2a677c','#65b3ac'].map(t=>kit.finish(t,'ceramic'));
+    const {solid,lathe}=kit.model(cu,cv);
+    CITYPARTS.group('fountain',owner=>{
+      const sides=square?8:Math.max(32,Math.ceil(outer*5)*4);
+      const contour=[[outer-.024,0,slate],[outer-.024,.093,stone],[outer-.054,.122,joint],
+        [outer-.054,.16,tiles[0]],[outer-.054,lip-.167,gold],[outer-.054,lip-.143,slate],
+        [outer,lip-.099,stone],[outer,lip-.026,stone],[outer-.027,lip,stone],
+        [inner+.024,lip,stone],[inner,lip-.022,tiles[2]],[inner,water-.077]];
+      const row=i=>{
+        const a=i*TAU/sides,c=Math.cos(a),s=Math.sin(a),k=square?1/Math.max(Math.abs(c),Math.abs(s)):1;
+        return contour.map(([r,y])=>[x+r*c*k,y,z+r*s*k]);
+      };
+      let prev=row(0);
+      for(let i=1;i<=sides;i++){
+        const next=row(i);
+        for(let j=0;j<contour.length-1;j++){
+          const col=j===3?tiles[(i+(i>>2))%4]:j===8?shade(stone,i%2?1:.89):contour[j][2];
+          quad(batch.detail.solid,prev[j],prev[j+1],next[j+1],next[j],col);
+        }
+        if(i%2===0){
+          const a=prev[8],b=prev[9],c=next[8],d=next[9];
+          const seam=(p,q,t)=>[p[0]+(q[0]-p[0])*t,lip+.002,p[2]+(q[2]-p[2])*t];
+          quad(batch.fine(x,z),seam(a,c,0),seam(b,d,0),seam(b,d,.044),seam(a,c,.044),slate);
+        }
+        prev=next;
+      }
+      // 水下有浅底，水面只在内壁以内。环状压顶下方不能留下能钻入的空洞。
+      solid(0,0,0,2*outer,water,2*outer,!square);
+      if(square){
+        for(const sign of [-1,1]){
+          const a=sign*(outer+inner)*.5,t=outer-inner;
+          solid(a,.28,0,t,lip-.28,2*outer);
+          solid(0,.28,a,2*inner,lip-.28,t);
+        }
+        topL(cu-inner,cv-inner,cu+inner,cv+inner,water-.072,C(PAL.waterDeep));
+        topL(cu-inner,cv-inner,cu+inner,cv+inner,water,C('#52b6c8'),batch.detail.water);
+      }else{
+        // 沿切线拼接，轻微搭接消除多边形接缝。水中和池沿分别承接落脚。
+        const a=TAU/sides,r=(outer+inner)*.5*Math.cos(a/2);
+        for(let i=0;i<sides;i++){
+          const t=(i+.5)*a;
+          kit.model(cu+Math.cos(t)*r,cv+Math.sin(t)*r,t)
+            .solid(0,.29,0,outer-inner,lip-.29,2*outer*Math.sin(a/2)+.006);
+        }
+        disc(batch.detail.solid,x,z,inner+.003,water-.073,C(PAL.waterDeep),sides);
+        disc(batch.detail.water,x,z,inner+.003,water,C('#318d9e'),sides,C('#83dce1'));
+      }
+      if(!square){
+        const k=Math.min(1,(inner-.09)/.62);
+        const turn=(col,profile)=>lathe(col,0,0,profile.map(([y,r])=>[y,r*k]),20);
+        turn(slate,[[.28,.47],[.48,.47],[.53,.41],[.58,.39],[.61,.34]]);
+        turn(stone,[[.59,.38],[.66,.39],[.705,.32],[.8,.223],[1.04,.155],[1.14,.211],[1.2,.22]]);
+        turn(gold,[[.71,.317],[.753,.289],[.765,.26]]);
+        turn(tiles[0],[[1.09,.197],[1.12,.235],[1.19,.235]]);
+        turn(stone,[[1.18,.21],[1.23,.31],[1.34,.503],[1.43,.579],[1.478,.579],[1.5,.557],[1.5,.49],[1.443,.463]]);
+        turn(gold,[[1.397,.556],[1.422,.58],[1.439,.581]]);
+        disc(batch.detail.water,x,z,.49*k,1.487,C('#7cdde5'),24);
+        turn(gold,[[1.44,.13],[1.534,.117],[1.567,.077]]);
+        solid(0,.32,0,.94*k,.34,.94*k,true);
+        solid(0,.66,0,.47*k,.553,.47*k,true);
+        solid(0,1.2,0,1.12*k,.3,1.12*k,true);
+      }
+      const reach=inner*.8;
+      if(!square&&inner>.78){
+        for(let i=0;i<8;i++){
+          const a=TAU*i/8,px=x+reach*Math.cos(a),pz=z+reach*Math.sin(a);
+          for(const [r,start] of [[.084,0],[.15,.36]])
+            kit.ringFlat(batch.fine(x,z),px,pz,r-.013,r,water+.006,C('#b1eced'),10,start+a,start+a+5.27);
+        }
+      }
+      batch.jets.push({owner,x,z,y:water,reach:!square&&inner>.78?reach:0,
+        nozzle:square?water:1.565,phase:batch.random()*TAU});
+    },'park');
+    if(square)return;
+    // 狭长地块的座椅转到两端，不在池沿里强塞一排长椅。
+    for(const s of [-1,1]){
+      if(cv>=R+1.24)benchAt(cu,cv+s*(R+.8),s>0?Math.PI:0);
+      else if(cu>=R+1.24)benchAt(cu+s*(R+.8),cv,s*Math.PI/2);
     }
-    let edge=ring(0);
-    for(let i=1;i<=sides;i++){
-      const next=ring(i);
-      const colours=[C(PAL.paveC),C(PAL.concreteD),stone,stone,
-        i%2?glaze:shade(stone,1.16),stone,C(PAL.blueD)];
-      for(let j=0;j<colours.length;j++)
-        quad(batch.detail.solid,edge[j],edge[j+1],next[j+1],next[j],colours[j]);
-      edge=next;
+    if(Math.hypot(cu-.8,cv-.8)>R+.29){
+      lampAt(.8,.8,4.2);
+      lampAt(L-.8,S-.8,4.2);
     }
-  }
-
-  /* ---------------- 喷泉 ---------------- */
-  function specFountain() {
-    const L = batch.plot.L, S = batch.plot.S;
-    pavingBase(PAL.paveB, PAL.paveLight, { border: true, edge: PAL.paveD });
-    const cu = L / 2, cv = S / 2;
-    const R=PlotSurface.fountainRadius(L,S);
-    const fountain=CITYPARTS.asset('fountain','park');
-    CITYPARTS.frame(fountain,()=>{
-    if (R < 0.8) {
-      /* 极小地块：壁泉 + 水盘 */
-      bxC(cu, cv, 1.2, 1.2, 0, 0.42, C(PAL.paveLight));
-      const x=WX(cu,cv),z=WZ(cu,cv),r=.506;
-      basinRim(x,z,.618,.502,true);
-      flatQuad(batch.detail.water,[x-r,z-r],[x+r,z-r],[x+r,z+r],[x-r,z+r],.46,C(PAL.water));
-      batch.jets.push({ owner:fountain, fid: batch.plot.f.id, x: WX(cu, cv), z: WZ(cu, cv), y: 0.46, h: 1.2, r: 0.05, phase: 0.0 });
-      return;
-    }
-    basinRim(WX(cu,cv),WZ(cu,cv),R,R-.354,false);
-    /* 水面 */
-    disc(batch.detail.water, WX(cu, cv), WZ(cu, cv), R - 0.35, 0.36, C(PAL.water), 20);
-    /* 中央水盘 */
-    cylL(cu, cv, 0.44, 0.36, 0.34, C(PAL.paveLight), null, 10);
-    cylL(cu, cv, 0.34, 0.7, 0.12, C(PAL.waterLight), null, 10);
-    cylL(cu, cv, 0.2, 0.82, 0.55, C(PAL.paveC), null, 8);
-    cylL(cu, cv, 0.42, 1.37, 0.12, C(PAL.paveLight), null, 10);
-    cylL(cu, cv, 0.08, 1.49, 0.35, C(PAL.metalB), null, 6);
-    /* 分股水柱（动态 mesh 在 build 后创建） */
-    const jets = [{ a: 0, r: 0, h: 1.9 }, { a: 0, r: 0, h: 2.6 }];
-    for (let i = 0; i < 6; i++) {
-      jets.push({ a: i / 6 * TAU, r: R * 0.52, h: 1.25 + (i % 3) * 0.18 });
-    }
-    for (let i = 0; i < jets.length; i++) {
-      const j = jets[i];
-      batch.jets.push({ owner:fountain,
-        fid: batch.plot.f.id,
-        x: WX(cu + Math.cos(j.a) * j.r, cv + Math.sin(j.a) * j.r),
-        z: WZ(cu + Math.cos(j.a) * j.r, cv + Math.sin(j.a) * j.r),
-        y: 0.38, h: j.h, r: 0.07 + (i > 1 ? 0.03 : 0), phase: i * 0.7
-      });
-    }
-    /* 水花光晕 */
-    glowDisc(batch.detail.add, WX(cu, cv), WZ(cu, cv), R * 0.6, 0.4, [0.12, 0.26, 0.32], 14);
-    glowDisc(batch.detail.add, WX(cu, cv), WZ(cu, cv), R * 1.05, 0.12, [0.1, 0.2, 0.24], 14);
-    });
-    if(R<.8)return;
-    /* 池边坐凳 + 灯 */
-    if (S >= 4.4) {
-      benchAt(cu, Math.min(S - 0.9, cv + R + 0.85), Math.PI);
-      benchAt(cu, Math.max(0.9, cv - R - 0.85), 0);
-    }
-    lampAt(0.8, 0.8, 4.2);
-    lampAt(L - 0.8, S - 0.8, 4.2);
   }
 
   /* ---------------- 水池 / 泳池 ---------------- */
@@ -167,53 +185,46 @@ function parkArts(plan,kit,paving,fixtures,gardens,batch){
       topL(0.6, 0.6, L - 0.6, S - 0.6, Y_PATH, C(PAL.water));
       return;
     }
-    /* 池底 + 池壁 */
-    topL(u0, v0, u1, v1, Y_PATH + 0.004, C(PAL.waterDeep));
-    const cop = 0.34;
-    bx(u0 - cop, v0 - cop, u1 + cop, v0, 0, 0.24, C(PAL.white));
-    bx(u0 - cop, v1, u1 + cop, v1 + cop, 0, 0.24, C(PAL.white));
-    bx(u0 - cop, v0, u0, v1, 0, 0.24, C(PAL.white));
-    bx(u1, v0, u1 + cop, v1, 0, 0.24, C(PAL.white));
-    /* 池边瓷砖：棋盘格 */
-    const tw = 0.42;
-    for (let u = u0 - cop; u < u1 + cop; u += tw) {
-      for (let v = v0 - cop; v < v1 + cop; v += tw) {
-        const inside = u >= u0 && u < u1 && v >= v0 && v < v1;
-        if (inside) continue;
-        const c = ((Math.floor(u / tw) + Math.floor(v / tw)) % 2) ? C(PAL.teal) : C(PAL.white);
-        topL(u, v, Math.min(u + tw, u1 + cop), Math.min(v + tw, v1 + cop), 0.245, c);
+    const cop=.34;
+    CITYPARTS.group('pool',()=>{
+      const {solid,pad,rail,lathe}=kit.model(0,0);
+      topL(u0,v0,u1,v1,Y_PATH+.004,C(PAL.waterDeep));
+      // 水面下的浅底接住跳入水中的角色。四条瓷砖带各自收口，不悬在泳道上。
+      solid(L/2,0,S/2,u1-u0,.192,v1-v0);
+      topL(u0,v0,u1,v1,.2,C('#4cb4c9'),batch.detail.water);
+      function edge(a,b,w,d){
+        pad(C(PAL.white),a+w/2,.12,b+d/2,w,.24,d,.01);
+        const along=w>d,n=Math.ceil(Math.max(w,d)/.42);
+        for(let j=0;j<n;j++){
+          const x=a+(along?j*w/n:0),z=b+(along?0:j*d/n);
+          topL(x+.004,z+.004,x+(along?w/n:w)-.004,z+(along?d:d/n)-.004,
+            .244,C(j%2?PAL.teal:PAL.white));
+        }
       }
-    }
-    /* 水面：略低于池边 */
-    topL(u0 + 0.02, v0 + 0.02, u1 - 0.02, v1 - 0.02, 0.2, C(PAL.water));
-    /* 泳道线（水下） */
-    const lanes = Math.max(2, Math.floor((v1 - v0) / 2.0));
-    for (let i = 1; i < lanes; i++) {
-      const v = v0 + (v1 - v0) * i / lanes;
-      lineL(u0 + 0.35, v, u1 - 0.35, v, 0.12, C(PAL.waterLight), 0.18);
-    }
-    /* 扶梯 */
-    const lu = u0 + 0.55;
-    bxC(lu, v0 + 0.5, 0.07, 0.07, 0.2, 0.95, C(PAL.metalB));
-    bxC(lu + 0.5, v0 + 0.5, 0.07, 0.07, 0.2, 0.95, C(PAL.metalB));
-    bx(lu, v0 + 0.47, lu + 0.5, v0 + 0.53, 1.12, 0.06, C(PAL.metalB));
-    /* 躺椅 + 伞 + 花箱 */
-    if (S >= 4.4 && L >= 5) {
-      for (let i = 0; i < 2; i++) {
-        const u = u1 - 0.9 - i * 1.5, v = v1 + cop + 0.6;
-        if (v > S - 0.7) continue;
-        rotBoxL(u, v, 0.62, 1.55, 0.24, 0.12, 0, C(PAL.white));
-        rotBoxL(u, v - 0.55, 0.62, 0.5, 0.36, 0.5, 0, C(PAL.white));
+      for(const v of [v0-cop,v1])edge(u0-cop,v,u1-u0+2*cop,cop);
+      for(const u of [u0-cop,u1])edge(u,v0,cop,v1-v0);
+      const lanes=Math.max(2,Math.floor((v1-v0)/2));
+      for(let i=1;i<lanes;i++){
+        const v=v0+(v1-v0)*i/lanes;
+        lineL(u0+.35,v,u1-.35,v,.12,C(PAL.waterLight),.18);
       }
-      if (L >= 8) umbrellaAt(u1 - 1.6, Math.min(S - 0.9, v1 + 0.9), 1.1, { a: PAL.blue, b: PAL.white });
-    }
-    if (L >= 6) {
-      bxC(u0 + 0.7, Math.max(0.7, v0 - 0.7), 0.8, 0.5, 0, 0.42, C(PAL.woodB));
-      shrubAt(u0 + 0.7, Math.max(0.7, v0 - 0.7), 0.6, PAL.hedgeB);
-    }
-    /* 泳池灯 */
-    lampAt(0.7, 0.7, 3.8, { cool: true, pool: 2.6 });
-    if (L >= 8) lampAt(L - 0.7, S - 0.7, 3.8, { cool: true, pool: 2.6 });
+      const metal=C(PAL.metal);
+      for(const x of [u0+.62,u0+1.16]){
+        lathe(metal,x,v0-.15,[[.244,.086],[.273,.067]],10);
+        rail(metal,.038,[[x,.255,v0-.15],[x,.837,v0-.15],[x,.963,v0-.081],
+          [x,1.009,v0+.07],[x,.963,v0+.215],[x,.84,v0+.27],[x,.055,v0+.27]],9);
+      }
+      for(const h of [.149,.41,.67])pad(metal,u0+.89,h,v0+.27,.543,.049,.095,.009);
+    },'park');
+    // 扶梯、灯座和花箱留在各自的岸边，不能与瓷砖重叠。
+    if(L>=6&&plan.fits(L/2,.355,1.04,.51,.6))
+      CITYPARTS.group('planter',()=>{
+        kit.model(L/2,.355).pad(C(PAL.woodL),0,.173,0,1.04,.323,.49,.019);
+        for(const x of [-.29,0,.29])kit.blob(batch.detail.solid,WX(L/2+x,.355),
+          WZ(L/2+x,.355),.302,.195,.27,C(x?PAL.hedgeB:PAL.hedgeTop));
+      },'park');
+    lampAt(.38,.38,3.8,{cool:true,pool:2.6});
+    if(L>=8)lampAt(L-.38,S-.38,3.8,{cool:true,pool:2.6});
   }
 
   /* ---------------- 露天影院 ---------------- */

@@ -6,17 +6,26 @@ const CI3=(()=>{
   const {buildFloor,buildCeiling,ceilingPanels}=interiorFloors(kit);
   const {buildAtrium,mallFountain}=interiorAtrium(kit,CONTACT3);
   const {buildLanding,buildStairs}=interiorStairs(kit);
-  const {buildLiftTransom,buildElevatorRig}=interiorElevator(kit);
+  const {buildLiftShaft,buildElevatorRig}=interiorElevator(kit);
   const {addLights,lightLayout}=interiorLights(buildThinEnvelope,ceilingPanels);
   const {buildFurnitureSteps}=roomFurniture(kit,OldFixtures,CONTACT3,roomProps(kit));
 
   // A breached street facade has no mounted room. Keep the same floor
   // finishes and instance transforms, with a small cut around the opening.
-  BreachTrim.furnish((root,plan,visible,supported,furnished)=>{
+  BreachTrim.furnish((root,plan,visible,supported,furnished,landing)=>{
     const owned={geos:[],texs:[],mats:[]},batch=new Batch();
     kit.ensureGeo();
     batch.preview=true;
     buildFloor(plan,batch,null,supported);
+    if(plan.planningHall){
+      PlanningFit.windowDisplay(plan,batch,kit.ensureGeo(),landing);
+      if(landing>0){
+        plan.slabs=[];
+        buildCeiling(plan,batch);
+      }
+      buildLiftShaft(plan,batch);
+      buildLanding(plan.lift,batch);
+    }
     if(plan.ceiling)ceilingPanels(plan,batch,null,visible);
     root.add(finishBatch(batch,'wreck:finishes',owned));
     const steps=buildFurnitureSteps(plan,owned,null,furnished);
@@ -39,10 +48,49 @@ const CI3=(()=>{
     return advance;
   }
 
-  function mountLanding(group,plan,owned){
+  function mountLanding(group,plan,owned,batch){
+    buildLiftShaft(plan,batch);
     const doors=new Batch();
     buildLanding(plan.lift,doors);
     group.add(finishBatch(doors,'ci3:lift-shell',owned));
+  }
+  function museumLights(root,plan,cx,cz){
+    const lights=new THREE.Group();
+    lights.position.set(-cx,plan.floorY,-cz);
+    addLights(plan,lights,MarinaInterior);
+    root.add(lights);
+  }
+  // 两翼各有自己的常驻井道。一跑楼梯在上下层同时可见时仍只画一次。
+  function hospitalCore(source){
+    kit.ensureMats();
+    const plan={...source,slabs:[]},group=new THREE.Group(),owned={geos:[],texs:[],mats:[]};
+    group.position.y=plan.floorY;
+    group.name='中央医院 / '+plan.label+' 交通核';
+    if(plan.lift){
+      const batch=new Batch();
+      batch.preview=true;
+      // 圆角井壁、灯带和按钮由医院房间模型绘制，活动轿门沿用同一门洞。
+      buildLanding(plan.lift,batch);
+      group.add(finishBatch(batch,'ci3:lift-shell',owned));
+    }
+    for(const s of [plan.flight,plan.arrivalFlight]){
+      if(!s)continue;
+      const start=plan.slabs.length,stairs=new THREE.Group(),batch=new Batch();
+      batch.preview=true;
+      if(s.mirror)hospitalFlight(plan,s,batch);
+      else buildStairs(plan,stairs,batch,owned,s);
+      stairs.add(finishBatch(batch,'ci3:hospital-stairs',owned));
+      if(s.mirror){
+        stairs.scale.z=-1;stairs.position.z=s.mirror;
+        for(const slab of plan.slabs.slice(start)){
+          slab.z=s.mirror-slab.z;
+          if(slab.inclined)slab.sp=-slab.sp;
+        }
+      }
+      group.add(stairs);
+    }
+    addLights(plan,group,MarinaInterior);
+    return {group,slabs:plan.slabs,doors:group.getObjectByName('ci3:lift-shell')};
   }
   function* assemble(building,plan,owned){
     kit.ensureMats();
@@ -53,10 +101,47 @@ const CI3=(()=>{
     LANDING3.walls(plan,CONTACT3.wall);
     plan.panels=new Map();
     plan.slabs=[];
+    if(plan.hospital){
+      HOSPITAL.bindFurniture(plan);
+      hospitalPanels(plan,CONTACT3);
+      // 活动轿厢只切换当前层的厅门，常驻井壁与踏步不随房间缓存进出。
+      if(plan.lift){
+        const doors=new THREE.Group();
+        doors.name='ci3:lift-shell';
+        group.add(doors);
+      }
+      yield;
+      return lobbyView(group,plan,owned,kit.release,[],()=>{});
+    }
+    if(plan.museum){
+      MUSEUM.bindFurniture(plan);
+      museumPanels(plan,CONTACT3);
+      yield;
+      group.add(yield* buildFurnitureSteps(plan,owned,null));
+      return lobbyView(group,plan,owned,kit.release,[],()=>{},MUSEUM.activate);
+    }
+    if(plan.tvTower||plan.policeStation){
+      const venue=plan.policeStation?POLICE_STATION:TVTOWER;
+      venue.bindFurniture(plan);
+      if(plan.policeStation)policePanels(plan,CONTACT3,venue.garage);
+      else tvTowerPanels(plan,CONTACT3);
+      yield;
+      // 清岬楼梯、井道、层门与楼板常驻。通行与轿厢仍交给公共楼宇系统。
+      if(!plan.policeStation){
+        const core=new Batch();
+        core.preview=true;
+        mountLanding(group,plan,owned,core);
+        buildStairs(plan,group,core,owned);
+        group.add(finishBatch(core,'ci3:tv-core',owned));
+      }
+      yield;
+      group.add(yield* buildFurnitureSteps(plan,owned,null));
+      return lobbyView(group,plan,owned,kit.release,addLights(plan,group,MarinaInterior),()=>{},venue.activate);
+    }
     if(plan.airport){
       yield;
-      mountLanding(group,plan,owned);
       const landing=new Batch();
+      mountLanding(group,plan,owned,landing);
       buildStairs(plan,group,landing,owned);
       buildStairs(plan,group,landing,owned,plan.arrivalFlight);
       group.add(finishBatch(landing,'T1 · 交通核心',owned));
@@ -122,10 +207,7 @@ const CI3=(()=>{
       {Batch,finishBatch,mallFountain,verticalOpenings,makeCanvas:inkCanvas});
     else if(plan.atrium)yield* buildAtrium(plan,group,batch,owned);
     else if(!plan.wanxinli&&!building.jinghu)buildCeiling(plan,batch);
-    if(plan.elevator){
-      mountLanding(group,plan,owned);
-      if(plan.ceiling)buildLiftTransom(plan,batch);
-    }
+    if(plan.elevator)mountLanding(group,plan,owned,batch);
     if(plan.flight)buildStairs(plan,group,batch,owned);
     // 无电梯小楼在顶层留检修标记，避开出入口、家具和楼梯。
     plan.roofAccess=ROOFS3.access(building,plan);
@@ -137,7 +219,7 @@ const CI3=(()=>{
     group.add(furniture);
     yield;
     const updateBay=plan.newBay&&NEWBAY.decorate(group,plan);
-    if(!building.jinghu&&!plan.marina&&!plan.newBay&&!plan.wanxinli){
+    if(!building.jinghu&&!plan.marina&&!plan.newBay&&!plan.wanxinli&&!plan.planningHall){
       const sign=interiorSign(plan,owned);
       if(sign)group.add(sign);
     }
@@ -150,6 +232,6 @@ const CI3=(()=>{
     }
     return lobbyView(group,plan,owned,kit.release,addLights(plan,group,MarinaInterior),animate);
   }
-  return {prepare,buildElevatorRig,build:(building,plan)=>prepare(building,plan)(true),
+  return {prepare,hospitalCore,museumLights,buildElevatorRig,build:(building,plan)=>prepare(building,plan)(true),
     lightLayout:plan=>lightLayout(plan,MarinaInterior)};
 })();

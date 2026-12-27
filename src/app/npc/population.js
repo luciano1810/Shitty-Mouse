@@ -346,12 +346,16 @@ const CityPopulation=(()=>{
       if(!space(x,z,assigned))return;
       const p={x:x0+x-.5,y:y0+z-.5},n=person(kind,p,random);
       occupied.push(p);
-      n.kindName=title;n.name=n.name.slice(0,1)+title;
-      n.dailyRole=role;n.floorRole=[kind,title,text];n.ang=ang;n.carries=false;
+      n.kindName=title;n.dailyRole=role;n.ang=ang;
+      // 有问答职责的岗位显示职称，普通访客保留行人的姓名、随身物和互动。
+      if(text!=null){
+        n.name=n.name.slice(0,1)+title;
+        n.floorRole=[kind,title,text];n.carries=false;
+        Object.assign(n.look,{hasUmb:false,prop:'none',bag:false,takeaway:false});
+      }
       n.post={type:kind==='staff'||kind==='chef'?'vendor':'queue',x:n.x,y:n.y,
         ang,clock:n.seed%67*.11,duration:8,phone:role==='passenger'};
       if(kind==='staff')workClothes(n,'lobby',true);
-      Object.assign(n.look,{hasUmb:false,prop:'none',bag:false,takeaway:false});
       if(kind==='staff')Object.assign(n.look,{shirt:l===2?'#654334':l?'#315968':'#295560',accent:'#eed192'});
       n.look.sig=npcLookKey(n.look);
       if(walk){
@@ -367,14 +371,21 @@ const CityPopulation=(()=>{
       }
       return n;
     }
-    if(plan.musicHall)return jinghuAudience(plan,random,place);
+    if(plan.planningHall)return planningHallPeople(plan,place,seatGuest);
+    if(plan.museum)return museumPeople(plan,place,seatGuest);
+    if(plan.policeStation)return policePeople(plan,place,seatGuest);
+    if(plan.hospital)return hospitalPeople(plan,place,seatGuest);
+    if(plan.tvTower)return tvTowerPeople(plan,place,seatGuest);
+    if(plan.musicHall)return jinghuAudience(plan,random,place,sit);
     if(plan.stadium||plan.jinghuParking){
       if(plan.program==='pitch'){
-        JinghuMatch.enter(plan,random,person);
+        JinghuMatch.enter(plan,person);
         return jinghuAudience.stands(plan);
       }
+      if(plan.stadium&&(plan.level===1||plan.teamRooms))JinghuMatch.backstage(plan,person);
       for(const [x,z,ang,title,text,staff,walk] of plan.posts){
-        const n=place(x-x0,z-y0,ang,staff?'staff':'shopper',title,text,staff?'staff':'shopper',walk,true);
+        const kind=staff?'staff':plan.stadium&&plan.program==='gym'?'jogger':'shopper';
+        const n=place(x-x0,z-y0,ang,kind,title,text,kind,walk,true);
         if(n)n.dutyHours=jinghuAudience.shift(plan,n,staff);
       }
       return;
@@ -511,12 +522,16 @@ const CityPopulation=(()=>{
       return n;
     }
     function seatGuest(n,seat){
-      const table=seat.dining;
+      const table=seat.dining||seat.sip;
       seat.publicSeat=true;
       const home={x:n.x,y:n.y,ang:n.ang};
       Object.assign(n.post,{office:true,seat,home,docked:true,type:'sit',task:'rest'});
       if(table)n.post.clock=(seat.seed??n.seed)%97*.11;
       Object.assign(n.look,{phone:!table,hat:null,hatKind:null});
+      if(seat.sip){
+        n.look.officeCup=true;
+        n.cup=true;
+      }
       n.look.sig=npcLookKey(n.look);
       n.x=seat.x;n.y=seat.y;n.seatMix=1;
     }
@@ -578,7 +593,7 @@ const CityPopulation=(()=>{
     const roof=program==='roof';
     // 先登记本层设备的真实碰撞，再从与入口连通的地面里选位置。
     CITYACT.listIndoor(plan);
-    if(plan.musicHall||plan.stadium&&level===3||plan.wanxinli)return stockConcourse(plan,random,[],[]);
+    if(plan.planningHall||plan.policeStation||plan.tvTower||plan.hospital||plan.museum||plan.musicHall||plan.stadium&&plan.program==='pitch'||plan.wanxinli)return stockConcourse(plan,random,[],[]);
     const entries=[plan.elevator?.approach,plan.stairs?.approach,plan.spawn].filter(Boolean);
     const gap=p=>Math.min(cellDistance(p,rat.x/TILE,rat.y/TILE),
       ...entries.map(e=>cellDistance(p,e.x/TILE,e.y/TILE)));
@@ -614,12 +629,20 @@ const CityPopulation=(()=>{
     const concourse=plan.marina&&level<3;
     if(plan.stadium||plan.jinghuParking){
       stockConcourse(plan,random,places,occupied);
-      const count=plan.stadium?[21,10,30][level]:level===3?0:4;
+      const count=plan.stadium?[0,21,10,30,0][level]:level===3?0:4;
       let visiting=0;
       for(const q of places){
         if(visiting>=count)break;
+        // 队务、裁判和队医区只安排岗位，不拿球员出口或更衣柜前的空格刷散客。
+        if(plan.stadium){
+          const x=q.x+.5,z=q.y+.5,{west,east,north,south,cross,transfer}=JinghuForm.concourse;
+          if(level===1&&Math.abs(x-JinghuForm.squadDoor.x)<2.1&&z>442.34)continue;
+          if(plan.teamRooms&&(x<west+1||Math.abs(x-east)<1||Math.abs(x-transfer)<1||
+            Math.abs(z-cross)<1||Math.abs(z-north)<1||Math.abs(z-south)<1||
+            x>transfer&&z>451.4||JinghuForm.gates.some(g=>g.lobby.some(([a,b])=>Math.hypot(x-a,z-b)<1.2))))continue;
+        }
         if(gap(q)<1.6||occupied.some(o=>cellDistance(o,q.x+.5,q.y+.5)<1.46))continue;
-        const visitor=person(plan.stadium&&level===1?'jogger':random()>.4?'shopper':'walker',q,random);
+        const visitor=person(plan.stadium&&plan.program==='gym'?'jogger':random()>.4?'shopper':'walker',q,random);
         visitor.dutyHours=jinghuAudience.shift(plan,visitor,false,visiting);
         occupied.push(q);visiting++;
       }
@@ -707,6 +730,7 @@ const CityPopulation=(()=>{
       for(const [n,post,role] of posts){n.post=post;n.dailyRole=role;}
       for(const n of duty){DAILY3.assign(n);G.npcs.push(n);}
     }else if(!plan.work&&!plan.airport)DAILY3.register(plan);
+    if(plan.hospital)HospitalAdmissions.register(plan,person);
     if(plan.airport)TIDE_STAFF.inside(plan);
   }
   function reset(){

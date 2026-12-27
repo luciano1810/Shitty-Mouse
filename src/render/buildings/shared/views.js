@@ -27,7 +27,13 @@ function windowDrapes({w,h,lit,pattern,nx,nz,cx,cz,office},draw){
 // 一排真窗与一层内景分开管理。只换可见面的远景贴图，保留窗扇、窗框、墙洞和实例坐标。
 function facadeViews(){
   const homes=new Map(),active=new Map();
+  // 展馆的玻璃本身就是透明材质。四层共用街景室内缓存，无需再挖窗或叠加窗帘。
+  let hall=null,exposed=null;
   function register(b,source){
+    if(b.planningHall){
+      hall=source?{b,source}:null;
+      return;
+    }
     if(source?.windowView)homes.set(b,source);
     else homes.delete(b);
   }
@@ -69,8 +75,12 @@ function facadeViews(){
     active.set(row,{b,group,mask});
   }
   function select(camera){
+    const next=camera&&hall?.source.visible&&hall.source.parent?.visible&&
+      !BuildingDamage.states.get(hall.b.id)?.ruined?hall.b:null;
+    const switched=next!==exposed;
+    exposed=next;
     if(!camera){
-      if(!active.size)return false;
+      if(!active.size)return switched;
       for(const row of active.keys())unmount(row);
       return true;
     }
@@ -105,7 +115,7 @@ function facadeViews(){
       ids.add(id);
       wanted.add(row);
     }
-    let changed=false;
+    let changed=switched;
     for(const row of active.keys())if(!wanted.has(row)){unmount(row);changed=true;}
     for(const {b,shell,row} of choices)if(wanted.has(row)&&!active.has(row)){
       mount(b,shell,row);changed=true;
@@ -113,6 +123,8 @@ function facadeViews(){
     return changed;
   }
   function expose(add){
+    if(exposed)for(const {level,y} of exposed.floors)
+      add(exposed,level,[{cx:exposed.x0+exposed.w/2,cz:exposed.y1+1,nx:0,nz:1,base:y}]);
     for(const [row,{b}] of active)add(b,row.level,row.panes);
   }
   return {select,register,expose};

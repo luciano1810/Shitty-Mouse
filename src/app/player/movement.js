@@ -8,31 +8,47 @@ function moveOnSurface(dt,m){
   if(BusRide.move(dt,m))return 'bus';
   if(TIDE_FERRY.move(rat,dt))return 'ferry';
   if(!rat.deck&&BAYRAIL.move(rat,dt))return 'rail';
-  if(G.inBuilding)return CITYGAME.moveVertical(dt,m)?'indoor':null;
+  if(G.inBuilding)return CITYGAME.moveVertical(dt)?'walk':null;
   if(TideSewer.active()&&TideSewer.move(rat,dt))return 'sewer';
   if(G.floor===0){
-    if(!rat.deck&&SITE3.move(rat,dt))return 'site';
+    if(!rat.deck&&SITE3.move(rat,dt))return 'walk';
     if(CITYDECK.move(rat,dt))return 'deck';
   }
-  return OLDSTAIRS3.move(dt,m)?'stairs':null;
+  return OLDSTAIRS3.move(dt)?'walk':null;
+}
+
+function walkingHeight(){
+  return rat.stairway?.y??WorldManager.playerBase();
 }
 
 function moveRat(dt){
   const m = sprayInput(dt,PlayInput.movement(dt));
+  const view=G.inBuilding?.roofView;
+  if(view&&(rat.jumpBuf||rat.jumpY||rat.dashT||Math.hypot(rat.x-view.x,rat.y-view.y)>.12*TILE))ROOFS3.stopView();
   if(Burrow.rest(m,dt)){stopSpray();recoverMouse(dt,0);return;}
   playerVelocity(m,dt,tryDash);
+  if(G.inBuilding?.building.museum)MUSEUM.steer(dt);
   const stepPX = rat.x, stepPY = rat.y;
   if(!BusRide.active())updateJump(dt);
   if(CONTACT3.ready)CONTACT3.remember(rat,stepPX,stepPY);
+  const airborne=rat.jumpY>0&&!rat.onCar;
+  const base=airborne?walkingHeight():0;
   let surface=moveOnSurface(dt,m);
+  // 腾空时脚底沿抛物线运动，换层或踏面升降只改变离地距离。
+  if(airborne&&surface==='walk'){
+    rat.jumpY=Math.max(0,rat.jumpY+base-walkingHeight());
+    if(!rat.jumpY&&rat.jumpVy<0)rat.jumpVy=0;
+  }
   if(!surface){
     rat.x += rat.vx*dt;
     rat.y += rat.vy*dt;
     resolveTile(rat, 11, stepPX, stepPY);
-    if(!G.floor&&!G.inBuilding&&!rat.deck&&BAYRAIL.fromStreet())surface='rail';
     if((G.inBuilding||G.floor)&&StructuralFalls.player())return;
     if(G.inBuilding&&CITYGAME.jumpOffRoof())return;
   }
+  // 离开屋檐后仍由屋顶系统推进水平位置，落到道床时也要切换支撑和碰撞层。
+  if((!surface||surface==='deck')&&!G.floor&&!G.inBuilding&&(!rat.deck||rat.deck.air)&&
+      !G.fall&&BAYRAIL.fromStreet())surface='rail';
   if (rat.carFling && dt > 0){
     const wantD = Math.hypot(rat.vx, rat.vy) * dt;
     const realD = Math.hypot(rat.x - stepPX, rat.y - stepPY);

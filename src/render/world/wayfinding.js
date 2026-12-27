@@ -2,7 +2,7 @@ function bayWayfinding({unit,root,chunks,mode}){
   // 同一张 2048 图集记录多块静态标牌，几何按 52m 空间块切分并纳入 chunks 视距裁剪，
   // 确保任何车站牌或高架路牌都严格先于其依附的站房/门架结构隐藏，绝不悬空飘在天上。
   let sheet=null;
-  function panel(text,sub,p,dx,dz,w,h,bg,ink='#fff7de',house=null){
+  function panel(text,sub,p,dx,dz,w,h,bg,ink='#fff7de',house=null,frontOnly=false){
     const cw=house?200:512,ch=house?56:168,cols=house?10:4;
     if(!sheet || sheet.count===cols*Math.floor(2048/ch)){
       finishSheet();
@@ -46,7 +46,7 @@ function bayWayfinding({unit,root,chunks,mode}){
     }
     g.restore();
     const len=Math.hypot(dx,dz)||1;dx/=len;dz/=len;
-    for(const side of house?[1]:[-1,1]){
+    for(const side of house||frontOnly?[1]:[-1,1]){
       const start=pos.length/3;
       for(const j of [-1,1])for(const k of [-1,1]){
         pos.push(p.x+side*(dx*.038+dz*w*.5*k),p.y+j*h*.5,p.z+side*(dz*.038-dx*w*.5*k));

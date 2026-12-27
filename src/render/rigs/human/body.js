@@ -297,6 +297,11 @@ function humanBody(look,owner,seed,seedOff){
       strip('#f0ece0',s*.346,.156,.283,.407);
     }
     for(const y of [.283,.407])strip('#f0ece0',0,.844,y-.008,y+.008,.005);
+  }else if(topKind==='scrubs'){
+    pair(shadeHex(shirt,.78),[[.432,.003,.064],[.501,.326,.491],[.552,.522,.708]],.008);
+    strip(lightShirt,-.742,.57,.292,.386,.006);
+    strip(shadeHex(shirt,.84),-.742,.59,.374,.389,.009);
+    band(.027,.027,shadeHex(shirt,.89),.006);
   }else if(topKind==='shirt'){
     pair(lightShirt,[[.457,.432,.486],[.517,.067,.792],[.559,.31,.559]],.009);
     strip(shadeHex(shirt,.90),0,.192,.03,.495,.006);
@@ -313,7 +318,7 @@ function humanBody(look,owner,seed,seedOff){
   }else if(pattern==='dots'){
     for(let i=0;i<7;i++)button(patCol,(rand(lseed+i*41)-.5)*3.52,.07+rand(lseed+i*59+9)*.36,.012,.003,'cloth');
   }
-  if(!['coat','hoodie','jacket','raincoat','sweater','jersey'].includes(topKind)){
+  if(!['coat','hoodie','jacket','raincoat','sweater','jersey','scrubs'].includes(topKind)){
     band(.028,.034,shadeHex(pants,.72),.008);
     addPart(torso,FORM3.bevel(.042,.026,.011,.004),'#8a7a58',0,.028,stitch(.028,0,.011).z);
     torso.at(-1).finish=finishes.metal;
@@ -609,11 +614,16 @@ function humanBody(look,owner,seed,seedOff){
   }
 
   /* 耳机：头梁 + 两只耳罩（夜跑者） */
-  if (prop === 'headphones'){
+  if (prop === 'headphones'||prop === 'headset'){
     addPart(head, torusG(0.128, 0.012, 4, 12), '#2a2b32', 0, 0.115, -0.004, 0, 0, 0, 0.98, 0.75, 1);
     for (const s of [-1, 1]){
       addPart(head, cylG(0.040, 0.040, 0.028, 10), '#33343c', s * 0.118, 0.108, -0.006, 0, 0, Math.PI / 2);
       addPart(head, cylG(0.028, 0.028, 0.032, 10), '#181a1e', s * 0.128, 0.108, -0.006, 0, 0, Math.PI / 2);
+    }
+    if(prop==='headset'){
+      const arm=[[-.137,.097,-.006],[-.132,.057,.068],[-.082,.045,.118],[-.043,.049,.125]];
+      addPart(head,FORM3.tube(arm.map(v=>new V3(...v)),arm.map(()=>.004),6),'#242d3d');
+      addPart(head,sphG(1,9,6),'#182c40',-.038,.049,.125,0,0,0,.018,.01,.011);
     }
   }
   for(const part of head)part.finish??=finishes.matte;
@@ -664,6 +674,7 @@ function humanBody(look,owner,seed,seedOff){
 
   /* ---- 手肘位于肩下 26.6 厘米。袖口、手掌和道具跟着前臂，仍然共用一张蒙皮。 ---- */
   const arms = [];
+  const handColor=look.gloves||skin;
   const shortSleeve = topKind === 'tee' || topKind === 'jersey' || topKind === 'floral';
   for (const s of [-1, 1]){
     const pivot = new THREE.Group();
@@ -691,7 +702,10 @@ function humanBody(look,owner,seed,seedOff){
         0,-.235,.055,-.13,0,0);
     }
     addPart(forearm,loft('y',[[-.312,.031,.017,0,-.071],[-.287,.039,.024,0,-.068],
-      [-.262,.035,.026,0,-.065],[-.232,.030,.030,0,-.054]],10,.8),skin);
+      [-.262,.035,.026,0,-.065],[-.232,.030,.030,0,-.054]],10,.8),handColor);
+    if(look.gloves)addPart(forearm,loft('y',[[-.254,.034,.036,0,-.058],
+      [-.215,.038,.041,0,-.054],[-.186,.039,.042,0,-.049],
+      [-.182,.04,.044,0,-.048]],12),handColor);
     if(s<0)fingerSet(forearm,-.30,.07,s);
     bodyParts.push({ joint: pivot, parts });
     bodyParts.push({ joint: elbow, parts: forearm });
@@ -710,9 +724,9 @@ function humanBody(look,owner,seed,seedOff){
       const x=i*.0162,len=.049-.007*Math.abs(i);
       addPart(parts,FORM3.tube([new V3(x,y,z),new V3(x,y-len*.58,z+.004),
         new V3(x*1.04,y-len,z+.013),new V3(x,y-len-.004,z+.016)],
-        [.009,.008,.007,.003],6),skin);
+        [.009,.008,.007,.003],6),handColor);
     }
-    addPart(parts,sphG(1,8,5),shadeHex(skin,.97),-side*.031,y+.003,z+.022,-.72,0,side*.18,.011,.025,.013);
+    addPart(parts,sphG(1,8,5),shadeHex(handColor,.97),-side*.031,y+.003,z+.022,-.72,0,side*.18,.011,.025,.013);
   }
   const handParts=[];
   fingerSet(handParts,0,0,1);

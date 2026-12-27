@@ -37,7 +37,8 @@ function busFittings(S,model){
   function display(slot,b){
     const line=b.run.line;
     const next=b.call?b.call.next:b.next;
-    const name=line.closed?'本局停运':!b.inService?'暂停服务':'下一站  '+busNextName(next);
+    const name=line.closed?'本局停运':!b.inService?'暂停服务':b.request?'临时停车，请扶稳':
+      !b.call&&busDwelling(b)?'临时停车，注意下车':'下一站  '+busNextName(next);
     if(slot.text===line.id+name)return;
     slot.text=line.id+name;
     const g=slot.g;
@@ -50,17 +51,19 @@ function busFittings(S,model){
     slot.map.needsUpdate=true;
   }
   const matrix=new THREE.Matrix4();
-  function fold(slot,angle){
-    if(angle===slot.angle)return;
-    slot.angle=angle;
-    const a=angle*1.47,w=BusCabin.doorWidth*.25;
+  function fold(slot,b){
+    const mask=Number(AssetDamage.broken(b.doors[0]))+2*Number(AssetDamage.broken(b.doors[1]));
+    if(b.door===slot.angle&&mask===slot.mask)return;
+    slot.angle=b.door;slot.mask=mask;
+    const a=b.door*BusCabin.foldAngle,w=BusCabin.doorWidth*.25;
     let i=0;
-    for(const z of [BusCabin.rear,BusCabin.front])for(const side of [-1,1])for(let j=0;j<2;j++){
-      const x=-.543-w*.5*Math.sin(a),v=z+side*(2*w-w*(j+.5)*Math.cos(a));
+    for(const o of b.doors)if(!AssetDamage.broken(o))for(const side of [-1,1])for(let j=0;j<2;j++){
+      const x=BusCabin.doorX-w*.5*Math.sin(a),v=o.z+side*(2*w-w*(j+.5)*Math.cos(a));
       matrix.makeRotationY(a*side*(1-2*j));
       slot.leaves.setMatrixAt(i,matrix.setPosition(x,0,v));
       slot.windows.setMatrixAt(i++,matrix.setPosition(x,.916,v));
     }
+    slot.leaves.count=slot.windows.count=i;
     slot.leaves.instanceMatrix.needsUpdate=slot.windows.instanceMatrix.needsUpdate=true;
   }
   function add(car,x,y,z,yaw,slope,roll,sy){
@@ -69,7 +72,7 @@ function busFittings(S,model){
     root.visible=true;
     root.position.set(x,y,z);root.rotation.set(-slope,yaw,roll,'YXZ');
     root.scale.set(car.scale,sy,car.scale);
-    fold(slot,car.bus.door);display(slot,car.bus);
+    fold(slot,car.bus);display(slot,car.bus);
   }
   function finish(){
     for(let i=used;i<slots.length;i++)slots[i].group.visible=false;

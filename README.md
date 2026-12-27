@@ -12,7 +12,7 @@
 
 想看海，可以从老城出发，乘 R 海湾线到帆影码头站。若沿途有线路停运，先在地图或站内导乘机确认可用路线。坐共用电梯到一楼，沿绿色地线穿过商场，从南门走向栈桥。近岸的浪会放缓，船开动后可以看到船侧分开的浪和双体船尾的泡沫。
 
-[游玩指南](docs/PLAY.md) · [海湾中央站与新湾城](docs/central-tod.md) · [西关站与湾心里](docs/wanxinli/README.md) · [连锁破坏](docs/DESTRUCTION.md) · [喜剧与食谱](docs/COMEDY.md) · [角色和地铁](docs/ANTICS.md) · [恶作剧](docs/PRANKS.md) · [隐藏成就](docs/SATIRE.md) · [功能记录](docs/REQUIREMENTS.md)
+[游玩指南](docs/PLAY.md) · [海湾中央站与新湾城](docs/central-tod.md) · [西关站与湾心里](docs/wanxinli/README.md) · [中央电视塔](docs/tvtower/README.md) · [连锁破坏](docs/DESTRUCTION.md) · [喜剧与食谱](docs/COMEDY.md) · [角色和地铁](docs/ANTICS.md) · [恶作剧](docs/PRANKS.md) · [隐藏成就](docs/SATIRE.md) · [功能记录](docs/REQUIREMENTS.md)
 
 ## 工程结构
 
@@ -54,6 +54,7 @@ python3 tools/checks/check_gameplay.py --newbay
 python3 tools/checks/check_gameplay.py --story --capture verification/story
 python3 tools/checks/check_gameplay.py --assets --capture verification/models
 python3 tools/checks/check_wanxinli.py --capture verification/wanxinli
+python3 tools/checks/check_tvtower.py --capture verification/tvtower
 python3 tools/checks/profile_city.py --capture verification/city-sample
 ```
 

@@ -6,9 +6,6 @@ const SITE3=(()=>{
   const state={vehicles,assets,columns,frameParts,grade,time:0,slew:0,collapsed:false};
   let view;
   const {clear,move,elevated}=worksiteMovement(layout,state,CONTACT3.move);
-  function stairView(x,z){
-    return state.collapsed||rat.siteFall?null:layout.stairView(x,z);
-  }
   function build(parent){
     view=worksiteModel(parent,layout,state,CONTACT3);
     view.pose(0,machines.pulse);
@@ -161,7 +158,7 @@ const SITE3=(()=>{
     view.reset();
     view.pose(0,machines.pulse);
   }
-  return {build,advance,visible:eye=>view.visible(eye),move,ground,elevated,pavingPeak,stairView,clear,
+  return {build,advance,visible:eye=>view.visible(eye),move,ground,elevated,pavingPeak,clear,
     nearby,operate,smashColumn,broken,reset,sweep:()=>collapseFrame(true,true),
     state:()=>({...state,root:view?.root})};
 })();

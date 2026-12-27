@@ -26,7 +26,7 @@ function railwayStructure(city,kit,cityPart,drain,trackage,stations){
   }
   function railbed(rail){
     const at=rail.at, L=rail.drawEnd,profile=RailSection.profile;
-    const {half,retainingHeight}=city.railSection;
+    const {half,bedWidth,bedDepth,fenceHeight,retainingHeight}=city.railSection;
     const groundStops=rail.stations.filter(st=>st.atGrade);
     const v=(s,o,h)=>{const p=at(s,o);p.y+=h;return p;};
     const flare=s=>RailSection.spread(rail,s);
@@ -65,7 +65,7 @@ function railwayStructure(city,kit,cityPart,drain,trackage,stations){
           if(hi>lo)segment(v(lo,off,y),v(hi,off,y),width,height,tint);
         }
       };
-      const base=strip(0,-.48,city.railSection.bedWidth,.64,'#77848a');
+      const base=strip(0,.64/2-bedDepth,bedWidth,.64,'#77848a');
       const deck=strip(0,-.17,5.48,.13,'#524f49');
       if(grade){railContact(base);railContact(deck);}
       if(aerial||aerialStation){
@@ -118,7 +118,7 @@ function railwayStructure(city,kit,cityPart,drain,trackage,stations){
           // 挡墙下沿也接到站台板，体型最小的金丝熊不会从两者的接缝钻进轨道。
           if(grade)railContact(segment(track(lo-.018,k*2.84,-.01),track(hi+.018,k*2.84,-.01),.17,.37,'#99a2a2'));
           const fence=segment(track(lo-.018,k*2.94,.62),track(hi+.018,k*2.94,.62),.14,1.3,'#657d81');
-          segment(track(lo-.018,k*2.94,1.31),track(hi+.018,k*2.94,1.31),.14,.075,'#d6d7c3');
+          segment(track(lo-.018,k*2.94,fenceHeight),track(hi+.018,k*2.94,fenceHeight),.14,.075,'#d6d7c3');
           railContact(fence);
           const A=track(lo,k*2.82,-.28),B=track(hi,k*2.82,-.28);
           if(Math.max(A.y,B.y)>.1){
@@ -167,7 +167,10 @@ function railwayStructure(city,kit,cityPart,drain,trackage,stations){
             wall(k*w,2.05,.31,6.16,'#c3b7a3');
             // 站台层保持封闭，站厅层的墙退到梯井一侧，过梁不横穿梯段。
             if(!opening)wall(k*(roof-.16),(5.11+h)/2,.31,h-5.11,'#c3b7a3');
-            else if(!inset)wall(k*w,(8.355+h)/2,.31,h-8.355,'#798995');
+            else if(!inset){
+              const soffit=exits?8.64:8.355;
+              wall(k*w,(soffit+h)/2,.31,h-soffit,'#798995');
+            }
           }else wall(k*w,h*.5-.42,.31,h+.97,wide?'#c3b7a3':'#817f7d');
           if(!opening)wall(k*(w-.19),1.44,.078,.22,rail.color,true);
           if(wide){

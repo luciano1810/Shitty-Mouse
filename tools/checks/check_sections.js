@@ -401,7 +401,10 @@
       assert.ok(!CITYGAME.elevatorRig()&&!built.group.getObjectByName('ci3:lift-shell')&&
         !CITYACT.indoorRecs().some(r=>r.type==='elevatorButton')&&!CITYGAME.useLift(),home.name);
       Object.assign(rat,{x:(s.x-dir*s.mid)*TILE,y:(s.front+.022)*TILE,ang:-Math.PI/2,vx:0,vy:-2*TILE});
-      const walk=(x,y)=>CITYGAME.moveVertical(.02,{x,y});
+      const walk=(x,y)=>{
+        rat.vx=x*2*TILE;rat.vy=y*2*TILE;
+        return CITYGAME.moveVertical(.02);
+      };
       walk(0,-1);
       assert.ok(CITYGAME.onStairs(),'楼梯入口 '+home.name);
       for(let i=0;i<200&&rat.y/TILE>s.turn-.32;i++)walk(0,-1);

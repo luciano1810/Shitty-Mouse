@@ -2,9 +2,9 @@
 const DamagedRooms=(()=>{
   function erase(plan,o){
     const grid=plan.grid;
-    for(let z=o.y;z<o.y+(o.h||1);z++)for(let x=o.x;x<o.x+(o.w||1);x++){
+    function free(x,z){
       const row=grid[z-plan.y0],i=x-plan.x0;
-      if(row?.[i]!=='X')continue;
+      if(row?.[i]!=='X')return;
       const floor=o.floorCh||'x';
       row[i]=floor;
       if(plan===CITYGAME.current()?.plan){
@@ -12,13 +12,17 @@ const DamagedRooms=(()=>{
         MAP[0].free.push({x,y:z});
       }
     }
+    // 弯曲或斜放的家具可共占一格。最后一个实体离开才把该格还给寻路。
+    if(o.occupiedCells){
+      for(const {x,z,slots} of o.occupiedCells)if(slots.every(i=>plan.slots[i].broken))free(x,z);
+    }else for(let z=o.y;z<o.y+(o.h||1);z++)for(let x=o.x;x<o.x+(o.w||1);x++)free(x,z);
   }
   function apply(plan){
     const floor=BuildingDamage.floor(plan.buildingId,plan.level);
     if(!floor?.removed)return;
     plan.loss=floor;
     for(const o of plan.objs){
-      if(o.broken||o.core||!floor.lost(o.x+(o.w||1)*.5,o.y+(o.h||1)*.5))continue;
+      if(o.broken||o.core||!floor.lost(o.centerX??o.x+(o.w||1)*.5,o.centerZ??o.y+(o.h||1)*.5))continue;
       if(plan.panels){
         CITYPARTS.remove(o,true);
         ItemStore.detach(o);

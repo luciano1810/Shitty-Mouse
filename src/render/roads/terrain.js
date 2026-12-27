@@ -3,12 +3,18 @@ function roadTerrain(city,plan,indexTops,palette,materials,batches){
   const {mats}=materials;
   const {Bucket, baseGroup}=batches;
   const {NEW_X, NEW_Y}=RoadDesign;
+  // 商场地下层的电梯和楼梯穿过地表。海面已有整个地下室的开口。
+  const cuts=[...(city.stationCuts||[])];
+  if(city.site)for(const [l,t,r,b] of newBayCore){
+    const island=city.landforms.indexOf(city.landAt((l+r)/2,(t+b)/2));
+    cuts.push({island,points:[[l,t],[r,t],[r,b],[l,b]]});
+  }
   function buildBase(){
     baseGroup.name = 'cityroads:base';
     const points=path=>path.map(p=>new THREE.Vector2(p[0],-p[1]));
     function land(path,lagoon,cut,island){
       const shape=new THREE.Shape(points(path));
-      for(const hole of city.stationCuts || [])if(hole.island===island)
+      for(const hole of cuts)if(hole.island===island)
         shape.holes.push(new THREE.Path(points(hole.points)));
       if(lagoon)shape.holes.push(new THREE.Path(points(lagoon.points)));
       if(cut){
@@ -27,22 +33,23 @@ function roadTerrain(city,plan,indexTops,palette,materials,batches){
       land(p,city.lagoons[i],i===0?city.railCut:null,i);
     });
     if(city.site){
-      // Keep the plaza at its pedestrian height, with the same concrete and
-      // world-space texture coordinates as the neighbouring city ground.
-      const plaza=new Bucket();
-      function patch(l,t,r,b,y){
-        const quad=[[l,y,t],[l,y,b],[r,y,b],[r,y,t]];
-        plaza.quad(...quad,[0,1,0],quad.flatMap(([x,,z])=>[x/12,-z/12]),[1,1,1]);
-      }
-      for(const [l,t,r,b] of newBayRoads.pavingAreas)patch(l,t,r,b,newBayRoads.plazaY);
+      // A single tiled surface reaches the curved wings without overlapping
+      // the interior floor or bridging the station and basement openings.
+      const plaza=new Bucket(),up=[0,1,0],tint=[1,.94,.83];
+      const rim=points(newBayRoads.pavingRim);
+      const inner=points(newBayShell.points.map(([x,z])=>newBayFrame.point(x,z)));
+      const faces=THREE.ShapeUtils.triangulateShape(rim,[inner]);
+      const paving=rim.concat(inner).map(p=>[p.x,newBayRoads.plazaY,-p.y,p.x/6,p.y/6]);
+      for(const [a,b,c] of faces)plaza.tri(paving[a],paving[b],paving[c],up,tint);
       // The recessed sills sit just below the inner gallery floor.
       for(const {w,cx,cz,nz} of newBayArcades){
         const half=(w-3.26)/2,z=cz-nz*1.43;
-        patch(cx-half,z-1.43,cx+half,z+1.43,.035);
+        const quad=[[cx-half,.035,z-1.43],[cx-half,.035,z+1.43],[cx+half,.035,z+1.43],[cx+half,.035,z-1.43]];
+        plaza.quad(...quad,up,quad.flatMap(([x,,v])=>[x/6,-v/6]),tint);
       }
       const geometry=plaza.geometry();
       indexTops(geometry,'plaza',0,geometry.index.count,null);
-      const mesh=new THREE.Mesh(geometry,mats.base);
+      const mesh=new THREE.Mesh(geometry,mats.walk);
       mesh.receiveShadow=true;
       baseGroup.add(mesh);
     }
@@ -89,21 +96,23 @@ function roadTerrain(city,plan,indexTops,palette,materials,batches){
       const {x0,x1,z0,z1}=city.railCut;
       g.clearRect(x0,z0,x1-x0,z1-z0);
     }
-    g.save();g.globalCompositeOperation='destination-out';g.fillStyle='#000';
-    for(const hole of city.stationCuts||[]){
-      g.beginPath();for(const [x,z] of hole.points)g.lineTo(x,z);g.closePath();g.fill();
-    }
-    g.restore();
+    // 和实体地面使用同一圈洞口。低分辨率贴图即使抹掉像素，缩小时也会把
+    // 周围草地的半透明颜色重新采到梯井上，尤其是斜看第一跑时。
+    const shape=new THREE.Shape([[0,0],[cw,0],[cw,chh],[0,chh]].map(([x,z])=>new THREE.Vector2(x,-z)));
+    for(const hole of cuts)
+      shape.holes.push(new THREE.Path(hole.points.map(([x,z])=>new THREE.Vector2(x,-z))));
+    const geo=new THREE.ShapeGeometry(shape);
+    const {position,uv}=geo.attributes;
+    for(let i=0;i<position.count;i++)uv.setXY(i,position.getX(i)/cw,1+position.getY(i)/chh);
     const t = new THREE.CanvasTexture(c);
     t.encoding = THREE.sRGBEncoding;
     t.minFilter = THREE.LinearMipmapLinearFilter;
     t.anisotropy = 4;
     mats.coarse.map = t;
     mats.coarse.needsUpdate = true;
-    const geo = new THREE.PlaneGeometry(plan.COLS, plan.ROWS);
     const coarseMesh = new THREE.Mesh(geo, mats.coarse);
     coarseMesh.rotation.x = -Math.PI / 2;
-    coarseMesh.position.set(plan.COLS / 2, Y_COARSE, plan.ROWS / 2);
+    coarseMesh.position.y = Y_COARSE;
     coarseMesh.renderOrder = -1;
     coarseMesh.name = 'cityroads:coarse';
     return coarseMesh;

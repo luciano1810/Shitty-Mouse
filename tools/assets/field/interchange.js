@@ -3,6 +3,7 @@
 // views gapsteel-impact=112 gapsteel-aisle gapsteel-platform gapsteel-pile gapsteel-beam gapsteel-side gapsteel-end
 // views skydeck-standing skydeck-path skydeck-strike=124 skydeck-crack skydeck-upper skydeck-return
 // views interchange-entry interchange-lift interchange-first interchange-second interchange-arc interchange-hall interchange-gates interchange-stairs interchange-platform interchange-approach interchange-arrival interchange-board interchange-going interchange-after
+// views interchange-sightline=18
 {
   const hub=()=>CITY3D.stationIndex.hubs.get('tide');
   const state=()=>Tide.railState();
@@ -150,6 +151,15 @@
     report=()=>note('skydeck',BAYRAIL.stationStatus(st.id));
   };
   routes.interchange=angle=>{
+    if(angle==='sightline'){
+      for(const step of ['entry','lift','first','second','arc','hall'])routes.interchange(step);
+      const s=state(),row=s.st.gates.find(g=>g.side===s.st.side)||s.st.gates[0];
+      const centre=(row.entry+row.exit)/2;
+      moveTo(s.u,row.entry);moveTo(row.u-1.22,row.entry);
+      look(local(row.u-3.32,centre-.26,1.31),local(row.u,centre,1.74),58);
+      report=()=>note('concourse',{station:s.st.id,row});
+      return;
+    }
     const st=hub(),a=CITY3D.entryPoint(st,2.98,0);
     if(angle==='entry'){
       CITYGAME.goto(a.x-.5,a.z-.5);

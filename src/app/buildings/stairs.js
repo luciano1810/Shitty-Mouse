@@ -12,11 +12,14 @@ function cityStairs(space,passage,look,transfer){
   function climbFloor(to){
     if(!space.current || space.ride || space.climb || !G.inBuilding || !space.current.building.floors[to])return false;
     const s=flightAt(space.current.plan,rat.x/TILE,rat.y/TILE),from=space.current.level;
-    if(s?.arrivals && !from)return false;
-    if(!s || rat.vy>=0 || rat.y/TILE>s.front || rat.y/TILE<s.front-.061 ||
-       to-from!==LANDING3.laneAt(s,rat.x/TILE,HERO3.active.body) || to===from)return false;
+    if(s?.arrivals && !s.axis && !from)return false;
+    const pos=LANDING3.local(s,rat.x/TILE,rat.y/TILE);
+    if(!s || (s.axis?-s.axis*rat.vx:s.mirror?-rat.vy:rat.vy)>=0 || pos.z>s.front || pos.z<s.front-.061 ||
+       to-from!==LANDING3.laneAt(s,pos.x,HERO3.active.body) || to===from)return false;
     const current=space.current.plan,flight=LANDING3.segment(current,s,to-from);
     if(!flight)return false;
+    if(space.current.plan.museum&&WorldManager.concourse()?.peer===MuseumPlan.id)
+      WorldManager.releaseConcourse();
     const room=CityRooms.acquire(space.current.building,to),{plan}=room;
     const shaft=s.arrivals?'arrivalStairs':'stairs';
     if(!LANDING3.segment(plan,s.arrivals?plan.arrivalFlight:plan.flight,from-to)||
@@ -26,14 +29,16 @@ function cityStairs(space,passage,look,transfer){
       return false;
     }
     const cats=boarding(2.7);
-    space.climb={...room,from,to,s:flight,cats,k:0};
+    space.climb={...room,from,to,s:flight,cats,k:0,index:to>from?0:(flight.landings||1)-1};
     for(const c of cats)c.entry.travel=0;
     const group=prepareFloor(space.climb).group;
     const b=space.current.building;
+    if(plan.lift)space.elevatorRig?.previewLanding(group);
+    if(current.lift?.fixedLanding||current.hospital)WorldManager.refreshConcourse();
     space.climb.residents=G.pursuit?WorldManager.previewCats(b,to,plan,()=>
       CITYCATS.preview(b,to,plan,space.climb.grid)):[];
     // 楼梯门楣的导视在出发层和到达层可能恰好贴住镜头，离开梯段后再显示。
-    for(const layer of [group,space.current.built?.group]){
+    if(!current.hospital&&!current.tvTower&&!current.policeStation&&!current.museum)for(const layer of [group,space.current.built?.group]){
       if(layer?.userData.stairLabel)layer.userData.stairLabel.visible=false;
     }
     // 共享梯段只保留一份，两层共用出发层灯光，防止爬梯中重新编译着色器。
@@ -41,10 +46,18 @@ function cityStairs(space,passage,look,transfer){
     const previewName=to>from?'ci3:landing-preview':'ci3:lower-preview';
     space.climb.preview=space.current.built?.group?.getObjectByName(previewName);
     if(space.climb.preview)space.climb.preview.visible=false;
-    for(const l of group.userData.lights||[])l.visible=false;
+    // 电视塔各层都有实际门厅。转过平台时，目标层的灯和指示牌已经在原位。
+    if(!current.hospital&&!current.tvTower&&!current.policeStation&&!current.planningHall)for(const l of group.userData.lights||[])l.visible=false;
     const curGal=space.current.built?.group?.userData?.gallery;
     const dstGal=group.userData.gallery;
     space.climb.proxies=[];
+    // 挑空厅平时有一层远景。两层都已挂载时，各自只显示本层，折返和到达均恢复。
+    if(current.musicHall&&from&&to){
+      for(const floor of [space.current.built.group,group]){
+        const far=floor.userData.musicPeer;
+        if(far?.visible){far.visible=false;space.climb.proxies.push(far);}
+      }
+    }
     if(curGal){
       if(dstGal)dstGal.group.visible=false;
       for(const layer of [curGal.levels?.[to],curGal.slabs?.[to+1]]){
@@ -54,122 +67,136 @@ function cityStairs(space,passage,look,transfer){
         }
       }
     }
-    if(!from && to>0){
+    if(from===(b.streetLevel||0)){
       CBAY.setIndoor(b.id);
       CB3.setIndoor(b.id);
     }
     G.inBuilding.riding=true;
-    rat.dashT=0;
     return true;
   }
   function leaveStairs(arrived){
     const t=space.climb;
+    space.elevatorRig?.previewLanding(null);
     restoreStairs();
     if(!t.gallery)overlapFlight(t.built.group,t.from,t.to,true);
     const model=t.built.group.userData;
     if(model.stairLabel)model.stairLabel.visible=true;
     if(arrived){
+      // 目标层按绝对标高建立物品和角色。此时不能把走过的高度再加到新楼面一次。
+      space.climbLift=0;space.climb=null;
       activate(t,{walk:true});
       AU.emit('floor',{from:t.from,to:t.to});
     }else{
-      if(!t.from && t.to>0){CBAY.setIndoor(null);CB3.setIndoor(null);}
+      if(t.from===(t.building.streetLevel||0)){CBAY.setIndoor(null);CB3.setIndoor(null);}
+      if(WorldManager.concourse()?.plan===t.plan)WorldManager.releaseConcourse();
       CityRooms.put(t);
     }
     space.climb=null;space.climbLift=0;
     G.inBuilding.riding=false;
     disembark(t);
   }
-  // 中庭的两段直梯共用八米水平行程。
-  function galleryFlight(dt,input){
-    const x=rat.x/TILE,z=rat.y/TILE,l=space.current.level;
-    const {toe,top,offset,rail}=newBayGallery,center=newBayTree.x;
-    const axis=center+Math.sign(x-center)*offset;
-    const limit=rail-.055-HERO3.active.body.waist;
-    if(!space.climb){
-      if(l<2||l>4||Math.abs(x-axis)>limit||rat.jumpY>.04)return false;
-      const up=z>=toe-.38&&z<=toe+.49&&input.y>0&&l<4;
-      const down=z<=top+.38&&z>=top-.49&&input.y<0&&l>2;
+  // 直跑楼梯只约束横向净宽，脚下标高按沿梯段的实际位置取样。
+  function enterGallery(x,z,dx,dz){
+    const {level:l,plan,building}=space.current;
+    const inset=.055+HERO3.active.body.waist;
+    let g,to,base;
+    if(plan.newBay){
+      const {toe,top,offset,rail,steps}=newBayGallery,center=newBayTree.x;
+      const axis=center+Math.sign(x-center)*offset;
+      if(l<2||l>4||Math.abs(x-axis)>rail-inset)return false;
+      const up=z>=toe-Math.max(.38,dz)&&z<=toe+.49&&dz>0&&l<4;
+      const down=z<=top+Math.max(.38,-dz)&&z>=top-.49&&dz<0&&l>2;
       if(!up&&!down)return false;
-      const to=l+(up?1:-1),room=CityRooms.acquire(space.current.building,to);
-      if(!StructuralFalls.galleryOpen(space.current.building.id,l,to,axis)){
-        CityRooms.put(room);
-        return false;
+      to=l+(up?1:-1);
+      if(!StructuralFalls.galleryOpen(building.id,l,to,axis))return false;
+      g=LANDING3.straight([axis,toe],[axis,top],rail,steps);
+      base=floorAt(Math.min(l,to))+(Math.min(l,to)===2?.038:0);
+    }else{
+      for(const f of plan.galleryFlights){
+        const up=l===f.lower,d=up?1:-1;
+        const gap=up?-f.along(x,z):f.along(x,z)-f.run;
+        const forward=d*(dx*f.dx+dz*f.dz);
+        if(gap>Math.max(.22,forward)||gap<-.32||Math.abs(f.cross(x,z))>f.rail-inset)continue;
+        if(forward<=Math.abs(dx*f.dz-dz*f.dx)*.4||!BuildingDamage.flightOpen(building.id,f))continue;
+        g=f;to=up?(g.upper??l+1):g.lower;base=floorAt(g.lower)+.012;
+        break;
       }
-      const lower=Math.min(l,to),base=floorAt(lower)+(lower===2?.038:0);
-      space.climb={...room,gallery:true,residents:[],proxies:[],s:null,from:l,to,axis,
-        cats:[],k:0,base,rise:floorAt(lower+1)-base};
-      // 透过梯口能同时看到另一层的落脚点。
-      const destination=prepareFloor(space.climb).group;
-      for(const light of destination.userData.lights||[])light.visible=false;
-      rat.dashT=0;
-      G.inBuilding.riding=true;
+      if(!g)return false;
     }
-    if(!space.climb.gallery)return false;
-    const speed=(input.run?3.3:2.35)*dt/Math.max(1,Math.hypot(input.x,input.y));
-    const next=z+input.y*speed;
-    rat.x=clamp(x+input.x*speed,space.climb.axis-limit,space.climb.axis+limit)*TILE;
-    rat.y=next*TILE;
-    rat.vx=(rat.x-x*TILE)/dt;rat.vy=(next-z)*TILE/dt;
-    const t=clamp((next-toe)/(top-toe),0,1);
-    space.climb.k=space.climb.to>space.climb.from?t:1-t;
-    space.climbLift=space.climb.base+space.climb.rise*t-floorAt(space.climb.from);
-    if(next>=top&&input.y>0||next<=toe&&input.y<0)leaveStairs(space.climb.k>.5);
+    const room=CityRooms.acquire(building,to);
+    space.climb={...room,gallery:g,residents:[],proxies:[],s:null,from:l,to,
+      cats:[],k:0,base,rise:floorAt(Math.max(l,to))+(g.cut?.012:0)-base};
+    const destination=prepareFloor(space.climb).group;
+    if(room.plan.lift)space.elevatorRig?.previewLanding(destination);
+    if(plan.lift?.fixedLanding)WorldManager.refreshConcourse();
+    for(const light of destination.userData.lights||[])light.visible=false;
+    G.inBuilding.riding=true;
     return true;
+  }
+  function stepGallery(dx,dz){
+    const {gallery:g,from,to,base,rise}=space.climb;
+    const edge=g.rail-.055-HERO3.active.body.waist;
+    const x=rat.x/TILE+dx,z=rat.y/TILE+dz;
+    const next=g.along(x,z),forward=dx*g.dx+dz*g.dz;
+    const [u,v]=g.point(next,clamp(g.cross(x,z),-edge,edge));
+    rat.x=u*TILE;rat.y=v*TILE;
+    const t=clamp(next/g.run,0,1);
+    space.climb.k=to>from?t:1-t;
+    space.climbLift=base+rise*t-floorAt(from);
+    if(next>=g.run&&forward>0||next<=0&&forward<0)leaveStairs(space.climb.k>.5);
   }
   function stepStairs(dx,dz){
     const {s,from,to}=space.climb;
-    const p=LANDING3.walk(s,rat.x/TILE,rat.y/TILE,dx,dz,HERO3.active.body);
-    rat.x=p.x*TILE;rat.y=p.z*TILE;
-    const h=LANDING3.height(s,p.x,p.z);
+    const a=LANDING3.local(s,rat.x/TILE,rat.y/TILE);
+    const v=s.axis?-s.axis*dx:s.mirror?-dz:dz;
+    const p=LANDING3.walk(s,a.x,a.z,s.axis?dz:dx,v,HERO3.active.body,space.climb.index);
+    const end=LANDING3.world(s,p.x,p.z);
+    rat.x=end.x*TILE;rat.y=end.z*TILE;
+    space.climb.index=p.index;
+    const h=LANDING3.height(s,p.x,p.z,p.index);
     space.climb.k=to>from?h:1-h;
     space.climbLift=(floorAt(to)-floorAt(from))*space.climb.k;
-    if(p.z>=s.front && dz>0)leaveStairs(space.climb.k>.5);
+    if(p.z>=s.front && v>0)leaveStairs(space.climb.k>.5);
   }
-  // 入口前的最后一步仍检查房间的墙、门和人物。将高速冲刺分段，不能从
-  // 一侧穿过中间扶手，或一步冲过狭小楼梯口。松开方向就留在当前踏步。
-  function moveVertical(dt,input){
-    if(!space.current)return false;
-    if(space.ride || CITYUI.isPickerOpen()){
-      rat.vx=rat.vy=rat.dashT=0;
-      return true;
-    }
-    if(space.current.plan.newBay&&dt>0&&galleryFlight(dt,input))return true;
-    const s=flightAt(space.current.plan,rat.x/TILE,rat.y/TILE);
-    if(!s)return false;
-    if(space.climb){
-      rat.dashT=0;
-      const v=Math.hypot(input.x,input.y);
-      const grade=rat.y/TILE>s.turn?Math.abs(floorAt(space.climb.to)-floorAt(space.climb.from))*.5/s.run:0;
-      const speed=(input.run?3.35:2.17)*CFG.stairSpeedScale/Math.max(1,v);
-      const dx=input.x*speed,dz=input.y*speed/Math.hypot(1,grade);
-      rat.vx=dx*TILE;rat.vy=dz*TILE;
-      if(!v)return true;
-      const parts=Math.max(1,Math.ceil(Math.hypot(dx,dz)*dt/.043));
-      for(let i=0;i<parts && space.climb;i++)stepStairs(dx*dt/parts,dz*dt/parts);
-      return true;
-    }
+  function moveVertical(dt){
+    if(!space.current||space.ride)return false;
+    const {plan}=space.current;
     const x=rat.x/TILE,z=rat.y/TILE,dx=rat.vx*dt/TILE,dz=rat.vy*dt/TILE;
-    if(dz>=0 || z+dz>s.front+.014 || z<s.front-.061 || Math.abs(x-s.x)>s.half+Math.abs(dx))return false;
-    const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.042));
-    for(let i=0;i<steps;i++){
-      const px=rat.x,pz=rat.y;
-      CONTACT3.move(rat,dx*TILE/steps,dz*TILE/steps,11);
-      if(rat.y/TILE>s.front || rat.y>=pz)continue;
-      const lane=LANDING3.laneAt(s,rat.x/TILE,HERO3.active.body);
-      if(!lane || !climbFloor(space.current.level+lane)){
-        rat.x=px;rat.y=pz;
-      }else stepStairs(0,0);
-      break;
+    if(!dx&&!dz)return !!space.climb;
+    const s=flightAt(plan,x,z);
+    const a=LANDING3.local(s,x,z),forward=s?.axis?-s.axis*dx:s?.mirror?-dz:dz;
+    const approach=s&&forward<0&&a.z+forward<=s.front+.014&&a.z>=s.front-.061&&
+      Math.abs(a.x-s.x)<=s.half+Math.abs(s.axis?dz:dx);
+    if(!space.climb&&!approach){
+      if(!plan.newBay&&!plan.galleryFlights)return false;
+      if(!enterGallery(x,z,dx,dz))return false;
     }
-    return true;
+
+    return walkSurface(dx,dz,(du,dv)=>{
+      if(space.climb?.gallery)return stepGallery(du,dv);
+      if(space.climb)return stepStairs(du,dv);
+      const px=rat.x,pz=rat.y;
+      CONTACT3.move(rat,du*TILE,dv*TILE,11);
+      const q=LANDING3.local(s,rat.x/TILE,rat.y/TILE);
+      if(!approach||q.z>s.front||q.z>=LANDING3.local(s,px/TILE,pz/TILE).z)return;
+      const lane=LANDING3.laneAt(s,q.x,HERO3.active.body);
+      if(!lane||!climbFloor(space.current.level+lane)){
+        rat.x=px;rat.y=pz;
+        return false;
+      }
+      stepStairs(0,0);
+    });
   }
 
   function updateClimb(dt){
     // 追击猫按路程追到同一踏步。玩家停下或折返时，猫也不会靠计时器换层。
     const {s,from,to,cats}=space.climb;
-    const up=to>from,progress=LANDING3.progress(s,rat.x/TILE,rat.y/TILE);
-    const length=2*(Math.hypot(s.run,Math.abs(floorAt(to)-floorAt(from))*.5)+s.mid+(s.turn-s.back)*.5);
-    const first=LANDING3.onPath(s,up?0:1);
+    const here=LANDING3.local(s,rat.x/TILE,rat.y/TILE);
+    const up=to>from,progress=LANDING3.progress(s,here.x,here.z,space.climb.index);
+    const count=s.landings||1;
+    const length=2*count*(Math.hypot(s.run,s.rise*.5)+s.mid+(s.turn-s.back)*.5)+
+      2*(count-1)*(s.mid+s.front-(s.toe??s.front));
+    const start=LANDING3.onPath(s,up?0:1),first=LANDING3.world(s,start.x,start.z);
     for(const c of cats){
       const e=c.entry;
       const dist=Math.hypot(c.x-first.x*TILE,c.y-first.z*TILE);
@@ -181,7 +208,8 @@ function cityStairs(space,passage,look,transfer){
       const pace=c.stun?0:c.def.speed*dt/(length*TILE);
       e.travel+=clamp((up?progress:1-progress)-e.travel,-pace,pace);
       const p=LANDING3.onPath(s,up?e.travel:1-e.travel);
-      follow(c,p.x*TILE,p.z*TILE,floorAt(Math.min(from,to)+p.fraction),dt);
+      const dest=LANDING3.world(s,p.x,p.z);
+      follow(c,dest.x*TILE,dest.z*TILE,floorAt(Math.min(from,to)+p.fraction),dt);
     }
   }
   return {climbFloor,moveVertical,updateClimb};

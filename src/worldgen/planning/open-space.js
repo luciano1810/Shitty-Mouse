@@ -820,6 +820,40 @@ function planOpenSpaces({region,COLS,ROWS,LEGACY,worksite,isNew,districtById,lan
       }
     }
   }
+  // 补齐街区后再合并南广场，保留周边地块的编号和布置种子。
+  // 每行登记实际铺装区间，斜街外的人行道、路肩以及跨界地块均不变。
+  if(region){
+    const court=fillers.findIndex(f=>f.forecourt===JinghuSite.stadium);
+    if(court>=0){
+      const {x0,y0,x1,y1}=JinghuSite.forecourt;
+      const spans=[],merged=new Set();
+      let area=0;
+      for(let z=y0;z<=y1;z++)for(let x=x0;x<=x1;x++){
+        const cell=z*COLS+x,id=fillOcc[cell],lot=fillers[id];
+        if(!lot&&!fillFree(x,z))continue;
+        if(lot&&id!==court){
+          if(lot.under||lot.over||lot.jinghu||lot.x0<x0||lot.y0<y0||lot.x1>x1||lot.y1>y1)continue;
+          merged.add(id);
+        }
+        ground[z][x]=FILL_KIND.plaza.char;
+        fillOcc[cell]=court;
+        const last=spans[spans.length-1];
+        if(last&&last[1]===z&&last[0]+last[2]===x)last[2]++;
+        else spans.push([x,z,1,1]);
+        area++;
+      }
+      Object.assign(fillers[court],{x0,y0,x1,y1,w:x1-x0+1,h:y1-y0+1,area,painted:area,spans});
+      // 只压紧内部索引。地块对象和存档引用的 id 不变。
+      const index=new Int16Array(fillers.length);
+      let n=0;
+      for(let i=0;i<fillers.length;i++)if(!merged.has(i)){
+        index[i]=n;
+        fillers[n++]=fillers[i];
+      }
+      fillers.length=n;
+      for(let i=0;i<fillOcc.length;i++)if(fillOcc[i]>=0)fillOcc[i]=index[fillOcc[i]];
+    }
+  }
   return {vacantLots,fillers,vacancy,fillAt,fillKinds};
 }
 if(typeof module!=='undefined')module.exports=planOpenSpaces;

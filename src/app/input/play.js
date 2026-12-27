@@ -97,8 +97,7 @@ const PlayInput=(()=>{
     return {drive:Math.max(-1,Math.min(1,drive)),turn:Math.max(-1,Math.min(1,turn))};
   }
   function movement(){
-    if(!G3.started||G3.paused||Capture.active()||CITYUI.isOpen()||
-       G.inBuilding?.riding&&!CITYGAME.onStairs())return {x:0,y:0};
+    if(!G3.started||G3.paused||Capture.active()||CITYUI.isOpen())return {x:0,y:0};
     const f=C3.forward(),r=C3.right();
     let mx = 0, mz = 0;
     if (keys.KeyW){ mx += f.x; mz += f.z; }
@@ -153,6 +152,7 @@ const PlayInput=(()=>{
     const caught=Capture.active();
     if(caught&&code==='Space'){Capture.rebel();return;}
     if(BAYRAIL.keydown(code))return;
+    if(code==='Escape'&&ROOFS3.stopView())return;
     if(code==='Escape'){G3.pauseGame(true);return;}
     // 抓住时仍记住方向和奔跑键，挣脱后立即恢复移动。
     if(movementKeys.has(code)){keys[code]=true;return;}

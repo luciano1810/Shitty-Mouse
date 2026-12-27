@@ -1,6 +1,6 @@
 // 楼板常驻外景，室内只装配当前楼层的家具、灯光和门梯。停车楼顶板收在连续檐口内。
 function jinghuComplex(city,park,contacts,shell){
-  const form=JinghuForm,garage=city.getBuilding(JinghuSite.garage);
+  const form=JinghuForm,{link}=JinghuSite,garage=city.getBuilding(JinghuSite.garage);
   const b=park?garage:city.getBuilding(JinghuSite.stadium);
   const colors={glass:'9edade',light:'ffda90',wood:'8e4f37',brass:'c88c46',gold:'d4994a',
     ink:'143946',porcelain:'fff9e9'};
@@ -8,6 +8,7 @@ function jinghuComplex(city,park,contacts,shell){
   const {T,box,mesh,sign,layer}=kit;
   const half=Math.PI/2,ink='143946',stone='e8dcc3',jade='205a5c',gold='d4994a';
   const {x0:L,y0:N,x1:xr,y1:zb}=garage,R=xr+1,S=zb+1;
+  const garageDeck=.235;
   const rect=(l,t,r,s)=>[[l,t],[r,t],[r,s],[l,s]];
   const holes=building=>[building.core.stairs,building.core.elevator].map(({x,y,w,h})=>[x-w/2,y-h/2,x+w/2,y+h/2]);
   function slab(poly,y,gaps,depth=.245,c='d3d1c4'){
@@ -23,9 +24,15 @@ function jinghuComplex(city,park,contacts,shell){
   if(park){
     for(let l=0;l<=4;l++){
       layer('p'+l);
-      const y=l*3.2;
-      if(l!==2)slab(rect(L,N,R,S),y,l&&l<4?holes(b):[], .235,l===4?ink:'bbbdb4');
+      const y=l*3.2,soffit=3.2+.012-(l+1===link.level?link.deck:garageDeck);
+      if(l!==link.level)slab(rect(L,N,R,S),y,l&&l<4?holes(b):[],garageDeck,l===4?ink:'bbbdb4');
       if(l===4)break;
+      // 临街可直接望入上层。井道外护板常驻，南侧的梯级、层门及其碰撞仍由公用交通核装配。
+      for(const [x,z,u,v] of holes(b)){
+        for(const side of [x-.018,u+.018])box(stone,side,y+1.6,(z+v)/2,.036,3.2,v-z);
+        box(stone,(x+u)/2,y+1.6,z-.018,u-x,3.2,.036);
+        box(jade,(x+u)/2,y+2.825,v+.021,u-x,.75,.042);
+      }
       // 三楼北侧是球场接驳口，西侧首层对准原停车楼的门扇。
       function face(x,z,len,yaw,gap=null){
         const c=Math.cos(yaw),s=Math.sin(yaw);
@@ -45,7 +52,7 @@ function jinghuComplex(city,park,contacts,shell){
         bar(gold,len/2,2.71,len,.055,.31);
         bar('ffda90',len/2,2.79,len-.16,.038,.303);
       }
-      face(L,N,R-L,0,l===2?[13,16]:null);face(L,S,R-L,0);
+      face(L,N,R-L,0,l===link.level?[link.x0-L,link.x1-L]:null);face(L,S,R-L,0);
       face(L,N,S-N,-half,!l?[9,10]:null);face(R,N,S-N,-half);
       if(l<3){
         for(const [z,d] of [[455.5,4.6],[468.85,4.75]])for(let i=0;i<=5;i++){
@@ -53,27 +60,41 @@ function jinghuComplex(city,park,contacts,shell){
           box('fff9e9',641+3*i,y+.022,z+d*.5,.056,.018,d);
         }
         for(const x of [645.5,649.5,653.5]){
-          box('ffda90',x,y+2.867,465,.19,.05,3);
-          box(stone,x,y+2.93,465,.235,.081,3.09);
+          box('ffda90',x,y+soffit-.11,465,.19,.05,3);
+          box(stone,x,y+soffit-.044,465,.235,.082,3.09);
         }
-        for(const z of [456,459,462,465])box(gold,654.5,y+.025,z,.12,.02,2.1);
-        for(const s of [-1,1])box(gold,654.5+s*.26,y+.026,455.89,.109,.02,.81,-s*.77);
+        if(l===link.level){
+          const x=(link.x0+link.x1)/2;
+          box(gold,x,y+.019,link.z+5.5,.12,.012,11);
+          for(const z of [457,463])for(const s of [-1,1])
+            box(gold,x+s*.29,y+.021,z,.109,.012,.81,s*.77);
+        }
       }
     }
-    sign('P   镜湖足球场',639.803,2.56,464.5,3.67,.66,-half);
-    sign('P3   ↑   球场东厅',654.5,8.89,455.22,3.36,.53);
-    sign('停车楼   P3',654.5,8.89,454.78,3.36,.53,Math.PI);
+    // 西门卷帘盒顶为 2.56，灯头比外墙突出 .377。牌面和下沿均让出门盒。
+    box(ink,639.73,2.87,464.5,.266,.51,3.92);
+    box(gold,639.728,2.614,464.5,.27,.032,3.95);
+    sign('P   镜湖足球场',639.584,2.87,464.5,3.72,.454,-half);
+    box(ink,640.16,2.773,464.5,.096,.376,3.92);
+    sign('出口   ↑   环湖西路',640.22,2.773,464.5,3.72,.34,half);
+    const mx=(link.x0+link.x1)/2,my=b.floors[link.level+1].y-garageDeck-.305;
+    box(ink,mx,my,link.z,3.58,.614,.4);
+    box(gold,mx,my-.303,link.z,3.58,.035,.416);
+    sign('球场东厅   ↑   镜湖站',mx,my,link.z+.21,3.36,.53);
+    sign('停车楼入口   P3',mx,my,link.z-.21,3.36,.53,Math.PI);
   }else{
     jinghuStadium(kit);
-    for(const level of [0,1,2]){
+    jinghuEntryStairs(kit,b);
+    for(const level of [0,1,2,3]){
       layer('floor'+level);
       const gaps=level?holes(b):[];
-      if(level===2)gaps.push(...holes(garage),[645.34,435.29,648.66,445]);
-      slab(level===2?form.outline:form.lower,b.floors[level].y,gaps,level===2?.55:.25,level===1?'b6c4bc':'e2daca');
+      for(const g of form.expressFlights)if(level>g.lower&&level<=g.upper)gaps.push(g.cut(level));
+      if(level===link.stadiumLevel)gaps.push(...holes(garage),[645.34,435.29,648.66,445]);
+      slab(level===link.stadiumLevel?form.outline:form.lower,b.floors[level].y,gaps,level===link.stadiumLevel?link.deck:.25,level===2?'b6c4bc':'e2daca');
     }
     // 西门交通核的外护板和顶棚常驻。南向门洞及踏步由共用楼梯、客梯装配。
     layer('westStand');
-    const deck=b.floors[3].y,h=form.coreHeight;
+    const deck=b.floors.at(-1).y,h=form.coreHeight;
     for(const [x,z,r,s] of [form.stairs,form.lift]){
       const w=r-x,d=s-z;
       box(ink,(x+r)/2,deck+h+.055,(z+s)/2,w+.28,.128,d+.26);
@@ -84,7 +105,7 @@ function jinghuComplex(city,park,contacts,shell){
         for(let j=0;j<d*5;j++)
           box(stone,u+(u>r?.04:-.04),deck+h*.55,z+.09+j*.2,.06,h*.78,.08);
       }
-      if(x===form.lift[0])box(jade,(x+r)/2,deck+(h+2.46)*.5,s-.04,w,h-2.46,.09);
+      if(x===form.lift[0])box(jade,(x+r)/2,deck+(h+2.46)*.5,s+.045,w,h-2.46,.09);
     }
     const [[west,north],[east],[,south]]=form.hall;
     for(const z of [north,south])contacts.cityPart((west+east)/2,z,east-west,.25,.13,5.74,0,false,shell);

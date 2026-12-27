@@ -149,6 +149,8 @@ function facadeFrame(b,W,geometry){
       for(let f=tier.floor0;f<tier.floor1;f++){
         const top=(f+1)*FLOOR1_Y;
         floor(tier.poly,edges,top,f+1===tier.floor1,above);
+        // 规划馆的玻璃、连续竖梃和四根角柱在专属幕墙里，避免叠加标准壁柱和窗台。
+        if(b.raw.planningHall)continue;
         for(const e of edges)wall(e,f);
         for(const [x,z] of tier.poly){
           const h=FLOOR1_Y-.19;

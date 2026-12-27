@@ -4,7 +4,7 @@ const Stains=createStains({
 });
 const {stepOnPoop,humanSlipRadius}=stainContact(Stains.contact,(n,p)=>BAYRAIL.sameSpace(n,p),
   (n,p)=>Pranks.emit('shoe',{n,p}));
-const {samePoopSurface,landOnSupport,followPileSupport,rearPoint}=stainSupport(
+const {samePoopSurface,landOnSupport,followPileSupport,pileCabin,rearPoint}=stainSupport(
   WorldManager.playerBase,queryCarSupport,key=>TideStreetEcology.destroyed(key)
 );
 

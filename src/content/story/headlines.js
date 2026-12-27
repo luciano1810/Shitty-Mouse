@@ -96,7 +96,7 @@ function storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,en
           where:'海湾新城',
           topic:'influence',
           headline:adLine,
-          detail:'首席拒赔官震怒：紧急高薪聘请权威学者赴镜湖自然博物馆召开鉴定会辟谣',
+          detail:'首席拒赔官震怒：紧急高薪聘请权威学者赴潮湾自然博物馆召开鉴定会辟谣',
           onCommit:stObj=>{stObj.facts.stockCrashed=1;stObj.facts.expertsHired=1;}
         });
       }else{
@@ -119,20 +119,21 @@ function storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,en
     //    否则只是独立学术奇闻，绝不无中生有说“保险请的专家反水”！
     if(['dinoFossil','modernArt','mirrorChaos'].includes(deedKey)&&!s.pending.some(j=>j.dedupeKey==='ch5_academic')){
       const isFossil=deedKey==='dinoFossil';
+      const meeting=isFossil&&G.inBuilding?.id===MuseumPlan.id&&G.inBuilding.level===1;
       const hired=!!s.facts.expertsHired;
       enqueueEvent({
         dedupeKey:'ch5_academic',
         witness:w.npc,
         immediateBubble:isFossil
-          ?(hired?'天呐！！白垩纪灭绝巨鼠活化石！！保险公司你们骗我！！':'天呐！！博物馆展台上趴着一只白垩纪活化石！！')
+          ?(meeting?'刚才还说是翼龙，这回大家都看见鼠尾巴了！':'快拍！展台上的「白垩纪巨鼠」刚刚眨眼了！')
           :'这叛逆的构图！三百万起拍，谁也别拦我！！',
         rumorDelay:4.5,
         mediaDelay:10.5,
         where:'镜湖',
         topic:isFossil?'dinoFossil':'modernArt',
-        headline:hired
-          ?(isFossil?'镜湖鉴定会大翻车！保险请的专家现场反水封其为活化石':'镜湖艺术圈沸腾！保险请的专家当众反水盛赞创作者')
-          :(isFossil?'镜湖奇闻！自然博物馆惊现活体白垩纪巨鼠，教授连夜写论文':'镜湖雕塑台惊现神秘先锋作品，艺术圈估价三百万'),
+        headline:meeting?'潮湾自然博物馆恐龙骨架倒塌，受聘专家当场改口承认鼠患':hired
+          ?(isFossil?'镜湖街头惊现「白垩纪巨鼠」，围观者拍下它从展台溜走的一幕':'镜湖艺术圈沸腾！保险请的专家当众反水盛赞创作者')
+          :(isFossil?'潮湾自然博物馆门外传出「活化石」目击消息，教授连夜赶来':'镜湖雕塑台惊现神秘先锋作品，艺术圈估价三百万'),
         detail:hired
           ?'潮湾保险气急败坏，要求物业封锁海湾新城地面路口'
           :'围观市民纷纷掏出手机连拍，消息迅速传遍主城'

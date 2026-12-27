@@ -132,15 +132,16 @@ function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
 
     // ---- ⑥ 镜湖公园常驻机关 ----
     // 16. 自然博物馆 · 白垩纪巨鼠化石展台
-    const mus=city.allBuildings.find(b=>b.district==='civic-park'&&b.name==='自然博物馆'&&b.entrance);
+    const mus=city.getBuilding(MuseumPlan.id);
     if(mus){
-      const pt=front(mus,2.8);
+      const pt=px(...MuseumPlan.pedestal);
       addProp({kind:'dinoFossil',propType:'kiosk',district:'civic-park',x:pt.x,y:pt.y,label:'冒充白垩纪珍稀化石',cool:0,activeUntil:0,mesh:DistrictModels.makeDinoFossilMesh()});
     }
     // 17. 中央医院 & 市急救中心 · 暴走空推床
     const hosps=city.allBuildings.filter(b=>b.district==='civic-park'&&(b.name==='中央医院'||b.name==='市急救中心')&&b.entrance);
     for(const b of hosps){
-      const pt=front(b,2.4);
+      // 中央医院的担架仍在原北门前 2.4 米。门牌是整格，沿设计稿的门轴取格心。
+      const pt=b.hospital?px(b.entrance.x+.5,b.entrance.y+.5-2.4):front(b,2.4);
       addProp({kind:'hospitalBed',district:'civic-park',x:pt.x,y:pt.y,label:'一脚踢飞医院空推床',cool:0,mesh:DistrictModels.makeHospitalBedMesh()});
     }
     // 18. 镜湖 6 处音乐喷泉 · MAX 冲天水柱

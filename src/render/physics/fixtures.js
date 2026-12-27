@@ -80,7 +80,7 @@ function fixtureTransforms({pieces,record,fixtures,sliders,project}){
     if(!rig?.group.visible){sliders.length=0;return;}
     const group=rig.group,yaw=group.rotation.y,s=Math.sin(yaw),c=Math.cos(yaw);
     let i=0;
-    for(const sign of [-1,1]){
+    if(!rig.building?.museum)for(const sign of [-1,1]){
       const off=sign*(rig.W/2-.05);
       updateBox(sliders,i++,group.position.x+c*off,group.position.z-s*off,.10,.12,yaw,0,rig.H);
     }

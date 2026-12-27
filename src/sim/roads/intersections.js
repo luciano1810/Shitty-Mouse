@@ -243,7 +243,7 @@ function intersections(S,{lanes,state,gapGrid}){
       const oHalfLat = 0.5 * (c * o.width3 + s * o.length3);
       const oHalfFwd = 0.5 * (c * o.length3 + s * o.width3);
       if (lat > 0.5 * car.width3 + oHalfLat + 0.10) continue;
-      const gap = fwd - 0.5 * car.length3 - oHalfFwd;
+      const gap = fwd - 0.5 * car.length3 - oHalfFwd - (sameStream&&o.body?.reverseRoom||0);
       if (car.highway || o.highway){
         // 高速合流/匝道汇入优先级：当两车同时落入彼此前方判定区（并排或斜向重叠）时，
         // 严格反对称判定领先者先驶离、后车让行；齐平时主线优先，其次按稳定 id 决胜，杜绝高速路口互锁。
@@ -300,7 +300,7 @@ function intersections(S,{lanes,state,gapGrid}){
         const scHalfLat = 0.5 * (scCos * scWid + scSin * scLen);
         const scHalfFwd = 0.5 * (scCos * scLen + scSin * scWid);
         if (ahead > 0.2 && side < (car.width3 || 1.7) * 0.5 + scHalfLat + 0.28){
-          const gStory = ahead - halfLen - scHalfFwd;
+          const gStory = ahead - halfLen - scHalfFwd - (sc.reverseRoom||0);
           if (gStory < gap) gap = Math.max(0, gStory);
         }
       }

@@ -17,11 +17,23 @@ const BuildingDamage=(()=>{
     const f=floor(id,level);
     return !!f&&f.gap(x,z);
   }
+  // 斜穿楼层的直梯没有共用梯井，靠上下两端的实际落脚点判断是否通行。
+  function flightOpen(id,g){
+    return !ruined(id)&&!missing(id,g.lower,...g.entry)&&!missing(id,g.upper??g.lower+1,...g.door);
+  }
   // 井道和门前落脚格分开。电梯可能跨两格，楼梯的上下行分别占一侧。
   function landing(plan,shaft,dir=0){
     const c=plan[shaft];
     if(!c)return null;
     const fd=BuildingDamage.floor(plan.buildingId,plan.level);
+    if(plan.hospital&&c.landingX!=null){
+      const x=Math.floor(c.landingX-(dir?dir*plan.flight.mid:0)),z=Math.floor(c.landingZ);
+      return fd?.gap(x,z)?null:{left:x,right:x,z};
+    }
+    if(c.landingX!=null){
+      const x=Math.floor(c.landingX),z=Math.floor(c.landingZ-dir*.612);
+      return fd?.gap(x,z)?null:{left:x,right:x,z};
+    }
     const z=plan.y0+c.gy+c.h;
     const x=dir?c.x-dir*(shaft==='stairs'?plan.flight:plan.arrivalFlight).mid:c.x;
     let left=Math.floor(x),right=left;
@@ -58,7 +70,7 @@ const BuildingDamage=(()=>{
     return !r.b.floors.some(f=>!f.mezzanine&&open(r.b.id,f.level,x,z));
   }
   const beside=(h,k)=>key(h.lv,h.x+h.nz*k,h.z+h.nx*k);
-  return {states,state,key,ruined,floor,missing,landing,aligned,open,beside,roofMissing,roofFixture};
+  return {states,state,key,ruined,floor,missing,flightOpen,landing,aligned,open,beside,roofMissing,roofFixture};
 })();
 
 // 一楼与地基分开。贴地楼面可以计损、拆墙，地形仍可踩踏。

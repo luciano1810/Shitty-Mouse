@@ -23,7 +23,10 @@ function facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fron
     const frame=facadeFrame(b,W,geometry);
     W.opening=frame.opening;
 
-    if(b.raw.complex){
+    if(b.raw.planningHall){
+      G.ground=new Bucket();
+      galleries.planningGallery(b,W,M,G,N,S);
+    }else if(b.raw.complex){
       retailGallery(b,W,M,WIN,N,S,G,rng);
     }else if (b.kind === 'parking'){
       addParkingShell(b, W, M, N, S, rng);
@@ -97,6 +100,10 @@ function facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fron
     const shell = new THREE.Group();
     shell.name = 'cb3-shell:' + b.id;
     shell.matrixAutoUpdate = false;
+    if(S.gallery){
+      const kit=new TIDE_KIT.Kit(shell,0);
+      for(const plaque of S.gallery)kit.sign(...plaque,b.raw.name,'',0,null,'#fff1c6',null);
+    }
     const roof = new THREE.Group();
     roof.name = 'cb3-roof:' + b.id;
     roof.matrixAutoUpdate = false;
@@ -134,8 +141,20 @@ function facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fron
       b.frameWall=wallMesh;
       shell.add(wallMesh);
     }
-    const glassMesh = makeMesh(G, state.mats.glass, 'cb3-glass:' + b.id, true);
+    const glazing=b.raw.planningHall?
+      (state.mats.galleryGlass??=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.18,metalness:0,
+        color:new THREE.Color(.135,.318,.406),emissive:new THREE.Color(0xef9863).convertSRGBToLinear(),
+        emissiveIntensity:.33*DAY3.view.lamps,transparent:true,opacity:.62*(1-.23*DAY3.view.lamps),
+        side:THREE.DoubleSide,depthWrite:false,forceSinglePass:true})):state.mats.glass;
+    const glassMesh = makeMesh(G, glazing, 'cb3-glass:' + b.id, true);
     if (glassMesh) shell.add(glassMesh);
+    if(G.ground){
+      const clear=state.mats.galleryEntryGlass??=new THREE.MeshStandardMaterial({
+        vertexColors:true,roughness:.18,metalness:0,transparent:true,opacity:.28*(1-.23*DAY3.view.lamps),
+        side:THREE.DoubleSide,forceSinglePass:true,depthWrite:false});
+      const entry=makeMesh(G.ground,clear,'cb3-glass:gallery-entry:'+b.id,true);
+      if(entry){entry.userData.buildingShell=true;shell.add(entry);}
+    }
     const metalMesh = makeMesh(M, state.mats.metal, 'cb3-metal:' + b.id, false);
     if (metalMesh) shell.add(metalMesh);
     const neonMesh = makeMesh(N, state.mats.neon, 'cb3-neon:' + b.id, true);
@@ -153,6 +172,7 @@ function facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fron
       if (signMesh) shell.add(signMesh);
     }
 
+    if(b.raw.planningHall)PlanningFit.landscape(roof,b.raw,true);
     R.fittings?.finish(roof);
     for(const child of roof.children)child.raycast=()=>{};
     const rw = makeMesh(R.wall, state.mats.wall, 'cb3-roofwall:' + b.id, false);

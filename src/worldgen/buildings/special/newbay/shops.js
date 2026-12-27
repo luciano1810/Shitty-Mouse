@@ -38,6 +38,40 @@ const newBayShops=(()=>{
     return (level===1||level===5)&&bays.some(b=>b.level===level&&
       Math.abs(x-b.x)<2.45&&z<b.z&&z>b.z-1.05);
   }
-  return {store,devices,bays,bayCell};
+  // Centres in street coordinates. The stagger leaves a continuous aisle
+  // along the atrium and a clear line to the station on the upper level.
+  const suites=[
+    [[624.46,223.45],[641.1,223.45]],[],
+    [[613.85,234.68],[625.2,234.68]],
+    [[612.95,210.36],[617.6,211.76],[623.05,210.36],[627.64,211.76]],
+    [[613.05,210.1],[617.35,211.86],[621.83,211.86],[626.15,210.1]],
+    [[600.72,225.82],[609.66,225.82],[632.49,225.82],[638.87,225.82]],
+    [[602.9,225.18],[610.04,225.18],[633.72,225.18],[638.18,225.18]]
+  ];
+  const clearance=[[1.34,.76],null,[1.61,1.46],[.93,.93],[1.44,1.25],[1.56,1.26],[1.58,.55]];
+  const copyStation={x:604.5,z:225.5};
+  // Straight reaches of the south lining, between the structural columns.
+  // The two wings sit farther back than the wall above the street entrance.
+  const south=Array.from({length:newBayFrame.heights.length},()=>[]);
+  for(const level of [2,3,4]){
+    const bay=(x,z,w,kind)=>{
+      const seat=kind==='seat';
+      south[level].push({x,z,w,kind,depth:seat?.96:.61,base:seat?.51:.78,
+        height:level===4?2.54:2.97});
+    };
+    for(const s of [-1,1]){
+      const wing=s<0?601.32:638.04;
+      bay(wing+s*2,238.595,3.94,'garden');
+      bay(wing-s*2,238.595,3.94,'seat');
+      if(level>2)bay(ox+s*4.78,237.575,3.69,'seat');
+    }
+    if(level>2)bay(ox,237.575,5.78,level===3?'vinyl':'tea');
+  }
+  function fittedCell(l,x,z){
+    if(l===5&&Math.abs(z-copyStation.z)<.54&&Math.abs(Math.abs(x-copyStation.x)-1)<.46)return true;
+    if(south[l].some(b=>Math.abs(x-b.x)<b.w/2&&z<=b.z&&z>b.z-b.depth))return true;
+    return suites[l].some(([u,v])=>Math.abs(x-u)<clearance[l][0]&&Math.abs(z-v)<clearance[l][1]);
+  }
+  return {store,devices,bays,bayCell,suites,fittedCell,copyStation,south};
 })();
 if(typeof module!=='undefined')module.exports=newBayShops;

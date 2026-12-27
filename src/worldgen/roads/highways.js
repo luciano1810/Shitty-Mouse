@@ -399,10 +399,10 @@ function highwayAlignments({region, east, south, roads, addPath, bridges, projec
   }
   accessHub('north-exit','01','新城北',[westRing,eastDeck],'st-n5',[[286,10],[285,region?31:32]],[56,61]);
   accessHub('sail-exit','02','白帆',[sailHighway],'sail-05',region?[[686,217.5],[655,217.5]]:[[694,217.5],[655,217.5]],[[51,55],[56,57]],null,true);
-  // 将爬坡段向坡脚平移，保持原坡长及坡度。给望潮路、环海公路和村口街外侧车道上的高车留净空。
+  // 东岬路坡脚与环海公路相交。平接过人行道再向东展线，跨过望潮路后接入双岛大桥平坡段。
   accessHub('cape-exit','03','望潮街',[straitSpan,capeHighway],'cape-east',[[481,477],[462,453]],
-    region?[[45,55],[45,82]]:[45,48],region&&{
-      0:{flat:4.15,runout:15.5,blend:.04},
+    region?[[52,55],[45,82]]:[45,48],region&&{
+      0:{path:[[1040,819.3,1056,816,1056,805]],last:[1056,794],tangent:9,flat:8.5,runout:18.6,blend:.07},
       1:{flat:12.5,runout:11},
       3:{path:[[986,801,983,802,983,816],[983,826,970,828,962,837]],last:[954,846],tangent:10,flat:24.8,runout:19.2}
     },true);

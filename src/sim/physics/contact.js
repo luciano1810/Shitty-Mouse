@@ -36,7 +36,8 @@ const ContactMath=(()=>{
       const k=clamp((du*a+dv*t)/len,0,1),x1=du-k*a,z1=dv-k*t,d2=x1*x1+z1*z1;
       if(d2<best){best=d2;dx=x1;dz=z1;}
     }
-    if(!hit)return gap<=0?0:best;
+    // 相邻踏步分别变换到局部坐标后，同一条边可能相差几个浮点尾数。
+    if(!hit)return gap<=1e-7?0:best;
     if(gap>1e-7){
       gap=Math.sqrt(best);
       outX=dx/gap;outZ=dz/gap;

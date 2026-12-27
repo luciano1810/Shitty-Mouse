@@ -2,7 +2,7 @@
 const BreachTrim=(()=>{
   let trim,glass,dirty=false,lastLayer='',trimX=0,trimZ=0;
   const shells=new WeakMap(),scars=new Map(),windows=facadeViews();
-  let lastDamage=0,lastOpenings=[];
+  let lastDamage=0,lastOpenings=[],otherFloor=null;
   function shell(b,near,source){
     windows.register(b,near?source:null);
     if(near)shells.set(b,source);else shells.delete(b);
@@ -13,7 +13,7 @@ const BreachTrim=(()=>{
   const glimpses=new Map();
   let dress;
   function furnish(paint){dress=paint;}
-  function reveal({rec,level,openings}){
+  function reveal({rec,level,openings,landing}){
     const b=rec.b;
     const plan=AssetDamage.roomPlan(FloorPlans.generate(b,level),()=>{});
     const root=new THREE.Group(),k=new TIDE_KIT.Kit(root,0);
@@ -62,7 +62,7 @@ const BreachTrim=(()=>{
     // 上层跨脱落时，本层仍可留住工位，但失去吊点的灯具和天花不能留在空中。
     const above=rec.structure?.floors[level+1];
     const ceiling=(x,z)=>within(x,z)&&!above?.gap(x,z)&&!above?.cleared(x,z);
-    const release=dress?.(root,plan,ceiling,within,furnished);
+    const release=dress?.(root,plan,ceiling,within,furnished,landing);
     root.userData.release=()=>{
       release?.();
       for(const g of partitions)g.dispose();
@@ -94,9 +94,19 @@ const BreachTrim=(()=>{
       if(!floors.has(id))floors.set(id,{rec:states.get(b.id)||{b,revision:0},level,openings:[]});
       floors.get(id).openings.push(...panes);
     });
+    // 开敞楼梯可直接望到下一层。梯段启用前借用窗景缓存，接管后同一层只显示一次。
+    if(inside?.building?.planningHall){
+      const b=inside.building,rec=states.get(b.id)||{b,revision:0};
+      for(const landing of [-1,1]){
+        const level=inside.level+landing,stop=b.floors[level];
+        if(!stop||level===otherFloor||rec.ruined)continue;
+        const openings=[{cx:b.x1,cz:b.y0+4,nx:0,nz:1,base:stop.y}];
+        floors.set(b.id+':'+level,{rec,level,openings,landing});
+      }
+    }
     for(const [id,row] of floors){
       const holes=row.openings.map(h=>[h.cx,h.cz,h.nx,h.nz].join(',')).sort().join('/');
-      const key=[id,row.rec.revision,AssetDamage.roomDamage(),holes].join(':');
+      const key=[id,row.rec.revision,AssetDamage.roomDamage(),holes,row.landing].join(':');
       keep.add(key);
       if(!glimpses.has(key)){
         const group=reveal(row);
@@ -235,10 +245,12 @@ const BreachTrim=(()=>{
   }
   // 同一面墙上相邻破口合并成连续断面。门洞中间不保留悬空门柱。
   const {states,beside}=BuildingDamage;
-  function update(scope,portal,wallMeshes,camera){
+  function update(scope,portal,wallMeshes,camera,transfer=null){
     if(!trim)return;
     const inside=G.inBuilding;
-    const visible=windows.select(!inside&&scope==='street'?camera:null);
+    const showing=inside?.building?.planningHall?transfer?.level??null:null;
+    const visible=windows.select(!inside&&scope==='street'?camera:null)||showing!==otherFloor;
+    otherFloor=showing;
     const damage=AssetDamage.roomDamage(),roomChanged=lastDamage!==damage;
     lastDamage=damage;
     const px=rat.x/TILE,pz=rat.y/TILE;

@@ -1,0 +1,394 @@
+<!doctype html><html lang="zh-Hans"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>清岬警察局 · 潮湾市</title><link rel="icon" href="data:,">
+<style>
+:root{--ink:#122f49;--soft:#506576;--saff:#c56625;--paper:#faf9f4;--line:#ced8da}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 'PingFang SC','Microsoft YaHei',sans-serif;-webkit-font-smoothing:antialiased}
+button,a{font:inherit;color:inherit;border:0;background:none;cursor:pointer;text-decoration:none;padding:0;touch-action:manipulation}button:focus-visible,a:focus-visible{outline:3px solid #e58a45}[hidden]{display:none!important}
+main{display:grid;grid-template-columns:1fr clamp(322px,26vw,401px);height:100svh}
+#stage{position:relative;overflow:hidden;background:linear-gradient(#b1d7e3,#f7edd6 61%,#deeaeb);min-width:0}
+#stage.room{background:radial-gradient(ellipse at 49% 40%,#fffcf1,#e1e6e3)}#stage.dark{background:linear-gradient(#0b1934,#395576 61%,#16324a)}
+canvas{width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+#wait{position:absolute;inset:48% 0 auto;text-align:center}
+#top,#foot{position:absolute;display:flex;align-items:center;gap:5px;right:22px;flex-wrap:wrap;justify-content:end}
+#top{top:21px}#foot{bottom:22px}
+#stage button{font-size:13px;font-weight:650;border:1px solid #ffffff62;box-shadow:0 1px 7px #0e253e20;background:#fffef8ee;border-radius:6px;padding:8px 13px}
+#stage button.on,#stage button:hover{background:var(--ink);color:#fffef6}
+#foot button{min-width:35px;font-size:17px;padding:5px 9px}#foot #enter{font-size:13px;padding:9px 14px}
+#pins{position:absolute;inset:0;pointer-events:none}.tag{position:absolute;white-space:nowrap;transform:translate(-50%,calc(-100% - 23px));padding:4px 10px;background:#122f49eb;border-radius:3px;font-weight:650;font-size:13px;color:white}
+.tag:before,.tag:after{position:absolute;content:'';left:50%;top:100%;width:1px;height:22px;background:var(--ink)}
+.tag:after{left:calc(50% - 4px);margin-top:19px;background:#ee9836;width:8px;height:8px;border-radius:50%}
+#info{position:absolute;bottom:23px;left:23px;color:#f8f8ef;background:#102c45ef;border-radius:4px;padding:7px 13px;font-weight:550;letter-spacing:.04em;font-size:12px}
+aside{border-left:1px solid #23406224;display:flex;flex-direction:column;gap:18px;overflow:auto;padding:clamp(18px,2vw,32px)}
+header,footer,nav button,.row{display:flex;align-items:center;justify-content:space-between}
+header{gap:12px;padding-bottom:22px;border-bottom:1px solid var(--line);justify-content:flex-start}
+header svg{width:46px;height:55px}h1{font-weight:700;font-size:28px;line-height:1.3;letter-spacing:.05em;margin:0 0 3px}small,nav span,footer{font:600 11px 'Avenir Next',sans-serif;letter-spacing:.115em}
+small{color:var(--soft)}.row b{color:var(--saff);font-size:12px}h2{font-size:21px;letter-spacing:.032em;margin:9px 0 6px}
+p{margin:0;color:var(--soft);line-height:1.79}nav{border-top:1px solid var(--line)}
+nav button{width:100%;border-bottom:1px solid var(--line);display:grid;grid-template-columns:37px auto 66px;text-align:left;font-weight:610;padding:clamp(8px,1.15vh,14px) 11px}
+nav span,nav i{color:var(--soft)}nav i{font-weight:450;font-size:12px;font-style:normal;text-align:right}
+nav button:hover{background:#e7edef}nav button.on{border-radius:5px;background:var(--ink);color:white}nav .on span,nav .on i{color:#ffcd80}
+#play{padding:13px 0 0}#play button{border-radius:5px;padding:9px 12px;background:var(--ink);color:white;margin-right:5px;font-size:13px;font-weight:bold}
+#play #again{background:#e2e6e8;color:var(--ink)}#status{display:block;color:var(--saff);font-size:12px;margin-top:8px;font-weight:600}
+#help{font-size:12px;line-height:1.8;color:var(--soft)}footer{margin-top:auto;padding-top:11px;letter-spacing:.016em;line-height:1.5;font-size:12px;border-top:1px solid var(--line)}
+footer a:hover{text-decoration:underline}footer span{color:var(--soft);font-weight:400}
+body.clean main{display:block}body.clean #stage{height:100svh}body.clean #stage>div,body.clean aside{display:none}
+@media(max-height:880px){aside{gap:12px;padding:18px 22px}nav button{padding:7px 10px}header{padding-bottom:14px}h1{font-size:24px}header svg{width:40px;height:47px}h2{font-size:20px}p{font-size:13px}}
+@media(max-width:850px){main{display:block;height:auto}#stage{height:55svh;min-height:317px;position:sticky;top:0;z-index:3}aside{border:0;padding:18px 21px;gap:14px}header{padding-bottom:15px}h1{font-size:24px}header svg{width:39px;height:46px}nav button{padding:12px 9px}#info{display:none}#top,#foot{right:10px}#top{top:10px}#foot{bottom:11px}#stage #top button{padding:6px 9px;font-size:12px}.tag{font-size:10px;padding:3px 5px}}
+</style>
+<main><section id="stage">
+<div id="wait">正在载入清岬岛…</div><div id="pins"></div>
+<div id="top"><button id="old">原街屋</button><button id="env">周边</button><button id="tag">标注</button><button id="light">夜景</button></div>
+<div id="info">清岬岛　/　鹭湾渔村　·　环海公路</div>
+<div id="foot"><button id="enter">走进室内 ↗</button><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="reset" aria-label="复位">↺</button></div>
+</section>
+<aside>
+<header><svg viewBox="0 0 50 57"><path d="M2 7Q13 6 25 1Q37 6 48 7C48 32 45 44 25 56C5 44 2 32 2 7Z" fill="#173852"/><path d="M6 10Q17 9 25 5Q33 9 44 10C44 30 42 41 25 51C8 41 6 30 6 10Z" stroke="#f5bc68" stroke-width="1.5" fill="none"/><path d="M25 10L28 18L37 18L30 23L33 31L25 26L17 31L20 23L13 18L22 18Z" fill="#ffd78c"/><path d="M12 33Q18 30 25 34Q32 30 38 33M15 38Q20 36 25 40Q30 36 35 38" stroke="#e5ecdf" stroke-width="2.6" fill="none"/></svg>
+<div><h1>清岬警察局</h1><small>QINGJIA　/　ISLAND POLICE</small></div></header>
+<section><div class="row"><b id="kicker"></b><small id="page"></small></div><h2 id="title"></h2><p id="desc"></p>
+<div id="play" hidden><button id="snap">按下快门</button><button id="again">重拍</button><span id="status" aria-live="polite"></span></div></section>
+<nav id="menu" aria-label="场景和楼层"></nav>
+<div id="help">拖动旋转　·　滚轮或双指缩放<br>按住 Shift 拖动平移　·　双击画面复位</div>
+<footer><span>潮湾市　/　建筑设计稿</span><a id="file" download="清岬警察局.glb">下载 GLB　↓</a></footer>
+</aside></main>
+<script>/*LIB*/</script><script>
+/*DATA*/
+const T=THREE,$=k=>document.getElementById(k),stage=$('stage'),clean=new URLSearchParams(location.search).has('clean')
+if(clean)document.body.classList.add('clean')
+const views={
+ home:{name:'建筑全景',label:'南立面',title:'过桥后的第一座警局',text:'从青岬大桥进入鹭湾，沿环海公路往东就能看见蓝色盾徽。西侧双车库面向桥头，中央雨棚连接办事大厅，东端停放救援艇。',env:1,eye:[-38,26.5,64,-1,7.17,.77,32.8],pins:[['出勤车库',-16.2,3.3,7],['办事入口',.1,5.85,9.7],['海上值班室',2,17.89,2.1]]},
+ site:{name:'街区与用地',label:'北向上',title:'三栋街屋与沿海园地',text:'橙线圈出本次设计范围。三栋街屋占地 716 平方米，另含园地 539 平方米和铺地 30 平方米。东侧的 33 号街屋、海边步道、桥梁和公交站都在范围外。',env:2,ortho:[-2,0,6,0,1.5707,79,105],pins:[['青岬大桥',-47,5,12],['环海公路',4,0,19.54],['青岬桥南站',-2,0,41.45],['海边步道',4,0,-17.645],['33 号街屋',34,10,3],['清岬警察局',-2,20,-.65]]},
+ street:{name:'环海公路',label:'正门',title:'同一条街，两条进路',text:'办事入口用木色雨棚和蓝色灯箱标出，门前留出连续的人行空间。西侧两条出勤车道穿过前场，沿弯道坡接环海公路。',env:1,eye:[9.35,3.58,35.8,-1.8,8.13,4.4,44.8],pins:[['24 小时服务',4.57,4.3,12.27],['双车库',-15.15,4.87,5.7]]},
+ coast:{name:'北岸与救援艇',label:'临海面',title:'朝海的一面',text:'海边步道连续保留。四楼的观察席面向海峡，望远镜设在东侧露台。救援艇使用岸上拖车，预览中没有在海里新建码头。',env:1,eye:[41,34,-51,1,6,-1,34.5],pins:[['救援艇拖车',21.6,3.13,1.1],['望远镜',14.81,15.2,-6],['步道',3,.52,-18]]},
+ split:{name:'楼层拆解',label:'四层',title:'从公共大厅到海上值班室',text:'楼梯和电梯在四层上下对齐。打开各层平面，可旋转查看房间布置，或进入室内近看。楼层间距在本图中已拉开。',ortho:[-1,14,-1,-.39,.51,50,53],pins:[['1F  接报案',-11,1.9,2],['2F  调查取证',-11,10.9,2],['3F  联合调度',-11,19.9,2],['4F  观海平台',-11,28.9,2]]},
+ lobby:{name:'综合服务大厅',label:'1F',title:'先到窗口报案',text:'南门正对三个接待窗口。左手边有取号机和通往楼上的电梯，右手边是等候座及失物招领室。西墙将车库与大厅隔开。',floor:0,close:[-1.99,1.78,5.16,1.178,1.966,-1.84,49.3],pins:[['巡逻车库',-15.28,1.86,1.51],['取号',-6.23,2,1.6],['接报案',1.51,1.44,0],['失物招领',13.79,1.5,-.34]]},
+ case:{name:'调查与物证',label:'2F',title:'从案卷到一张照片',text:'西侧陈列案卷和物证，中部为谈话区。东侧影像采集室放置身高刻度板和相机。点击「水鼠证件照」试拍一张。',floor:1,close:[-11.186,7.453,3.553,-15.71,5.926,-3.826,57],pins:[['物证库',-15.827,6.41,-3.144],['谈话区',.788,6.37,-3.24],['影像采集',9.2,6.87,-1.69]]},
+ command:{name:'联合调度厅',label:'3F',title:'一张图看陆路与海面',text:'十五席调度台分成三排，面对按游戏岸线绘制的海岛地图。玻璃隔断另一侧是交班简报室。',floor:2,close:[6.12,11.67,3.576,7.531,11.004,-5.982,46],pins:[['交班室',-15.74,10.175,-.564],['调度席',7.861,10.6,.2],['海岛地图',7.446,12.51,-6.012]]},
+ watch:{name:'海上值班室',label:'4F',title:'从屋顶看向海峡',text:'顶层向西收进，在东面留出有护栏的观海平台。观察员可以沿着海图桌走到望远镜前，向北看到对岸。',floor:3,close:[11.924,16.484,1.7,14.734,14.221,-7.748,57],pins:[['值班席',-14.686,14.721,-5.33],['海图桌',2.112,14.64,-2.147],['观海平台',14.8,14.02,-1.9]]},
+ photo:{name:'水鼠证件照',label:'互动',title:'嫌疑鼠，还是保护动物？',text:'花枝鼠溜进了二楼影像采集室。按下快门，再调取第八章的湿地记录，看看它的身份会怎么变。',floor:1,eye:[11.641,6.844,1.788,11.728,6.729,-2.08,66.5],play:true}
+}
+const base=['yard','front','roof','floor0','floor1','floor2','floor3','skin0','skin1','skin2','skin3']
+const scene=new T.Scene(),layers={},mats={},pins=[],lamps=[],target=new T.Vector3()
+let key,cam,renderer,sun,sky,night=false,near=false,old=false,env=1,tags=false,dirty=true,step=0
+let yaw,elevation,distance,span,minW,zoom,worldH,fov,mouse,monitor
+function reset(){
+ const v=views[key],e=near?v.close:v.eye
+ if(e){
+  cam=new T.PerspectiveCamera(45,1,.035,500)
+  target.set(...e.slice(3,6))
+  const d=new T.Vector3(...e.slice(0,3)).sub(target)
+  distance=d.length();yaw=Math.atan2(d.x,d.z);elevation=Math.asin(d.y/distance);fov=e[6]
+ }else{
+  cam=new T.OrthographicCamera(-1,1,1,-1,.1,550)
+  distance=197
+  const o=v.ortho||[-1.4,site.proposal.floors[v.floor]+.97,-1.641,-.21,1.06,26.7,47.38]
+  target.set(...o.slice(0,3));[yaw,elevation,span,minW]=o.slice(3)
+ }
+ zoom=1;dirty=true
+}
+function refresh(){
+ const v=views[key],external=!!v.env,show=new Set()
+ if(external||near||key==='photo'){
+  show.add('site');show.add('horizon')
+  if(env||near||key==='photo'){show.add('village');if(key!=='coast'||env===2)show.add('transport')}
+  if(env===2||near||key==='photo'||(key==='coast'&&env))show.add('nearby')
+  if(old)show.add('original')
+  else for(const k of base)show.add(k)
+  if(key==='site')show.add('border')
+ }else if(key==='split'){
+  for(let i=0;i<4;i++)show.add('floor'+i)
+ }else show.add('floor'+v.floor)
+ for(const [k,g] of Object.entries(layers)){
+  g.visible=show.has(k)
+  g.position.y=key==='split'&&k.startsWith('floor')?9*Number(k[5])-site.proposal.floors[Number(k[5])]:0
+ }
+ stage.classList.toggle('room',!show.has('site'))
+ $('enter').hidden=!v.close;$('enter').textContent=near?'返回楼层 ↙':'走进室内 ↗'
+ $('old').hidden=$('env').hidden=!external
+ $('old').textContent=old?'新警局':'原街屋';$('old').classList.toggle('on',old)
+ $('env').textContent=['无邻楼','后景','全街区'][env];$('env').title='切换周边范围'
+ $('env').classList.toggle('on',env===2)
+ $('light').textContent=night?'日景':'夜景';$('light').classList.toggle('on',night)
+ $('tag').hidden=!v.pins||near;$('tag').classList.toggle('on',tags)
+ $('pins').hidden=!tags||near
+ $('play').hidden=!v.play;$('info').hidden=!external
+ $('info').textContent=old?'原状体量　/　鹭湾渔村 474、302、472 号':'清岬岛　/　鹭湾渔村　·　环海公路'
+ for(const id of ['old','tag','light','enter'])$(id).setAttribute('aria-pressed',String({old,tag:tags,light:night,enter:near}[id]))
+ $('title').textContent=old?'原有的三栋红瓦街屋':v.title
+ $('desc').textContent=old?'从桥头往东依次为 474 号四层、302 号三层和 472 号两层。这里按游戏数据复原外轮廓，可切回新警局比较同一视角。':v.text
+ $('kicker').textContent=v.play?'玩法概念':external?'鹭湾渔村':v.floor!=null?(v.floor+1)+'F　/　标高 '+site.proposal.floors[v.floor].toFixed(2)+' m':'空间组织'
+ $('page').textContent=String(Object.keys(views).indexOf(key)+1).padStart(2,'0')+'  /  10'
+ for(const b of $('menu').children){
+  b.classList.toggle('on',b.dataset.key===key)
+  b.setAttribute('aria-pressed',String(b.dataset.key===key))
+ }
+ pins.length=0;$('pins').replaceChildren()
+ for(const [label,...p] of old?[['474 号',-16.5,13.4,11],['302 号',2,10.2,5.5],['472 号',18,7,1.5]]:v.pins||[]){
+  const el=document.createElement('span');el.textContent=label;el.className='tag'
+  $('pins').append(el);pins.push([el,new T.Vector3(...p)])
+ }
+ mouse.visible=!!v.play||key==='case'&&!near
+ lights();request()
+}
+function go(k){
+ key=Object.hasOwn(views,k)?k:'home'
+ const v=views[key]
+ old=near=false;env=v.env||0;tags=key==='site'||key==='split'
+ reset();refresh()
+}
+function lights(){
+ const outside=!!views[key].env,focus=near||key==='photo'
+ stage.classList.toggle('dark',night)
+ scene.fog.color.setHex(night?0x1b2c49:0xc4dce0)
+ scene.fog.near=cam.isPerspectiveCamera?82:295;scene.fog.far=cam.isPerspectiveCamera?269:491
+ sky.color.setHex(night?0x97b8ea:0xfffdf7)
+ sky.groundColor.setHex(night?0xa29ab2:0xe3e2d8)
+ sky.intensity=night?.25:focus?.764:.673
+ sun.intensity=night?.36:focus?.46:.918
+ sun.color.setHex(night?0x90bdff:0xfff3e0)
+ const r=key==='site'?63:focus?13:outside?37:29
+ Object.assign(sun.shadow.camera,{left:-r,right:r,top:r,bottom:-r})
+ sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=r*.00077;sun.shadow.bias=-.000089
+ sun.target.position.copy(target);sun.target.updateMatrixWorld()
+ sun.position.copy(target).add(new T.Vector3(key==='coast'?49:-63,106,key==='coast'?-78:59))
+ for(const m of Object.values(mats)){
+  const t=m.userData
+  m.emissive.setHex(0)
+  if(t.bright)m.emissive.copy(m.color).multiplyScalar(night?2.91:.169)
+  if(t.glass)m.emissive.setHex(night?0x301c0d:0x010408)
+  if(t.sign)m.emissive.copy(m.color).multiplyScalar(night?.81:.03)
+  if(t.shader)t.shader.uniforms.dusk.value=+night
+ }
+ for(const l of lamps)l.intensity=focus?.613:night?3.127:0
+ renderer.shadowMap.needsUpdate=true
+}
+function draw(){
+ if(!dirty)return
+ const w=stage.clientWidth,h=stage.clientHeight,ar=w/h
+ if(renderer.domElement.width!==Math.floor(w*renderer.getPixelRatio())||renderer.domElement.height!==Math.floor(h*renderer.getPixelRatio()))renderer.setSize(w,h,false)
+ if(cam.isPerspectiveCamera){
+  cam.aspect=ar;cam.fov=2*Math.atan(Math.min(2.41,Math.tan(fov*Math.PI/360)*Math.max(1,1.488/ar)*zoom))*180/Math.PI
+  worldH=distance*2*Math.tan(cam.fov*Math.PI/360)
+ }else{
+  worldH=Math.max(span,minW/ar)*zoom
+  cam.top=worldH/2;cam.bottom=-cam.top;cam.right=cam.top*ar;cam.left=-cam.right
+ }
+ cam.updateProjectionMatrix()
+ cam.position.copy(target).addScaledVector(new T.Vector3(Math.sin(yaw)*Math.cos(elevation),Math.sin(elevation),Math.cos(yaw)*Math.cos(elevation)),distance)
+ cam.lookAt(target);cam.updateMatrixWorld();renderer.render(scene,cam)
+ for(const [el,p] of pins){
+   const q=p.clone().project(cam)
+   el.style.left=((q.x+1)*w/2)+'px';el.style.top=((1-q.y)*h/2)+'px'
+ }
+ dirty=false
+}
+function request(){requestAnimationFrame(draw);dirty=true}
+function controls(){
+ const cv=renderer.domElement,P=new Map()
+ const scale=f=>{zoom=Math.max(.126,Math.min(2.755,zoom*f));request()}
+ cv.addEventListener('contextmenu',e=>e.preventDefault())
+ cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);P.set(e.pointerId,[e.clientX,e.clientY]);cv.style.cursor='grabbing'}
+ cv.onpointermove=e=>{
+  const p=P.get(e.pointerId);if(!p)return
+  const x=e.clientX,y=e.clientY,dx=x-p[0],dy=y-p[1]
+  if(P.size===2){
+   const q=[...P.entries()].find(([k])=>k!==e.pointerId)[1]
+   scale(Math.hypot(p[0]-q[0],p[1]-q[1])/Math.max(2,Math.hypot(x-q[0],y-q[1])))
+  }else if(e.shiftKey||e.buttons===2){
+   const s=worldH/stage.clientHeight
+   target.addScaledVector(new T.Vector3().setFromMatrixColumn(cam.matrixWorld,0),-dx*s)
+   target.addScaledVector(new T.Vector3().setFromMatrixColumn(cam.matrixWorld,1),dy*s)
+  }else{
+   yaw-=dx*.007;elevation=Math.max(-.56,Math.min(1.5707,elevation+dy*.006))
+  }
+  P.set(e.pointerId,[x,y]);request()
+ }
+ cv.onlostpointercapture=cv.onpointerup=cv.onpointercancel=e=>{P.delete(e.pointerId);cv.style.cursor='grab'}
+ cv.onwheel=e=>{e.preventDefault();scale(Math.exp(Math.max(-.247,Math.min(.247,e.deltaY*.001))))}
+ $('plus').onclick=()=>scale(.824);$('minus').onclick=()=>scale(1/.824)
+ $('reset').onclick=cv.ondblclick=()=>{reset();refresh()}
+ const action=(id,fn)=>$(id).onclick=()=>{fn();refresh()}
+ action('light',()=>night=!night)
+ action('env',()=>env=(env+1)%3)
+ action('old',()=>old=!old)
+ action('tag',()=>tags=!tags)
+ action('enter',()=>{near=!near;reset()})
+ for(const [i,[k,v]] of Object.entries(views).entries()){
+  const b=document.createElement('button');b.dataset.key=k
+  b.innerHTML='<span>'+String(i+1).padStart(2,'0')+'</span>'+v.name+'<i>'+v.label+'</i>'
+  b.onclick=()=>{
+   if(location.hash==='#'+k)go(k);else location.hash=k
+   if(matchMedia('(max-width: 850px)').matches)window.scrollTo(0,0)
+  }
+  $('menu').append(b)
+ }
+ $('snap').onclick=()=>{
+  step=(step+1)%3
+  if(step===1&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+   stage.animate([{filter:'brightness(2.6)'},{filter:'brightness(1)'}],{duration:280})
+  }
+  identity()
+ }
+ $('again').onclick=()=>{step=0;identity()}
+ window.onhashchange=()=>go(location.hash.slice(1))
+ window.onresize=request
+}
+function billboard(k,c,x,y,z,w,h,a){
+ const map=new T.CanvasTexture(c);map.encoding=T.sRGBEncoding;map.anisotropy=4
+ const m=new T.MeshBasicMaterial({map,transparent:true,alphaTest:.07})
+ const o=new T.Mesh(new T.PlaneGeometry(w,h),m)
+ o.position.set(x,y,z);o.rotation.y=a;layers[k].add(o)
+ return map
+}
+function chart(ctx,w,h){
+ ctx.fillStyle='#103553';ctx.fillRect(0,0,w,h)
+ for(let i=0;i<22;i++){
+  ctx.fillStyle='#1f4869';ctx.fillRect(i*w/21,0,2,h);ctx.fillRect(0,i*h/11,w,2)
+ }
+ const u=x=>(x-446)/144*w,V=z=>(z-670)/132*h
+ ctx.fillStyle='#397979';ctx.beginPath()
+ for(const [x,z] of site.shore)ctx.lineTo(u(x),V(z))
+ ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.fill()
+ for(const r of site.roads){
+  ctx.beginPath();for(const [x,z] of r.points)ctx.lineTo(u(x),V(z))
+  ctx.strokeStyle=r.id.startsWith('hw')?'#eebb78':'#b8dbce';ctx.lineWidth=6;ctx.stroke()
+ }
+ for(const [x,z] of [[513,734],[486,769],[555,752],[535,696],[472,687]]){
+  ctx.beginPath();ctx.arc(u(x),V(z),x===513?19:11,0,Math.PI*2)
+  ctx.fillStyle=x===513?'#ff9851':'#b0ffdd';ctx.fill()
+ }
+ ctx.fillStyle='white';ctx.font='bold 39px sans-serif';ctx.fillText('清岬岛    /    桥南海域',36,67)
+ ctx.font='bold 32px sans-serif';ctx.fillText('清岬警察局',u(513)+31,V(734)+8)
+}
+function lettering([k,t,x,y,z,w,h,a,bg,fg]){
+ const c=document.createElement('canvas'),q=c.getContext('2d'),map=t==='@chart'
+ c.height=map?768:144;c.width=Math.min(2048,Math.round(c.height*w/h))
+ if(map)chart(q,c.width,c.height)
+ else{
+  q.fillStyle=bg;q.fillRect(0,0,c.width,c.height)
+  q.textAlign='center';q.textBaseline='middle';q.font='bold 94px "PingFang SC",sans-serif'
+  q.fillStyle=fg;q.fillText(t,c.width/2,76,c.width*.944)
+ }
+ billboard(k,c,x,y,z,w,h,a)
+}
+function identity(){
+ const c=monitor.image,q=c.getContext('2d')
+ q.fillStyle=['#173c59','#943a32','#146252'][step];q.fillRect(0,0,1080,524)
+ q.textBaseline='middle';q.fillStyle='#fffaf0'
+ q.font='bold 46px sans-serif';q.fillText('清岬岛      •      '+['等待采集','影像匹配','湿地档案'][step],406,101)
+ q.font='bold 79px sans-serif';q.fillText(['请看镜头','在逃嫌疑鼠','一级保护水鼠'][step],406,235)
+ q.font='43px sans-serif';q.fillStyle='#fae2ac';q.fillText(['尾巴也要入镜','特征    腮帮鼓起','请保持观察距离'][step],410,385)
+ q.fillStyle='#acc7c6';q.fillRect(38,34,303,453)
+ if(!step){
+   q.strokeStyle='white';q.lineWidth=6;q.strokeRect(70,85,241,329)
+   q.fillStyle='white';q.font='bold 97px sans-serif';q.fillText('?',165,257)
+ }else{
+   const oval=(x,y,w,h,c)=>{q.beginPath();q.ellipse(x,y,w,h,0,0,Math.PI*2);q.fillStyle=c;q.fill()}
+   oval(189,427,123,136,'#e3caae')
+   for(const s of [-1,1]){oval(190+s*92,141,46,48,'#edd5bb');oval(190+s*92,141,33,37,'#dd907d')}
+   oval(190,244,128,123,'#f8edcf')
+   for(const s of [-1,1]){oval(190+s*60,229,15,21,'#223349');oval(190+s*60,223,6,6,'white')}
+   oval(190,285,20,14,'#d46b62')
+   q.fillStyle='#183652';q.fillRect(86,379,211,86);q.fillStyle='white';q.font='bold 44px monospace';q.fillText('QJ-008',112,427)
+ }
+ monitor.needsUpdate=true
+ $('snap').textContent=['按下快门','调取湿地档案','再来一次'][step]
+ $('again').disabled=!step
+ $('status').textContent=['镜头已就位','比对结果为在逃嫌疑鼠。','档案更新了，围观请保持距离。'][step]
+ mouse.rotation.y=step===1?-.048:.308
+ request()
+}
+function rat(){
+ mouse=new T.Group()
+ const el=(x,y,z,w,h,d,c)=>{
+  const o=new T.Mesh(new T.SphereGeometry(1,18,12),new T.MeshLambertMaterial({color:c}))
+  o.scale.set(w,h,d);o.position.set(x,y,z);o.castShadow=true;mouse.add(o)
+ }
+ const cream=0xe7d3b4,peach=0xe08b7d
+ el(0,.245,-.042,.204,.249,.232,cream);el(0,.457,.09,.217,.192,.206,0xf9e4c4)
+ for(const s of [-1,1]){
+  el(.167*s,.601,.04,.089,.106,.048,cream);el(.167*s,.601,.075,.064,.078,.034,peach)
+  el(.103*s,.498,.259,.028,.034,.028,0x1f2b37)
+  el(.101*s,.508,.285,.009,.009,.008,0xffffff)
+  el(.137*s,.039,.042,.067,.043,.111,peach);el(.123*s,.238,.173,.042,.068,.04,peach)
+ }
+ el(0,.408,.246,.117,.092,.129,0xfff1d1);el(0,.422,.368,.038,.026,.024,peach)
+ const tail=new T.CatmullRomCurve3([[0,.098,-.169],[-.274,.02,-.27],[-.486,.02,-.169],[-.597,-.073,.084],[-.494,-.336,.242],[-.383,-.445,.37]].map(p=>new T.Vector3(...p)))
+ mouse.add(new T.Mesh(new T.TubeGeometry(tail,25,.023,7),new T.MeshLambertMaterial({color:peach})))
+ mouse.position.set(9.2,5.895,-1.626);layers.floor1.add(mouse)
+ const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=524
+ monitor=billboard('floor1',canvas,14.339,7.008,-2.482,3.132,1.512,0)
+ identity()
+}
+// A simplified ocean and sky reflection changes as the viewer turns around the glass corners.
+function finish(m,water){
+ m.customProgramCacheKey=()=>water?'sea':'glazing'
+ m.onBeforeCompile=s=>{
+  m.userData.shader=s
+  s.uniforms.dusk={value:+night}
+  s.vertexShader='varying vec3 loc;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nloc=position;')
+  const effect=water?`
+    float ripple=sin(loc.z*6.1+sin(loc.x*1.5+loc.z)*1.4)+sin(loc.x*.51+loc.z*3.4)*.42;
+    outgoingLight*=.89+.066*ripple+clamp((-loc.z-17.)*.014,-.3,.21);
+    outgoingLight+=vec3(.285,.275,.223)*smoothstep(1.24,1.48,ripple)*mix(1.,.13,dusk);
+   `:`
+    float grazing=pow(1.-clamp(abs(normal.z),0.,1.),2.);
+    float sill=fract(floor(loc.x*.35+loc.z*.351)*.381);
+    float pane=step(.63,fract(sin(dot(floor(loc.xz*.42),vec2(15.2,43.6)))*854.26+floor(loc.y*.239)*.39));
+    float skyline=smoothstep(.24,.269,fract((loc.y-.05-1.1*sill)/9.));
+    outgoingLight+=mix(vec3(.015,.045,.067)*(.52+skyline*.69),vec3(.34,.168,.049)*pane,dusk);
+    outgoingLight=mix(outgoingLight,vec3(.38,.581,.762)*mix(.83,.21,dusk),grazing*.614);
+    diffuseColor.a+=.18*grazing;
+   `
+  s.fragmentShader='uniform float dusk; varying vec3 loc;\n'+s.fragmentShader.replace('#include <output_fragment>',effect+'\n#include <output_fragment>')
+ }
+}
+async function start(){
+ const zipped=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))
+ const bin=await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+ $('file').href=URL.createObjectURL(new Blob([bin],{type:'model/gltf-binary'}))
+ const len=new DataView(bin).getUint32(12,true)
+ const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(bin,20,len)))
+ function attr(i){
+  const a=doc.accessors[i],b=doc.bufferViews[a.bufferView],idx=a.type==='SCALAR'
+  return new T.BufferAttribute(new (idx?Uint32Array:Float32Array)(bin,28+len+b.byteOffset,b.byteLength/4),idx?1:3)
+ }
+ renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:clean,alpha:true})
+ renderer.setPixelRatio(clean?1:Math.min(devicePixelRatio,2));renderer.outputEncoding=T.sRGBEncoding
+ renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false
+ stage.prepend(renderer.domElement)
+ sky=new T.HemisphereLight();sun=new T.DirectionalLight();sun.castShadow=true
+ sun.shadow.mapSize.set(3072,3072);sun.shadow.camera.near=1;sun.shadow.camera.far=329
+ scene.add(sun,sun.target,sky);scene.fog=new T.Fog(0xd2e5eb,85,293)
+ for(const [x,y,z] of [[-1,3.91,8.105],[6.4,3.687,1.9],[-14.78,3.868,5.498],[9,8.373,1.587],[8,12.395,-2.772],[-8.653,17.888,9.413]]){
+  const l=new T.PointLight(0xffdca2,0,10.26,1.49);l.position.set(x,y,z);scene.add(l);lamps.push(l)
+ }
+ for(const {name,mesh} of doc.nodes){
+  const group=layers[name]=new T.Group();scene.add(group)
+  for(const p of doc.meshes[mesh].primitives){
+   const g=new T.BufferGeometry()
+   g.setAttribute('position',attr(p.attributes.POSITION));g.setAttribute('normal',attr(p.attributes.NORMAL));g.setIndex(attr(p.indices))
+   const d=doc.materials[p.material],f=d.pbrMetallicRoughness.baseColorFactor,id=p.material+(name==='front'?'f':'')
+   if(!mats[id]){
+    const m=mats[id]=new T.MeshLambertMaterial({color:new T.Color(...f.slice(0,3)),side:T.DoubleSide})
+    if(f[3]<1){m.transparent=true;m.opacity=f[3];m.depthWrite=false;m.userData.glass=true}
+    if(d.name==='#5793ac'||d.name==='#459eaa')finish(m,d.name==='#459eaa')
+    m.userData.bright=['#ffeaad','#6be4ff','#ea523e'].includes(d.name)
+    m.userData.sign=name==='front'&&['#f6f4e9','#e6b15a'].includes(d.name)
+   }
+   const o=new T.Mesh(g,mats[id]);o.castShadow=!o.material.transparent&&name!=='border'
+   o.receiveShadow=true;group.add(o)
+  }
+ }
+ for(const tag of signs)lettering(tag)
+ rat();controls();go(location.hash.slice(1));draw()
+ $('wait').remove()
+ if(clean)window.plate=(k,opt={})=>{
+  night=!!opt.night;go(k)
+  old=!!opt.old;near=!!opt.near;env=opt.env??env;step=opt.step||0
+  if(opt.eye)views[k].eye=opt.eye
+  reset();identity();refresh();draw()
+ }
+ document.body.dataset.ready='1'
+}
+start().catch(e=>{console.error(e);$('wait').textContent='模型载入失败，请在支持 WebGL 的新版浏览器打开。'})
+</script></html>

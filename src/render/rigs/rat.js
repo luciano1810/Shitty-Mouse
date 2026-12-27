@@ -38,6 +38,7 @@ const RIGRAT = (function(){
     const seed = (rand((Date.now() & 0xffff) + (Math.random() * 9999) | 0) * 100000) | 0;
 
     let t = 0, phase = 0, lastPose = 'idle';
+    let portrait;
     let forced = null;       // preview 强制动作
     let oneShot = null;      // playOnce / 待机小动作
     let forcedClock = 0;
@@ -402,6 +403,19 @@ const RIGRAT = (function(){
         }
       }
       rig.apply(applied,react,speedK,t,phase,lastPose,slipK);
+      if(live&&id==='rat'&&scene.portrait){
+        const yaw=scene.portrait();
+        if(yaw!=null&&!portrait){
+          portrait=scene.photoModel();
+          portrait.scale.setScalar(1/root.scale.x);
+          portrait.position.z=.045/root.scale.x;
+          root.add(portrait);
+        }
+        if(portrait){
+          portrait.visible=yaw!=null;pose.visible=!portrait.visible;
+          if(portrait.visible)portrait.rotation.y=yaw;
+        }
+      }
     }
 
     /* 低频眨眼：不同实例相位不同 */

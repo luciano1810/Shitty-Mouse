@@ -62,7 +62,7 @@ const CitySources=(()=>{
     const list = [];
     let n = 0;
     for (const o of plan.objs){
-      if(o.broken||o.bayKey||o.jinghu)continue;
+      if(o.broken||o.bayKey||o.jinghu||o.programFixture||(plan.stadium&&o.service)||o.teamShop||o.teamRack||o.honours||o.practice||o.foyer)continue;
       if(plan.work && ['server','tank','rack'].includes(o.kind))continue;
       const m = (o.store && SHOP_SRC_KINDS[o.kind]) || CITY_SRC_KINDS[o.kind];
       if (!m) continue;
@@ -70,7 +70,7 @@ const CitySources=(()=>{
       if (n >= 18 && !retailFood) continue;
       n++;
       const x = (o.centerX ?? o.x + Math.max(1, o.w || 1) / 2) * TILE;
-      const y = (o.centerZ ?? o.y + Math.max(1, o.h || 1) / 2) * TILE;
+      const y = (o.frontZ ?? o.centerZ ?? o.y + Math.max(1, o.h || 1) / 2) * TILE;
       const src = {
         key: 'city-' + (building.id || 'b') + '-' + level + '-' + o.kind + '-' + n,
         store: o.store, label: o.store ? o.store+' · '+m.label : m.label,

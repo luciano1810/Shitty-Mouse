@@ -55,6 +55,16 @@ func tabs(atlas,y: float) -> void:
 		ui.center(NAMES[i],area,22,atlas.GOLD if selected else atlas.TRIM,1)
 		ui.register(area,["map_layer",i])
 
+func task_spot(hud: Dictionary) -> Array:
+	var story=hud.get("storyMap")
+	var spot=story.get("spot") if story is Dictionary else null
+	if spot is Array and spot.size()>=3:
+		return spot
+	var marker=hud.get("storyMarker")
+	if marker is Dictionary and marker.has("x") and marker.has("z"):
+		return [marker.x,marker.z,marker.get("label","当前任务")]
+	return []
+
 func legend(atlas) -> void:
 	var ui=atlas.ui
 	var r=Rect2(atlas.region.position.x+15,atlas.region.end.y-68,0,51)
@@ -81,12 +91,8 @@ func legend(atlas) -> void:
 			ui.box(r,atlas.GOLD if ui.hovered(r) else atlas.WHITE,4,atlas.TRIM,2)
 			ui.center("隐藏地标" if atlas.details else "显示地标",r,20,atlas.TRIM)
 		0:
-			var story=ui.data.hud.get("storyMap")
-			var marker=ui.data.hud.get("storyMarker")
-			var spot=story.get("spot") if story else null
-			if not spot and marker and marker.has("x"):
-				spot=[marker.x,marker.z,marker.get("label","当前任务")]
-			if spot and spot.size()>=3:
+			var spot=task_spot(ui.data.hud)
+			if not spot.is_empty():
 				var pt=atlas.project(Vector2(float(spot[0]),float(spot[1])))
 				if atlas.region.grow(-24).has_point(pt):
 					ui.draw_arc(pt,18.,0.,TAU,32,ui.RED,2.6,true)

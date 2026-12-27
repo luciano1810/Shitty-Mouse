@@ -61,6 +61,11 @@ const SceneLights=(()=>{
         const x=c.x/TILE,z=c.y/TILE;
         if(Math.abs(x-p.x)>15||Math.abs(z-p.z)>15)continue;
         const a=carYaw(c);
+        if(c.responding){
+          const side=Math.floor(G.t*5)%2?1:-1;
+          add(c,x+side*.38*Math.cos(a),c.deckY+1.91,z-side*.38*Math.sin(a),
+            side<0?0xff3626:0x197dff,.86,4.8);
+        }
         const mount=c.mount;
         if(mount&&Math.abs((c.deckY||0)-p.y)<1.12)
           cars.push({id:c,x,z,y:c.deckY||0,a,mount});

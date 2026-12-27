@@ -20,7 +20,7 @@ const SectionView=(()=>{
       BuildingCuts.changed(column);
       return column;
     }
-    const pad=b.newBay?2.45:b.airport?1.65:.67;
+    const pad=b.newBay?4:b.airport?1.65:.67;
     const cut=extent({
       x0:region.x0-(region.x0===b.x0?pad:0),z0:region.z0-(region.z0===b.y0?pad:0),
       x1:region.x1+(region.x1===b.x1+1?pad:0),z1:region.z1+(region.z1===b.y1+1?pad:0)
@@ -30,11 +30,11 @@ const SectionView=(()=>{
     return cut;
   }
   // 直接拼合在常驻外景中的楼板也要扣除洞口。按受损层重建，重叠的爆破不会重复占用槽位。
-  function floorCuts(group,floor,ignoreBays,thickness=.39){
+  function floorCuts(group,floor,ignoreBays,thickness=.39,above=.094){
     const cuts=floor.viewCuts??=[];
     BuildingCuts.release(cuts);
     for(const r of floor.sections){
-      if(r.suspended&&!(ignoreBays&&r.bay))cuts.push(extent(r,floor.base-thickness,floor.base+.094,.004));
+      if(r.suspended&&!(ignoreBays&&r.bay))cuts.push(extent(r,floor.base-thickness,floor.base+above,.004));
     }
     if(cuts.length)group?.traverse(mesh=>{
       for(const cut of cuts)BuildingCuts.aperture(mesh,cut);

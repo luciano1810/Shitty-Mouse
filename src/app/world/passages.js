@@ -31,7 +31,8 @@ function floorPassages(space){
   }
   const onCarFloor=()=>!!space.lift && !space.climb && space.lift.level===space.current.level &&
     Math.abs(rat.x/TILE-space.current.plan.lift.x)<space.current.plan.lift.inner &&
-    rat.y/TILE>space.current.plan.lift.rear && rat.y/TILE<space.current.plan.lift.door;
+    (rat.y/TILE-space.current.plan.lift.rear)*space.current.plan.lift.face>0 &&
+    (rat.y/TILE-space.current.plan.lift.door)*space.current.plan.lift.face<0;
   function dropInTransit(p){
     const id=rat.stairway?.s.o??space.current.building.id;
     if(!passagePiles.has(id))passagePiles.set(id,[]);
@@ -43,8 +44,8 @@ function floorPassages(space){
       const {y,s}=rat.stairway;
       p.deckY=Math.ceil(y*s.steps/s.rise-.00001)*s.rise/s.steps+.01;
     }else{
-      const step=space.climb.gallery ? .18 : Math.abs(floorAt(space.climb.to)-floorAt(space.climb.from))/(2*space.climb.s.count);
-      const base=space.climb.gallery?0:floorAt(p.storey);
+      const step=space.climb.gallery ? space.climb.rise/space.climb.gallery.steps : space.climb.s.rise/(2*space.climb.s.count);
+      const base=space.climb.gallery?space.climb.base:floorAt(p.storey);
       p.deckY=base+Math.ceil((floorBaseY()-base)/step-.00001)*step+.016;
     }
     Stains.prepare(p,'metal');

@@ -25,10 +25,11 @@ const CITYACT=(()=>{
   let lastUsed = null;
   let useCount = 0;
 
-  const indoor = {
+  const indoorSlot=()=>({
     key: null, plan: null, group: null, recs: [], targets: [],
     level: 0, baseY: 0
-  };
+  });
+  let indoor=indoorSlot(),neighbour=indoorSlot();
   const recById = new Map();
 
   const {activities,TYPE_BY_KEY}=StreetCatalogue;
@@ -65,54 +66,73 @@ const CITYACT=(()=>{
   }
 
   /* =========================================================
-     室内构建（按 plan 缓存当前一层）
+     室内构建（当前房间与门口或梯口另一侧的可见房间）
      ========================================================= */
   function planKeyOf(plan){
     return [plan.buildingId || 'b', plan.level || 0, plan.seed || 0, plan.w, plan.h].join('|');
   }
-  function ensureIndoor(plan){
+  function clearIndoor(slot){
+    if(slot.group)disposeGroup(slot.group);
+    for(const r of slot.recs)recById.delete(r.id);
+    Object.assign(slot,indoorSlot());
+  }
+  function ensureIndoor(plan,slot=indoor){
     if (!plan || !plan.grid || !scene) return;
     const key = planKeyOf(plan);
-    if (indoor.key === key && indoor.plan===plan) return;
-    if (indoor.group){
-      disposeGroup(indoor.group);
-      indoor.group = null;
-    }
-    indoor.key = key;
-    indoor.plan = plan;
-    indoor.level = plan.level || 0;
-    indoor.baseY = (plan.floorY != null ? plan.floorY : indoor.level * ((city && city.FLOOR_H) || 3.2));
-    for (const r of indoor.recs) recById.delete(r.id);
-    indoor.recs = [];
-    indoor.targets = [];
+    if (slot.key === key && slot.plan===plan) return;
+    clearIndoor(slot);
+    slot.key = key;
+    slot.plan = plan;
+    slot.level = plan.level || 0;
+    slot.baseY = (plan.floorY != null ? plan.floorY : slot.level * ((city && city.FLOOR_H) || 3.2));
     const group = new THREE.Group();
     group.name = 'cityact:indoor:' + key;
     indoorRoot.add(group);
-    indoor.group = group;
+    slot.group = group;
     const source=plan.template||plan;
     const list=planIndoor(source);
-    for(const d of source.activities||[])list.push({...d,variant:activities[d.theme]});
+    for(const d of source.activities||[])list.push({...d,variant:d.caption?{...activities[d.theme],...d.caption}:activities[d.theme]});
     for (const c of list){
       const px = ((plan.x0 || 0) + (c.cx??(c.x+.5))) * TILE;
       const py = ((plan.y0 || 0) + (c.cy??(c.y+.5))) * TILE;
 
       const id=key+'|'+c.type+'|'+c.x+','+c.y;
       if(CITYDAMAGE.destroyed('fixture:'+id))continue;
-      const rec=inventory.mounted(id,c.type,c.variant,px,py,c.rot,indoor.baseY,key);
+      const rec=inventory.mounted(id,c.type,c.variant,px,py,c.rot,slot.baseY,key);
       if(rec.broken)continue;
       rec.mounted=!!c.mounted;
+      rec.form=c.form;
+      rec.host=c.fixtureName?plan.objs.find(o=>o.fixtureName===c.fixtureName):null;
+      rec.resident=!!rec.host||plan.museum&&(c.type==='doorButton'||c.type==='elevatorButton');
       if(c.type==='elevatorButton')rec.target.reachRange=72;
       buildRec(rec,group,plan);
       if(rec.toppled){rec.pivot.rotation.z=rec.toppleDir*1.28;rec.pivot.position.y=.2;CONTACT3.syncFixture(rec,true);}
-      indoor.recs.push(rec);
-      indoor.targets.push(rec.target);
+      slot.recs.push(rec);
+      slot.targets.push(rec.target);
       recById.set(rec.id, rec);
     }
     group.visible = !!lastIndoor;
   }
+  function roomSlot(plan){
+    const preview=WorldManager.concourse();
+    // 排班预览会临时切换 G.inBuilding。只有真正跨过门槛或到站才对调主次。
+    const current=plan.liveInterior||plan.stadium?CITYGAME.current()?.plan:null;
+    if(current&&current.buildingId===plan.buildingId&&current.level===plan.level)plan=current;
+    const next=preview?.peer&&preview.plan===plan||current&&current!==plan;
+    // 重建同一楼层时仍按原槽位替换，避免旧组销毁时拆掉新组共用的实物记录。
+    if(!next&&(neighbour.plan===plan||(plan.liveInterior||plan.stadium||plan.adjoining)&&neighbour.key===planKeyOf(plan)))
+      [indoor,neighbour]=[neighbour,indoor];
+    const slot=next?neighbour:indoor;
+    ensureIndoor(plan,slot);
+    if(current===plan&&slot.group)indoorRoot.visible=slot.group.visible=true;
+    return slot;
+  }
 
+  const activeRoom=()=>!indoor.plan?.liveInterior||indoor.plan===CITYGAME.current()?.plan;
+  const inReachableRoom=rec=>!!G.inBuilding===rec.indoor&&(!rec.indoor||rec.planKey===indoor.key&&activeRoom());
   function startUse(rec,preview=false){
     if(rec.broken||rec.gone||now-rec.lastUse<COOLDOWN)return false;
+    if(!preview&&(!inReachableRoom(rec)||rec.host?.broken))return false;
     if(!preview&&playerKnown&&dist(player.x,player.y,rec.px,rec.py)>REACH_PX)return false;
     if(!rec.indoor&&!rec.group)buildRec(rec,root);
     const commit=()=>commitUse(rec,preview);
@@ -161,7 +181,7 @@ const CITYACT=(()=>{
 
   function commitUse(rec,preview){
     if(rec.broken||rec.gone)return;
-    if(!preview&&(!!G.inBuilding!==rec.indoor||rec.indoor&&rec.planKey!==indoor.key))return;
+    if(!preview&&!inReachableRoom(rec))return;
     const pts=inventory.reward(rec,now);
     if(!preview&&pts&&rec.def.stamina&&!rec.variant.shop)refill(rec.def.stamina);
     if(!preview&&rec.type==='manhole'&&TideSewer.enterAt(rec.px/TILE,rec.py/TILE)){
@@ -359,16 +379,22 @@ const CITYACT=(()=>{
   /* =========================================================
      每帧
      ========================================================= */
-  function setIndoorVisible(v){
-    lastIndoor = !!v;
-    if (root) root.visible = !lastIndoor;
-    if (indoorRoot) indoorRoot.visible = lastIndoor;
-  }
-
-  let prevVisX = -1e9, prevVisY = -1e9, prevVisIndoor = null, prevVisLen = -1, pendingVisBuild = false;
-  function updateVisibility(){
-    if (indoor.group) indoor.group.visible = lastIndoor;
-    if (playerKnown && !pendingVisBuild && prevVisIndoor === lastIndoor && prevVisLen === outdoorRecs.length &&
+  let prevVisX = -1e9, prevVisY = -1e9, prevStreet = null, prevVisLen = -1, pendingVisBuild = false;
+  function updateVisibility(previewPlan,street,warmPlan){
+    // 街门、楼梯折返和电梯重访都可能复用已排班的房间，不等待首次交互扫描。
+    if(previewPlan?.liveInterior||previewPlan?.stadium)roomSlot(previewPlan);
+    else if(warmPlan?.liveInterior)roomSlot(warmPlan);
+    // 塔内楼板和玻璃幕墙常驻。离开梯段后仍能回望刚走过的那层，折返时原物复用。
+    const active=lastIndoor&&activeRoom();
+    const keepLanding=active&&!previewPlan&&indoor.plan?.liveInterior&&neighbour.plan?.liveInterior;
+    if(neighbour.plan&&neighbour.plan!==previewPlan&&!keepLanding)clearIndoor(neighbour);
+    if(neighbour.group)neighbour.group.visible=active&&(neighbour.plan===previewPlan||keepLanding);
+    const showIndoor=active||!!previewPlan&&indoor.plan===previewPlan;
+    if(indoorRoot)indoorRoot.visible=showIndoor;
+    if(indoor.group)indoor.group.visible=showIndoor;
+    // 从玻璃门内仍能看到街具。可见性独立于交互和碰撞所在的楼层。
+    if(root)root.visible=street;
+    if (playerKnown && !pendingVisBuild && prevStreet === street && prevVisLen === outdoorRecs.length &&
         Math.abs(player.x - prevVisX) < 12 && Math.abs(player.y - prevVisY) < 12){
       return;
     }
@@ -376,7 +402,7 @@ const CITYACT=(()=>{
     const firstBoot = prevVisX < -1e8 || jumped;
     prevVisX = playerKnown ? player.x : -1e9;
     prevVisY = playerKnown ? player.y : -1e9;
-    prevVisIndoor = lastIndoor;
+    prevStreet = street;
     prevVisLen = outdoorRecs.length;
     pendingVisBuild = false;
     const maxD = VIEW_TILES * TILE, maxD2 = maxD * maxD;
@@ -384,7 +410,7 @@ const CITYACT=(()=>{
     for (let i = 0; i < outdoorRecs.length; i++){
       const rec = outdoorRecs[i];
       const dx = player.x - rec.px, dy = player.y - rec.py;
-      const inRange = playerKnown && !lastIndoor && (dx * dx + dy * dy < maxD2);
+      const inRange = playerKnown && street && (dx * dx + dy * dy < maxD2);
       if (!rec.group && inRange){
         if (firstBoot || builtThisFrame < 1){
           buildRec(rec, root);
@@ -396,7 +422,7 @@ const CITYACT=(()=>{
       }
       if (!rec.group) continue;
       if (rec._hidden || rec.broken){ rec.group.visible = false; continue; }
-      if (!playerKnown){ rec.group.visible = !lastIndoor; continue; }
+      if (!playerKnown){ rec.group.visible = street; continue; }
       rec.group.visible = inRange;
     }
   }
@@ -428,7 +454,7 @@ const CITYACT=(()=>{
   api.init = function(sc, ct, opts){
     scene = sc || scene;
     city=ct||CITY3D;
-    ({planOutdoor,planIndoor,indoorCells}=fixturePlacement(city,()=>CP3.items,StreetCatalogue));
+    ({planOutdoor,planIndoor,indoorCells}=fixturePlacement(city,()=>CP3.items,StreetCatalogue,STREET_SPACE.clearway));
     if (!scene) return api;
     materials();
     if (!root){
@@ -454,6 +480,7 @@ const CITYACT=(()=>{
 
   api.nearFixtures=function(x,z,r,inside=false){
     const out=[];
+    if(inside&&!activeRoom())return out;
     for(const rec of inside?indoor.recs:outdoorRecs){
       if(!rec.broken && !rec._hidden && Math.hypot(x-rec.px/TILE,z-rec.py/TILE)<r+.28)out.push(rec);
     }
@@ -506,8 +533,7 @@ const CITYACT=(()=>{
 
   api.listIndoor = function(plan){
     if (!plan) return [];
-    ensureIndoor(plan);
-    return indoor.targets.filter(t=>!t.ref.broken);
+    return roomSlot(plan).targets.filter(t=>!t.ref.broken&&!t.ref.host?.broken);
   };
 
   api.use = t=>startUse(t.ref);
@@ -518,12 +544,12 @@ const CITYACT=(()=>{
     now+=dt;
     player=state.player;
     playerKnown=true;
-    if(state.indoor!==lastIndoor)setIndoorVisible(state.indoor);
+    lastIndoor=!!state.indoor;
     autoStep(dt);
     updateInteractions(dt);
     updateDebris(dt);
     updateOwnParticles(dt);
-    updateVisibility();
+    updateVisibility(state.previewPlan,!lastIndoor||!!state.showStreet,state.warmPlan);
   };
   api.catalog=StreetCatalogue.catalog;
   api.state = function(){
@@ -580,9 +606,8 @@ const CITYACT=(()=>{
   api.cancel=()=>I3.cancel();
   api.reset=function(){
     inventory.clear();
-    disposeGroup(indoor.group);
-    for(const r of indoor.recs)recById.delete(r.id);
-    Object.assign(indoor,{key:null,plan:null,group:null,recs:[],targets:[]});
+    clearIndoor(indoor);
+    clearIndoor(neighbour);
     for(const rec of outdoorRecs){
       rec.lastUse=rec.nextRewardAt=-99;
       rec.anim = null; rec.toppled = false; rec.recoverAt = 0; rec.respawnAt = 0;
@@ -728,8 +753,8 @@ const CITYACT=(()=>{
   api.debugClear = function(){
     for (const rec of outdoorRecs) disposeGroup(rec.group);
     outdoorRecs = []; outdoorTargets = []; byKind = {};
-    if (indoor.group) disposeGroup(indoor.group);
-    indoor.group = null; indoor.key = null; indoor.recs = []; indoor.targets = [];
+    clearIndoor(indoor);
+    clearIndoor(neighbour);
     clearDebris(); clearParticles(); auto.on = false;
     return true;
   };

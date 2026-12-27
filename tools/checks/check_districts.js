@@ -32,9 +32,10 @@
                      'hazmatInflate','glowMicrowave']){
     assert.ok(allProps.some(p=>p.kind===kind),'should build permanent prop: '+kind);
   }
-  // Verify civic-park unlock fixes: 城市体育馆 has gym, 市政档案馆 has work
-  const gymBld=CITY3D.allBuildings.find(b=>b.name==='城市体育馆');
-  assert.ok(gymBld&&gymBld.floors.some(f=>f.program==='gym'),'城市体育馆 unlocked gym floor');
+  // The civic-park stadium retains its parcel key across venue renames.
+  const gymBld=CITY3D.getBuilding(JinghuSite.stadium);
+  assert.ok(gymBld.stadium&&gymBld.floors.some(f=>f.program==='gym')&&
+    gymBld.floors.some(f=>f.program==='pitch'),'镜湖足球场 has training and match floors');
   const archBld=CITY3D.allBuildings.find(b=>b.name==='市政档案馆');
   assert.ok(archBld&&archBld.floors.some(f=>f.work),'市政档案馆 unlocked office work');
   const holes=DistrictPlay.holes();

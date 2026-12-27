@@ -53,6 +53,19 @@ const Openings=(()=>{
 
   function wallMeshes(id,inside,glass){
     if(glass)return (glass.index!=null?TIDE_MARINA:TIDE_STRUCTURE).paneOwner(glass);
+    if(states.get(id)?.b.museum||states.get(id)?.b.policeStation){
+      const walls=[];
+      for(const part of (states.get(id).b.museum?MUSEUM:POLICE_STATION).walls())part.traverse(m=>{if(m.isMesh)walls.push(m);});
+      return walls;
+    }
+    if(states.get(id)?.b.hospital)return HOSPITAL.walls(id);
+    if(states.get(id)?.b.tvTower){
+      const walls=[];
+      // 只将裂纹挂到裙楼和观景舱，不把损伤投到电梯井、桅杆和室内设备。
+      for(const part of [TVTOWER.parts?.base,TVTOWER.parts?.pod])
+        part?.traverse(m=>{if(m.isMesh)walls.push(m);});
+      return walls;
+    }
     if(states.get(id)?.b.jinghu){
       const walls=[];
       JINGHU.root(id)?.traverse(m=>{if(m.isMesh&&m._kitBaked)walls.push(m);});
@@ -140,6 +153,15 @@ const Openings=(()=>{
       if(level===b.streetLevel)for(const mesh of CITYGAME.groups()?.roads?.userData.gradeCover||[])
         for(const gap of floor.viewCuts||[])aperture(mesh,gap);
       if(restore)restores.push(restore);
+    }else if(b.hospital||b.tvTower||b.policeStation||b.museum){
+      const venue=b.hospital?HOSPITAL.at(b.id):b.policeStation?POLICE_STATION:b.museum?MUSEUM:TVTOWER;
+      // 同一层的承台、收边和地坪共享一组裁切体，避免下一次 floorCuts 清掉上一组。
+      const [first,...others]=venue.layers(level);
+      SectionView.floorCuts(first,floor,true,.62,b.tvTower&&level===1?TVTowerPlan.stage.h+.01:undefined);
+      for(const part of others)part?.traverse(mesh=>{
+        for(const gap of floor.viewCuts)aperture(mesh,gap);
+      });
+      if(cut)venue.root?.traverse(mesh=>aperture(mesh,cut));
     }else if(b.jinghu){
       const root=JINGHU.root(b.id);
       if(root)SectionView.floorCuts(root,floor,true,.4);
@@ -199,7 +221,7 @@ const Openings=(()=>{
     }
     if(inside&&!b.marina)clearPanel(CITYGAME.current().plan,h);
     else if(!lv && CITYGAME.previewPlan()?.buildingId===b.id)clearPanel(CITYGAME.previewPlan(),h);
-    if(b.wanxinli||b.jinghu){
+    if(b.wanxinli||b.jinghu||b.hospital||b.tvTower||b.policeStation||b.museum){
       for(const mesh of wallMeshes(b.id,inside))aperture(mesh,h);
     }else if(b.marina)TIDE_MARINA.broken(h);
     else if(b.airport){
@@ -213,7 +235,7 @@ const Openings=(()=>{
     const {b}=rec;
     invalidate();
     if(rec.shellCuts)BuildingCuts.release(rec.shellCuts);
-    if((b.production==='standard'||b.wanxinli||b.jinghu)&&rec.structure)
+    if((b.production==='standard'||b.wanxinli||b.jinghu||b.hospital||b.tvTower||b.policeStation||b.museum)&&rec.structure)
       for(const f of rec.structure.floors)if(f.viewCuts)BuildingCuts.release(f.viewCuts);
     CityRooms.invalidate(b.id);
     if(portal?.id===b.id)setPortal(null);

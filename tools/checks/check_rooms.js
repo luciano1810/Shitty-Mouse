@@ -81,7 +81,7 @@
   const gathering=WorldEncounters.debugSpawn('indoor_boss_ppt',{x:rat.x+6*TILE,y:rat.y});
   const audience=G.npcs;
   assert.ok(gathering.mesh.parent&&gathering.npcs.length&&gathering.npcs.every(n=>audience.includes(n)));
-  const passenger=G.npcs.find(n=>n.dailyRole==='passenger'&&n.post?.seat?.marina);
+  const passenger=G.npcs.find(n=>n.dailyRole==='passenger'&&n.post?.seat?.publicSeat&&n.post.seat.obj?.marinaService==='wait');
   assert.ok(passenger,'帆影汇候船旅客');
   assert.ok(CITYDAMAGE.damage(port.citySources[0].obj,99,false,true));
   const revisit=()=>enter(building.id,level);

@@ -2,8 +2,8 @@
 const Televisions=(()=>{
   const off=new Set();
   const key=o=>o.wreckKey??o;
-  // 新湾城混音台也借用 tv 分类，但有独立的模型和服务交互。
-  const available=o=>o?.kind==='tv'&&!o.bayKey&&!o.broken&&!o.thrown&&!o._hidden;
+  // 混音台、档案屏和调度屏也用 tv 的材质和破坏属性，各自有独立的内容和交互。
+  const available=o=>o?.kind==='tv'&&!o.bayKey&&!o.programDisplay&&!o.broken&&!o.thrown&&!o._hidden;
   const on=o=>available(o)&&!off.has(key(o));
   function receiver(it){
     const o=MAP[it.floor]?.objs[it.tvSlot];
