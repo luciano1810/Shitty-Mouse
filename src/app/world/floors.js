@@ -305,7 +305,6 @@ function floorTransfer(space,passage,entry,landing,lobby){
   // 折返、离开和到达共用梯段还原，缓存中的目标层不能残留隐藏的梯段。
   function restoreStairs(){
     for(const layer of space.climb.proxies)layer.visible=true;
-    if(space.climb.preview)space.climb.preview.visible=true;
     const label=space.current.built.group.userData.stairLabel;
     if(label)label.visible=true;
   }

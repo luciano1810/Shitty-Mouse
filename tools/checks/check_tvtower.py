@@ -10,7 +10,9 @@ from host import CHECKS, check_project
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--capture", type=Path, help="Directory for Godot screenshots")
-    cli.add_argument("--map-only", action="store_true", help="Check the native landmark and map controls")
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--map-only", action="store_true", help="Check the native landmark and map controls")
+    mode.add_argument("--panorama", action="store_true", help="Check the playable rooftop views at 2x pixel density")
     args = cli.parse_args()
     if args.map_only and not args.capture:
         cli.error("--map-only requires --capture for the rendered map")
@@ -22,8 +24,9 @@ def main():
         shutil.copy2(CHECKS / "tvtower_checks.js", dest)
         with (dest / "runtime/scripts.lst").open("a") as scripts:
             scripts.write("\ntvtower_checks.js\n")
-        run("gameplay_checks.gd", ["--tvtower"], capture=args.capture, frames=2850,
-            size="1360x850", timeout=360, markers=["[PASS] gameplay checks"])
+        flags = ["--tvtower"] + (["--panorama"] if args.panorama else [])
+        run("gameplay_checks.gd", flags, capture=args.capture, frames=2850,
+            size="2720x1700" if args.panorama else "1360x850", timeout=360, markers=["[PASS] gameplay checks"])
 
 
 if __name__ == "__main__":

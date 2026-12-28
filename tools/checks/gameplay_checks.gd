@@ -594,14 +594,17 @@ func run_checks():
 		return
 	if args.has("--tvtower"):
 		frame_time=.033
+		var panorama_only = args.has("--panorama")
+		if panorama_only and capture:
+			root.content_scale_factor=2.
 		tick([["start","home"]],5)
 		overlay.visible=false
 		var props = {}
 		var gaps = 0
 		var checked_frames = 0
-		var survey = true
+		var survey = not panorama_only
 		for i in 2300:
-			tick([["inspect","tvtower"]])
+			tick([["inspect","tvtower",panorama_only]])
 			if halted:
 				return
 			if survey and info.has("physics"):
@@ -621,14 +624,24 @@ func run_checks():
 				break
 			if info.check.shot:
 				print("[TVTOWER] ",info.check.shot," @ ",info.time)
+				if capture and info.check.shot in ["play_city_view","play_lake_view","play_lake_down","play_view"]:
+					var stats=runtime.metrics()
+					print("[TVTOWER] ",root.size," scale ",root.scaling_3d_scale,", MSAA ",root.msaa_3d,
+						", submitted ",stats.submitted,", drawn instances ",stats.drawn_instances)
+					expect(is_equal_approx(root.scaling_3d_scale,1.),"native aerial render scale")
+					expect(root.msaa_3d==Viewport.MSAA_4X and root.screen_space_aa==Viewport.SCREEN_SPACE_AA_FXAA,
+						"aerial geometry and shader antialiasing")
 				overlay.visible=info.check.shot.begins_with("play_")
 				await save_frame(info.check.shot,5)
 				overlay.visible=false
 			elif i%15==0:
 				await process_frame
-		print("[TVTOWER] tracked ",props.size()," parcels for ",checked_frames," frames, missing or duplicated ",gaps)
-		expect(checked_frames>400 and props.size()>=4 and gaps==0,"one visible model per parcel throughout tower traversal")
-		expect(info.check.finished and info.mode=="over","complete the television tower route and settle the fall")
+		if panorama_only:
+			expect(info.check.finished and info.mode=="play","complete the playable panorama route")
+		else:
+			print("[TVTOWER] tracked ",props.size()," parcels for ",checked_frames," frames, missing or duplicated ",gaps)
+			expect(checked_frames>400 and props.size()>=4 and gaps==0,"one visible model per parcel throughout tower traversal")
+			expect(info.check.finished and info.mode=="over","complete the television tower route and settle the fall")
 		await finish_checks(info.check.count)
 		return
 	if args.has("--wanxinli"):

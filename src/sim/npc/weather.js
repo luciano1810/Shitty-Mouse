@@ -9,10 +9,8 @@ function pedestrianWeather(sheltered,npcPassable){
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
           const tx = cx + dx, ty = cy + dy;
           if (tx < pathLeft || ty < pathTop || tx > COLS-3 || ty > ROWS-3) continue;
-          if (isBlockedTileStatic(tx, ty)) continue;
-          if (isRoadCell(tx, ty)) continue;
-          const wx = tx*TILE + TILE/2, wy = ty*TILE + TILE/2;
-          if (!npcPassable(wx, wy, 11)) continue;
+          const d = dx*dx + dy*dy;
+          if (d >= bd || isBlockedTileStatic(tx, ty)) continue;
           let wall = false;
           for (let k = 0; k < 4; k++){
             const ox = tx + (k === 0 ? 1 : k === 1 ? -1 : 0);
@@ -20,9 +18,11 @@ function pedestrianWeather(sheltered,npcPassable){
             const ch = tileFloorKindStatic(ox, oy);
             if (ch === '#' || ch === 'V' || ch === 'X'){ wall = true; break; }
           }
+          // 多人同时找屋檐时，只有靠墙且更近的位置才需要道路和动态碰撞查询。
           if (!wall) continue;
-          const d = dx*dx + dy*dy;
-          if (d < bd){ bd = d; best = { x: wx, y: wy }; }
+          const wx = tx*TILE + TILE/2, wy = ty*TILE + TILE/2;
+          if (!npcPassable(wx, wy, 11)) continue;
+          bd = d; best = { x: wx, y: wy };
         }
       }
       if (best) break;

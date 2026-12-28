@@ -152,9 +152,12 @@
     move(o.x0,b.z1+.66);
     check(SITE3.operate(o),'operate the rotated loader',[b,o.z0]);
     const cause=Evidence.of(o);
-    SITE3.visible({x:o.x0+250,z:o.z0});
+    SITE3.visible({x:o.x0+500,y:1,z:o.z0});
     for(let i=0;i<213;i++)SITE3.advance(1/60);
-    check(!SITE3.state().root.visible&&!o.run,'loader completes after leaving the camera');
+    check(SITE3.state().root.visible&&!o.run,'distant yard remains visible while loader completes');
+    const works=CITYGAME.groups().works.children.filter(g=>g._cullSphere&&g.name.startsWith('cw3:'));
+    check(works.length&&works.every(g=>g.visible&&g.children.every(m=>m.visible&&!m._minPixels)),
+      'industrial plots and parked vehicles retained for camera culling',works.length);
     check(cause?.count>=2&&Casebook.snapshot().challenges.find(q=>q[0]==='site')[3],'South Wharf challenge still works',cause?.count);
   }
   function dock(i){

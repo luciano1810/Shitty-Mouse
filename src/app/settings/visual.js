@@ -25,10 +25,11 @@ const VisualSettings=(()=>{
     WX3.setQuality(cap);
     particleCap=cap;
   }
-  function display(fx,shadow,range,limit){
+  function display(fx,shadow,range,limit,fog=true){
     limits.particles=fx;
     limits.shadow=shadow;
     limits.range=range;
+    limits.fog=fog;
     syncParticles();
     const target=1000/Math.min(60,limit||60);
     if(targetMs!==target){targetMs=target;resetRate();}

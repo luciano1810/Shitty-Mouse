@@ -117,12 +117,9 @@ const ModelProjection=(()=>{
     const bands=mesh._lodBands??=g.lods.map(l=>({
       level:l,index:new Int32Array(mesh.instanceMatrix.count),count:0
     }));
-    mesh._nearInstance=false;
-    for(const b of bands){b.count=0;b._nearInstance=false;}
+    for(const b of bands)b.count=0;
     const pose=mesh._poseLod;
     const rows=pose?null:staticBounds(mesh);
-    const minPixels=mesh._minPixels||0;
-    const reach=minPixels?innerHeight*camera.projectionMatrix.elements[5]/minPixels:0;
     for(let i=0;i<mesh.count;i++){
       let b;
       if(pose){
@@ -133,11 +130,7 @@ const ModelProjection=(()=>{
         if(!instanceSphere(mesh,i,rows))continue;
         if(visible&&mesh.count>4&&!visible(bounds,mesh.castShadow))continue;
         const {x,y,z}=bounds.center;
-        const d2=camera.position.distanceToSquared(bounds.center);
-        if(minPixels&&(camera.isOrthographicCamera?1:d2)>(bounds.radius*reach)**2)continue;
         b=bands[level(g.lods,camera,x,y,z,bounds.radius)];
-        if(!b._nearInstance&&d2<(14+bounds.radius)**2)
-          mesh._nearInstance=b._nearInstance=true;
       }
       if(b.index[b.count]!==i)b.changed=true;
       b.index[b.count++]=i;
@@ -150,17 +143,5 @@ const ModelProjection=(()=>{
       submit(mesh,b.level.geometry,b);
     }
   }
-  // A room batch is rooted at the origin even when all the furniture is
-  // hundreds of metres away. Inspect the actual transforms only on cold misses.
-  function nearby(mesh,camera){
-    const g=mesh.geometry;
-    if(!g.boundingSphere)g.computeBoundingSphere();
-    const rows=staticBounds(mesh);
-    for(let i=0;i<mesh.count;i++){
-      if(!instanceSphere(mesh,i,rows))continue;
-      if(camera.position.distanceToSquared(bounds.center)<(14+bounds.radius)**2)return true;
-    }
-    return false;
-  }
-  return {level,draw,visibleInstances,nearby};
+  return {level,draw,visibleInstances};
 })();

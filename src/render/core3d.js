@@ -20,7 +20,7 @@ const R3 = (function(){
     // 相机、灯光和运动物体仍由 Three.js 正常更新世界矩阵。
     scene.matrixAutoUpdate = false;
     // 与本帧实际提交的相机一致。变焦、预览和过场不应沿用玩家视锥裁掉半栋街屋。
-    if(prepareInstances)scene.onBeforeRender=(_renderer,_scene,eye)=>prepareInstances(eye||camera,sun);
+    if(prepareInstances)scene.onBeforeRender=(_renderer,_scene,eye,view)=>prepareInstances(eye||camera,sun,view);
     scene.fog = new THREE.FogExp2(initialFog, 0.020);
 
     camera = new THREE.PerspectiveCamera(48, 1, 0.052, CITY_FAR);

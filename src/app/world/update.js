@@ -138,20 +138,19 @@ function cityFrame(space,entry,passage,landing,journey,stairs,transfer){
     adjacent?.built.update(dt);
 
     // 窗外沿用同一套街景。新湾城敞廊的两侧要同时保留建筑细节。
-    CR3.update(dt,camera.position,street);
+    CR3.update();
     profile?.mark('c.cr3');
     // 电梯、楼梯和街边入口也会改变窗外楼群的视点。封闭地下层保持休眠。
     if(!enclosed&&!inT1)CB3.update(dt,eye,street);
     profile?.mark('c.cb3');
-    CP3.update(dt,street);
+    CP3.update(dt);
     profile?.mark('c.cp3');
 
     CL3.present(camera);
     profile?.mark('c.cl3');
     CWATER.update(dt);
-    CG3.update(dt,eye);
+    CG3.update(dt);
     profile?.mark('c.water_green');
-    CW3.update(dt,camera.position);
     const transferPlan=space.climb?.plan||space.ride?.plan;
     const lobby=space.preview?.plan.liveInterior||space.preview?.building.jinghu?space.preview.plan:null;
     CITYACT.update(dt,{player:p,indoor,showStreet:current?.plan.liveInterior&&(!insideBay||current.level===current.building.streetLevel),

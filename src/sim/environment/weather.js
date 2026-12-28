@@ -10,7 +10,7 @@ function createWeather(G, rat, {TILE, ROWS, COLS, outdoorAt, inYard, isRoadPoint
     storm: '雷暴',
     fog:   '浓雾',
     snow:  '落雪',
-    ash:   '灰烬',
+    ash:   '灰烬雨',
     gale:  '大风'
   };
 
@@ -113,6 +113,7 @@ function createWeather(G, rat, {TILE, ROWS, COLS, outdoorAt, inYard, isRoadPoint
       snow: mix(a.snow, b.snow, t),
       rain: mix(a.rain, b.rain, t),
       ash: mix(a.ash, b.ash, t),
+      fogAmt: mix(a.fogAmt, b.fogAmt, t),
       fogDensity: mix(a.fogDensity, b.fogDensity, t),
       sky: mixHex(a.sky, b.sky, t),
       fogColor: mixHex(a.fogColor, b.fogColor, t),
@@ -229,8 +230,7 @@ function createWeather(G, rat, {TILE, ROWS, COLS, outdoorAt, inYard, isRoadPoint
     g.rain = +cur.rain.toFixed(3);
     g.ash = +cur.ash.toFixed(3);
     g.fogDensity = +cur.fogDensity.toFixed(4);
-    // WX3 自行平滑粒子。切换时立刻发布目标，否则会重复插值。
-    g.fogAmt = to.fogAmt;
+    g.fogAmt = cur.fogAmt;
     g.sky = cur.sky;
     g.fogColor = cur.fogColor;
 
@@ -476,7 +476,7 @@ function createWeather(G, rat, {TILE, ROWS, COLS, outdoorAt, inYard, isRoadPoint
       rain: +cur.rain.toFixed(3),
       ash: +cur.ash.toFixed(3),
       fogDensity: +cur.fogDensity.toFixed(4),
-      fogAmt: to.fogAmt,
+      fogAmt: cur.fogAmt,
       fireSpread: +cur.fireSpread.toFixed(3),
       ignite: +cur.ignite.toFixed(3),
       extinguish: +cur.extinguish.toFixed(3),

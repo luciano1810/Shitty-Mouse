@@ -78,7 +78,6 @@ const RubbleView=(()=>{
     // 坍落楼板、断墙和大石块才需要完整日光阴影。散落的小砖渣本身
     // 已有地面接触暗部，避免整批跟着最近的断梁在多级阴影里重复画。
     mesh.castShadow=i===0?cell.lod<2:i===1&&cell.lod===0;
-    mesh._minPixels=i>=2?1.65:0;
     mesh.count=0;
     for(const part of list)append(mesh,...part);
     mesh.instanceMatrix.needsUpdate=true;

@@ -9,15 +9,15 @@ const G3 = (function(){
   };
   rat.hero=HeroChoice.load().id;
   let fpsAcc=0,fpsN=0,lastVisualTime=0;
-  const view=new THREE.Frustum(),clip=new THREE.Matrix4();
   // 相机和光源矩阵均就位后再裁剪，保留画面外投进来的阴影。
-  function prepareInstances(camera,sun){
-    view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  function prepareInstances(camera,sun,view){
     VISIBILITY3.beginFrame(camera);
     CB3.prepareCover(view);
     BAYRAIL.prepareCover(view);
     TIDE_FRAME.prepareCover(view);
     CBAY.cull(view,camera);
+    CP3.cull(view,camera);
+    CR3.cull(view,camera);
     BAYRAIL.renderCrowd(view);
     sun.shadow.updateMatrices(sun);
     const shadow=sun.shadow.getFrustum();
@@ -136,7 +136,8 @@ const G3 = (function(){
     // 仅重绘时两组视觉效果仍沿用一帧的步长，镜头和模拟保留零步长。
     const effectDt=dt||1/60;
     locateLight();
-    WX3.update(effectDt,{rat,floor:G.floor,weather:G.weather,flash:G.flash,fxQuality:FX3.quality,cabin:BusRide.shelter()});
+    WX3.update(effectDt,{rat,floor:G.floor,baseY:base,weather:G.weather,flash:G.flash,
+      fxQuality:FX3.quality,cabin:BusRide.shelter(),cinematic:!!TIDE_DISTRICT.show()});
     profile?.mark('r.wx3');
     if (!G.inBuilding) W3.sync(dt);
     profile?.mark('r.cam_w3');

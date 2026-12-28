@@ -14,7 +14,6 @@ function worksScene(cityRef,roads,cityPart,worksite){
   const bridges=worksBridges(layout,materials,fixtures);
   const {surfaceYAt}=layout;
   const {getMaterials}=materials;
-  const {CHUNK}=painter;
   const {buildGround}=paving;
   const {Site, chunks}=sites;
   const {parkInstances}=fixtures;
@@ -24,8 +23,6 @@ function worksScene(cityRef,roads,cityPart,worksite){
   const {genSubstation, genWalled, genWasteTransfer}=services;
   const {genCompost, genOpenStorage, genRailSiding}=storage;
   const {genUnderGreen, genUnderParking, genUnderSkate, genUnderStorage}=bridges;
-  var DETAIL_RADIUS = 148;
-  var VIS_INTERVAL = 0.18;
   const GEN = {
     parking: genParking,
     construction: genConstruction,
@@ -55,7 +52,7 @@ function worksScene(cityRef,roads,cityPart,worksite){
       mesh.name = 'cw3:' + fam + ':' + ch.cx + ',' + ch.cz;
       mesh.castShadow = false;
       mesh.receiveShadow = fam === 'solid' || fam === 'metal';
-      mesh.frustumCulled = true;
+      mesh._tideBox=true;
       if (fam === 'glass') mesh.renderOrder = 1;
       g.add(mesh);
       ch.meshes.push(mesh);
@@ -96,10 +93,8 @@ function worksScene(cityRef,roads,cityPart,worksite){
       g._cullCast = false;
     }
     root.add(g);
-    chunkList.push({x:(ch.cx+.5)*CHUNK,z:(ch.cz+.5)*CHUNK,group:g});
   }
 
-  const chunkList=[];
   function build(){
     const root=new THREE.Group();
     root.name='cw3:root';
@@ -114,18 +109,5 @@ function worksScene(cityRef,roads,cityPart,worksite){
     chunks.clear();
     return root;
   }
-  let lastCamX=0,lastCamZ=0,visTimer=VIS_INTERVAL;
-  function update(dt,p){
-    worksite.visible(p);
-    visTimer+=dt;
-    if(visTimer<VIS_INTERVAL&&Math.abs(p.x-lastCamX)+Math.abs(p.z-lastCamZ)<=3.5)return;
-    visTimer=0;
-    lastCamX=p.x;
-    lastCamZ=p.z;
-    for(const ch of chunkList){
-      const dx=ch.x-p.x,dz=ch.z-p.z;
-      ch.group.visible=dx*dx+dz*dz<DETAIL_RADIUS*DETAIL_RADIUS;
-    }
-  }
-  return {KINDS:Object.keys(GEN),build,update,surfaceYAt,gasStations:()=>gasStationList.slice()};
+  return {KINDS:Object.keys(GEN),build,surfaceYAt,gasStations:()=>gasStationList.slice()};
 }

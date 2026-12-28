@@ -1,36 +1,8 @@
-// 48 米一块做近景，96 米一块铺地面。喷泉使用单独的动画挂点。
+// 公园按 48 米合批，地面按 96 米合批。实际可见范围由提交时的相机决定。
 function parkScene(cityRef,props,roads,cityPart){
-  const marketFixtures=[],chunks=[],jetGroups=[];
-  const batch={jets:[],close:new Map()};
-  // Keep leaf clusters, spokes and small fittings local to their own plot.
-  // The main 48 m batches retain the silhouette beyond the close-up range.
-  batch.fine=(x,z)=>{
-    const i=Math.floor(x/12),j=Math.floor(z/12),key=i+j*2048;
-    let item=batch.close.get(key);
-    if(!item){item={buf:new kit.Buf(false,true)};batch.close.set(key,item);}
-    return item.buf;
-  };
-  // 细节按最大可见范围入桶，使用成品包围球而非地块原点。镜头越界或换区
-  // 时旧桶也要更新一次，重叠部分仍保留 11/14 米的进入和离开阈值。
-  const closeBins=new Map(),empty=[];
-  let close=empty;
-  function indexDetail(mesh){
-    const {center,radius}=mesh.geometry.boundingSphere,r=radius+14;
-    for(let i=Math.floor((center.x-r)/48);i<=Math.floor((center.x+r)/48);i++)
-      for(let j=Math.floor((center.z-r)/48);j<=Math.floor((center.z+r)/48);j++){
-        const key=i+j*2048;
-        let bin=closeBins.get(key);
-        if(!bin)closeBins.set(key,bin=[]);
-        bin.push(mesh);
-      }
-  }
-  function showDetails(bin,eye){
-    for(const mesh of bin){
-      const sphere=mesh.geometry.boundingSphere;
-      const r=sphere.radius+(mesh.visible?14:11);
-      mesh.visible=sphere.center.distanceToSquared(eye)<r*r;
-    }
-  }
+  const marketFixtures=[],jetGroups=[];
+  // 五金、叶片、辐条和支架共享同一块材质和损毁记录。
+  const batch={jets:[],fine:()=>batch.detail.solid};
   let M,group,clock=0;
   const plan=parkPlots(cityRef,props,roads);
   const kit=parkKit(cityPart,plan,batch);
@@ -69,6 +41,7 @@ function parkScene(cityRef,props,roads,cityPart){
   function buildMesh(geo, mat, order, name) {
     const m = new THREE.Mesh(geo, mat);
     m.name = name;
+    m._tideBox=true;
     m.matrixAutoUpdate = false;
     m.updateMatrix();
     m.renderOrder = order;
@@ -80,8 +53,8 @@ function parkScene(cityRef,props,roads,cityPart){
   function flushChunk(rec) {
     const grp = new THREE.Group();
     grp.name = 'cg:' + rec.cx + ',' + rec.cz;
-    for (const key in rec.b) {
-      const geo = rec.b[key].geo();
+    for (const key in batch.detail) {
+      const geo = batch.detail[key].geo();
       if (!geo) continue;
       const mat = M[MAT_KEY[key] || key];
       const mesh = buildMesh(geo, mat, MAT_ORDER[key], 'cg:' + key);
@@ -94,8 +67,7 @@ function parkScene(cityRef,props,roads,cityPart){
     // 静态绿地按块固定变换，独立的喷泉组仍逐帧缩放。
     grp.updateMatrixWorld(true);
     grp.matrixWorldAutoUpdate = false;
-    // A large market or garden can straddle a chunk boundary. Visibility
-    // follows its actual footprint so the stalls are visible on approach.
+    // 用整座市场或花园的实际占地包住跨分块的摊位。
     let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
     for(const f of rec.items){
       x0=Math.min(x0,f.x0);x1=Math.max(x1,f.x1+1);
@@ -108,7 +80,6 @@ function parkScene(cityRef,props,roads,cityPart){
       );
       grp._cullCast=false;
     }
-    chunks.push({group:grp,x0,x1,z0,z1,reach:rec.forecourt?128:46});
   }
 
   // 每个出水口以自身标高为缩放原点。侧喷两端落在水面，主喷口固定在上盘。
@@ -119,7 +90,7 @@ function parkScene(cityRef,props,roads,cityPart){
         mesh.matrixAutoUpdate=true;
         mesh.position.set(j.x,y,j.z);
         group.add(mesh);
-        jetGroups.push({owner:j.owner,group:mesh,phase,x:j.x,z:j.z,amp:.28});
+        jetGroups.push({owner:j.owner,group:mesh,phase,amp:.28});
       };
       const blue=[.071,.538,.78],white=[.71,.94,1];
       // 沿抛物线的切线转动截面；主喷散开成水滴，外围水束完整落入涟漪。
@@ -168,7 +139,7 @@ function parkScene(cityRef,props,roads,cityPart){
       if(!paintBuckets.has(key))paintBuckets.set(key,new Buf(true));
       batch.paint=paintBuckets.get(key);
       if(rec.forecourt)batch.paint.forecourt=true;
-      batch.detail=rec.b=newBuckets();
+      batch.detail=newBuckets();
       for(const f of rec.items){
         batch.random=CityMath.mulberry32(f.seed||1);
         batch.plot=frame(f);
@@ -180,15 +151,6 @@ function parkScene(cityRef,props,roads,cityPart){
       flushChunk(rec);
     }
     batch.detail=batch.paint=batch.plot=null;
-    closeBins.clear();close=empty;
-    for(const item of batch.close.values()){
-      const geo=item.buf.geo();
-      if(!geo)continue;
-      const mesh=buildMesh(geo,M.solid,0,'cg:foliage-and-fittings');
-      mesh.visible=false;group.add(mesh);
-      indexDetail(mesh);
-    }
-    batch.close.clear();
     /* 分块地贴：按 96×96m 空间分格视锥剔除，远景仍然完整保留 */
     const paintMesh=new THREE.Group();
     paintMesh.name = 'cg:paint';
@@ -204,6 +166,7 @@ function parkScene(cityRef,props,roads,cityPart){
       paintMesh.add(pm);
     }
     if (paintMesh.children.length) group.add(paintMesh);
+    fixtures.finishCrowns(group);
     buildJets();
     props.setMarketFixtures(marketFixtures);
     group.matrixAutoUpdate = false;
@@ -211,7 +174,7 @@ function parkScene(cityRef,props,roads,cityPart){
     batch.jets.length=0;
     return group;
   }
-  function update(dt,eye){
+  function update(dt){
     clock+=dt;
     const t = clock;
     /* 串灯 / 霓虹呼吸 */
@@ -225,22 +188,7 @@ function parkScene(cityRef,props,roads,cityPart){
       const jg = jetGroups[i];
       const s = 0.72 + jg.amp * (0.5 + 0.5 * Math.sin(t * 2.1 + jg.phase));
       jg.group.scale.set(1, s, 1);
-    }
-    /* 分块可见性：细节只留近景，远景只剩全局地贴 */
-    const next=closeBins.get(Math.floor(eye.x/48)+Math.floor(eye.z/48)*2048)||empty;
-    if(close!==next)showDetails(close,eye);
-    close=next;
-    showDetails(close,eye);
-    for (let i = 0; i < chunks.length; i++) {
-      const c = chunks[i];
-      const dx=Math.max(c.x0-eye.x,0,eye.x-c.x1),dz=Math.max(c.z0-eye.z,0,eye.z-c.z1);
-      const vis = dx * dx + dz * dz < c.reach*c.reach;
-      if (c.group.visible !== vis) c.group.visible = vis;
-    }
-    for (let i = 0; i < jetGroups.length; i++) {
-      const jg = jetGroups[i];
-      const dx = jg.x - eye.x, dz = jg.z - eye.z;
-      jg.group.visible = !jg.owner.broken && dx * dx + dz * dz < 46 * 46;
+      jg.group.visible=!jg.owner.broken;
     }
   }
   return {KINDS:Object.keys(SPEC),build,update,surfaceYAt,roomFor};

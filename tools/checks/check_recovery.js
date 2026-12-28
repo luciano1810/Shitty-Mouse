@@ -4,6 +4,14 @@
   let activeTraffic=[];
   const {baseX,baseZ,resetState,makeTrafficCar,sedanMesh,restore}=vehicleScene(()=>activeTraffic);
   try {
+    // 救援车可能在道路模型加载前爆炸。没有标线可取样时仍需生成实际坑面。
+    {
+      resetState();
+      RoadDamage.blast({x:baseX,z:baseZ,base:0,scope:'street'},2,1);
+      assert.ok(RoadCuts.craterAt(baseX,baseZ,0),'老城路面应保留爆炸产生的弹坑');
+      RoadDamage.reset();
+    }
+
     // 同一辆车在行驶中接住玩家与附着物，停车时允许钻底破坏，起步后故障打断拖运。
     {
       resetState();
@@ -211,6 +219,8 @@
         for(let i=0;i<48;i++){
           G.t+=1;
           TrafficContact.traffic(c,mesh,1);
+          // 按游戏帧顺序先推进火场，否则油罐车爆炸的外围火点会让工人持续避火。
+          TideFire.tick(1);
           Response3.update(1);
           if(c.effect?.tow && c.effect.tow.align===1&&c.effect.tow.y>c.effect.deckY+.1) sawLift=true;
           if(!c.active) break;

@@ -1,10 +1,10 @@
-// 天气的模拟值由 WX 发布，绘制层只平滑可见强度。建模和每帧的提交保持原有顺序。
+// 天气的模拟值由 WX 发布。雨丝和低空雾由 Godot 直接绘制。
 const WX3=(()=>{
   const frame={
     anchor:{x:0,z:0},dummy:new THREE.Object3D(),quality:1,time:0,curType:'clear',
-    rainAmt:0,snowAmt:0,ashAmt:0,fogAmt:0,cloudAmt:0,stormAmt:0,snowCover:0,
+    rainAmt:0,snowAmt:0,ashAmt:0,galeAmt:0,mist:0,cloudAmt:0,stormAmt:0,snowCover:0,
     windX:0,windZ:0,windSpeed:0,flashAmt:0,indoor:false,cabin:null,
-    // 移动车厢只遮住车内的粒子。雨线和阵风沿整条线段检查，车窗外仍绘制天气。
+    // 车厢只遮住车内的粒子。雨丝着色器复用同一盒子的三个轴。
     sheltered(p,dx=0,dy=0,dz=0){
       return this.cabin&&ContactMath.ray(this.cabin,p.x,p.y,p.z,dx,dy,dz,.045)<=1;
     }
@@ -15,7 +15,7 @@ const WX3=(()=>{
   const lightning=lightningLayers(frame);
   let ready=false,userQuality=1,lastType='',strikeCount=0;
   const _fwd = new THREE.Vector3();
-  // 降水体积沿镜头朝向前移，避免一半雨丝落在镜头后方。
+  // 雪片和风里的碎屑集中在镜头前方。
   function updateAnchor(){
     frame.camera.getWorldDirection(_fwd);
     _fwd.y = 0;
@@ -29,11 +29,9 @@ const WX3=(()=>{
   function init(scene,camera,weather,outside){
     if(ready)return api;
     Object.assign(frame,{scene,camera,outdoorWorld:outside,textures:weatherTextures()});
-    rain.buildRain();
     rain.buildSnow();
     wind.buildAsh();
     wind.buildGust();
-    sky.buildFog();
     rain.buildSplashes();
     rain.buildPrints();
     rain.buildCover();
@@ -62,7 +60,10 @@ const WX3=(()=>{
     frame.rainAmt=st.indoor?0:lerp(frame.rainAmt,clamp01(st.rain),k);
     frame.snowAmt=st.indoor?0:lerp(frame.snowAmt,clamp01(st.snow),k);
     frame.ashAmt=st.indoor?0:lerp(frame.ashAmt,clamp01(st.ash),k);
-    frame.fogAmt=lerp(frame.fogAmt,clamp01(st.fogAmt),k)*(st.indoor?.2:1);
+    const blend=CityMath.smooth01(st.blend);
+    frame.galeAmt=st.indoor?0:st.type==='gale'?blend:st.prev==='gale'?1-blend:0;
+    // 雨幕只柔化远景，浓雾额外计算低空雾层。
+    frame.mist=st.indoor?0:THREE.MathUtils.smoothstep(st.fogAmt,.48,1);
     frame.cloudAmt=lerp(frame.cloudAmt,clamp01(st.cloud),k);
     const storm=st.type==='storm'?clamp01(st.intensity):0;
     frame.stormAmt=snap?storm:lerp(frame.stormAmt,storm,1-Math.exp(-dt*3.2));
@@ -82,18 +83,31 @@ const WX3=(()=>{
     frame.time+=dt;
     frame.quality=Math.min(userQuality,state.fxQuality);
     frame.floorNow=state.floor;
+    frame.baseY=state.baseY;
+    frame.cinematic=state.cinematic;
     frame.cabin=state.cabin;
-    frame.dpr=R3.pixelRatio;
-    frame.pxScale=R3.renderer.height/ScreenProjection.height(frame.camera);
     updateAnchor();
     const snap=readWeather(state.weather,dt);
     lightning.update(state.weather,dt,state.flash);
     R3.setMood(state.weather,dt,snap,frame.flashAmt);
     rain.update(dt);
     wind.update(dt);
-    sky.updateFogPuffs(dt);
     rain.ground(dt,state.rat);
     sky.updateClouds(dt);
+  }
+
+  // 街面雨幕和雾层的尽头。升高时平滑恢复全景，不改相机、碰撞或生成视域。
+  function visibility(camera){
+    if(frame.indoor||frame.cinematic||camera!==frame.camera||Graphics.limits.fog===false||
+       DAY3.view.underground||camera.isOrthographicCamera)return 0;
+    const veil=Math.min(1,frame.mist+frame.rainAmt*(.8+.2*frame.stormAmt));
+    const cover=veil*(1-THREE.MathUtils.smoothstep(camera.position.y,8,18));
+    return cover>96/camera.far?96/cover:0;
+  }
+
+  function submit(env){
+    if(frame.mist>0&&!env.underground)env.mist=frame.mist;
+    rain.submit(env);
   }
 
   function stats(){
@@ -107,6 +121,6 @@ const WX3=(()=>{
       mood: ready ? R3.getMood() : null
     };
   }
-  const api={init,update,reset,stats,setQuality,ready:()=>ready,camera:()=>frame.camera};
+  const api={init,update,reset,visibility,submit,stats,setQuality,ready:()=>ready,camera:()=>frame.camera};
   return api;
 })();

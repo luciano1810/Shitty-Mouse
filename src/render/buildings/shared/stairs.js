@@ -3,13 +3,35 @@ function interiorStairs({Batch,finishBatch}){
     const bottom=2.99,top=height-.15;
     batch.box(0x254855,2*s.lane,top-bottom,.095,s.x,base+(top+bottom)/2,s.front-.055,'metal');
   }
+  // 本层和相邻层沿同一条井壁接缝拼接。侧向梯厅在前端，不能用整面墙封住。
+  function wellWalls(batch,s,base,h,lining,rear=lining){
+    const y=base+h/2;
+    for(const sign of [-1,1])batch.box(lining,s.side,h,s.front-s.back,
+      s.x+sign*(s.half-s.side/2),y,(s.front+s.back)/2,'rough');
+    batch.box(rear,2*s.lane,h,s.side,s.x,y,s.back+s.side/2,'rough');
+  }
+  function landingReturn(batch,s,base,h,lining,trim){
+    const stop=s.front+s.landing;
+    batch.box(lining,s.side,h,s.landing,s.x+s.half-s.side/2,base+h/2,(s.front+stop)/2,'rough');
+    batch.box(lining,2*s.half,1.07,s.side,s.x,base+.535,stop-s.side/2,'rough');
+    batch.box(trim,2*s.half,.045,s.side+.035,s.x,base+1.07,stop-s.side/2,'metal');
+  }
   // 预览挂在梯段下。下行梯段已整体下移一层，围墙使用梯段本地坐标。
   // 踏入楼梯后，CITYGAME 用完整楼层接替这段围护，再从原路退回时复原。
   function landingPreview(s,owned,up,plan){
     const batch=new Batch();
-    const h=plan.stadium&&up?CITY3D.getBuilding(plan.buildingId).floors[plan.level+1].height:s.rise;
+    const h=(plan.stadium||plan.skyline)&&up?CITY3D.getBuilding(plan.buildingId).floors[plan.level+1].height:s.rise;
     const y=(up?s.rise:0)+h/2;
     const z=(s.front+s.back)/2,d=s.front-s.back,w=s.half*2;
+    if(plan.skyline){
+      // 下行梯段已带有下层的实际层高。上行则从本段终点继续到相邻层板底。
+      const base=up?s.rise:0,lining=0x63808a;
+      batch.preview=true;
+      wellWalls(batch,s,base,h,lining);
+      landingReturn(batch,s,base,h,lining,plan.design.theme[1]);
+      batch.box(0xbfb7a6,w,.16,d+s.landing,s.x,up?base+h-.08:-.08,z+s.landing/2,'rough');
+      return finishBatch(batch,up?'ci3:landing-preview':'ci3:lower-preview',owned);
+    }
     if(plan.tvTower){
       // 从梯段望向相邻厅时，楼板和厅内本就可见，不能拿封死入口的整面墙代替。
       // 上行预览取到达层自己的高度，尤其 5F 上方是矮于标准层的露台梯屋。
@@ -17,11 +39,8 @@ function interiorStairs({Batch,finishBatch}){
       const floors=CITY3D.getBuilding(plan.buildingId).floors;
       const current=floors[level],next=floors[level+1];
       const height=next?(next.y-current.y)/(level===2?TVTowerPlan.flights:1):current.height-.055;
-      const mid=base+height/2;
       batch.preview=true;
-      for(const sign of [-1,1])
-        batch.box(0x63808a,s.side,height,d,s.x+sign*(s.half-s.side/2),mid,z);
-      batch.box(0x63808a,s.lane*2,height,s.side,s.x,mid,s.back+s.side/2);
+      wellWalls(batch,s,base,height,0x63808a);
       towerLintel(batch,s,base,height);
       if(up&&next)batch.box(0xbfb7a6,s.lane*2,.175,d,s.x,base+height-.0875,z);
       if(!up&&level)batch.box(0xbfb7a6,s.lane*2,.175,d,s.x,-.0875,z);
@@ -106,11 +125,11 @@ function interiorStairs({Batch,finishBatch}){
     function panel(l,t,r,b,lo,hi){
       slabs.push(slabBox3(l,t,r,b,floorY+lo,floorY+hi));
     }
+    wellWalls(batch,s,0,wallHeight,lining,tower?lining:0x827b70);
     panel(s.x-lane,back,s.x+lane,back+side,0,wallHeight);
     for(const sign of [-1,1]){
       const x=s.x+sign*(half-side/2);
       panel(x-side/2,back,x+side/2,front,0,wallHeight);
-      batch.box(lining,side,wallHeight,depth,x,wallHeight*.5,front-depth/2,'rough');
       batch.box(trim,side+.005,wallHeight,.027,x,wallHeight*.5,front,'metal');
       const cx=s.x+sign*mid,open=sign<0?high:low;
       if(!open){
@@ -125,14 +144,11 @@ function interiorStairs({Batch,finishBatch}){
         }
       }
     }
-    batch.box(tower?lining:0x827b70,2*lane,wallHeight,side,s.x,wallHeight/2,back+side/2,'rough');
     if(s.frame){
       const stop=front+s.landing;
       // 低矮端墙与反侧围板沿图纸回折，在梯厅一侧留出横向入口。
       const edge=s.x+half-side/2;
-      batch.box(lining,side,wallHeight,s.landing,edge,wallHeight/2,(front+stop)/2,'rough');
-      batch.box(lining,2*half,1.07,side,s.x,.535,stop-side/2,'rough');
-      batch.box(trim,2*half,.045,side+.035,s.x,1.07,stop-side/2,'metal');
+      landingReturn(batch,s,0,wallHeight,lining,trim);
       panel(edge-side/2,front,edge+side/2,stop,0,wallHeight);
       panel(s.x-half,stop-side,s.x+half,stop,0,1.07);
       const sign=placard.clone();
@@ -269,7 +285,7 @@ function interiorStairs({Batch,finishBatch}){
       }
       const mesh=finishBatch(flight,flightName,owned);
       if(s.arrivals)mesh.name+=':arrivals';
-      if(!plan.skyline&&!plan.hospital&&!plan.airport&&!plan.newBay)mesh.add(landingPreview({...s,rise:pitch},owned,up,plan));
+      if(!plan.hospital&&!plan.airport&&!plan.newBay)mesh.add(landingPreview({...s,rise:pitch},owned,up,plan));
       mesh.position.y=up?0:-pitch;
       group.add(mesh);
     }

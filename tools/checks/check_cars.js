@@ -139,6 +139,54 @@
       assert.equal(G.deathBy,'car',hero+' under fast moving wheel should be crushed');
     }
 
+    // 用实际 Z4 模型的轮距和轴距，分别从车尾追上后轮、被后轮追上。
+    {
+      const mesh=RoadModels.carGeometry('z4',undefined,undefined,true);
+      const yaw=.83,s=Math.sin(yaw),c=Math.cos(yaw),scale=1.15;
+      const rear=mesh.wheel.axles[0]*scale,track=mesh.wheel.track*scale;
+      for(const hero of ['rat','hamster','capybara']){
+        resetState(hero);
+        const car=makeTrafficCar(baseX,baseZ,5,yaw,'z4');
+        car.scale=scale;
+        activeTraffic=[{car,mesh}];
+        rat.ang=Math.PI/2-yaw;
+        function place(z,x=track){
+          rat.x=(baseX+c*x+s*(rear+z))*TILE;
+          rat.y=(baseZ-s*x+c*(rear+z))*TILE;
+        }
+        function step(before,after,travel){
+          place(before-travel);
+          CONTACT3.remember(rat,rat.x,rat.y);
+          CONTACT3.remember(car,(baseX-s*travel)*TILE,(baseZ-c*travel)*TILE,yaw);
+          place(after);
+          G.t+=1/30;
+          if(hero==='capybara')rat.carBatteredUntil=G.t+1;
+          TrafficContact.traffic(car,mesh,1/30);
+        }
+        if(hero!=='capybara'){
+          const body=CONTACT3.mouse;
+          place(.05,track-mesh.wheel.tire*scale*.5-Math.max(body.waist,body.rump)-.004);
+          TrafficContact.traffic(car,mesh,1/30);
+          assert.equal(G.over,false,hero+' 擦过 Z4 轮胎内侧但没有接触');
+          place(.04);
+          rat.vx=s*9*TILE;rat.vy=c*9*TILE;
+          TrafficContact.traffic(car,mesh,1/30);
+          assert.equal(G.over,false,hero+' 首帧追上 Z4 时按速度排除追尾');
+          rat.vx=rat.vy=0;
+        }
+        step(-.82,.04,.16);
+        assert.equal(G.over,false,hero+' 从后方冲入 Z4 后轮范围不算被碾');
+        if(hero==='capybara')continue;
+        step(.04,.04,.16);
+        assert.equal(G.over,false,hero+' 与 Z4 同速移动不算被碾');
+        step(-.33,-.49,.16);
+        assert.equal(G.over,false,hero+' 停下时 Z4 后轮正在远离玩家');
+        car.speed=39;
+        step(.62,-.68,1.3);
+        assert.equal(G.deathBy,'car',hero+' Z4 后轮从玩家身上扫过仍会致死');
+      }
+    }
+
     // ---------------------------------------------------------
     // 3. 花枝鼠与金丝熊：车底搞破坏（交通车断刹车失控 -> 二次咬破油箱起火；停放车破坏）
     // ---------------------------------------------------------
@@ -322,7 +370,7 @@
     }
 
     // ---------------------------------------------------------
-    // 5. 卡皮巴拉：不能钻车底；首撞撞飞且距离随车速递增；短时再撞必死；恢复后再撞继续撞飞
+    // 5. 卡皮巴拉：不能钻车底；首撞撞飞且距离随车速递增；受伤期间只有车轮碾压致死
     // ---------------------------------------------------------
     {
       resetState('capybara');
@@ -384,7 +432,7 @@
       assert.ok(fastRes.realDist>slowRes.realDist*1.6,
         'faster car actual simulated fling distance must scale with speed: slow='+slowRes.realDist.toFixed(2)+' fast='+fastRes.realDist.toFixed(2));
 
-      // 短时间内被另一辆车再次撞击 -> 立即死亡！
+      // 受伤期间再次碰到车身仍然只会撞飞，真正被轮胎压到才致死。
       resetState('capybara');
       const car1=makeTrafficCar(baseX,baseZ,6.5,0);
       const car2=makeTrafficCar(baseX,baseZ,7.0,0);
@@ -396,7 +444,14 @@
       G.t+=0.3;
       rat.x=baseX*TILE; rat.y=baseZ*TILE; rat.jumpY=0; rat.jumpVy=0;
       TrafficContact.traffic(car2,sedanMesh,1/60);
-      assert.equal(G.deathBy,'car','capybara hit again immediately must die');
+      assert.equal(G.over,false,'受伤的卡皮巴拉碰到两轴之间的车身不会死亡');
+      assert.equal(rat.carHitBy,car2,'第二次车身撞击仍会撞飞');
+      G.t+=.5;
+      rat.x=(baseX+sedanMesh.wheel.track)*TILE;
+      rat.y=(baseZ+sedanMesh.wheel.axles[1])*TILE;
+      rat.jumpY=0;rat.jumpVy=0;
+      TrafficContact.traffic(car1,sedanMesh,1/60);
+      assert.equal(G.deathBy,'car','受伤的卡皮巴拉被高速前轮压到会死亡');
 
       // 超过 battered 恢复时间后再次被撞 -> 重新判定为首撞（撞飞不死）
       resetState('capybara');

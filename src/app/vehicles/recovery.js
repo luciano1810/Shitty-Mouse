@@ -78,10 +78,12 @@ const Response3=(()=>{
     const base=playerGround();
     if(Math.abs(base-v.deckY)>=.55||base+rat.jumpY>=v.deckY+TRUCK_SPEC.roof-.25||
        !carOverPoint(v,rat.x,rat.y,.18*TILE))return;
+    const height=base+rat.jumpY-v.deckY;
+    const wheeled=height+CONTACT3.mouse.height>0&&height<.14&&rat.jumpVy<=.45&&
+      CONTACT3.carWheelHit(v,rat,v.x,v.y,v.w,v.h,v.yaw,TRUCK_SPEC.tires,1,v.speed/TILE);
     if(rat.hero==='capybara'){
-      TrafficContact.launchCapybaraFromCar(v,v.x,v.y,v.yaw,v.speed/TILE,v.w,v.h);
-    }else if(rat.jumpY<.14&&rat.jumpVy<=.45&&
-      CONTACT3.carWheelHit(v,rat,v.x,v.y,v.w,v.h,v.yaw,TRUCK_SPEC.tires))ratDies('car');
+      TrafficContact.launchCapybaraFromCar(v,v.x,v.y,v.yaw,v.speed/TILE,v.w,wheeled);
+    }else if(wheeled)ratDies('car');
   }
   function stopSkidVehicle(v,hit){
     Evidence.within(v,()=>{

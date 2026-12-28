@@ -5,10 +5,9 @@ function trafficWheels(group,capacity,thresholds){
   const levels=tyre.geometry.lods;
   // 行驶时轮辐转动很显眼，保留到约 20 像素再切换成最简轮毂。
   const cuts=thresholds(levels.map(level=>level.pixels*.46));
-  const batches=levels.map(({geometry},i)=>{
+  const batches=levels.map(({geometry})=>{
     const wheels=new THREE.InstancedMesh(geometry,tyre.material,0);
     wheels.name='cars-wheels';
-    wheels._nearInstance=i===0;
     wheels.frustumCulled=false;
     wheels._tideWheels=new Float32Array(capacity*16);
     wheels._tideWheelsVer=0;

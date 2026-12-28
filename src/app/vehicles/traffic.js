@@ -189,24 +189,22 @@ const TrafficContact=(()=>{
         (rat.jumpY||0)>.14 && ratWorldY>=top-.28 ||
         ratWorldY>=top-.18;
       if(!onOrAboveCar && (rat.deck || onRoad(rat.x,rat.y) || Math.abs(lzM)<=L*.54 && Math.abs(lxM)<=W*.56)){
+        const roadY=level(rat);
         if(car.speed<=safeSpd){
           // 静止或低速车辆绝不碾死玩家；仅在低速顶到卡皮巴拉或轮子碰触时轻柔推开。
-          if(Math.abs(level(rat)-ratGroundY)<.48){
+          if(Math.abs(roadY-ratGroundY)<.48){
             const isCapy=rat.hero==='capybara';
             const touched=isCapy ? hit(rat,CFG.car.hitR)
               : CONTACT3.carWheelHit(car,rat,x,y,w,h,yawNow,mesh.wheel,sc);
             if(touched) nudgeRatFromSlowCar(x,y,yawNow,lxM,lzM);
           }
-        }else if(rat.hero==='capybara'){
-          // 卡皮巴拉不能钻车底：第一次被高速车撞飞（距离随车速调整），短时间内再撞才会死。
-          if(hit(rat,CFG.car.hitR)){
-            if(launchCapybaraFromCar(car,x,y,yawNow,car.speed,w,h)) return true;
-          }
-        }else{
-          // 花枝鼠/金丝熊可钻车下，只有高速转动的轮子接地碾压才会致死，轴间底盘安全。
+        }else if(Math.abs(roadY-ratGroundY)<.48){
           const wheelR=mesh.wheel ? mesh.wheel.R*sc : W*.171;
-          if(Math.abs(level(rat)-ratGroundY)<.48 && ratWorldY<level(rat)+Math.max(.14,wheelR*.75)){
-            const wheeled=CONTACT3.carWheelHit(car,rat,x,y,w,h,yawNow,mesh.wheel,sc);
+          const atWheelHeight=ratWorldY+CONTACT3.mouse.height>roadY && ratWorldY<roadY+Math.max(.14,wheelR*.75);
+          const wheeled=atWheelHeight && CONTACT3.carWheelHit(car,rat,x,y,w,h,yawNow,mesh.wheel,sc);
+          if(rat.hero==='capybara'){
+            if((wheeled||hit(rat,CFG.car.hitR)) && launchCapybaraFromCar(car,x,y,yawNow,car.speed,w,wheeled))return true;
+          }else if(atWheelHeight){
             if(wheeled){
               ratDies('car');
               return true;
@@ -216,7 +214,7 @@ const TrafficContact=(()=>{
               G.shake=Math.max(G.shake||0,Math.min(.22,car.speed*.018));
               G.shakeT=Math.max(G.shakeT||0,.05);
             }
-          }else if(Math.abs(level(rat)-ratGroundY)<.48 && hit(rat,CFG.car.hitR)){
+          }else if(hit(rat,CFG.car.hitR)){
             // 站在路沿或跳起撞到高车身侧面（未跃过车顶/引擎盖）：顺势弹开，不穿模也不误判碾死。
             nudgeRatFromSlowCar(x,y,yawNow,lxM,lzM,1.6);
           }
@@ -415,13 +413,13 @@ const TrafficContact=(()=>{
     resolveTile(rat,11,ox,oy);
   }
 
-  // 卡皮巴拉被行驶中车辆撞击：首撞按车速决定撞飞距离与腾空高度；短时间内再次被撞才会致死。
-  function launchCapybaraFromCar(car,x,y,yaw,spdMeters,lenPx,widPx){
+  // 卡皮巴拉首撞只被撞飞。受伤期间再次被车轮压到才会致死。
+  function launchCapybaraFromCar(car,x,y,yaw,spdMeters,lenPx,wheeled){
     if(G.over || G.inHole || rat.inv>0 || rat.hidden>0) return false;
     const sameCar=rat.carHitBy===car;
     if(sameCar && G.t<(rat.carHitGraceUntil||0)) return false;
     if(!sameCar && G.t<(rat.carHitSameFrameUntil||0)) return false;
-    if(G.t<(rat.carBatteredUntil||0)){
+    if(wheeled && G.t<(rat.carBatteredUntil||0)){
       ratDies('car');
       return true;
     }
@@ -468,7 +466,7 @@ const TrafficContact=(()=>{
     G.hitStop=Math.max(G.hitStop||0,.04);
     burst(rat.x,rat.y,16,'#d6c8b0',240);
     ring(rat.x,rat.y,'#ffd76a',8,125,.45);
-    addText(rat.x,rat.y-36,'撞飞了！再撞要命！','#ffb85c',16);
+    addText(rat.x,rat.y-36,'撞飞了！小心车轮！','#ffb85c',16);
     return true;
   }
 

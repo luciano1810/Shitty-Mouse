@@ -176,19 +176,20 @@ const ContactMath=(()=>{
   const underside=(b,x,z)=>faceHeight(b,x,z,true);
   const upperSide=(b,x,z)=>b.section?
     b.midY+b.rise*clamp((x-b.x)*b.s+(z-b.z)*b.c,-b.hd,b.hd):faceHeight(b,x,z,false);
+  // 各行是局部轴在世界空间的方向及半长，车厢挡雨与堆叠碰撞共用。
+  function boxAxes(b){
+    const {s,c}=b;
+    if(!b.inclined)return [[c,0,-s,b.hw],[0,1,0,(b.high-b.low)*.5],[s,0,c,b.hd]];
+    const {sp,cp,sr,cr}=b;
+    return [[c*cr-s*sp*sr,cp*sr,-s*cr-c*sp*sr,b.rx],
+      [-c*sr-s*sp*cr,cp*cr,s*sr-c*sp*cr,b.ry],[s*cp,sp,c*cp,b.rz]];
+  }
   // 两个倾斜盒沿竖直方向相对移动。每个分离轴给出一个允许相交的位移区间，
   // 取交集的上端即为上盒刚好抵住下盒的升程。投影错开时没有承托。
   function verticalLift(upper,lower,best=-Infinity){
     if(footprintDepth(upper.x,upper.z,upper.hd,upper.hw,upper.s,upper.c,lower)<0)return -Infinity;
     if(upper.faces&&lower.faces)return ContactFacets.lift(upper,lower,best);
-    function axes(b){
-      const {s,c}=b;
-      if(!b.inclined)return [[c,0,-s,b.hw],[0,1,0,(b.high-b.low)*.5],[s,0,c,b.hd]];
-      const {sp,cp,sr,cr}=b;
-      return [[c*cr-s*sp*sr,cp*sr,-s*cr-c*sp*sr,b.rx],
-        [-c*sr-s*sp*cr,cp*cr,s*sr-c*sp*cr,b.ry],[s*cp,sp,c*cp,b.rz]];
-    }
-    const a=axes(upper),b=axes(lower);
+    const a=boxAxes(upper),b=boxAxes(lower);
     const dx=upper.x-lower.x,dy=(upper.high+upper.low-lower.high-lower.low)*.5,dz=upper.z-lower.z;
     let lo=-Infinity,hi=Infinity;
     function axis(x,y,z){
@@ -261,5 +262,5 @@ const ContactMath=(()=>{
     probe(x,z,mouse.waist,context,low,high,mantle,mouse);
     probe(x-dx*mouse.hip,z-dz*mouse.hip,mouse.rump,context,low,high,mantle,mouse);
   }
-  return {shape,extents,wedge,distanceSq,contact,ray,cameraRay,updateBox,inclinedBox,underside,upperSide,verticalLift,stackLift,boxDepth,footprintDepth,overlap,occupied,probeBody,skin:.0025};
+  return {shape,extents,wedge,distanceSq,contact,ray,cameraRay,updateBox,inclinedBox,underside,upperSide,boxAxes,verticalLift,stackLift,boxDepth,footprintDepth,overlap,occupied,probeBody,skin:.0025};
 })();

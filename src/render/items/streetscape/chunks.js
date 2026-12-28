@@ -1,24 +1,17 @@
 function fixtureChunks(signal,items,catalog,signs,kit){
-  const {CHUNK, COLS, propHeight}=catalog;
+  const {COLS,propHeight}=catalog;
+  // 渲染批次覆盖四个布置网格，布置密度和各区的道具上限保持不变。
+  const CHUNK=catalog.CHUNK*2;
   const {buildTextures}=signs;
   const {BUILDERS, ChunkBuilder}=kit;
-  const VIEW_DIST = 90;
-  const VIS_INTERVAL = 0.16;
   const ANIM_INTERVAL = 0.10;      // 10 Hz，灯泡呼吸 / 广告牌滚动
   let root = null;
   let mats,TEX;
   const chunkList=[],poolData=[];
   let poolMesh=null,poolMat=null;
-  const POOL_FADE_START = 58, POOL_FADE_END = 118;
 
   let time = 0;
   let animAcc = 0;
-  let visTimer = 0;
-  let lastCamX = 1e9, lastCamZ = 1e9;
-
-  const _frustum = new THREE.Frustum();
-  const _projScreen = new THREE.Matrix4();
-  const _sphere = new THREE.Sphere(new THREE.Vector3(), 23);
   /* ---------------- 场景构建 ---------------- */
   function makeMaterials(){
     const t=TEX=buildTextures();
@@ -26,6 +19,9 @@ function fixtureChunks(signal,items,catalog,signs,kit){
       vertexColors: true, roughness: rough, metalness: metal, flatShading: !!flat
     });
     return {
+      distant:new THREE.MeshLambertMaterial({color:0xffffff}),
+      bulbShape:new THREE.SphereGeometry(1,8,6),
+      bulb:new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false}),
       solid: std(0.80, 0.16, false),
       metal: std(0.46, 0.58, false),
       foliage: std(.94,.02,false),
@@ -67,10 +63,9 @@ function fixtureChunks(signal,items,catalog,signs,kit){
         b.begin(it);
         BUILDERS[it.type](b,it);
       }
-      const {group,bulbs}=b.finalize(mats);
-      group.visible=false;
-      root.add(group);
-      chunkList.push({cx,cz,group,visible:false,bulbMesh:bulbs,bulbData:b.bulbs});
+      const chunk=b.finalize(mats);
+      root.add(chunk.group);
+      chunkList.push({...chunk,cx,cz,bulbData:b.bulbs,coarse:false});
       for(const p of b.poolData)poolData.push(p);
       // 物件交互边界来自占地规划。高处的灯光和悬臂不额外扩大路面上的占地。
       for(const it of owners)CITYPARTS.bounds(it,it.x,it.gy,it.z,it.fw,propHeight(it.type),it.fd);
@@ -78,8 +73,7 @@ function fixtureChunks(signal,items,catalog,signs,kit){
     buildPoolMesh();
   }
 
-  /* 全城光池合成 1 个 InstancedMesh：加色圆片，y≥0.045，按镜头距离逐片淡出。
-     这样地块再多也只有 1 个 draw call，且远处光池不会糊成一片。 */
+  // 全城光池共享实例缓冲，亮度随各灯的脉动和昼夜变化。
   function buildPoolMesh(){
     if (!poolData.length) return;
     const geo = new THREE.PlaneGeometry(1, 1);
@@ -113,30 +107,25 @@ function fixtureChunks(signal,items,catalog,signs,kit){
     poolMesh = im;
   }
   /* ---------------- 可见性 / 动画 ---------------- */
-  function updateVisibility(camX, camZ, state){
-    const cam=state.camera;
-    cam.updateMatrixWorld();
-    _projScreen.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
-    _frustum.setFromProjectionMatrix(_projScreen);
-    const streetRange = state?.wave ? 175 : VIEW_DIST;
-    const vd2 = streetRange * streetRange;
-    const retain2 = (streetRange + 6) ** 2;
-    for (let i = 0; i < chunkList.length; i++){
-      const ch = chunkList[i];
-      const cx = ch.cx * CHUNK + CHUNK / 2, cz = ch.cz * CHUNK + CHUNK / 2;
-      const dx = Math.max(0, Math.abs(camX - cx) - CHUNK / 2);
-      const dz = Math.max(0, Math.abs(camZ - cz) - CHUNK / 2);
-      // 出界多保留几格，避免在街角来回移动时反复闪现。
-      let vis = dx * dx + dz * dz <= (ch.visible ? retain2 : vd2);
-      if (vis){
-        _sphere.center.set(cx, 8, cz);
-        _sphere.radius = 24;
-        vis = _frustum.intersectsSphere(_sphere);
-      }
-      ch.group.visible=vis;
-      ch.visible = vis;
+  function intact(mesh){
+    const {position,color}=mesh.geometry.attributes;
+    return !position.version&&!color.version;
+  }
+  function cull(view,camera){
+    const pixels=innerHeight*.5*camera.projectionMatrix.elements[5];
+    for(const ch of chunkList){
+      const {bounds,group,detailed,distant}=ch;
+      group.visible=view.intersectsBox(bounds)&&!VISIBILITY3.covered(bounds,camera);
+      if(!group.visible)continue;
+      // 小于约五像素/米才换截面。受损、修复或改色后交回原批次，避免出现完好的替身。
+      const depth=camera.isOrthographicCamera?1:Math.max(1,bounds.distanceToPoint(camera.position));
+      const coarse=pixels/depth<(ch.coarse?6:5)&&detailed.every(intact);
+      if(coarse===ch.coarse)continue;
+      ch.coarse=coarse;
+      if(ch.bulbs)ch.bulbs.geometry=coarse?kit.bases().sphere0:mats.bulbShape;
+      for(const mesh of detailed)mesh.visible=!coarse;
+      for(const mesh of distant)mesh.visible=coarse;
     }
-    lastCamX = camX; lastCamZ = camZ;
   }
 
   function billboardOffset(t, phase, cycle){
@@ -157,8 +146,8 @@ function fixtureChunks(signal,items,catalog,signs,kit){
     const c = new THREE.Color();
     for (let i = 0; i < chunkList.length; i++){
       const ch = chunkList[i];
-      if (!ch.visible) continue;
-      if(ch.bulbMesh){
+      if (!ch.group.visible) continue;
+      if(ch.bulbs){
         const arr = ch.bulbData;
         for (let j = 0; j < arr.length; j++){
           const bl = arr[j];
@@ -170,25 +159,16 @@ function fixtureChunks(signal,items,catalog,signs,kit){
             const pulse = (.28+.94*lamps)*(.88+.12*Math.sin(time*1.55+bl.phase));
             c.setRGB(bl.c[0] * pulse, bl.c[1] * pulse, bl.c[2] * pulse);
           }
-          ch.bulbMesh.setColorAt(j, c);
+          ch.bulbs.setColorAt(j, c);
         }
-        ch.bulbMesh.instanceColor.needsUpdate = true;
+        ch.bulbs.instanceColor.needsUpdate = true;
       }
     }
     if(poolMesh){
-      const cx = lastCamX, cz = lastCamZ;
-      const f0 = POOL_FADE_START, f1 = POOL_FADE_END;
       for (let i = 0; i < poolData.length; i++){
         const p = poolData[i];
-        const dx = p.x - cx, dz = p.z - cz;
-        const d2 = dx * dx + dz * dz;
-        let f = 1;
-        if (d2 > f0 * f0){
-          const d = Math.sqrt(d2);
-          f = d >= f1 ? 0 : 1 - (d - f0) / (f1 - f0);
-        }
         const pulse = 0.93 + 0.07 * Math.sin(time * 0.9 + i * 0.73);
-        c.setRGB(p.c[0] * f * pulse, p.c[1] * f * pulse, p.c[2] * f * pulse);
+        c.setRGB(p.c[0] * pulse, p.c[1] * pulse, p.c[2] * pulse);
         poolMesh.setColorAt(i, c);
       }
       poolMesh.instanceColor.needsUpdate = true;
@@ -205,15 +185,8 @@ function fixtureChunks(signal,items,catalog,signs,kit){
     return root;
   }
 
-  function update(dt,state){
-    const {x:camX,z:camZ}=state.camera.position;
+  function update(dt){
     dt=Math.min(dt,.1);
-    visTimer += dt;
-    const moved = Math.abs(camX - lastCamX) + Math.abs(camZ - lastCamZ);
-    if (visTimer >= VIS_INTERVAL || moved > 4){
-      visTimer = 0;
-      updateVisibility(camX, camZ, state);
-    }
     animAcc += dt;
     if (animAcc >= ANIM_INTERVAL){
       const s = animAcc;
@@ -233,5 +206,5 @@ function fixtureChunks(signal,items,catalog,signs,kit){
         }
       }
     }
-  return {nearLights, render, update};
+  return {nearLights,render,update,cull};
 }

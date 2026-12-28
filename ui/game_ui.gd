@@ -16,6 +16,7 @@ var pressed: Dictionary={}
 var waiting: Dictionary={}
 var look_drag=false
 var modal=""
+var map_view_pending=false
 var touch_target={}
 var pending_motion: Dictionary={}
 var mac_mouse: MacMouse
@@ -379,6 +380,7 @@ func _dispatch(command: Array) -> void:
 		"map_view":
 			atlas.indoor=not atlas.indoor
 			atlas.overview()
+			map_view_pending=true
 		"zoom":
 			atlas.magnify(command[1],atlas.region.get_center())
 		"locate":

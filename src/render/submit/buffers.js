@@ -8,10 +8,6 @@ function sceneBuffers(gpu){
   function bufferKey(mode,slot,useColor){
     return mode*1024+slot*2+(useColor?1:0);
   }
-  function cold(g,mode,slot,useColor){
-    const b=lookup(g,bufferKey(mode,slot,useColor));
-    return !b;
-  }
   function unpack(attr,dims){
     if(!attr)return null;
     if(!attr.isInterleavedBufferAttribute && attr.array instanceof Float32Array && attr.itemSize===dims)return attr.array;
@@ -125,5 +121,5 @@ function sceneBuffers(gpu){
     __bridge(10,e.id,e.pose);
     if(src)e.poseVer=src._poseVer;
   }
-  return {batch,cold,geometry,pose};
+  return {batch,geometry,pose};
 }

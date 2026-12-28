@@ -287,8 +287,7 @@ function facadeFar(state,materials,geometry,features,roofs){
       const mesh=new THREE.InstancedMesh(geo,R.mat||state.mats[finish],items.length);
       mesh.name='cb3-roof-profile:'+key;
       // 远景设备只在楼栋切档或销毁时换矩阵，用版本号刷新预计算的包围球。
-      if(geo.lods)mesh._minPixels=1;
-      else mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if(!geo.lods)mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled=mesh.visible=false;
       mesh.receiveShadow=!geo.lods&&finish!=='neon'&&finish!=='beacon';
       mesh.userData.farLOD=true;

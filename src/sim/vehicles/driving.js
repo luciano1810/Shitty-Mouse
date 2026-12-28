@@ -505,17 +505,21 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
         }
       }
       stopS = Math.min(stopS ?? Infinity, car.s <= haz.stopS + 0.35 ? haz.stopS : car.s);
-    } else if (car.fireLeave){
+    }
+    // 灭火停车时车头可能已越过警戒线，普通避障掉头的剩余距离为负。
+    // 此时仍应检查离场路线，按前车和警戒线中较近的一处限制掉头前探。
+    if (car.fireLeave){
       const nowT = state.t;
       const dxL = car.fireLeave.tx - car.x, dzL = car.fireLeave.tz - car.z;
       const dL2 = dxL * dxL + dzL * dzL;
+      const room = Math.min(car.gap ?? Infinity, haz?.dist ?? Infinity);
       if (nowT > car.fireLeave.until || dL2 > 15 * 15){
         car.fireLeave = null;
-      } else if (canMidUturn && car.gap != null && car.gap < 3.4 && car.s > 0.6 && lane.total - car.s > 0.8){
+      } else if (canMidUturn && room < 3.4 && car.s > 0.6 && rem > 0.8){
         const dL = Math.sqrt(dL2) || 1;
         const fx = car._fx ?? Math.sin(car.yaw), fz = car._fz ?? Math.cos(car.yaw);
         if ((fx * dxL + fz * dzL) > 0.45 * dL && dL < 12 && !checkOppBusy()){
-          makeMidEdgeUturn(car, Math.max(1.4, Math.min(2.6, car.gap + 0.6)));
+          makeMidEdgeUturn(car, clamp(room + .6, 1.4, 2.6));
           car.fireLeave = null;
           updateSteerAndRoll(car, prevYaw, dt, near);
           return;

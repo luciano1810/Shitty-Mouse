@@ -1,6 +1,5 @@
-function bayWayfinding({unit,root,chunks,mode}){
-  // 同一张 2048 图集记录多块静态标牌，几何按 52m 空间块切分并纳入 chunks 视距裁剪，
-  // 确保任何车站牌或高架路牌都严格先于其依附的站房/门架结构隐藏，绝不悬空飘在天上。
+function bayWayfinding({unit,root,chunks}){
+  // 同一张 2048 图集记录多块静态标牌，几何按 52m 空间块切分，与站房和门架一起判断视锥。
   let sheet=null;
   function panel(text,sub,p,dx,dz,w,h,bg,ink='#fff7de',house=null,frontOnly=false){
     const cw=house?200:512,ch=house?56:168,cols=house?10:4;
@@ -13,11 +12,9 @@ function bayWayfinding({unit,root,chunks,mode}){
     const kx=Math.floor(p.x/unit),kz=Math.floor(p.z/unit),bkey=kx+','+kz;
     let sbin=bins.get(bkey);
     if(!sbin){
-      sbin={kx,kz,uv:[],pos:[],idx:[],range:118};
+      sbin={kx,kz,uv:[],pos:[],idx:[]};
       bins.set(bkey,sbin);
     }
-    const pRange=mode.group==='bridge'?275:mode.group?220:118;
-    if(pRange>sbin.range)sbin.range=pRange;
     const {uv,pos,idx}=sbin;
     CITYPARTS.mark(sbin,pos.length);
     const n=sheet.count++,x=(n%cols)*cw,y=Math.floor(n/cols)*ch;
@@ -74,7 +71,7 @@ function bayWayfinding({unit,root,chunks,mode}){
       mesh.matrixAutoUpdate=false;mesh.updateMatrix();
       root.add(mesh);
       const bx=geo.boundingBox.clone().expandByScalar(.08);
-      chunks.push({mesh,x:(sbin.kx+.5)*unit,z:(sbin.kz+.5)*unit,bounds:bx,sweepBounds:bx,range:sbin.range});
+      chunks.push({mesh,bounds:bx});
     }
     sheet=null;
   }

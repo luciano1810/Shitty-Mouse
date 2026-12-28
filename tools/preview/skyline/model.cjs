@@ -80,8 +80,11 @@ module.exports = function architecture(T, site, live=null) {
     if(live?.shell&&y>1&&y+h<site.roof-.03&&path.length>3){
       const xs=path.map(v=>v[0]),zs=path.map(v=>v[1]);
       if(max(...xs)-min(...xs)>6&&max(...zs)-min(...zs)>4){
-        // Floor centres belong to the live room and must never cap the shafts.
-        halo(c,path,y+h/2,.33,h,mat,lit);
+        // The room owns the floor and shaft openings. Recess flush rim tops
+        // below the tile without moving the sill, soffit or walkable surface.
+        const flush=site.levels.some(level=>abs(level.y-(y+h))<.0001);
+        const height=flush?h-min(.012,h*.25):h;
+        halo(c,path,y+height/2,.33,height,mat,lit);
         return;
       }
     }

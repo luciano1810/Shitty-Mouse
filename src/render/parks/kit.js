@@ -52,15 +52,26 @@ function parkKit(cityPart,plan,batch){
   }
 
   /* ---------------- 缓冲：每块每材质一段 ---------------- */
+  const triangle=[0,1,2],rectangle=[0,1,2,0,2,3];
   function Buf(rgba,mixed=false) {
     this.p = new Float32Array(6144);
     this.n = new Float32Array(6144);
     this.c = new Float32Array(rgba ? 8192 : 6144);
     this.i = 0;
+    this.index=new Uint32Array(3072);
+    this.count=0;
     this.rgba = !!rgba;
     if(mixed)this.finish=new Uint8Array(this.p.length/3);
   }
-  Buf.prototype.need = function (k) {
+  // 只在同一面或同一件放样模型内共享顶点，损毁区间仍以物主为界。
+  Buf.prototype.faces = function (vertices,indices,swap=false) {
+    if(this.count+indices.length>this.index.length){
+      const next=new Uint32Array(Math.max(this.index.length*2,this.count+indices.length));
+      next.set(this.index);this.index=next;
+    }
+    const base=this.i/3;
+    for(let j=0;j<indices.length;j++)this.index[this.count++]=base+indices[swap?j+2-2*(j%3):j];
+    const k=vertices*3;
     if (this.i + k <= this.p.length) return;
     let cap = this.p.length;
     while (cap < this.i + k) cap *= 2;
@@ -94,10 +105,11 @@ function parkKit(cityPart,plan,batch){
     const uv=this.finish?new Float32Array(count*2):null;
     if(uv)for(let i=0;i<count;i++)uv[2*i]=this.finish[i];
     this.finish=null;
+    const index=MeshKit.indices(this.index.subarray(0,this.count),count);
     const g=MeshKit.geometry({position:this.p.slice(0,this.i),normal:this.n.slice(0,this.i),
-      color:this.c.slice(0,count*channels),channels,uv});
+      color:this.c.slice(0,count*channels),channels,uv,index,box:true});
     CITYPARTS.finish(this,g.attributes.position,channels===3?g.attributes.color:null);
-    this.p = this.n = this.c = null;
+    this.p = this.n = this.c = this.index = null;
     return g;
   };
 
@@ -111,14 +123,11 @@ function parkKit(cityPart,plan,batch){
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l; ny /= l; nz /= l;
-    B.need(p3 ? 18 : 9);
+    B.faces(p3?4:3,p3?rectangle:triangle);
     B.v(p0[0], p0[1], p0[2], nx, ny, nz, col);
     B.v(p1[0], p1[1], p1[2], nx, ny, nz, col);
     B.v(p2[0], p2[1], p2[2], nx, ny, nz, col);
-    if (!p3) return;
-    B.v(p0[0], p0[1], p0[2], nx, ny, nz, col);
-    B.v(p2[0], p2[1], p2[2], nx, ny, nz, col);
-    B.v(p3[0], p3[1], p3[2], nx, ny, nz, col);
+    if(p3)B.v(p3[0], p3[1], p3[2], nx, ny, nz, col);
   }
 
   /* 轴对齐盒子（跳过底面） */
@@ -175,7 +184,7 @@ function parkKit(cityPart,plan,batch){
   }
   /* 平铺三角形：法线永远朝上，绕序不影响观感 */
   function flatTri(B, x0, z0, x1, z1, x2, z2, y, col, center=col) {
-    B.need(9);
+    B.faces(3,triangle);
     B.v(x0, y, z0, 0, 1, 0, center);
     B.v(x1, y, z1, 0, 1, 0, col);
     B.v(x2, y, z2, 0, 1, 0, col);
@@ -190,11 +199,9 @@ function parkKit(cityPart,plan,batch){
       for(let z=za;z<zb;z++)for(let x=xa;x<xb;x++)
         tiles[(z-batch.plot.z0)*batch.plot.w+x-batch.plot.x0]=1;
     }
-    B.need(18);
+    B.faces(4,rectangle);
     B.v(a[0], y, a[1], 0, 1, 0, col, aa);
     B.v(b[0], y, b[1], 0, 1, 0, col, ab);
-    B.v(c[0], y, c[1], 0, 1, 0, col, ac);
-    B.v(a[0], y, a[1], 0, 1, 0, col, aa);
     B.v(c[0], y, c[1], 0, 1, 0, col, ac);
     B.v(d[0], y, d[1], 0, 1, 0, col, ad);
   }
@@ -220,16 +227,14 @@ function parkKit(cityPart,plan,batch){
       const a0 = i / seg * TAU, a1 = (i + 1) / seg * TAU;
       const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
       /* center -> mid ring */
-      B.need(9);
+      B.faces(3,triangle);
       B.v(cx, y, cz, 0, 1, 0, col);
       B.v(cx + c0 * r * 0.46, y, cz + s0 * r * 0.46, 0, 1, 0, mid);
       B.v(cx + c1 * r * 0.46, y, cz + s1 * r * 0.46, 0, 1, 0, mid);
       /* mid ring -> rim */
-      B.need(18);
+      B.faces(4,rectangle);
       B.v(cx + c0 * r * 0.46, y, cz + s0 * r * 0.46, 0, 1, 0, mid);
       B.v(cx + c0 * r, y, cz + s0 * r, 0, 1, 0, dark);
-      B.v(cx + c1 * r, y, cz + s1 * r, 0, 1, 0, dark);
-      B.v(cx + c0 * r * 0.46, y, cz + s0 * r * 0.46, 0, 1, 0, mid);
       B.v(cx + c1 * r, y, cz + s1 * r, 0, 1, 0, dark);
       B.v(cx + c1 * r * 0.46, y, cz + s1 * r * 0.46, 0, 1, 0, mid);
     }
@@ -301,7 +306,7 @@ function parkKit(cityPart,plan,batch){
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   }
   // 局部 X 沿设施长轴，Z 横向。长地块会交换世界 X/Z，同时反转三角形绕序。
-  // 弧面、倒角和管件直接写入已有合批。小五金仅进入近景，不单独占据导航格。
+  // 弧面、倒角和管件直接写入已有合批，小五金不单独占据导航格。
   function model(u,v,angle=0,scale=1){
     const {WX,WZ}=plan;
     const ox=WX(u,v),oz=WZ(u,v),swap=batch.plot.t;
@@ -313,9 +318,8 @@ function parkKit(cityPart,plan,batch){
       const B=fine?batch.fine(ox,oz):batch.detail.solid;
       const p=geo.attributes.position.array,n=geo.attributes.normal.array,indices=geo.index.array;
       const [cx,cy,cz]=point(x,y,z);
-      B.need(indices.length*3);
-      for(let j=0;j<indices.length;j++){
-        const k=3*indices[swap?j+2-2*(j%3):j];
+      B.faces(p.length/3,indices,swap);
+      for(let k=0;k<p.length;k+=3){
         B.v(cx+scale*(xx*p[k]+zx*p[k+2]),cy+scale*p[k+1],cz+scale*(xz*p[k]+zz*p[k+2]),
           xx*n[k]+zx*n[k+2],n[k+1],xz*n[k]+zz*n[k+2],col);
       }

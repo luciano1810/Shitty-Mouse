@@ -1,4 +1,4 @@
-// 物理与表现共用天气参数。fogAmt 是粒子目标强度，fogDensity 是场景雾密度。
+// 物理与表现共用天气参数。fogAmt 控制低空雾，fogDensity 控制远景能见度和灯光。
 const WeatherProfiles = {
   clear: {
     intensity: 0.12, temp: 18,

@@ -305,6 +305,14 @@ float grass_tips(vec2 q, float lay) {
     return cover*smoothstep(.0,.16,t)*(1.-smoothstep(.65,.91,t))*(seed-.38+t*.34);
 }
 
+// Integrate a repeating trim across the pixel, including when it straddles
+// the wrap. A narrow mullion then contributes its actual area as we pan.
+float trim_coverage(float phase, float width, float span) {
+    vec2 ends = phase + .5 * width + vec2(-.5,.5) * span;
+    vec2 area = floor(ends) * width + min(fract(ends), vec2(width));
+    return clamp((area.y - area.x) / span, 0., 1.);
+}
+
 void fragment() {
 #ifdef TIDE_CUT
     float breach_scorch = 0.;
@@ -509,7 +517,9 @@ void fragment() {
     float far_frame = 0.;
     if(far_roof){
         vec2 r_edge = min(UV, 1. - UV);
-        float parapet = 1. - smoothstep(.03, .08, min(r_edge.x, r_edge.y));
+        vec2 aa = max(.5*fwidth(UV),vec2(.025));
+        vec2 edge = 1. - smoothstep(vec2(.055)-aa,vec2(.055)+aa,r_edge);
+        float parapet = max(edge.x,edge.y);
         base.rgb *= mix(vec3(.36, .39, .43), vec3(.58, .61, .65), parapet);
     }else if(maps.x>.5 && SURFACE_CODE!=19.){
 #ifdef TIDE_UNLIT
@@ -521,16 +531,20 @@ void fragment() {
             texel=vec4(window_room(st,normalize(wpos-CAMERA_POSITION_WORLD),normalize(wnormal)),1.);
         }else if(options.z>.5)texel.rgb=linearize(texel.rgb);
         if(far_facade){
-            float edge_x = 1. - smoothstep(.016, .038, min(UV.x, 1. - UV.x));
-            float parapet_y = smoothstep(.955, .982, UV.y);
-            float divider=(1.-smoothstep(.015,.042,abs(fract(st.x*8.+.5)-.5)))*step(1.5,mod(local_pos.z,4.));
-            float base_course=1.-smoothstep(.12,.28,wpos.y);
+            vec2 aa = max(.5*fwidth(UV),vec2(.011,.0135));
+            float edge_x = 1. - smoothstep(.027-aa.x, .027+aa.x, min(UV.x, 1. - UV.x));
+            float parapet_y = smoothstep(.9685-aa.y, .9685+aa.y, UV.y);
+            float span = max(.027,8.*(abs(atlas_dx.x)+abs(atlas_dy.x)));
+            float divider=trim_coverage(st.x*8.,.057,span)*step(1.5,mod(local_pos.z,4.));
+            float dy=max(.08,.5*fwidth(wpos.y));
+            float base_course=1.-smoothstep(.2-dy,.2+dy,wpos.y);
             // 主立面按整开间分竖向核心筒和横向设备层。亮灯遮罩沿用相同分区。
             float bay=UV.x*local_pos.x;
             float core=floor(mix(.25,.76,fract(local_pos.y*11.))*local_pos.x)+.5;
-            float riser=(1.-smoothstep(.35,.5,abs(bay-core)))*step(7.,local_pos.x)*step(.48,fract(local_pos.y*31.));
-            float service=1.-smoothstep(.105,.185,abs(fract(wpos.y/19.2+floor(local_pos.y*3.)/3.)-.5));
-            service*=step(.72,fract(local_pos.y*17.))*step(10.,wpos.y);
+            float dx=max(.075,.5*fwidth(bay));
+            float riser=(1.-smoothstep(.425-dx,.425+dx,abs(bay-core)))*step(7.,local_pos.x)*step(.48,fract(local_pos.y*31.));
+            float service=trim_coverage(wpos.y/19.2+floor(local_pos.y*3.)/3.-.5,.29,max(.08,dy/9.6));
+            service*=step(.72,fract(local_pos.y*17.))*smoothstep(10.-dy,10.+dy,wpos.y);
             far_frame=max(max(edge_x,parapet_y),max(divider,base_course));
             far_frame=max(far_frame,max(riser,service*.8));
             vec3 wall_trim = mix(vec3(.30, .31, .32), vec3(.44, .45, .46), parapet_y);
@@ -1021,27 +1035,32 @@ void fragment() {
             coat*=1.-ash;
             relief+=.0022*burnt*(skin-.52);
         }
-        if(damp>0. && max(tide_climate.x,tide_rain.y)>.002){
+        if(damp>0. && max(tide_climate.x,tide_rain.y)*(1.-tide_climate.w)>.002){
             // Residual water drains from exposed high spots first. The depression
             // field is world-locked, including across road chunk/LOD boundaries.
             float standing=clamp(tide_rain.y*damp*(1.-tide_climate.w),0.,1.);
             float wet=clamp(exterior*damp,0.,1.);
-            float flatness=smoothstep(.976,.9995,wnormal.y);
-            float gutter=0.;
-            if(family==3 && warning.w==1.){
-                float margin=min(UV.x,1.-UV.x);
-                float run=grain(vec2(UV.y*3.,step(.5,UV.x)*17.));
-                gutter=1.-smoothstep(.02,.085+.061*run,margin);
+            // Walls, steep slopes and distant surfaces only need the wet film.
+            float pool=0.;
+            if(standing>.018 && wnormal.y>.976 && distance_to_eye<60.){
+                float flatness=smoothstep(.976,.9995,wnormal.y)*(1.-smoothstep(36.,60.,distance_to_eye));
+                float gutter=0.;
+                if(family==3 && warning.w==1.){
+                    float margin=min(UV.x,1.-UV.x);
+                    float run=fast_grain(vec2(UV.y*3.,step(.5,UV.x)*17.),has_detail);
+                    gutter=1.-smoothstep(.02,.085+.061*run,margin);
+                }
+                float basin=.64*grain(p*.56+vec2(.19*film,.26*film))+
+                    .36*fast_grain(p*1.77+11.4,has_detail)+.095*film+.19*gutter;
+                if(family==3 && warning.w==2.)basin=max(.83,basin);
+                float line=basin-(.94-.435*standing);
+                float width=.029+min(.17,.38*max(footprint.x,footprint.y));
+                pool=flatness*smoothstep(-width,width,line)*smoothstep(.018,.33,standing);
+                float lip=1.-smoothstep(.0,width*1.28,abs(line));
+                variation-=.12*lip*standing*flatness;
             }
-            float basin=.64*grain(p*.56+vec2(.19*film,.26*film))+
-                .36*grain(p*1.77+11.4)+.095*film+.19*gutter;
-            if(family==3 && warning.w==2.)basin=max(.83,basin);
-            float line=basin-(.94-.435*standing);
-            float width=.029+min(.17,.38*max(footprint.x,footprint.y));
-            float pool=flatness*smoothstep(-width,width,line)*smoothstep(.018,.33,standing);
             float water=max(.48*wet,pool);
-            float lip=1.-smoothstep(.0,width*1.28,abs(line));
-            variation-=.27*water+.095*wet+.12*lip*standing*flatness;
+            variation-=.27*water+.095*wet;
             rough=mix(rough,.32,wet);
             rough=mix(rough,.087,pool);
             coat=max(coat,water*.85);
@@ -1050,15 +1069,15 @@ void fragment() {
                 // Off-centre drops fade out before the cell boundary. Freeze on
                 // pause, and leave a still film the moment the rain stops.
                 float splash=0.;
-                if(tide_rain.x>.025 && fine>.006){
+                if(tide_rain.x>.025 && fine>.006 && detail>.01){
                     vec2 cell=p*2.13;
                     float id=hash21(floor(cell));
                     float clock=tide_rain.z*(.77+.85*id)+id*31.;
                     float age=fract(clock);
-                    vec2 offset=vec2(hash21(floor(cell)+floor(clock)),hash21(floor(cell).yx-floor(clock)-3.1))-.5;
+                    vec2 offset=fract(id*vec2(17.31,73.19)+floor(clock)*vec2(.618,.3821))-.5;
                     float ring=length(fract(cell)-.5-.42*offset)-.25*age;
                     float amp=(1.-smoothstep(.008,.052,abs(ring)))*(1.-age);
-                    splash=amp*sin(ring*119.)*fine*pool*smoothstep(.015,.44,tide_rain.x);
+                    splash=amp*sin(ring*119.)*fine*detail*pool*smoothstep(.015,.44,tide_rain.x);
                     relief+=.0017*splash;
                 }
 #ifndef RT

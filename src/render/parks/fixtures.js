@@ -24,25 +24,46 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     // 预留顾客脚下的位置，后放的餐牌、盆栽和活动人物不得堵住它。
     (batch.plot.blocked??=new Uint8Array(batch.plot.w*batch.plot.h))[(Math.floor(az)-batch.plot.z0)*batch.plot.w+Math.floor(ax)-batch.plot.x0]=1;
   }
-  // 保留每个树丛的分块和破坏区间，叶片使用现有的植被批次。
+  // 同类树冠共用投影分档，位置、颜色和损毁仍按每簇记录。空间分组只做视锥检测。
+  const crowns=new Map();
   function crownAt(x,z,base,r,h,col,variant=2){
     if(apronCircle(x,z,r))return;
-    const attrs=leafyCrown(variant).attributes;
-    const p=attrs.position.array,n=attrs.normal.array,k=attrs.color.array;
-    const angle=TAU*hash2(x*23,z*17),c=Math.cos(angle),s=Math.sin(angle);
-    const B=batch.detail.mark,shadeColor=[0,0,0];
-    shadeColor.finish=SURFACE3.codes.foliage;
-    B.need(p.length);
-    for(let i=0;i<p.length;i+=3){
-      const nx=c*n[i]-s*n[i+2],nz=s*n[i]+c*n[i+2],ny=n[i+1]*2*r/h;
-      const inv=1/Math.sqrt(nx*nx+nz*nz+ny*ny);
-      const sky=.91+.135*p[i+1]+.065*ny*inv;
-      shadeColor[0]=k[i]*col[0]*sky;
-      shadeColor[1]=k[i+1]*col[1]*(.37+.63*sky);
-      shadeColor[2]=k[i+2]*col[2]*(1.08-.1*sky);
-      B.v(x+r*(c*p[i]-s*p[i+2]),base+h*(.5+.5*p[i+1]),z+r*(s*p[i]+c*p[i+2]),
-        nx*inv,ny*inv,nz*inv,shadeColor);
+    const key=variant+3*(Math.floor(x/144)+2048*Math.floor(z/144));
+    let bin=crowns.get(key);
+    if(!bin)crowns.set(key,bin={variant,items:[]});
+    bin.items.push({x,z,base,r,h,col,owner:CITYPARTS.current()});
+  }
+  function finishCrowns(group){
+    const material=SURFACE3.apply(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.8,
+      side:THREE.DoubleSide}),'foliage',true);
+    const pose=new THREE.Matrix4(),scale=new THREE.Vector3(),color=new THREE.Color();
+    const box=new THREE.Box3(),v=new THREE.Vector3();
+    for(const {variant,items} of crowns.values()){
+      const geo=leafyCrown.lod(variant);
+      const mesh=new THREE.InstancedMesh(geo,material,items.length);
+      mesh.name='cg:foliage';
+      mesh.matrixAutoUpdate=false;
+      const block=new THREE.Box3();
+      for(let i=0;i<items.length;i++){
+        const {x,z,base,r,h,col,owner}=items[i];
+        pose.makeRotationY(-TAU*hash2(x*23,z*17)).scale(scale.set(r,h*.5,r)).setPosition(x,base+h*.5,z);
+        mesh.setMatrixAt(i,pose);
+        mesh.setColorAt(i,color.fromArray(col));
+        CITYPARTS.bind(owner,mesh.instanceMatrix,i*16,i*16+16,mesh.instanceColor);
+        // 使用原树冠的实际轮廓计算受击范围，不把旋转后的外接矩形也算作树枝。
+        box.makeEmpty();
+        const p=geo.attributes.position;
+        for(let j=0;j<p.count;j++)box.expandByPoint(v.fromBufferAttribute(p,j).applyMatrix4(pose));
+        const {min,max}=box;
+        if(owner)CITYPARTS.bounds(owner,(min.x+max.x)*.5,min.y,(min.z+max.z)*.5,
+          max.x-min.x,max.y-min.y,max.z-min.z);
+        block.union(box);
+      }
+      mesh._cullSphere=block.expandByScalar(1).getBoundingSphere(new THREE.Sphere());
+      mesh._cullCast=false;
+      group.add(mesh);
     }
+    crowns.clear();
   }
   function treeAt(u, v, s, kind) {
     s = s || 1;
@@ -586,7 +607,7 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     if(kiosk)kiosk.panelPaint=body;
     // 沿用整亭的接触和破坏记录。窗洞里的陈列和背面门板只写入所属亭子的绘制批次。
     rotBoxL(u,v,w,d,0,h,theta,body,proxy);
-    const decor=b=>({local:true,need:b.need.bind(b),v:b.v.bind(b)});
+    const decor=b=>({local:true,faces:b.faces.bind(b),v:b.v.bind(b)});
     const solid=decor(batch.detail.solid),lamp=decor(batch.detail.glow);
     const fit=(a,c,width,depth,y,height,color,buf=solid)=>
       rotBoxL(...P(a,c),width,depth,y,height,theta,color,buf);
@@ -955,7 +976,7 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
   barrelAt=CITYPARTS.wrap('park','barrel',barrelAt);
   crateAt=CITYPARTS.wrap('park','crate',crateAt);
   bikeAt=CITYPARTS.wrap('park','bike',bikeAt);
-  return {barrelAt, bedAt, flowerBox, benchAt, bikeAt, binAt, cafeTableAt, chainFence, crateAt, fenceSeg, flowersAt,
+  return {barrelAt, bedAt, flowerBox, finishCrowns, benchAt, bikeAt, binAt, cafeTableAt, chainFence, crateAt, fenceSeg, flowersAt,
     hedgeSeg, kioskAt, lampAt, lightPoles, marketService, parkLampAt, shedAt, shrubAt, stallAt,
     treeAt, umbrellaAt, vRing, cropAt};
 }

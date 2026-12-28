@@ -105,17 +105,19 @@ function vehicleContacts(unit,now,playerActor,playerBody){
     if(!p)previous.set(o,p={});
     p.x=x;p.y=y;p.yaw=yaw;p.t=now();
   }
-  // 这三个量只在一次检测内使用，连续两次车身/轮胎检测共享测量公式。
+  // 车身看相对轨迹，轮胎还要区分是车压过来，还是玩家追上车。
   const sweep={};
   function relativeMotion(car,a,x,y,yaw){
     const time=now();
     const old=previous.get(car),actor=previous.get(a);
-    const from=old && time-old.t<=.13 && Math.hypot(old.x-x,old.y-y)<unit*3;
-    const moved=actor && time-actor.t<.08 && Math.hypot(actor.x-a.x,actor.y-a.y)<unit*2;
-    const mx=(from?old.x-x:0)-(moved?actor.x-a.x:0);
-    const mz=(from?old.y-y:0)-(moved?actor.y-a.y:0);
-    const turn=from?Math.atan2(Math.sin(old.yaw-yaw),Math.cos(old.yaw-yaw)):0;
-    sweep.mx=mx;sweep.mz=mz;sweep.turn=turn;
+    const from=old && time>=old.t && time-old.t<=.13 && Math.hypot(old.x-x,old.y-y)<unit*3;
+    const moved=actor && time>=actor.t && time-actor.t<.08 && Math.hypot(actor.x-a.x,actor.y-a.y)<unit*2;
+    sweep.travelX=from?x-old.x:0;
+    sweep.travelZ=from?y-old.y:0;
+    sweep.mx=(moved?a.x-actor.x:0)-sweep.travelX;
+    sweep.mz=(moved?a.y-actor.y:0)-sweep.travelZ;
+    sweep.turn=from?Math.atan2(Math.sin(old.yaw-yaw),Math.cos(old.yaw-yaw)):0;
+    sweep.hasCarPose=from;
     return sweep;
   }
   function carActor(car,a,x,y,len,wid,yaw,pad){
@@ -143,11 +145,12 @@ function vehicleContacts(unit,now,playerActor,playerBody){
     }
     return false;
   }
-  // 花枝鼠/金丝熊钻到车下时，只有真实轮胎扫掠到躯干才会碾压致死，轴间底盘安全。
-  function carWheelHit(car,a,x,y,len,wid,yaw,wheel,scale=1){
+  // 低速只检测接触以便推开。高速时轮胎必须沿行进方向追上玩家，
+  // 且接触点仍在轮轴迎向玩家的一侧，避免追尾后松开方向键又被判碾压。
+  function carWheelHit(car,a,x,y,len,wid,yaw,wheel,scale=1,speed=car.speed){
     const dx=a.x-x,dz=a.y-y,range=(len+wid)*.5+unit*4;
     if(abs(dx)>range||abs(dz)>range)return false;
-    const {mx,mz,turn}=relativeMotion(car,a,x,y,yaw);
+    const {mx,mz,turn,travelX,travelZ,hasCarPose}=relativeMotion(car,a,x,y,yaw);
     const steps=Math.ceil((Math.hypot(mx,mz)+abs(turn)*len*.5)/(.09*unit));
     const mouse=playerBody();
     const ux=Math.cos(a.ang||0)*unit,uz=Math.sin(a.ang||0)*unit;
@@ -165,10 +168,21 @@ function vehicleContacts(unit,now,playerActor,playerBody){
         const px=cx+pts[p][0],pz=cz+pts[p][1],r=pts[p][2];
         const lx=px*c-pz*s,lz=px*s+pz*c;
         for(const w of tires){
-          const dzW=max(0,abs(lz-w.z*unit)-w.radius*unit*.92);
+          const wx=lx-w.x*unit,wz=lz-w.z*unit;
+          const dzW=max(0,abs(wz)-w.radius*unit*.92);
           if(dzW>r)continue;
-          const dxW=max(0,abs(lx-w.x*unit)-w.tire*unit*.55);
-          if(dxW*dxW+dzW*dzW<=r*r)return true;
+          const dxW=max(0,abs(wx)-w.tire*unit*.5);
+          if(dxW*dxW+dzW*dzW>r*r)continue;
+          if(speed<=CAR_SAFE_SPEED)return true;
+          // 转向和甩尾时每个轮子的运动方向不同。没有上一帧姿态时按车速和朝向判断。
+          if(!hasCarPose){
+            if(wz>=-1e-6 && (a.vx||0)*s+(a.vy||0)*c<speed*unit)return true;
+            continue;
+          }
+          const spinX=-turn*w.z*unit,spinZ=turn*w.x*unit;
+          const vx=travelX*c-travelZ*s+spinX,vz=travelX*s+travelZ*c+spinZ;
+          const relX=spinX-mx*c+mz*s,relZ=spinZ-mx*s-mz*c;
+          if(wx*vx+wz*vz>=-1e-6 && vx*relX+vz*relZ>1e-6)return true;
         }
       }
     }

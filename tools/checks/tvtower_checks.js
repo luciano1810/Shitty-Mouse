@@ -311,30 +311,72 @@
       VisualSettings.setHour(hour);
     }
   }
-  function skyline(inland){
+  function skyline(inland,lake=false){
     const cam=R3.camera,pos=new THREE.Vector3(),matrix=new THREE.Matrix4();
     const frustum=new THREE.Frustum().setFromProjectionMatrix(matrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
     const groups=CITYGAME.groups();
     check(cam.far>=Math.hypot(CITY3D.COLS,CITY3D.ROWS),'city diagonal within far plane',cam.far);
     check(groups.newBay.visible&&groups.newBay.userData.mall.visible&&WANXINLI.root.visible&&
       JINGHU.root(JinghuSite.stadium).visible,'outdoor landmarks retained from tower');
-    let distant=0,streets=0;
+    const ids=SceneSubmit.submittedBatches();
+    const sent=o=>o?._tideBatch?.some(batch=>ids.has(batch.id));
+    const drawn=o=>sent(o)||o?._lodBands?.some(sent)||o?._tideSplit?.cells.some(sent);
+    const box=new THREE.Box3();
+    const inFrame=({mesh,m})=>{
+      if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+      // Use the authored pose. A mistakenly zeroed instance must still be checked.
+      box.copy(mesh.geometry.boundingBox).applyMatrix4(matrix.fromArray(m));
+      return frustum.intersectsBox(box);
+    };
+    const instanceSent=(mesh,index)=>sent(mesh)||mesh._lodBands?.some(band=>
+      sent(band)&&band.index.subarray(0,band.count).includes(index));
+    let distant=0,streets=0,blocks=0,rows=0;
     for(const raw of CITY3D.allBuildings){
       pos.set(raw.x0+raw.w/2,raw.height/2,raw.y0+raw.d/2);
-      if(!frustum.containsPoint(pos)||pos.distanceTo(cam.position)<480||CITYBREACH.ruined(raw.id))continue;
+      if(!frustum.containsPoint(pos)||CITYBREACH.ruined(raw.id))continue;
+      const far=pos.distanceTo(cam.position)>=480;
       const b=CB3.buildingAt(raw.id);
       if(b&&!b.replaced){
-        distant++;
+        blocks++;
+        if(far)distant++;
+        if(!far&&b.lod!==2){
+          check(b.group.visible&&(b.lod===1?drawn(b.lod1):b.lod0.visible&&b.shell.visible),'local building',b.id);
+          continue;
+        }
         const {mesh}=b.farBatch;
         mesh.getMatrixAt(b.bodySlot,matrix);
-        check(b.lod===2&&mesh.visible&&matrix.determinant()>0&&b.crownVisible,'far building and roof',b.id);
-      }else if(CBAY.shellFor(raw.id)?.some(p=>p.mesh.userData.buildingShell&&p.mesh.visible)){
-        streets++;
+        check(b.lod===2&&instanceSent(mesh,b.bodySlot)&&matrix.determinant()>0&&b.crownVisible,'far building and roof',b.id);
+      }else{
+        const shell=CBAY.shellFor(raw.id);
+        if(!shell||shell.replaced||shell.ruined)continue;
+        // At the lower screen edge the upper storeys can be visible with
+        // the entire ground-floor storefront already below the viewport.
+        const parts=shell.filter(p=>p.mesh.userData.buildingShell&&!p.broken&&!p.owner?.broken&&inFrame(p));
+        check(parts.length&&parts.every(({mesh,index})=>{
+          mesh.getMatrixAt(index,matrix);
+          return index<mesh.count&&Math.abs(matrix.determinant())>0&&instanceSent(mesh,index);
+        }),'street shell submitted for parcel',raw.id);
+        rows++;
+        if(far)streets++;
       }
     }
+    if(lake){
+      for(const key of ['cg:15,7','cg:16,7']){
+        const block=groups.green.getObjectByName(key);
+        for(const name of key==='cg:15,7'?['cg:solid','cg:water','cg:mark']:['cg:solid','cg:mark'])
+          check(drawn(block?.getObjectByName(name)),'lake facilities submitted on first turn',key,name);
+      }
+      check(groups.works.children.some(g=>g._cullSphere&&g.children.some(drawn)),'parking and service lots submitted');
+      check(groups.roads.children.some(g=>g.name.startsWith('cityroads:chunk:')&&g.children.some(drawn)),'overpass details submitted');
+    }
+    console.log('TV survey',blocks,'buildings',rows,'row houses',distant+streets,'beyond 480m',ids.size,'batches');
     if(inland)check(distant>0&&streets>0,'inland buildings and row houses beyond 480 m',distant,streets);
   }
-  function* edge(){
+  function* edge(panoramaOnly=false){
+    if(panoramaOnly){
+      G.evt=null;G.evtNext=999;
+      CITYGAME.goto(737,195);
+    }
     VisualSettings.setHour(15);
     CITYGAME.enterBuilding(id,5);
     PlayInput.clear();C3.yaw=Math.PI/2;C3.pitch=.19;
@@ -347,6 +389,22 @@
     check(G.inBuilding?.roofView&&R3.camera.position.x<718,'west panorama points inland');
     skyline(true);
     yield 'play_city_view';
+    tap('KeyE');
+    for(let i=0;i<10;i++)yield;
+    C3.yaw=Math.PI;C3.pitch=.19;
+    stand(727,203.1,Math.PI/2);
+    for(let i=0;i<12;i++)yield;
+    tap('KeyE');
+    for(let i=0;i<22;i++)yield;
+    check(G.inBuilding?.roofView&&R3.camera.position.z>205,'south panorama at the lake railing');
+    C3.yaw=Math.PI+.5;C3.pitch=.775;
+    yield;
+    skyline(false,true);
+    yield 'play_lake_view';
+    C3.pitch=1.12;
+    for(let i=0;i<4;i++)yield;
+    skyline(false);
+    yield 'play_lake_down';
     tap('KeyE');
     for(let i=0;i<10;i++)yield;
     C3.yaw=-Math.PI/2;C3.pitch=.19;
@@ -364,6 +422,7 @@
     yield 'play_view';
     tap('KeyE');
     check(!G.inBuilding?.roofView,'E closes panorama');
+    if(panoramaOnly)return;
     tap('KeyE');tap('Escape');
     check(!G.inBuilding?.roofView&&!G3.paused,'escape returns to game');
     tap('KeyE');
@@ -667,10 +726,10 @@
     if(row)yield* view('roofscape',[row.cx+16,row.height+42,row.cz+21],[row.cx,row.height-2,row.cz],58);
     yield* edge();
   }
-  Tide.inspect=()=>{
+  Tide.inspect=(_,panoramaOnly)=>{
     if(guarded)rat.inv=60;
     try{
-      it??=route();
+      it??=panoramaOnly?edge(true):route();
       const result=it.next();shot=result.value||'';finished=result.done;
     }catch(e){
       errors.push(e.message+' '+String(e.stack).slice(0,570));finished=true;shot='';

@@ -6,7 +6,7 @@ const NEAR3=(()=>{
   const q=new THREE.Quaternion(),e=new THREE.Euler(),m=new THREE.Matrix4(),pos=new THREE.Vector3(),
     scale=new THREE.Vector3();
   const PI=Math.PI,near=DAY3.view;
-  let root,seed=0,last='',lastStaticKey='',lastPx=-1e9,lastPz=-1e9,damp=0,lastStep=null,foot=1,rainT=0,dust;
+  let root,seed=0,last='',lastStaticKey='',lastPx=-1e9,lastPz=-1e9,damp=0,lastStep=null,foot=1,rainT=0;
   function pool(name,parts,cap=80,mat=RIG.matBody()){
     const mesh=new THREE.InstancedMesh(RIG.bake(parts),mat,cap);
     mesh.frustumCulled=false;mesh.name='near:'+name;mesh.count=0;
@@ -94,11 +94,6 @@ const NEAR3=(()=>{
     P(a,cylG(.016,.016,.001,8),'#192235',0,0,0);
     for(let i=-1;i<=1;i++)P(a,cylG(.006,.006,.001,6),'#192235',i*.012,0,.019-.002*Math.abs(i));
     pool('print',a,64,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.42,depthWrite:false}));
-    const g=new THREE.BufferGeometry(),xyz=new Float32Array(176*3);
-    g.setAttribute('position',new THREE.BufferAttribute(xyz,3).setUsage(THREE.DynamicDrawUsage));
-    dust=new THREE.Points(g,new THREE.PointsMaterial({color:0xffe3ad,map:glowTexture(),size:.014,
-      transparent:true,opacity:.46,depthWrite:false,blending:THREE.AdditiveBlending}));
-    dust.frustumCulled=false;dust.name='near:pollen';root.add(dust);
   }
   function instance(name,x,y,z,yaw,s,rx=0,rz=0,sy=s,sz=s){
     const a=kinds.get(name);
@@ -258,18 +253,6 @@ const NEAR3=(()=>{
       a.visible=a.count>0;
       if(a.visible&&a._dirtyNow)a.instanceMatrix.needsUpdate=true;
     }
-    const count=Math.floor(110*Graphics.presets[Graphics.fx].detail);
-    dust.visible=Graphics.fx>0 && (indoor||near.day>.2) && (indoor||near.cloud<.64);
-    if(!dust.visible)return;
-    dust.material.opacity=(.06+.14*near.day)*(indoor?.72:1);
-    const attr=dust.geometry.attributes.position;
-    const wrap=x=>x-8*Math.floor(x/8);
-    for(let i=0;i<count;i++){
-      const x=wrap(i*2.47+t*(indoor?.025:.11)-p.x)+p.x-4;
-      const z=wrap(i*5.36+.08*Math.sin(t+i)-p.z)+p.z-4;
-      attr.setXYZ(i,x,p.y+.18+(i*.831)%2.17+.079*Math.sin(t*.9+i),z);
-    }
-    attr.needsUpdate=true;dust.geometry.setDrawRange(0,count);
   }
   function reset(){last='';lastStaticKey='';lastPx=lastPz=-1e9;damp=rainT=0;lastStep=null;prints.length=spray.length=0;}
   return {reset,update,stats:()=>({bits:bits.length,prints:prints.length,spray:spray.length})};

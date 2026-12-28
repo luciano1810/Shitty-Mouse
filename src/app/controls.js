@@ -91,7 +91,7 @@ Tide.command=cmd=>{
     case 'visual':VisualSettings.configure({[a]:b});Tide.redraw=true;break;
     case 'detail':
       Tide.fur=Math.max(0,Math.min(2,a|0));
-      VisualSettings.display(b,c,d,e);
+      VisualSettings.display(b,c,d,e,f);
       Tide.redraw=true;break;
     case 'camera':C3.setSettings({[a]:b});Tide.redraw=true;break;
     case 'volume':

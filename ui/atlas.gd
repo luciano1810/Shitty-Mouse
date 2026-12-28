@@ -26,6 +26,7 @@ var aerial_view: SubViewport
 var detail_view: SubViewport
 var streets: Array=[]
 var room
+var room_spans: Array=[]
 var mini_plan
 var ruins: Dictionary = {}
 var damaged: Array = []
@@ -156,6 +157,7 @@ func receive(city: Dictionary,hud: Dictionary) -> void:
 	aim=hud.player[2]
 	if city.has("room"):
 		room=city.room
+		_index_room_grid()
 	if city.has("miniPlan"):
 		mini_plan=null
 		if city.miniPlan:
@@ -1450,6 +1452,28 @@ func _stair_footprint(path: PackedVector2Array) -> void:
 		for i in range(1,5):
 			ui.draw_line(path[0].lerp(path[1],i*.2),path[3].lerp(path[2],i*.2),TRIM,.85,true)
 
+# The bridge sends a new room only when the floor plan changes. Keep runs
+# in floor coordinates so the HUD and the full plan can share them.
+func _index_room_grid() -> void:
+	room_spans.clear()
+	if not room:
+		return
+	var apron_start=atlas.airport.building.d if room.get("airport",false) else room.grid.size()
+	const COLORS={".":WHITE," ":Color("#D9E2D6"),"#":TRIM,"~":Layer.SEA}
+	for j in room.grid.size():
+		var line: String=room.grid[j]
+		var i=0
+		while i<line.length():
+			var start=i
+			var id=line[i]
+			i+=1
+			while i<line.length() and line[i]==id:
+				i+=1
+			if id=="_" or (id=="." and j<apron_start):
+				continue
+			var tint=COLORS.get(id,Color("#D9C9A2"))
+			room_spans.append([Vector2(start,j),Vector2(i-start,1),tint])
+
 func _room(rect: Rect2,mini: bool) -> void:
 	if not mini:
 		room_links.clear()
@@ -1480,18 +1504,8 @@ func _room(rect: Rect2,mini: bool) -> void:
 				continue
 			var at=room_origin+Vector2(gate[1],69)*ratio
 			ui.draw_colored_polygon(Transform2D(0.,at).scaled_local(Vector2.ONE*ratio)*jet_shape,Color("#9CA695"))
-	for j in room.grid.size():
-		var line=room.grid[j]
-		for i in line.length():
-			var id=line[i]
-			if id==".":
-				if apron and j>=atlas.airport.building.d:
-					ui.draw_rect(Rect2(room_origin+Vector2(i,j)*ratio,Vector2.ONE*(ratio+.24)),WHITE)
-				continue
-			if id=="_":
-				continue
-			var box=Rect2(room_origin+Vector2(i,j)*ratio,Vector2.ONE*(ratio+.24))
-			ui.draw_rect(box,Color("#D9E2D6") if id==" " else TRIM if id=="#" else Layer.SEA if id=="~" else Color("#D9C9A2"))
+	for span in room_spans:
+		ui.draw_rect(Rect2(room_origin+span[0]*ratio,span[1]*ratio+Vector2.ONE*.24),span[2])
 	var concourse=room.get("concourse")
 	if concourse:
 		for pad in concourse.pads:

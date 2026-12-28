@@ -28,7 +28,7 @@ function streetScenery(city,roads,below,cityPart,signal,dedicatedLots){
   const {fillVacancies, placeFillerCompanions, placeRandomFurniture, placeUnderDeckSets,
     placeWaterEdgeSets}=lots;
   const {allItems, collectInteractables, setMarketFixtures}=anchors;
-  const {nearLights, render, update}=chunks;
+  const {nearLights,render,update,cull}=chunks;
   function build(){
     for(const kind of dedicatedLots())designedLots.add(kind);
     districtColours(city);
@@ -60,6 +60,6 @@ function streetScenery(city,roads,below,cityPart,signal,dedicatedLots){
     PlanningFit.landscape(root,city.getBuilding(PlanningHall.id),false,cityPart);
     return root;
   }
-  return {build,update,nearLights,get items(){return allItems();},setMarketFixtures,
+  return {build,update,cull,nearLights,get items(){return allItems();},setMarketFixtures,
     interactables:collectInteractables,roomFor:(x,z,r)=>streetRoom(x,z,'',r),occupiedCell};
 }

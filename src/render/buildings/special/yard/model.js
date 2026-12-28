@@ -155,7 +155,6 @@ function worksiteModel(parent,layout,state,{cityPart,trackingPart}){
   const stone=new THREE.DodecahedronGeometry(1,0);
   const aggregate=new THREE.MeshStandardMaterial({color:0x927663,roughness:.92});
   const cementMix=new THREE.MeshStandardMaterial({color:0x9a9c9a,roughness:.86});
-  root.visible=false;
   const moving=new Map();
   function spawn(l){
     const m=new THREE.Mesh(stone,l.mix?cementMix:aggregate);
@@ -177,10 +176,8 @@ function worksiteModel(parent,layout,state,{cityPart,trackingPart}){
       m.rotation.set(l.rx,0,l.rz);
     }
   }
-  function visible(eye){
-    const near=(eye.x-(plan.x0+plan.x1+1)*.5)**2+(eye.z-(plan.y0+plan.y1+1)*.5)**2;
-    root.visible=eye.y>14||near<320**2;
-  }
+  // 预览工具可显式显示工地，正常游玩时由相机逐网格判断可见性。
+  function visible(){root.visible=true;}
   function reset(){
     for(const m of moving.values())root.remove(m);
     moving.clear();

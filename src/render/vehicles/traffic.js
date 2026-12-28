@@ -32,8 +32,6 @@ function trafficInstances(S, inView) {
           // 紧凑变换由同车三批共享，原生端不读未使用的 4×4 矩阵。
           const mesh=new THREE.InstancedMesh(geometry,material,0);
           mesh.name='cars-'+t+'-'+name+(i?'-lod'+i:'');
-          // 批次原点在世界原点。近档首次入镜时，车漆、饰件和灯组要在同帧上传。
-          mesh._nearInstance=i===0;
           mesh.frustumCulled=false;
           mesh.visible=false;
           group.add(mesh);

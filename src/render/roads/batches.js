@@ -93,7 +93,7 @@ function roadBatches(city,plan,chunkList,stats,barriers,indexTops,cityPart,CHUNK
       ch = {
         cx, cz, key,
         walk: new Bucket(),paint:new Bucket(),mark:new Bucket(),sign:new Bucket(),
-        group: null, meshes: [], hasBridge: false, visible: false
+        group: null, meshes: []
       };
       chunkByKey.set(key, ch);
       chunkList.push(ch);
@@ -131,8 +131,6 @@ function roadBatches(city,plan,chunkList,stats,barriers,indexTops,cityPart,CHUNK
       if(b.routes)indexRoutes(b,geo,b.surface);
       else if(b.surface!=='deck')indexTops(geo,b.surface,0,geo.index.count,null);
       mesh.name='cityroads:street:'+key;
-      // 隔远看不清的漆线可以省掉，保留车道、路缘、桥面和接缝的完整几何与支撑数据。
-      if(b.surface==='mark')mesh._paintStroke=.16;
       mesh._tideBox=true;
       mesh.matrixAutoUpdate=false;mesh.updateMatrix();
       mesh.receiveShadow=true;
@@ -202,7 +200,6 @@ function roadBatches(city,plan,chunkList,stats,barriers,indexTops,cityPart,CHUNK
     const cx = clamp(Math.floor(midX / CHUNK), 0, CHUNKS_X - 1);
     const cz = clamp(Math.floor(midZ / CHUNK), 0, CHUNKS_Y - 1);
     const ch = ensureChunk(cx, cz);
-    ch.hasBridge = true;
     const first=ch[name].pos.length;
     ch[name].quad(p1, p2, p3, p4, n, uv, col);
     guardRange(ch[name],first);

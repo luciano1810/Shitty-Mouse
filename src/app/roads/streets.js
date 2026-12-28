@@ -42,10 +42,12 @@ const CR3=(()=>{
     return h===(y??0)?y:h;
   }
   return {build,carriageAt,deckYAt,walkCeiling,beginLocalHeight,rawPaving,pavingYAt,
-    update:(dt,camera,state)=>scene.update(dt,camera,state),
+    update:()=>scene.update(),
+    cull:(view,camera)=>scene?.cull(view,camera),
     nearLights:(x,z,visit)=>scene?.nearLights(x,z,visit),
     breakBarrier,
-    visitTops:visit=>scene.visitTops(visit),
+    // 老城网格在道路模型生成前就能产生弹坑，此时没有可取样的标线。
+    visitTops:visit=>scene?.visitTops(visit),
     overheadBlocked:(...args)=>!!plan&&plan.overheadBlocked(...args),
     pavingReady:()=>streetFaces.size>0,
     stats:()=>({...stats})};

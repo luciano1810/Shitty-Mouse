@@ -30,10 +30,7 @@ function roadChunks(root,chunkList,stats,materials,batches){
           ch.meshes[i].matrixAutoUpdate = false;
           ch.meshes[i].updateMatrix();
         }
-        if (!box.isEmpty()){
-          g._cullSphere = box.getBoundingSphere(new THREE.Sphere());
-          g._cullCast = false;
-        }
+        if(!box.isEmpty())ch.bounds=box.expandByScalar(.08);
         root.add(g);
       }
       ch.group = g;

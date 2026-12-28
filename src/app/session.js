@@ -23,6 +23,7 @@ function tideSnapshot(presentMap=true){
   const result={mode:G.over?'over':!playing?'title':paused?'pause':'play',time:G.t,hero:G3.hero,
     booted:G3.booted,note:playing&&TideSewer.active()&&note?.[1]==='teach'?null:note,locked:PlayInput.locked(),
     scale:Graphics.limits.scale,quality:Graphics.level,clock:CityTime.clock(),phase:CityTime.phase(),weather:G.weather?.type||'clear',
+    weatherLabel:G.weather?.label||'晴天',
     fps:Tide.fps??0,damageSerial:Tide.damageSerial};
   if(!playing||paused||Tide.settingsDirty){result.settings=tideOptions();Tide.settingsDirty=false;}
   if(!playing||paused||G.over)result.book=Casebook.snapshot();

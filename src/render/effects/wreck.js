@@ -404,7 +404,8 @@ function wreckView(layer,vehicleModel,carWrecks){
         const paint=crushed(g.paintMesh?.geometry||g.paint,len,wid);
         const trim=crushed(g.trimMesh?.geometry||g.trim,len,wid);
         const display=i===2||!source.wheel?trim:burntRims(trim,source.wheel,wid,i===1);
-        return {pixels:g.pixels||0,paint,trim:display,frame:i?null:{paint,trim,len,wid},pairs:[],count:0};
+        // 残留轮圈也会先碰到坑沿或斜板，支撑点与碰撞截面取自完整的近景模型。
+        return {pixels:g.pixels||0,paint,trim:display,frame:i?null:{paint,trim:display,len,wid},pairs:[],count:0};
       });
       batch={key,geo:bands[0].frame,pairs:[],bands};
       wreckBatches.set(key,batch);
@@ -425,7 +426,6 @@ function wreckView(layer,vehicleModel,carWrecks){
         hub(r*.235,tire*.112,'#b3a799',tire*.49);
       }
     }
-    // 边缘轮圈是车架落稳后的可见残件，不再参与二次支撑求解。
     RIG.addPart(parts,trim,'#ffffff');
     return RIG.bake(parts);
   }

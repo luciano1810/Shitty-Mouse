@@ -263,6 +263,18 @@
     PlayInput.clear();G.evt=null;G.evtNext=999;
     VisualSettings.setHour(12.5);
     const buildings=CITY3D.allBuildings.filter(b=>b.skyline);
+    if(options.edges){
+      for(const [key,level] of [['galaxy',3],['galaxy',4],['gate',18],['exchange',27]]){
+        status=key+' F'+(level+1)+' window and stair edges';yield;
+        const b=buildings.find(b=>b.skyline===key);
+        check(CITYGAME.enterBuilding(b.id,level),'mount edge sample');
+        yield;yield;
+        yield* checkSkylineEdges(CITYGAME.current(),check,options.capture?view:null);
+        totals.floors++;
+        CITYGAME.leaveBuilding();yield;
+      }
+      return;
+    }
     check(buildings.length===9&&new Set(buildings.map(b=>b.skyline)).size===9,'nine independent buildings');
     check(buildings.reduce((n,b)=>n+b.floors.length,0)===240,'240 registered floors');
     let expected=0;

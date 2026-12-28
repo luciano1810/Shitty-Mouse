@@ -45,13 +45,17 @@ function cityStairs(space,passage,look,transfer){
     // 共享梯段只保留一份，两层共用出发层灯光，防止爬梯中重新编译着色器。
     overlapFlight(group,from,to,false);
     const previewName=to>from?'ci3:landing-preview':'ci3:lower-preview';
-    space.climb.preview=space.current.built?.group?.getObjectByName(previewName);
-    if(space.climb.preview)space.climb.preview.visible=false;
+    // 目标层包含整层的楼梯间。双翼共用层要同时撤下两侧同向的井壁预览。
+    space.climb.proxies=[];
+    space.current.built?.group?.traverse(node=>{
+      if(node.name!==previewName||!node.visible)return;
+      node.visible=false;
+      space.climb.proxies.push(node);
+    });
     // 电视塔各层都有实际门厅。转过平台时，目标层的灯和指示牌已经在原位。
     if(!current.skyline&&!current.hospital&&!current.tvTower&&!current.policeStation&&!current.planningHall)for(const l of group.userData.lights||[])l.visible=false;
     const curGal=space.current.built?.group?.userData?.gallery;
     const dstGal=group.userData.gallery;
-    space.climb.proxies=[];
     // 挑空厅平时有一层远景。两层都已挂载时，各自只显示本层，折返和到达均恢复。
     if(current.musicHall&&from&&to){
       for(const floor of [space.current.built.group,group]){

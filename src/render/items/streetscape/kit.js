@@ -17,6 +17,7 @@ function streetMeshKit(cityPart,catalog,curbs,signs){
       box: new THREE.BoxGeometry(1, 1, 1),
       rounded: FORM3.bevel(1,1,1,.031),
       trunk: FORM3.loft('y',[[0,1.4,1.35],[.06,1.15,1.15],[.18,.95,.95],[.7,.76,.77,.08],[1,.58,.58,-.115]],9),
+      farTrunk: FORM3.loft('y',[[0,1.28,1.28],[1,.58,.58,-.115]],5),
       plane: new THREE.PlaneGeometry(1, 1),
       sphere0: new THREE.IcosahedronGeometry(1, 0),
       sphere1: new THREE.IcosahedronGeometry(1, 1),
@@ -28,6 +29,13 @@ function streetMeshKit(cityPart,catalog,curbs,signs){
     };
     for (const n of [5,6,7,8,9,10,12,14,16]){
       _base.cyl[n] = new THREE.CylinderGeometry(1, 1, 1, n, 1, false);
+    }
+    _base.far=new Map([[_base.rounded,_base.box],[_base.trunk,_base.farTrunk],[_base.sphere1,_base.sphere0]]);
+    for(const g of Object.values(_base.cyl))_base.far.set(g,_base.cyl[5]);
+    for(const i of [0,1,2])_base.far.set(leafyCrown(i),_base.sphere0);
+    for(const g of [_base.torus,_base.cycleTire,_base.cycleRim]){
+      const {radius,tube}=g.parameters;
+      _base.far.set(g,new THREE.TorusGeometry(radius,tube,3,8));
     }
     return _base;
   }
@@ -61,11 +69,22 @@ function streetMeshKit(cityPart,catalog,curbs,signs){
     CITYPARTS.mark(bucket,bucket.pos.length,bucket.item);
     MeshKit.append(bucket,geo,m,color,{mode:'multiply',surface,uvRect,
       groundY:bucket.shaded?bucket.item.gy:null});
+    // 保留每个原件的姿态和涂色，远处分组实例化低边数截面。广告、站牌和玻璃始终用原图集。
+    if(bucket.instances){
+      const shape=bases().far.get(geo)||geo;
+      let bin=bucket.instances.get(shape);
+      if(!bin)bucket.instances.set(shape,bin={poses:[],colors:[]});
+      m.toArray(bin.poses,bin.poses.length);
+      if(Array.isArray(color))bin.colors.push(color[0],color[1],color[2]);
+      else _color.set(color??0xffffff).toArray(bin.colors,bin.colors.length);
+    }
   }
+  const _color=new THREE.Color();
 
   function ChunkBuilder(cx, cz){
     this.cx = cx; this.cz = cz;
     this.buckets = {};
+    this.instances=new Map();
     this.bulbs = [];
     this.poolData = [];
     this.item = null;
@@ -87,6 +106,7 @@ function streetMeshKit(cityPart,catalog,curbs,signs){
       b = this.buckets[name] = newBucket();
       b.solid = name==='solid';
       b.shaded = b.solid || name==='metal';
+      if(b.shaded||name==='foliage')b.instances=this.instances;
     }
     b.item=this.item;
     return b;
@@ -166,6 +186,7 @@ function streetMeshKit(cityPart,catalog,curbs,signs){
   ChunkBuilder.prototype.finalize = function (mats){
     const group = new THREE.Group();
     group.name = 'cp3:chunk:' + this.cx + ',' + this.cz;
+    const detailed=[],distant=[];
     const order = ['solid', 'metal', 'foliage', 'glass', 'glow', 'sign', 'bb0', 'bb1', 'neon'];
     let bulbs=null;
     const box=new THREE.Box3();
@@ -181,12 +202,22 @@ function streetMeshKit(cityPart,catalog,curbs,signs){
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
       mesh.renderOrder = (name === 'neon') ? 3 : 1;
+      mesh._tideBox=true;
+      if(b.instances)detailed.push(mesh);
       group.add(mesh);
     }
+    for(const [shape,{poses,colors}] of this.instances){
+      const im=new THREE.InstancedMesh(shape,mats.distant,poses.length/16);
+      im.name='cp3:distant:'+this.cx+','+this.cz;
+      im.instanceMatrix.array.set(poses);
+      im.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(colors),3);
+      im.visible=false;
+      im.renderOrder=1;
+      distant.push(im);
+      group.add(im);
+    }
     if (this.bulbs.length){
-      const geo = new THREE.SphereGeometry(1, 8, 6);
-      const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
-      const im = new THREE.InstancedMesh(geo, mat, this.bulbs.length);
+      const im = new THREE.InstancedMesh(mats.bulbShape, mats.bulb, this.bulbs.length);
       im.name = 'cp3:bulbs:' + this.cx + ',' + this.cz;
       im.instanceMatrix.setUsage(THREE.StaticDrawUsage);
       const dummy = new THREE.Object3D();
@@ -212,12 +243,7 @@ function streetMeshKit(cityPart,catalog,curbs,signs){
     group.matrixAutoUpdate = false;
     group.updateMatrixWorld(true);
     group.matrixWorldAutoUpdate = false;
-    if (!box.isEmpty()){
-      box.expandByScalar(1.2);
-      group._cullSphere = box.getBoundingSphere(new THREE.Sphere());
-      group._cullCast = false;
-    }
-    return {group,bulbs};
+    return {group,bulbs,detailed,distant,bounds:box.expandByScalar(1.2)};
   };
 
   /* ---------------- 道具几何 ---------------- */

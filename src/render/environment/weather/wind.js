@@ -1,432 +1,205 @@
-// 风线、落叶和灰烬。风速和风向来自当前天气。
+// 灰烬在半空缓缓飘落，余烬从下方升起。大风只卷起贴地的落叶和风线。
 function windParticles(frame){
-  let activeAsh=0;
-  /* ---------- 灰烬 ---------- */
-  const ASH_DARK = 380;
-  const ASH_EMBER = 220;
-  let ashDarkMesh = null, ashDarkMat = null, ashDarkPos = null;
-  let ashEmberMesh = null, ashEmberMat = null, ashEmberPos = null;
-  const ashDarkBits = [];
-  const ashEmberBits = [];
-  let ashGlow = null, ashGlowMat = null;
-  let ashSmokeMat = null;
-  const ashSmoke = [];
-  const ASH_R = 6;
+  const ASH_DARK = 96, ASH_EMBER = 16;
+  const LEAF_MAX = 56, MAX_GUST = 10;
+  const LEAF_COLORS = [0x959337, 0x778642, 0xc58c35, 0xac5b26, 0xb19842, 0x82512d];
+  const rand = CityMath.mulberry32(32047);
+  const leaves = [], gustBits = [];
+  let flakes, embers, gustMesh, leafMesh;
+  let activeAsh = 0, ashPool = 0, activeGust = 0, activeLeaves = 0;
 
-  /* ---------- 大风风线 ---------- */
-  let gustMesh = null, gustMat = null, gustAttr = null;
-  const gustBits = [];
-  const MAX_GUST = 30;
-  let activeGust = 0;
+  function add(mesh, order){
+    mesh.frustumCulled = false;
+    mesh.renderOrder = order;
+    mesh.visible = false;
+    frame.scene.add(mesh);
+    return mesh;
+  }
 
-  /* ---------- 大风：真正的落叶 / 纸屑 ---------- */
-  const LEAF_MAX = 470;
-  let leafMesh = null, leafMat = null;
-  const leaves = [];
-  let activeLeaves = 0;
-  const LEAF_COLORS = [0x8a9a3a, 0x6a8a4a, 0xa87a3a, 0xb0703a, 0x9a9282, 0x8a8272, 0xd8d0b8, 0xc08040];
+  function positions(count){
+    const geo = new THREE.BufferGeometry();
+    const pos = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+    geo.setAttribute('position', pos.setUsage(THREE.DynamicDrawUsage));
+    geo.setDrawRange(0, 0);
+    return geo;
+  }
+
+  function bit(radius){
+    return {
+      x: (rand() * 2 - 1) * radius, z: (rand() * 2 - 1) * radius, y: 0,
+      phase: rand() * Math.PI * 2, speed: 0.72 + rand() * 0.56
+    };
+  }
+
+  // 仅在边缘循环，平移、转身或瞬移都不会把整片粒子带着走。
+  function wrap(value, center, radius){
+    const width = radius * 2;
+    return value - width * Math.floor((value - center + radius) / width);
+  }
+
+  function drift(p, radius, step, sway){
+    p.x = wrap(p.x + (frame.windX * p.speed - sway) * step, frame.anchor.x, radius);
+    p.z = wrap(p.z + (frame.windZ * p.speed + sway) * step, frame.anchor.z, radius);
+  }
+
+  // 原生渲染器按世界尺寸画点片，靠近镜头时缩小，避免遮住玩家。
+  function nearScale(p){
+    const eye = frame.camera.position;
+    return CityMath.smooth01((CityMath.dist2(p.x, p.z, eye.x, eye.z) - 1) * .25);
+  }
+
+  function ashLayer(cap, hot){
+    const geo = positions(cap);
+    geo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(cap), 1));
+    geo.setAttribute('aAlpha', new THREE.BufferAttribute(new Float32Array(cap), 1));
+    const mat = hot
+      ? weatherPointMaterial(frame.textures.texAsh, 0xff751a, THREE.AdditiveBlending)
+      : weatherPointMaterial(frame.textures.texAshFlake, 0x60584e);
+    const mesh = add(new THREE.Points(geo, mat), hot ? 12 : 11);
+    const bits = [];
+    for (let i = 0; i < cap; i++){
+      const a = bit(7);
+      a.size = hot ? .054 + rand() * .026 : .05 + rand() * .043;
+      a.height = hot ? .65 + rand() * 1.15 : 2.2 + rand() * 1.7;
+      a.rate = hot ? .31 + rand() * .20 : .12 + rand() * .14;
+      a.offset = rand();
+      bits.push(a);
+    }
+    return {mesh, bits, hot};
+  }
+
   function buildAsh(){
-    /* 暗灰碎片：NormalBlending，黑底上也能看到形状 */
-    const dgeo = new THREE.BufferGeometry();
-    ashDarkPos = new Float32Array(ASH_DARK * 3);
-    const dSizes = new Float32Array(ASH_DARK);
-    const dAlphas = new Float32Array(ASH_DARK);
-    const dPosAttr = new THREE.BufferAttribute(ashDarkPos, 3);
-    dPosAttr.setUsage(THREE.DynamicDrawUsage);
-    dgeo.setAttribute('position', dPosAttr);
-    dgeo.setAttribute('aSize', new THREE.BufferAttribute(dSizes, 1));
-    dgeo.setAttribute('aAlpha', new THREE.BufferAttribute(dAlphas, 1));
-    dgeo.setDrawRange(0, 0);
-    ashDarkMat = weatherPointMaterial(frame.textures.texAshFlake, 0x9a9084, 6, 13, THREE.NormalBlending, 1.0);
-    ashDarkMesh = new THREE.Points(dgeo, ashDarkMat);
-    ashDarkMesh.frustumCulled = false;
-    ashDarkMesh.renderOrder = 11;
-    ashDarkMesh.visible = false;
-    frame.scene.add(ashDarkMesh);
-
-    for (let i = 0; i < ASH_DARK; i++){
-      const sz = 0.085 + Math.random() * 0.075;
-      const al = 0.50 + Math.random() * 0.35;
-      dSizes[i] = sz;
-      dAlphas[i] = al;
-      ashDarkBits.push({
-        x: 0, y: 0, z: 0, init: false,
-        fall: 0.28 + Math.random() * 0.55,
-        phase: Math.random() * Math.PI * 2
-      });
-    }
-
-    /* 亮橙火星：AdditiveBlending，上升后受重力飘落 */
-    const egeo = new THREE.BufferGeometry();
-    ashEmberPos = new Float32Array(ASH_EMBER * 3);
-    const eSizes = new Float32Array(ASH_EMBER);
-    const eAlphas = new Float32Array(ASH_EMBER);
-    const ePosAttr = new THREE.BufferAttribute(ashEmberPos, 3);
-    ePosAttr.setUsage(THREE.DynamicDrawUsage);
-    egeo.setAttribute('position', ePosAttr);
-    egeo.setAttribute('aSize', new THREE.BufferAttribute(eSizes, 1));
-    egeo.setAttribute('aAlpha', new THREE.BufferAttribute(eAlphas, 1));
-    egeo.setDrawRange(0, 0);
-    ashEmberMat = weatherPointMaterial(frame.textures.texAsh, 0xff6a10, 5, 14, THREE.AdditiveBlending, 1.0);
-    ashEmberMesh = new THREE.Points(egeo, ashEmberMat);
-    ashEmberMesh.frustumCulled = false;
-    ashEmberMesh.renderOrder = 12;
-    ashEmberMesh.visible = false;
-    frame.scene.add(ashEmberMesh);
-
-    for (let i = 0; i < ASH_EMBER; i++){
-      const sz = 0.060 + Math.random() * 0.050;
-      const al = 0.70 + Math.random() * 0.30;
-      eSizes[i] = sz;
-      eAlphas[i] = al;
-      ashEmberBits.push({
-        x: 0, y: 0, z: 0, init: false,
-        vy: 0.8 + Math.random() * 1.4,
-        phase: Math.random() * Math.PI * 2
-      });
-    }
-
-    /* 整条街的暗红天光 / 余烬背光 */
-    ashGlowMat = new THREE.SpriteMaterial({
-      map: frame.textures.texFog, color: 0x9a3a18, transparent: true, opacity: 0,
-      depthWrite: false, depthTest: true, fog: false
-    });
-    ashGlow = new THREE.Sprite(ashGlowMat);
-    ashGlow.visible = false;
-    ashGlow.scale.set(22, 8, 1);
-    ashGlow.renderOrder = 5;
-    frame.scene.add(ashGlow);
-
-    /* 4 团低空灰烟，让整条街像在冒灰 */
-    ashSmokeMat = new THREE.SpriteMaterial({
-      map: frame.textures.texFog, color: 0x6a5a50, transparent: true, opacity: 0,
-      depthWrite: false, depthTest: true, fog: false
-    });
-    for (let i = 0; i < 3; i++){
-      const s = new THREE.Sprite(ashSmokeMat);
-      s.visible = false;
-      s.scale.set(14 + i * 2.5, 6 + i * 1.2, 1);
-      s.renderOrder = 6;
-      frame.scene.add(s);
-      ashSmoke.push({
-        obj: s,
-        ox: (i - 1.0) * 7,
-        oz: (Math.random() * 2 - 1) * 10,
-        y: 1.6 + i * 0.7,
-        phase: Math.random() * Math.PI * 2
-      });
-    }
+    flakes = ashLayer(ASH_DARK, false);
+    embers = ashLayer(ASH_EMBER, true);
   }
 
   function buildGust(){
-    /* 地面扬尘条：只保留少量 LineSegments，主体交给落叶 InstancedMesh */
-    const geo = new THREE.BufferGeometry();
-    const pos = new Float32Array(MAX_GUST * 2 * 3);
-    gustAttr = new THREE.BufferAttribute(pos, 3);
-    gustAttr.setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute('position', gustAttr);
-    geo.setDrawRange(0, 0);
-    gustMat = new THREE.LineBasicMaterial({
-      color: 0xd2c0a0, transparent: true, opacity: 0.20,
+    const gustMat = new THREE.LineBasicMaterial({
+      color: 0xd2c0a0, transparent: true, opacity: .2,
       depthWrite: false, blending: THREE.AdditiveBlending, fog: false
     });
-    gustMesh = new THREE.LineSegments(geo, gustMat);
-    gustMesh.frustumCulled = false;
-    gustMesh.renderOrder = 8;
-    gustMesh.visible = false;
-    frame.scene.add(gustMesh);
-
+    gustMesh = add(new THREE.LineSegments(positions(MAX_GUST * 2), gustMat), 8);
     for (let i = 0; i < MAX_GUST; i++){
-      gustBits.push({
-        x: 0, y: 0, z: 0, init: false,
-        phase: Math.random() * Math.PI * 2,
-        len: 2.4 + Math.random() * 3.0
-      });
+      const g = bit(10);
+      g.len = 1.2 + rand() * 1.9;
+      g.height = .09 + rand() * .26;
+      gustBits.push(g);
     }
 
-    /* 480 片落叶/纸屑：小平面 + 每实例颜色 + 翻滚 */
-    const lgeo = new THREE.PlaneGeometry(1, 1);
-    leafMat = new THREE.MeshBasicMaterial({
-      map: frame.textures.texLeaf, color: 0xffffff, transparent: true, opacity: 0.94,
-      side: THREE.DoubleSide, depthWrite: false, alphaTest: 0.04, fog: false
+    const leafMat = new THREE.MeshBasicMaterial({
+      map: frame.textures.texLeaf, transparent: true, opacity: .94,
+      side: THREE.DoubleSide, depthWrite: false, alphaTest: .04, fog: false
     });
-    leafMesh = new THREE.InstancedMesh(lgeo, leafMat, LEAF_MAX);
+    leafMesh = add(new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), leafMat, LEAF_MAX), 9);
     leafMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     leafMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(LEAF_MAX * 3), 3);
     leafMesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
     leafMesh.count = 0;
-    leafMesh.frustumCulled = false;
-    leafMesh.renderOrder = 9;
-    leafMesh.visible = false;
-    frame.scene.add(leafMesh);
-
-    const col = new THREE.Color();
-    const colArr = leafMesh.instanceColor.array;
     for (let i = 0; i < LEAF_MAX; i++){
-      col.setHex(LEAF_COLORS[i % LEAF_COLORS.length]);
-      colArr[i * 3] = col.r * (0.85 + Math.random() * 0.25);
-      colArr[i * 3 + 1] = col.g * (0.85 + Math.random() * 0.25);
-      colArr[i * 3 + 2] = col.b * (0.85 + Math.random() * 0.25);
-      leaves.push({
-        x: 0, y: 0, z: 0, init: false,
-        rx: Math.random() * Math.PI * 2,
-        ry: Math.random() * Math.PI * 2,
-        rz: Math.random() * Math.PI * 2,
-        vrx: (Math.random() - 0.5) * 6,
-        vry: (Math.random() - 0.5) * 7,
-        vrz: (Math.random() - 0.5) * 5,
-        sx: 0.16 + Math.random() * 0.12,
-        sy: 0.09 + Math.random() * 0.05,
-        phase: Math.random() * Math.PI * 2,
-        speed: 0.9 + Math.random() * 0.7
-      });
-    }
-    leafMesh.instanceColor.needsUpdate = true;
-  }
-  /* =========================================================
-     灰烬 / 风尘
-     ========================================================= */
-  function updateAsh(dt){
-    const on = !frame.indoor && frame.curType === 'ash';
-    const td = on ? Math.round(ASH_DARK * CityMath.clamp01(frame.ashAmt) * frame.quality) : 0;
-    const te = on ? Math.round(ASH_EMBER * CityMath.clamp01(frame.ashAmt) * frame.quality) : 0;
-    activeAsh = td + te;
-
-    if (activeAsh <= 0){
-      ashDarkMesh.visible = false;
-      ashEmberMesh.visible = false;
-      ashDarkMesh.geometry.setDrawRange(0, 0);
-      ashEmberMesh.geometry.setDrawRange(0, 0);
-      if (ashGlow) ashGlow.visible = false;
-      if (ashSmokeMat) ashSmokeMat.opacity = 0;
-      for (const s of ashSmoke) s.obj.visible = false;
-      return;
-    }
-
-    ashDarkMat.uniforms.uScale.value = frame.pxScale;
-    ashDarkMat.uniforms.uMin.value = 6 * frame.dpr;
-    ashDarkMat.uniforms.uMax.value = 13 * frame.dpr;
-    ashDarkMat.uniforms.uOpacity.value = 0.92;
-    ashEmberMat.uniforms.uScale.value = frame.pxScale;
-    ashEmberMat.uniforms.uMin.value = 5 * frame.dpr;
-    ashEmberMat.uniforms.uMax.value = 14 * frame.dpr;
-    ashEmberMat.uniforms.uOpacity.value = 0.96;
-
-    const cx = frame.anchor.x, cz = frame.anchor.z;
-    ashDarkMesh.visible = td > 0;
-    let dn = 0;
-    const darr = ashDarkPos;
-    for (let i = 0; i < ASH_DARK; i++){
-      const a = ashDarkBits[i];
-      if (!a.init){
-        a.x = cx + (Math.random() * 2 - 1) * ASH_R;
-        a.z = cz + (Math.random() * 2 - 1) * ASH_R;
-        a.y = 0.10 + Math.random() * 1.5;
-        a.init = true;
-      }
-      a.y -= a.fall * dt;
-      a.x += (frame.windX * 0.55 + Math.sin(frame.time * 1.1 + a.phase) * 0.40) * dt;
-      a.z += (frame.windZ * 0.55 + Math.cos(frame.time * 1.3 + a.phase) * 0.40) * dt;
-      if (a.x - cx > ASH_R) a.x -= ASH_R * 2;
-      else if (a.x - cx < -ASH_R) a.x += ASH_R * 2;
-      if (a.z - cz > ASH_R) a.z -= ASH_R * 2;
-      else if (a.z - cz < -ASH_R) a.z += ASH_R * 2;
-      if (a.y < 0.08){
-        a.y = 1.4 + Math.random() * 1.2;
-        a.x = cx + (Math.random() * 2 - 1) * ASH_R;
-        a.z = cz + (Math.random() * 2 - 1) * ASH_R;
-      }
-      if (i < td && !frame.sheltered(a)){
-        const j = dn * 3;
-        darr[j] = a.x; darr[j + 1] = a.y; darr[j + 2] = a.z;
-        dn++;
-      }
-    }
-    ashDarkMesh.geometry.attributes.position.needsUpdate = true;
-    ashDarkMesh.geometry.setDrawRange(0, dn);
-
-    ashEmberMesh.visible = te > 0;
-    let en = 0;
-    const earr = ashEmberPos;
-    for (let i = 0; i < ASH_EMBER; i++){
-      const a = ashEmberBits[i];
-      if (!a.init){
-        a.x = cx + (Math.random() * 2 - 1) * ASH_R;
-        a.z = cz + (Math.random() * 2 - 1) * ASH_R;
-        a.y = 0.08 + Math.random() * 0.8;
-        a.init = true;
-      }
-      a.vy -= 0.40 * dt;
-      a.y += a.vy * dt;
-      a.x += (frame.windX * 0.38 + Math.sin(frame.time * 1.8 + a.phase) * 0.55) * dt;
-      a.z += (frame.windZ * 0.38 + Math.cos(frame.time * 1.5 + a.phase) * 0.55) * dt;
-      if (a.x - cx > ASH_R) a.x -= ASH_R * 2;
-      else if (a.x - cx < -ASH_R) a.x += ASH_R * 2;
-      if (a.z - cz > ASH_R) a.z -= ASH_R * 2;
-      else if (a.z - cz < -ASH_R) a.z += ASH_R * 2;
-      if (a.y < 0.05 || a.y > 4.2){
-        a.y = 0.15 + Math.random() * 1.0;
-        a.x = cx + (Math.random() * 2 - 1) * ASH_R;
-        a.z = cz + (Math.random() * 2 - 1) * ASH_R;
-        a.vy = 0.7 + Math.random() * 1.1;
-      }
-      if (i < te && !frame.sheltered(a)){
-        const j = en * 3;
-        earr[j] = a.x; earr[j + 1] = a.y; earr[j + 2] = a.z;
-        en++;
-      }
-    }
-    ashEmberMesh.geometry.attributes.position.needsUpdate = true;
-    ashEmberMesh.geometry.setDrawRange(0, en);
-
-    if (ashGlow){
-      ashGlow.visible = true;
-      ashGlow.position.set(frame.anchor.x, 2.2, frame.anchor.z);
-      ashGlowMat.opacity = 0.10 + 0.06 * CityMath.clamp01(frame.ashAmt);
-    }
-    if (ashSmokeMat){
-      ashSmokeMat.opacity = 0.11 + 0.08 * CityMath.clamp01(frame.ashAmt);
-      for (let i = 0; i < ashSmoke.length; i++){
-        const s = ashSmoke[i];
-        s.obj.visible = true;
-        s.obj.position.set(
-          frame.anchor.x + s.ox + Math.sin(frame.time * 0.18 + s.phase) * 2.0,
-          s.y,
-          frame.anchor.z + s.oz + Math.cos(frame.time * 0.15 + s.phase) * 1.8
-        );
-      }
+      const f = bit(9);
+      f.color = new THREE.Color(LEAF_COLORS[i % LEAF_COLORS.length]);
+      f.height = .22 + rand() ** 2 * 1.25;
+      f.size = .12 + rand() * .085;
+      f.spin = (rand() < .5 ? 1 : -1) * (3 + rand() * 5);
+      leaves.push(f);
     }
   }
 
-  /* =========================================================
-     大风：落叶/纸屑 + 地面扬尘条
-     ========================================================= */
-  function updateGust(dt){
-    const target = (!frame.indoor && frame.curType === 'gale')
-      ? Math.round(MAX_GUST * frame.quality) : 0;
-    activeGust = target;
-    if (!target){
-      gustMesh.visible = false;
-      gustMesh.geometry.setDrawRange(0, 0);
-      return;
-    }
-    gustMesh.visible = true;
-    gustMat.opacity = 0.22 + 0.10 * Math.min(1, frame.windSpeed / 22);
-
-    const cx = frame.anchor.x, cz = frame.anchor.z;
-    const arr = gustAttr.array;
-    const vx = frame.windX * 1.35;
-    const vz = frame.windZ * 1.35;
-    const vl = Math.hypot(vx, vz) || 1;
+  function updateAsh(layer, dt, amount){
+    const {mesh, bits, hot} = layer;
+    const target = Math.round(bits.length * frame.quality * amount);
+    ashPool += target;
+    mesh.visible = target > 0;
+    if (!target) return;
+    mesh.material.opacity = Math.min(1, amount * 3);
+    const {position, aSize, aAlpha} = mesh.geometry.attributes;
     let n = 0;
-    for (let i = 0; i < MAX_GUST; i++){
-      const g = gustBits[i];
-      if (!g.init){
-        g.x = cx + (Math.random() * 2 - 1) * 14;
-        g.z = cz + (Math.random() * 2 - 1) * 14;
-        g.y = 0.05 + Math.random() * 0.30;
-        g.init = true;
-      }
-      g.x += vx * dt;
-      g.z += vz * dt;
-      g.y += Math.sin(frame.time * 2.0 + g.phase) * 0.06 * dt;
-
-      if (g.x - cx > 14) g.x -= 28;
-      else if (g.x - cx < -14) g.x += 28;
-      if (g.z - cz > 14) g.z -= 28;
-      else if (g.z - cz < -14) g.z += 28;
-      if (g.y < 0.04) g.y = 0.06 + Math.random() * 0.4;
-
-      if (i < target){
-        const j = n * 6;
-        const len = g.len * (0.7 + frame.windSpeed / 28);
-        if(frame.sheltered(g,-vx*len/vl,.02,-vz*len/vl))continue;
-        arr[j] = g.x;
-        arr[j + 1] = g.y;
-        arr[j + 2] = g.z;
-        arr[j + 3] = g.x - (vx / vl) * len;
-        arr[j + 4] = g.y + 0.02;
-        arr[j + 5] = g.z - (vz / vl) * len;
-        n++;
-      }
+    for (let i = 0; i < target; i++){
+      const a = bits[i];
+      const age = (frame.time * a.rate + a.offset) % 1;
+      const arc = 4 * age * (1 - age);
+      drift(a, 7, dt * (hot ? .23 : .32), 1.6 * Math.sin(frame.time * 2 + a.phase));
+      a.y = frame.baseY + .06 + a.height * (hot ? arc : 1 - age);
+      const size = a.size * nearScale(a);
+      if (!size || frame.sheltered(a)) continue;
+      position.setXYZ(n, a.x, a.y, a.z);
+      aSize.array[n] = size;
+      aAlpha.array[n] = hot ? arc : .88 * Math.min(1, 2.5 * arc);
+      n++;
     }
-    gustAttr.needsUpdate = true;
-    gustMesh.geometry.setDrawRange(0, n * 2);
+    position.needsUpdate = aSize.needsUpdate = aAlpha.needsUpdate = true;
+    mesh.geometry.setDrawRange(0, n);
+    activeAsh += n;
   }
 
-  function updateLeaves(dt){
-    const target = (!frame.indoor && frame.curType === 'gale')
-      ? Math.round(LEAF_MAX * frame.quality) : 0;
-    activeLeaves = 0;
-    if (!target){
-      leafMesh.visible = false;
-      leafMesh.count = 0;
-      return;
+  function updateGust(dt, amount){
+    const target = Math.round(MAX_GUST * frame.quality * amount);
+    activeGust = 0;
+    gustMesh.visible = target > 0;
+    if (!target) return;
+    gustMesh.material.opacity = .22 * amount;
+    const attr = gustMesh.geometry.attributes.position;
+    const speed = Math.hypot(frame.windX, frame.windZ) || 1;
+    for (let i = 0; i < target; i++){
+      const g = gustBits[i];
+      drift(g, 10, dt * .85, 0);
+      g.y = frame.baseY + g.height + .04 * Math.sin(frame.time * 2 + g.phase);
+      const dx = -frame.windX * g.len / speed, dz = -frame.windZ * g.len / speed;
+      if (frame.sheltered(g, dx, .02, dz)) continue;
+      const j = activeGust++ * 2;
+      attr.setXYZ(j, g.x, g.y, g.z);
+      attr.setXYZ(j + 1, g.x + dx, g.y + .02, g.z + dz);
     }
-    leafMesh.visible = true;
+    attr.needsUpdate = true;
+    gustMesh.geometry.setDrawRange(0, activeGust * 2);
+  }
 
-    const cx = frame.anchor.x, cz = frame.anchor.z;
-    for (let i = 0; i < LEAF_MAX; i++){
+  function updateLeaves(dt, amount){
+    const target = Math.round(LEAF_MAX * frame.quality * amount);
+    activeLeaves = leafMesh.count = 0;
+    leafMesh.visible = target > 0;
+    if (!target) return;
+    leafMesh.material.opacity = .94 * Math.min(1, amount * 3);
+    const {dummy, time} = frame;
+    for (let i = 0; i < target; i++){
       const f = leaves[i];
-      if (!f.init){
-        f.x = cx + (Math.random() * 2 - 1) * 9;
-        f.z = cz + (Math.random() * 2 - 1) * 9;
-        f.y = 0.25 + Math.random() * 3.4;
-        f.init = true;
-      }
-      const sp = f.speed;
-      f.x += frame.windX * (0.95 * sp + 0.25) * dt + Math.sin(frame.time * 1.7 + f.phase) * 0.65 * dt;
-      f.z += frame.windZ * (0.95 * sp + 0.25) * dt + Math.cos(frame.time * 1.4 + f.phase) * 0.65 * dt;
-      f.y += (Math.sin(frame.time * 2.6 + f.phase) * 0.55 - 0.20) * dt;
-      f.rx += f.vrx * dt;
-      f.ry += f.vry * dt;
-      f.rz += f.vrz * dt;
-
-      if (f.x - cx > 9) f.x -= 18;
-      else if (f.x - cx < -9) f.x += 18;
-      if (f.z - cz > 9) f.z -= 18;
-      else if (f.z - cz < -9) f.z += 18;
-      /* 别让叶子贴到镜头上变成一块大色块 */
-      const ldx = f.x - frame.camera.position.x, ldz = f.z - frame.camera.position.z;
-      if (ldx * ldx + ldz * ldz < 9){
-        f.x = cx + (Math.random() * 2 - 1) * 9;
-        f.z = cz + (Math.random() * 2 - 1) * 9;
-        f.y = 0.4 + Math.random() * 2.8;
-      }
-      if (f.y < 0.10 || f.y > 5.2){
-        f.y = 0.3 + Math.random() * 3.2;
-        f.x = cx + (Math.random() * 2 - 1) * 9;
-        f.z = cz + (Math.random() * 2 - 1) * 9;
-      }
-
-      if (i < target && !frame.sheltered(f)){
-        frame.dummy.position.set(f.x, f.y, f.z);
-        frame.dummy.rotation.set(f.rx, f.ry, f.rz);
-        frame.dummy.scale.set(f.sx, f.sy, 1);
-        frame.dummy.updateMatrix();
-        leafMesh.setMatrixAt(activeLeaves++, frame.dummy.matrix);
-      }
+      // 大部分时间沿地面掠过，偶尔被阵风抬起，随后翻滚落下。
+      const lift = .5 + .5 * Math.sin(time * 3.2 * f.speed + f.phase);
+      drift(f, 9, dt * (.32 + .16 * lift), 2 * Math.cos(time * 2 + f.phase));
+      f.y = frame.baseY + .10 + f.height * lift * lift * lift;
+      const size = f.size * nearScale(f);
+      if (!size || frame.sheltered(f)) continue;
+      const spin = f.phase + time * f.spin;
+      dummy.position.set(f.x, f.y, f.z);
+      dummy.rotation.set(spin, spin * .41, f.phase + lift);
+      dummy.scale.set(size * .62, size, 1);
+      dummy.updateMatrix();
+      leafMesh.setMatrixAt(activeLeaves, dummy.matrix);
+      leafMesh.setColorAt(activeLeaves, f.color);
+      activeLeaves++;
     }
     leafMesh.count = activeLeaves;
     leafMesh.instanceMatrix.needsUpdate = true;
+    leafMesh.instanceColor.needsUpdate = true;
   }
 
   function update(dt){
-    updateAsh(dt);
-    updateGust(dt);
-    updateLeaves(dt);
+    const ash = frame.indoor ? 0 : frame.ashAmt;
+    const gale = frame.indoor ? 0 : frame.galeAmt;
+    activeAsh = ashPool = 0;
+    updateAsh(flakes, dt, ash);
+    updateAsh(embers, dt, ash);
+    updateGust(dt, gale);
+    updateLeaves(dt, gale);
   }
+
   function stats(){
     return {
-      ash: (frame.curType === 'ash') ? activeAsh : 0,
-      ashCap: ASH_DARK+ASH_EMBER,
-      ashLevel: +frame.ashAmt.toFixed(2),
-      ashPool: activeAsh,
-      gust: (frame.curType === 'gale') ? (activeLeaves + activeGust) : 0,
-      gustCap: LEAF_MAX + MAX_GUST,
-      leaves: activeLeaves,
-      dust: activeGust
+      ash: activeAsh, ashCap: ASH_DARK + ASH_EMBER,
+      ashLevel: +frame.ashAmt.toFixed(2), ashPool,
+      gust: activeLeaves + activeGust, gustCap: LEAF_MAX + MAX_GUST,
+      leaves: activeLeaves, dust: activeGust
     };
   }
-  return {stats,buildAsh,buildGust,update};
+  return {stats, buildAsh, buildGust, update};
 }

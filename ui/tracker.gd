@@ -94,6 +94,8 @@ func tracker(h: Dictionary) -> void:
 		var edge=Vector2(34+i*13.4,bottom-4)
 		draw_colored_polygon(PackedVector2Array([edge,edge+Vector2(13.4,0),edge+Vector2(6.7,9)]),TEXT)
 	ink("累计损失",50,58,16,QUIET,1)
+	var weather_tint=RED if data.weather in ["storm","ash"] else SEA
+	ink(data.weatherLabel+"  ·  "+data.clock,125,58,16,weather_tint,1,137,R)
 	icon("heart",274,44,24,RED if h.lives else EDGE)
 	var cash_age=data.time-cash_time
 	var cash_pop=0.
@@ -494,9 +496,13 @@ func picker_panel(p: Dictionary) -> void:
 		var tint=TEXT if selected else INK if f[4] else QUIET
 		box(r,INK if selected else GOLD if hovered(r) else SOFT,3)
 		ink(f[1],x+37,r.position.y+27,15,tint,2,60)
-		ink(f[2],x+103,r.position.y+27,15,tint,1,365 if p.get("rail") else 136)
-		if not p.get("rail"):
-			ink(f[3],x+234,r.position.y+27,13,tint,0,198)
+		var title_width=365. if p.get("rail") else 337.
+		if not p.get("rail") and f[3]:
+			# 右侧为换乘或租户说明，左侧用剩余空间显示完整楼层用途。
+			var note_width=minf(198.,ceilf(tw(f[3],13))+2.)
+			title_width-=note_width+18.
+			ink(f[3],x+440-note_width,r.position.y+27,13,MINT if selected else SEA if f[4] else QUIET,0,note_width,R)
+		ink(f[2],x+103,r.position.y+27,15,tint,1,title_width)
 		if f[0]==p.level or not f[4]:
 			ink("当前" if f[0]==p.level else "关闭",x+440,r.position.y+26,12,tint,1,56,R)
 		if f[4]:

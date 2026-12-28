@@ -529,6 +529,23 @@ func finish() -> void:
 
 
 
+# Click between frames so this also exercises the host's map-only redraw.
+func check_map_switch(indoor: bool) -> void:
+	var ui=game.interface
+	await RenderingServer.frame_post_draw
+	var buttons=ui.hit_zones.filter(func(hit): return hit.action[0]=="map_view")
+	check_ui(buttons.size()==1 and ui.atlas.indoor!=indoor,"map switch available to indoor=%s"%indoor)
+	if buttons.is_empty():
+		return
+	var pixel=ui.ui_origin+buttons[0].rect.get_center()*ui.factor
+	var tick=game.script_frame
+	ui._down(pixel,0,-1)
+	ui._up(pixel,0,-1)
+	await RenderingServer.frame_post_draw
+	var tabs=ui.hit_zones.any(func(hit): return hit.action[0]=="map_layer")
+	check_ui(game.script_frame==tick and ui.atlas.indoor==indoor and tabs!=indoor,
+		"map switched before next world tick to indoor=%s"%indoor)
+
 # --verify --ui runs without user preferences, input capture or disk saves.
 func ui_command() -> void:
 	var ui=game.interface
@@ -543,7 +560,9 @@ func ui_command() -> void:
 				ui.atlas.focus=Vector2(258,149)
 				ui.queue_redraw()
 			13: ui.atlas.pan(Vector2(-320,110))
-			15: game.enqueue(["map"])
+			15,25: game.enqueue(["map"])
+			17: game.enqueue(["inspect","enter","marina-tod",2])
+			19: game.enqueue(["map"])
 		return
 	match elapsed:
 		3: ui._key(KEY_2,true)
@@ -605,8 +624,11 @@ func ui_observe() -> void:
 				check_ui(ui.atlas.streets.size()==ui.atlas.atlas.road.size()+ui.atlas.atlas.deck.size(),"street names")
 				sample("map-detail")
 			14: sample("map-pan")
-			16:
-				check_ui(ui.modal=="play","back to game")
+			16: check_ui(ui.modal=="play","back to game")
+			21: check_map_switch(false)
+			23: check_map_switch(true)
+			26:
+				check_ui(ui.modal=="play" and not get_viewport().disable_3d,"world visible after floor plan")
 				finish()
 		return
 	var shots={2:"title",3:"capybara",4:"hamster",6:"video",7:"display",8:"time",9:"camera",10:"audio",12:"manual",18:"play",20:"map",23:"pause",27:"paid",28:"items2",29:"stats",30:"observe",31:"incidents",32:"history",33:"confirm",38:"denied",39:"cases"}

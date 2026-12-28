@@ -50,6 +50,7 @@ var editor_session = false
 var halted = false
 var loading = true
 var script_frame = 0
+var deferred_map_dt := 0.0
 var diagnostic
 var splash
 var input_size = Vector2(1360,850)
@@ -762,6 +763,15 @@ func _process(dt: float) -> void:
 			return
 	if release_check and splash:
 		return
+	# Both views can draw from the last snapshot. Present the click before the
+	# next world tick, without postponing commands or two ticks in a row.
+	if interface and interface.map_view_pending:
+		interface.map_view_pending = false
+		if interface.modal == "map" and commands.is_empty() and deferred_map_dt == 0.0 and not launch_active():
+			deferred_map_dt = dt
+			return
+	dt += deferred_map_dt
+	deferred_map_dt = 0.0
 	script_frame += 1
 	if release_check:
 		if script_frame == 2:
@@ -830,6 +840,11 @@ func _process(dt: float) -> void:
 	if interface:
 		interface.present(info)
 		var tracing = rt_instances>=0 and info.mode=="play" and stage.env.get("pathtracing_enabled")
+		# The atlas covers the window. Keep the simulation live and the 2D
+		# viewports drawing. Path tracing still needs its instance counters.
+		var covered = interface.modal == "map" and interface.is_visible_in_tree() and not tracing and not launch_active()
+		if get_viewport().disable_3d != covered:
+			get_viewport().disable_3d = covered
 		if tracing and not rt_active:
 			_begin_rt_load()
 		rt_active=tracing

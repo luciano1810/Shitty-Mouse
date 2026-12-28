@@ -24,7 +24,7 @@ function sceneSubmission(world){
   };
   const surfaces=surfaceUpload(gpu,world),buffers=sceneBuffers(gpu);
   const {material}=surfaces;
-  const {batch,cold,geometry,pose}=buffers;
+  const {batch,geometry,pose}=buffers;
   const warmPipelines=shaderPipelines(surfaces.texture);
   const prewarm=scenePrewarm(surfaces,buffers);
   const view=new THREE.Frustum(),viewSphere=new THREE.Sphere(),clip=new THREE.Matrix4();
@@ -33,7 +33,7 @@ function sceneSubmission(world){
   const illumination=sceneLightSubmission(world);
   const plane=new THREE.PlaneGeometry(1,1);
   const tempMatrix=new THREE.Matrix4(),spos=new THREE.Vector3(),sscale=new THREE.Vector3(),srot=new THREE.Quaternion();
-  let count=0,tri=0,nowCamera,coldVerts=0,enclosed=false;
+  let count=0,tri=0,nowCamera,enclosed=false;
   let queue=new Float32Array(20*3000);
   const scratch=new THREE.Matrix4();
   function points(o,m,a,b){
@@ -54,24 +54,8 @@ function sceneSubmission(world){
   function send(o,g,m,slot,mode,from,len,world,instCount=0,matrices=null,colors=null,channels=3,castOverride=-1,instances=o){
     if(!m||!m.visible||m.opacity===0||len<(mode?2:3))return;
     const useColor=vertexPaint(g,m);
-    // Budget cold distant geometry/texture uploads per frame so entering a dense district
-    // or whipping the camera never stalls 30-70ms in one frame; objects within 14m always upload immediately.
-    if(gpu.coldUploadMs>=2.4&&nowCamera&&!Tide.strictVerify&&!o.isSkinnedMesh&&!o.isPoints&&!instances._nearInstance){
-      const coldGeo=cold(g,mode,slot,useColor);
-      const tex=m.map;
-      const coldTex=!!(tex&&tex.image&&(!tex._nativeTex||tex._nativeTex.version!==tex.version));
-      // 同一栋楼会分到不同的投影档。只延后装饰，不能留下悬空的上层或冠顶。
-      if((coldGeo||coldTex)&&!o.userData?.farLOD&&!o.userData?.buildingShell&&!o._impactSection){
-        const camP=nowCamera.position;
-        const c=o._ws?.center;
-        const ox=c?c.x:world.elements[12],oz=c?c.z:world.elements[14];
-        const r=o._ws?.radius||(o.isInstancedMesh?16:0);
-        const dx=ox-camP.x,dz=oz-camP.z;
-        const defer=o._wbox?o._wbox.distanceToPoint(camP)>14:
-          (r<80&&dx*dx+dz*dz>(14+r)*(14+r))||(gpu.coldUploadMs>=4.0&&dx*dx+dz*dz>(22+r)*(22+r));
-        if(defer&&(!o.isInstancedMesh||g.lods||o._tideTrs||!ModelProjection.nearby(o,nowCamera)))return;
-      }
-    }
+    // A visible mesh is part of this frame even on a cold camera cut. Only
+    // prewarming may defer uploads, never the visible draw list.
     const mesh=geometry(g,mode,slot,from,len,useColor);
     const e=batch(instances,g,slot,mesh,instCount,matrices,colors,channels);
     const mat=material(m,useColor,o.renderOrder||0,!!colors,feathered(g,m,useColor),roadSurface(o,m));
@@ -119,20 +103,10 @@ function sceneSubmission(world){
       }
       const eye=nowCamera.position,r=frustum[30];
       let cast=o.castShadow;
-      if(o._paintStroke){
-        const depth=nowCamera.isOrthographicCamera?1:Math.max(1,o._wbox.distanceToPoint(eye));
-        const width=innerHeight*.5*nowCamera.projectionMatrix.elements[5]*o._paintStroke/depth;
-        if(width<(o._paintVisible?.39:.47)){
-          o._paintVisible=false;
-          return false;
-        }
-        o._paintVisible=true;
-      }
       if(o._fineHardware){
         // 紧固件的可见性取最近端投影。远处不再为细小螺栓发起级联阴影绘制。
         const depth=nowCamera.isOrthographicCamera?1:Math.max(1,o._wbox.distanceToPoint(eye));
         const pixels=innerHeight*.5*nowCamera.projectionMatrix.elements[5]*.115/depth;
-        if(pixels<.98)return false;
         cast=cast&&pixels*o._fineHardware>.115*4;
       }
       o._boxFlags=boxFlags(o._wbox,cast,eye,r,r*r,1/Math.max(.1,frustum[28]));
@@ -250,7 +224,6 @@ function sceneSubmission(world){
     const camPos=nowCamera.position;
     const shR=frustum[30],shR2=shR*shR,invSunY=1/Math.max(.10,frustum[28]);
     const castOn=o.castShadow;
-    const noBudget=!!Tide.strictVerify;
     const groups=split.groups;
     const gLen=groups?groups.length:1;
     for(let gi=0;gi<gLen;gi++){
@@ -287,10 +260,6 @@ function sceneSubmission(world){
         if(!flags)continue;
         c._boxFlags=flags;
         const casts=!!(flags&1);
-        if(!c.g&&!noBudget){
-          if((coldVerts>=8000||gpu.coldUploadMs>=1.6)&&wb.distanceToPoint(camPos)>14)continue;
-          coldVerts+=c.n;
-        }
         c.last=gpu.frame;c.renderOrder=o.renderOrder;c.castShadow=casts;
         c.roadSurface=isRoad;
         send(c,VISIBILITY3.compact(c,g),o.material,0,0,0,c.count,o.matrixWorld,0,null,null,3,casts?1:0);
@@ -389,15 +358,23 @@ function sceneSubmission(world){
     const ts0=Tide.benchMode?performance.now():0;
     if(Tide.inspectionCamera&&scene===R3.scene)cam=Tide.inspectionCamera;
     illumination.begin(cam);
-    gpu.frame++;gpu.nowCamera=nowCamera=cam;count=tri=coldVerts=gpu.coldUploadMs=0;skinJobs.length=0;
+    gpu.frame++;gpu.nowCamera=nowCamera=cam;count=tri=gpu.coldUploadMs=0;skinJobs.length=0;
     if(Tide.strictVerify)Tide.frameFinishes={};
     else Tide.frameFinishes=null;
     Tide.triSample=(Tide.benchMode&&(gpu.frame%45===15))?{}:null;
     cam.updateMatrixWorld();
     view.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+    let weatherRange=0;
     if(scene===R3.scene){
       SpawnView.remember(view,G.t);
-      scene.onBeforeRender(R3.renderer,scene,cam);
+      // 仅收紧绘制视锥的远面。雾幕在此之前已经完全遮住远景，
+      // 跨越边界的整块几何和近处可见的投影仍按原来的规则提交。
+      weatherRange=WX3.visibility(cam);
+      if(weatherRange){
+        const far=view.planes[4];
+        far.constant=weatherRange-far.normal.dot(cam.position);
+      }
+      scene.onBeforeRender(R3.renderer,scene,cam,view);
     }
     enclosed=scene===R3.scene&&VISIBILITY3.enclosed(cam);
     const s=DAY3.view,v=cam.matrixWorld.elements;
@@ -453,6 +430,8 @@ function sceneSubmission(world){
       }
       env.underground=true;
     }
+    if(weatherRange)env.weatherRange=weatherRange;
+    if(scene===R3.scene)WX3.submit(env);
     const sw=Tide.shockWave;
     if(sw){
       const age=G.t-sw.born;
@@ -470,5 +449,12 @@ function sceneSubmission(world){
     Tide.heat=null;
     if(R3.renderer){R3.renderer.info.render.calls=count/20;R3.renderer.info.render.triangles=Math.round(tri);}
   }
-  return {draw,warmPipelines,prewarmGpu:prewarm.scene,createPrewarmer:prewarm.room};
+  // Diagnostics read the actual outgoing list on demand. A warm buffer or
+  // a shadow-only draw is not evidence that an object appeared in this frame.
+  function submittedBatches(){
+    const ids=new Set();
+    for(let i=0;i<count;i+=20)if(!(queue[i+3]&4))ids.add(queue[i]);
+    return ids;
+  }
+  return {draw,submittedBatches,warmPipelines,prewarmGpu:prewarm.scene,createPrewarmer:prewarm.room};
 }

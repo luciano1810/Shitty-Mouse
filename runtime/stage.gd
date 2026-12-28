@@ -13,8 +13,11 @@ var local_shock = MeshInstance3D.new()
 var local_shock_mat = ShaderMaterial.new()
 var skyline = MeshInstance3D.new()
 var distance_fade = ShaderMaterial.new()
+var rain = MultiMeshInstance3D.new()
+var rain_material = ShaderMaterial.new()
 var traced := false
 var last_quality = -1
+var aerial_sampling := false
 var graphics: Dictionary = {}
 var previous_scale = -1.0
 var forward_plus = false
@@ -97,6 +100,10 @@ func prewarm_begin(level: int, scale: float, extra_mats: Array = []) -> void:
 	RenderingServer.global_shader_parameter_set("tide_key", live_dir)
 	RenderingServer.global_shader_parameter_set("tide_climate", Vector4(0.0, 1.0, 0.15, 0.0))
 	RenderingServer.global_shader_parameter_set("tide_rain", Vector4.ZERO)
+	# 进入游戏前预热透明雨丝和深度雾的渲染管线。
+	rain.visible = true
+	skyline.visible = true
+	distance_fade.set_shader_parameter("far_plane",camera.far)
 	update_sky(Vector3(0.55, 0.68, 0.78), Vector3(0.22, 0.44, 0.68), live_dir, Vector4(1.0, 0.15, 0.0, 0.0), 0.0)
 	env.fog_enabled = graphics.get("fog", true)
 	point_pool(1, 1)
@@ -154,6 +161,8 @@ func prewarm_begin(level: int, scale: float, extra_mats: Array = []) -> void:
 			warm_nodes.append(m)
 
 func prewarm_end() -> void:
+	rain.visible = false
+	skyline.visible = false
 	lens.visible = false
 	paper_overlay.visible = false
 	local_shock.visible = false
@@ -327,6 +336,13 @@ func _ready() -> void:
 	distance_fade.shader = preload("res://shaders/skyline.gdshader")
 	skyline.material_override = distance_fade
 	camera.add_child(skyline)
+	rain.visible = false
+	rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rain_material.shader = preload("res://shaders/rain.gdshader")
+	rain_material.render_priority = 8
+	rain.material_override = rain_material
+	build_rain(1)
+	camera.add_child(rain)
 	var paper_tex := _build_paper_grain_texture()
 	lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lens.material = ShaderMaterial.new()
@@ -360,11 +376,14 @@ void fragment(){
 	lens.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	paper_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-func set_quality(level: int, scale: float) -> void:
+func set_quality(level: int, scale: float, aerial: bool = false) -> void:
 	var viewport = get_viewport()
-	scale *= graphics.get("scale",100)*.01
+	# The window already has physical pixels. Apply the player's percentage once.
+	# Keep the dense aerial view stable even after a slow street scene.
+	scale = graphics.get("scale",100)*.01 * (1.0 if aerial else scale)
 	if last_quality != level:
 		last_quality = level
+		aerial_sampling = aerial
 		var rtx = clampi(graphics.get("rtx",0),0,rtx_limit())
 		traced = rtx == 2
 		if rr_denoiser >= 0 and not traced:
@@ -403,7 +422,8 @@ func set_quality(level: int, scale: float) -> void:
 		RenderingServer.directional_shadow_atlas_set_size([1024,1536,2048,4096][shadow],true)
 		# Each property immediately reconfigures render buffers. Leave the
 		# previous AA method before switching between temporal and MSAA.
-		if aa != 2:
+		var multisample: bool = aa == 2 or (aerial and aa == 1)
+		if not multisample:
 			viewport.msaa_3d = Viewport.MSAA_DISABLED
 		if aa != 1:
 			viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
@@ -415,19 +435,23 @@ func set_quality(level: int, scale: float) -> void:
 				env.set("pathtracing_enabled",true)
 		else:
 			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL if aa == 4 else Viewport.SCALING_3D_MODE_FSR2 if aa == 3 else Viewport.SCALING_3D_MODE_BILINEAR
-		if aa == 2:
+		if multisample:
 			viewport.msaa_3d = Viewport.MSAA_4X
-		elif aa == 1:
+		if aa == 1:
 			viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 		min_scale = min_temporal_scale if aa == 4 else .5 if aa >= 3 else .40
 		max_scale = max_temporal_scale if aa == 4 else 1.
 		viewport.fsr_sharpness = 1.-graphics.get("sharpness",.78)
 		previous_scale = -1.0
+	elif aerial_sampling != aerial:
+		aerial_sampling = aerial
+		# MSAA covers subpixel railings and road markings. Keep FXAA for
+		# shader edges and leave explicit off, MSAA and temporal modes alone.
+		if viewport.screen_space_aa == Viewport.SCREEN_SPACE_AA_FXAA:
+			viewport.msaa_3d = Viewport.MSAA_4X if aerial else Viewport.MSAA_DISABLED
 	if abs(previous_scale-scale) > 0.001:
 		previous_scale = scale
-		var pixel_ratio = maxf(1.0, get_window().content_scale_factor)
-		var cap = minf(1.0, [0.95,1.35,1.60,1.90][level]/pixel_ratio)
-		viewport.scaling_3d_scale = clampf(cap*scale,min_scale,max_scale)
+		viewport.scaling_3d_scale = clampf(scale,min_scale,max_scale)
 
 func vector(a: Array, offset: int=0) -> Vector3:
 	return Vector3(a[offset],a[offset+1],a[offset+2])
@@ -524,8 +548,42 @@ func update_sky(horizon: Vector3, zenith: Vector3, sun_dir: Vector3, climate: Ve
 		for k in sky_now:
 			sky_material.set_shader_parameter(k,sky_now[k])
 
+func build_rain(capacity: int) -> void:
+	# 每个实例只写一次随机相位和速度，后续增减可见数量不重建网格。
+	var drops := MultiMesh.new()
+	drops.transform_format = MultiMesh.TRANSFORM_3D
+	drops.use_custom_data = true
+	drops.mesh = QuadMesh.new()
+	drops.custom_aabb = AABB(Vector3(-24,-24,-24),Vector3(48,48,48))
+	drops.instance_count = capacity
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4751
+	for i in capacity:
+		drops.set_instance_transform(i,Transform3D.IDENTITY)
+		drops.set_instance_custom_data(i,Color(rng.randf(),rng.randf(),rng.randf(),rng.randf()))
+	rain.multimesh = drops
+
+func present_rain(view: Dictionary) -> void:
+	var capacity := int(view.get("rainCap",0))
+	if capacity > rain.multimesh.instance_count:
+		build_rain(capacity)
+	var shower = view.get("rainfall")
+	rain.visible = shower != null and not view.underground
+	if not rain.visible:
+		return
+	rain.multimesh.visible_instance_count = int(shower.count)
+	rain_material.set_shader_parameter("travel",vector(shower.offset))
+	rain_material.set_shader_parameter("velocity",vector(shower.velocity))
+	rain_material.set_shader_parameter("in_cabin",shower.has("axes"))
+	if shower.has("axes"):
+		rain_material.set_shader_parameter("cabin_center",vector(shower.center))
+		for i in 3:
+			var axis: Array = shower.axes[i]
+			rain_material.set_shader_parameter(["cabin_x","cabin_y","cabin_z"][i],Vector4(axis[0],axis[1],axis[2],axis[3]))
+
 func portrait_mode() -> void:
 	still = true
+	rain.visible = false
 	skyline.visible = false
 	ink_edges.visible = false
 	local_shock.visible = false
@@ -683,7 +741,8 @@ func present(view: Dictionary, level: int, scale: float, dt: float, playing: boo
 		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 		camera.size = view.ortho
 		return
-	set_quality(level,scale)
+	# Avoid reallocating attachments when the camera oscillates near a roof.
+	set_quality(level,scale,camera.position.y > (14.0 if aerial_sampling else 18.0))
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	camera.fov = view.fov
 	elapsed += dt
@@ -698,6 +757,7 @@ func present(view: Dictionary, level: int, scale: float, dt: float, playing: boo
 	var flash = float(view.flash)
 	RenderingServer.global_shader_parameter_set("tide_climate",Vector4(wet,day,view.cloud,room))
 	RenderingServer.global_shader_parameter_set("tide_rain",Vector4(view.get("rain",0.0),view.get("pools",wet),view.get("weatherTime",elapsed),view.get("lamps",0.0)))
+	present_rain(view)
 	update_sky(vector(view.horizon),vector(view.top),vector(view.solar),Vector4(day,view.cloud,view.night,flash),elapsed)
 	env.ambient_light_color = srgb(view.ambient).lerp(srgb(view.hemi),.44)
 	env.ambient_light_sky_contribution = view.skyMix
@@ -713,14 +773,20 @@ func present(view: Dictionary, level: int, scale: float, dt: float, playing: boo
 	env.fog_depth_end = clampf(1.55 / eff_density, 48.0, 290.0)
 	# 高处远眺让海面渐隐到天空，保留雾天和地下空间原有的能见度。
 	var altitude := smoothstep(8., 70., camera.position.y)
-	skyline.visible = (not wave.opening and not wave.ending) if wave else altitude > 0. and not view.underground
+	var mist := float(view.get("mist",0.)) if env.fog_enabled and not wave else 0.
+	var weather_range := float(view.get("weatherRange",0.)) if env.fog_enabled and not wave else 0.
+	var veil := mist > .001 or weather_range > 0.
+	skyline.visible = (not wave.opening and not wave.ending) if wave else (altitude > 0. or veil) and not view.underground
 	if skyline.visible:
 		var aerial := altitude * (1. - smoothstep(.010, .022, view.density)) if env.fog_enabled and not wave else 0.
 		env.fog_depth_end = lerpf(env.fog_depth_end, 1150., aerial)
-		distance_fade.render_priority = -3 if wave else -124
+		# 雨雾也要盖住远处的窗玻璃和灯晕。近处雨丝和水花在雾后绘制。
+		distance_fade.render_priority = -3 if wave else (5 if veil else -124)
 		distance_fade.set_shader_parameter("far_plane", camera.far)
 		distance_fade.set_shader_parameter("cinematic", wave != null)
 		distance_fade.set_shader_parameter("aerial", aerial)
+		distance_fade.set_shader_parameter("mist", mist)
+		distance_fade.set_shader_parameter("weather_range", weather_range)
 	env.fog_aerial_perspective = 0.22 * day * (1.0 - room)
 	env.fog_light_energy = .69
 	apply_lights(view.lights,view.shadowCount,view.spotFalloff)

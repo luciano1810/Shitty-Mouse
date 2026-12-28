@@ -106,7 +106,7 @@ func restore_display() -> void:
 func apply_display(window_changed: bool) -> void:
 	game.stage.graphics=video.duplicate()
 	game.stage.last_quality=-1
-	game.enqueue(["detail",video.fur,video.fx,video.shadow,video.shadow_range,LIMITS[video.limit]])
+	game.enqueue(["detail",video.fur,video.fx,video.shadow,video.shadow_range,LIMITS[video.limit],video.fog])
 	if game.no_pointer:
 		return
 	Engine.max_fps=LIMITS[video.limit]

@@ -1,4 +1,4 @@
-// 天气初始化时一次性生成。近景雨滴和灰烬共享屏幕尺寸着色器。
+// 天气初始化时一次性生成。
 function weatherTextures(){
   function canvasTex(w, h, draw){
     const c = inkCanvas(w,h);
@@ -72,19 +72,6 @@ function weatherTextures(){
       g.restore();
     }
   });
-  const texFog = canvasTex(128, 128, (g, w, h) => {
-    for (let i = 0; i < 9; i++){
-      const x = w * (0.25 + Math.random() * 0.5);
-      const y = h * (0.25 + Math.random() * 0.5);
-      const r = w * (0.18 + Math.random() * 0.26);
-      const gr = g.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, 'rgba(255,255,255,0.30)');
-      gr.addColorStop(0.55, 'rgba(255,255,255,0.13)');
-      gr.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = gr;
-      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-    }
-  });
   const texSplash = canvasTex(64, 64, (g, w, h) => {
     g.strokeStyle = 'rgba(255,255,255,0.90)';
     g.lineWidth = 2.4;
@@ -110,17 +97,6 @@ function weatherTextures(){
     gr.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = gr;
     g.beginPath(); g.arc(w/2, h/2, w*0.22, 0, Math.PI*2); g.fill();
-  });
-  const texRainDrop = canvasTex(16, 64, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    const gr = g.createLinearGradient(0, 0, 0, h);
-    gr.addColorStop(0, 'rgba(210,235,255,0)');
-    gr.addColorStop(0.18, 'rgba(225,242,255,0.55)');
-    gr.addColorStop(0.55, 'rgba(255,255,255,0.98)');
-    gr.addColorStop(0.9, 'rgba(190,225,255,0.75)');
-    gr.addColorStop(1, 'rgba(170,210,255,0)');
-    g.fillStyle = gr;
-    g.fillRect(w * 0.32, 0, w * 0.36, h);
   });
   const texPrint = canvasTex(64, 64, (g, w, h) => {
     g.fillStyle = 'rgba(255,255,255,0.92)';
@@ -180,46 +156,12 @@ function weatherTextures(){
       g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
     }
   });
-  return {texDot,texSnow,texAsh,texAshFlake,texFog,texSplash,texRainDrop,texPrint,texLeaf,texCover,texCloud};
+  return {texDot,texSnow,texAsh,texAshFlake,texSplash,texPrint,texLeaf,texCover,texCloud};
 }
 
-function weatherPointMaterial(map, color, minPx, maxPx, blending, opacity){
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uMap: { value: map },
-      uColor: { value: new THREE.Color(color) },
-      uOpacity: { value: opacity },
-      uScale: { value: 800 },
-      uMin: { value: minPx },
-      uMax: { value: maxPx }
-    },
-    vertexShader: [
-      'attribute float aSize;',
-      'attribute float aAlpha;',
-      'uniform float uScale;',
-      'uniform float uMin;',
-      'uniform float uMax;',
-      'varying float vA;',
-      'void main(){',
-      '  vec4 mv = modelViewMatrix * vec4(position, 1.0);',
-      '  gl_PointSize = clamp(aSize * uScale / max(0.5, -mv.z), uMin, uMax);',
-      '  gl_Position = projectionMatrix * mv;',
-      '  vA = aAlpha;',
-      '}'
-    ].join('\n'),
-    fragmentShader: [
-      'uniform sampler2D uMap;',
-      'uniform vec3 uColor;',
-      'uniform float uOpacity;',
-      'varying float vA;',
-      'void main(){',
-      '  vec4 t = texture2D(uMap, gl_PointCoord);',
-      '  float a = t.a * uOpacity * vA;',
-      '  if (a < 0.02) discard;',
-      '  gl_FragColor = vec4(uColor * (0.85 + 0.15 * t.r), a);',
-      '}'
-    ].join('\n'),
-    transparent: true, depthWrite: false, depthTest: true,
-    blending: blending, fog: false
+// 提交层把点转换为面向镜头的实例，尺寸和透明度分别来自 aSize、aAlpha。
+function weatherPointMaterial(map, color, blending=THREE.NormalBlending){
+  return new THREE.PointsMaterial({
+    map, color, blending, transparent:true, depthWrite:false, fog:false
   });
 }

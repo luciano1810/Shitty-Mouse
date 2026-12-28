@@ -87,12 +87,18 @@ const CITYUI=(()=>{
     return waypoint;
   }
   function showFloorPicker(building,level,cb,wing){
-    const connections=building.hospital?Object.fromEntries(building.floors.map((f,i)=>[f.label,
-      HospitalPlan.linked(i)?(building.hospitalWest?'连廊至东楼':'连廊至西翼'):i===8?'西北梯至停机坪':'+'+f.y+' m'])):
-      building.skyline||building.tvTower||building.policeStation||building.museum?Object.fromEntries(building.floors.map(f=>[f.label,'+'+f.y+' m'])):
-      building.stadium?{'1F':'南门 / 公交东门 · 12 路','3F':'镜湖站 · 体育场口 / 停车楼 P3'}:
+    const connections=building.stadium?{'1F':'公交东门 · 12 路','3F':'体育场口 / 停车楼 P3'}:
       building.musicHall?{'1F':'镜湖站 · 音乐厅口'}:building.jinghuParking?{'3F':'足球场 · 东厅'}:building.wanxinli?{'1F':building.approachNames[0],'4F':'西关站 · G02 南北线'}:
       building.newBay&&{B2:RailGuide.landing('blue'),'1F':'地铁 '+RailGuide.board('central'),'5F':RailGuide.landing('red')};
+    function detail(f,i){
+      if(wing&&(i===18||i===19))return '连桥至北翼 · 可换乘至 24F 以上';
+      if(building.hospital){
+        if(HospitalPlan.linked(i))return building.hospitalWest?'连廊至东楼':'连廊至西翼';
+        return i===8?'西北梯至停机坪':'';
+      }
+      if(building.skyline||building.tvTower||building.policeStation||building.museum)return '';
+      return connections?(connections[f.label]||''):f.tenant||building.name||'';
+    }
     const open=i=>{
       if(!BuildingDamage.floor(building.id,i)?.removed)return true;
       const p=FloorPlans.generate(building,i);
@@ -102,9 +108,10 @@ const CITYUI=(()=>{
     for(let i=building.floors.length-1;i>=0;i--){
       const f=building.floors[i];
       if(f.liftStop===false||wing&&i>=23)continue;
-      floors.push([i,building.production==='special'?f.label:(i+1)+'F',f.theme||f.work?.theme||labels[f.program]||f.programLabel||'楼层',
-        wing&&(i===18||i===19)?'连桥至北翼 · 可换乘至 24F 以上':
-        connections?(connections[f.label]||''):f.tenant||building.name||'',f.enterable!==false&&open(i)]);
+      const title=f.theme||f.work?.theme||labels[f.program]||f.programLabel||'楼层';
+      const note=detail(f,i);
+      floors.push([i,building.production==='special'?f.label:(i+1)+'F',title,
+        note===title?'':note,f.enterable!==false&&open(i)]);
     }
     if(!wing&&ROOFS3.hatch(building))
       floors.unshift([building.floors.length,'R','室外屋顶','检修平台',true]);
