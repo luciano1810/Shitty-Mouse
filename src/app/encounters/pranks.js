@@ -102,6 +102,43 @@ const Pranks=(()=>{
     clear();state.run=G.pursuit;state.used=new WeakSet();state.dirty=new WeakMap();state.panels=new Set();
     state.fan=null;
   }
+  // 设计楼层已装配完整的设备和人员。只登记互动位置，不能再在过道造一套家具或宾客。
+  function skylineDevices(p,b){
+    if(p.design.story&&StoryRoutes.reserved(b))return;
+    const w=state.world;
+    const fixtures=type=>p.slots.filter(o=>!o.broken&&!o.seat&&p.design.items[o.skyItem]?.type===type);
+    const register=(key,o,label,q=px(o.centerX,o.centerZ))=>
+      Object.assign(add(key,q,label,null),{table:o,skyline:true});
+    const copier=fixtures('copier')[0];
+    if(copier)register('copy',copier,'踩一下复印键');
+    const diners=()=>G.npcs.filter(n=>n.skyline===p.skyline&&n.post?.seat?.type==='dine');
+    const arch=fixtures('arch')[0];
+    if(arch){
+      // 中央是蛋糕桌。合影点放在花门前、蛋糕侧面，不挡真实的主桌和席位。
+      const q=[-2.28,2.28,-1.87,1.87].map(dx=>px(arch.centerX+dx,arch.centerZ+.93)).find(q=>open(q));
+      if(q){
+        const spot=w.wedding=register('wedding',arch,'挤进婚礼合照',q);
+        Object.defineProperty(spot,'people',{get:diners});
+      }
+    }
+    if(p.program==='restaurant'&&!state.panels.has(w.key+'/撤餐')){
+      const tables=fixtures('dine').filter(o=>o.kind==='table');
+      const table=tables.find(o=>diners().some(n=>n.post.table===o))||tables[0];
+      if(table){
+        const spot=w.buffet=register('buffet',table,'掀翻餐桌上的拼盘');
+        Object.defineProperty(spot,'people',{get:()=>diners().filter(n=>n.post.table===table)});
+      }
+    }
+    // 每条跑带依附对应的低台碰撞体，宽度、方向、承载高度均来自实物。
+    for(const o of fixtures('gym')){
+      for(const f of p.fittings){
+        if(f.slot!==o.roomSlot||f.d<1.5||f.h>.3)continue;
+        const belt=register('gym',o,'启动跑步机',px(f.x,f.z));
+        Object.assign(belt,{a:-f.yaw-P/2,length:f.d,width:f.w,top:f.h,steps:[],phase:0,dir:-1,loads:[]});
+        (w.skyBelts??=[]).push(belt);
+      }
+    }
+  }
   function build(){
     clear();
     const b=G.inBuilding?.building,p=G.inBuilding?CITYGAME.current()?.plan:null;
@@ -111,6 +148,7 @@ const Pranks=(()=>{
     state.world={root,key:(b?.id||'home')+'/'+(p?.level??G.floor),building:b,plan:p,map:MAP[G.floor],floor:G.floor,
       devices:[],dispensers:[],landings:[],lifted:new Set(),cleaners:[],surveyed:new Set()};
     if(!p||!b||p.airport||!p.objs||!p.spawn||!MAP[0].free?.length)return;
+    if(p.skyline)return skylineDevices(p,b);
     const center=px(p.x0+p.w/2,p.y0+p.h/2);
     const preference=(x,z)=>px(p.x0+p.w*x,p.y0+p.h*z);
     if(p.work?.type==='desks'||p.work?.type==='archive'){
@@ -169,7 +207,8 @@ const Pranks=(()=>{
     let best=null,d=1.34*T;
     for(const b of state.world.devices){
       if(!b.label||b.table?.broken||b.coolUse>now())continue;
-      const q=b.table?step(b,Math.atan2(rat.y-b.y,rat.x-b.x),Math.min(.85*T,gap(rat,b)*.9)):b;
+      const q=b.table&&(!b.skyline||b.key==='buffet')?
+        step(b,Math.atan2(rat.y-b.y,rat.x-b.x),Math.min(.85*T,gap(rat,b)*.9)):b;
       const dist=gap(q,rat);
       if(dist>d||!visible(rat,q,b.table))continue;
       best={kind:'prank',ref:b,x:q.x,y:q.y,label:b.label,r:1.34*T,
@@ -316,6 +355,7 @@ const Pranks=(()=>{
     }
     if(w.belt)beltTick(w.belt,dt);
     if(w.gym)beltTick(w.gym,dt);
+    if(w.skyBelts)for(const belt of w.skyBelts)if(!belt.table.broken)beltTick(belt,dt);
     if(w.door)spin(w.door,dt);
     if(w.cart)cartTick(w.cart,dt);
     if(w.chair)roll(dt);
@@ -330,13 +370,14 @@ const Pranks=(()=>{
       w.copy.foot=close;
     }
     if(w.buffet?.table?.broken){
-      w.buffet.m.visible=false;w.buffet.label=null;
+      if(w.buffet.m)w.buffet.m.visible=false;
+      w.buffet.label=null;
       for(const n of w.buffet.people||[]){
         if(n && !n.dead && (n.seatMix>0 || n.post?.type==='sit'))npcLoseSeat?.(n,false);
       }
     }
     const b=w.wedding;
-    if(b&&gap(rat,b)<.93*T&&(!b.next||b.next<now())&&b.people.some(n=>local(n)&&gap(n,b)<3.3*T)){
+    if(b&&!b.table?.broken&&gap(rat,b)<.93*T&&(!b.next||b.next<now())&&b.people.some(n=>local(n)&&gap(n,b)<3.3*T)){
       photos(b,true);b.next=now()+12;b.coolUse=now()+5;
     }
     for(const list of [G.npcs,G.owners,G.pursuit.units])for(const n of list)print(n);
@@ -344,7 +385,7 @@ const Pranks=(()=>{
       for(const o of CITYACT.nearFixtures(rat.x/T,rat.y/T,.77,!!G.inBuilding)){
         if((o.type==='vending'||o.type==='vendingIndoor')&&visible(rat,{x:o.px,y:o.py},o))vend(o);
       }
-      if(w.plan?.work)for(const o of w.plan.objs){
+      if(w.plan?.work||w.plan?.skyline)for(const o of w.plan.objs){
         if(!o.broken&&o.kind==='chair'&&o.desk!=null&&gap(place(o),rat)<T&&visible(rat,place(o),o))officeChair(o);
       }
     }

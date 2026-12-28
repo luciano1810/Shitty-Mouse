@@ -197,10 +197,12 @@ function officeShifts({seatBroken,objGone,loseSeat,coffeeAvailable}){
 
   function discussion(n,team){
     const people=G.npcs.filter(o=>o.post?.task===n.post.task && !o.dead && o.state==='walk' &&
+      (!n.skyline||o.post.table===n.post.table&&o.post.seat?.area===n.post.seat?.area) &&
       (o.post.job==='lead'||o.seatMix>.7));
     const count=people.length;
     if(!count)return;
-    const turn=team.time/3.6+(n.post.task==='review'?1:0);
+    // 普通楼层使用城市时钟，按实际会议桌分组。办公室专用排班仍按其会议进度。
+    const turn=(team.time??CityTime.elapsed)/3.6+(n.post.task==='review'?1:0);
     const speaker=people[Math.floor(turn)%count],next=people[(Math.floor(turn)+1)%count];
     const look=speaker===n?next:speaker;
     if(n!==look && n.attention<.12)npcLook(n,look.x,look.y,n.seatMix?-.12:.23,.5);
@@ -232,6 +234,12 @@ function officeShifts({seatBroken,objGone,loseSeat,coffeeAvailable}){
     const j=n.post,t=j.task;
     if(t==='leave'){j.gone=true;return;}
     if(n.alarm||n.seesRat&&!n.familiar)return;
+    if(n.skyline&&j.type==='sit'&&(t==='listen'||t==='welcome')){
+      const phase=j.clock%9;
+      n.activity=phase<5?(t==='listen'?'listen':'greet'):'survey';
+      n.activityPhase=phase<5?phase/5:(phase-5)/4;
+      return;
+    }
     if(t==='broadcast'){
       // 两人共用城市时钟轮流播报。搭档离场时，留在台上的主播继续面对镜头。
       const turn=CityTime.elapsed/6;

@@ -35,16 +35,28 @@ function npcRespawn(n){
     NpcRoster.remove(G.npcs,n);
     return;
   }
-  const spots=n.cityHome?[n.cityHome]:(!G.inBuilding?legacyRespawnSpots():MAP[0].free);
+  const door=n.skyline&&G.inBuilding?.building?.skyline===n.skyline&&n.shiftDoor;
+  if(door){
+    const near=o=>!o.dead&&Math.hypot(o.x-door.x,o.y-door.y)<.83*TILE;
+    if(door.shiftVisible()||near(rat)||G.npcs.some(near)||CONTACT3.blocked(door.x,door.y,11,0,1.65)){
+      n.deadT=.8;return;
+    }
+  }
+  const spots=door?[{x:door.x/TILE-.5,y:door.y/TILE-.5}]:
+    n.cityHome?[n.cityHome]:(!G.inBuilding?legacyRespawnSpots():MAP[0].free);
   let spot;
   for(let i=0;i<Math.min(60,spots.length);i++){
     const q=pick(spots);
-    if(!isRoadCell(q.x,q.y) && !inSight((q.x+.5)*TILE,(q.y+.5)*TILE)){
+    if(door||!isRoadCell(q.x,q.y) && !inSight((q.x+.5)*TILE,(q.y+.5)*TILE)){
       spot=q;break;
     }
   }
   if(!spot){n.deadT=1;return;}
   npcResetWalk(n);
+  if(door){
+    if(n.post?.seat)n.post.docked=false;
+    n.deferShift=true;
+  }
   n.dead = false;
   n.deadT = 0;
   n.deathAng = 0;
@@ -52,7 +64,7 @@ function npcRespawn(n){
   if (spot){ n.x = spot.x*TILE + TILE/2; n.y = spot.y*TILE + TILE/2; }
   n.grudge = 0;
   n.ratIncidentUntil=0;
-  n.carries = true; n.dropped = false; n.carry = pick(['cheese','milk','chili','glow','coffee','rice','fish']);
+  n.carries = !(door&&n.floorRole); n.dropped = false; n.carry = pick(['cheese','milk','chili','glow','coffee','rice','fish']);
   n.droppedFood = null; n.recoveringFood = false; n.fleeStall = 0;
   n.poopHits = 0; n.poopCoat = 0; n.poopBuriedT = 0; n.poopBuriedPhase = 0;
   n.headPoopHits = 0; n.headBuried = false; n.poopFaintT = 0; n.poopWillFaint = false;

@@ -110,14 +110,15 @@ function buildCoast({CONTACT3,TIDE_FERRY,TIDE_CAPSIZE,TIDE_DISTRICT,inView}){
   const docks=TIDE_SITE.ports.map((p,i)=>pier(root,p,i,paving)),ship=TIDE_FERRY_ART.build(root,TIDE_FERRY,TIDE_CAPSIZE,inView,Treads.layer());
   const parts={Kit,branch,PI,ink,sea,teal,pale,cream,gold,red,steel,deep,light,fixture,ring,arch,road,campus};
   const station=plantModel(root,parts,TIDE_DISTRICT,CONTACT3),island=islandModel(root);
-  function draw(eye,water){
+  function draw(eye,water,panorama){
     const t=G.t,b=TIDE_FERRY.boat();
     const close=(x,z,r)=>(x-eye.x)**2+(z-eye.z)**2<r*r;
     for(let i=0;i<docks.length;i++){
       const p=TIDE_SITE.ports[i];docks[i].visible=close(p.x,p.z,240);
     }
     ship(b,close(b.x,b.z,365),eye,t,water);
-    station(t,close);island(close);
+    const landscape=(x,z,r)=>panorama||close(x,z,r);
+    station(t,landscape);island(landscape);
   }
   return {root,draw,paving,campus};
 }

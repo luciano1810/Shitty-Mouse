@@ -72,12 +72,12 @@ function prankConveyors(api){
       position(m,step(b,b.a,d*T),treadHeight(b,d)-.037,b.a);
     });
     const [u,v]=coordinates(b,rat);
-    if(Math.abs(u)<=b.length/2&&Math.abs(v)<.57&&allowed()&&!state.world.cart?.rider){
-      rat.prankLift=treadHeight(b,u);
+    if(Math.abs(u)<=b.length/2&&Math.abs(v)<(b.width?b.width/2:.57)&&allowed()&&!state.world.cart?.rider){
+      rat.prankLift=b.skyline?Math.max(0,b.top-(rat.jumpY||0)):treadHeight(b,u);
       if(!gym)CONTACT3.move(rat,Math.cos(b.a)*T*speed*b.dir*dt,Math.sin(b.a)*T*speed*b.dir*dt,11);
     }
     if(gym){
-      if(!speed||!allowed()||Math.abs(u)>1.04||Math.abs(v)>.64)return;
+      if(!speed||!allowed()||Math.abs(u)>1.04||Math.abs(v)>(b.width?b.width/2:.64))return;
       // 抵消向前的步幅，侧移和后退仍可下机；追上来的猫同样在带上追跑。
       for(const a of [rat,...G.cats]){
         if(a!==rat&&(!local(a)||a.state!=='chase'||a.slideT>0))continue;
@@ -88,7 +88,7 @@ function prankConveyors(api){
         const backwards=Math.min(v,CFG.runSpeed*1.5)*dt;
         CONTACT3.move(a,-c*backwards,-s*backwards,a===rat?11:12);
         if(a!==rat){
-          a.prankLift=.14;state.world.lifted.add(a);
+          a.prankLift=b.top??.14;state.world.lifted.add(a);
           if(!b.pair){b.pair=true;tell(b,'本次追逐里程 0 米');announce('treadmill');}
         }
       }

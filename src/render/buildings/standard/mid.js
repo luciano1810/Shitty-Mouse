@@ -87,13 +87,14 @@ function facadeMid(state,options,geometry,materials,crowns,roofs){
             b.cat==='office'?0x366275:0xb97850,e.rot);
       }
     }
-    const cap=garden?0x223717:mixHex(tint,[0x849495,0x93897b,0x718588,0x887c73][b.seed%4],.76);
+    const cap=garden?0x223717:b.generatedRoof?roofs.deckTone(b):
+      mixHex(tint,[0x849495,0x93897b,0x718588,0x887c73][b.seed%4],.76);
     // 中档沿用外立面图集，底色亮于近景石材，单独压低屋面与设备的顶面反光。
     detail(cx,Y+.024,cz,topBB.w-.15,.044,topBB.d-.15,garden?cap:shade(cap,.29));
     // Reuse the same ridge pitch, atrium width and industrial equipment
     // anchors as the close roof. All of these stay in the facade bucket.
     const parts={metal:bucket,wall:bucket,glass:bucket};
-    const feature=skylineFeature(b);
+    const feature=b.farCap;
     if(feature){
       // 楼冠、桅杆和灯环由中远景共用的实例组提交。
     }else if(b.raw.complex){
@@ -109,6 +110,8 @@ function facadeMid(state,options,geometry,materials,crowns,roofs){
       for(const k of [.54,.81])crowns.addTank(parts,topBB.x0+topBB.w*k,Y+.1,z,
         Math.min(1,topBB.w*.11),2.56,0x98a39c,true);
       detail(cx,Y+1.33,z,topBB.w*.57,.21,.24,0xb48156);
+    }else if(b.gardenDesign&&b.gardenDesign!=='cross'){
+      roofs.gardens(b,top,parts);
     }else if(garden){
       roofs.groundCover(bucket,b,top,Y+.046,false);
       const path=0x966e4b;
@@ -127,9 +130,11 @@ function facadeMid(state,options,geometry,materials,crowns,roofs){
         cylY(bucket,tx,Y+1.36,tz,.542,.94,.66,0x3c7240,1,7);
         cylY(bucket,tx,Y+2.02,tz,.94,.39,.85,0x73a64b,1,7);
       }
-    }else if(!b.highrise&&Math.min(topBB.w,topBB.d)>5){
-      const side=b.seed&1?1:-1;
-      const access=roofs.accessPreview(b,top,topBB);
+    }else if(b.generatedRoof){
+      // 远景批次沿用同一组设备位置，退台后按最上层尺寸排布。
+      const {access,units,tank}=b.roofPreview=roofs.servicePreview(b,top,topBB);
+      roofs.deckStrips(bucket,cx,Y+.064,cz,topBB.w,topBB.d,shade(cap,.39));
+      roofs.courts(b,Y,parts);
       if(access?.face){
         const {x,z,face}=access;
         detail(x,Y+1.23,z,2.18,2.38,2.62,shade(tint,.55));
@@ -137,16 +142,19 @@ function facadeMid(state,options,geometry,materials,crowns,roofs){
         detail(x,Y+1.09,z+face*1.326,1,2.09,.042,0x222e32);
         cylY(bucket,x,Y+2.54,z-face*.72,.18,.18,.45,iron,1,6);
       }else if(access)detail(access.x,Y+.163,access.z,1.12,.24,1.34,iron);
-      const v=cx-side*.21*topBB.w,z=cz-.18*topBB.d;
-      if(b.style.roof==='tank'){
-        const r=CityMath.clamp(Math.min(topBB.w,topBB.d)*.17,.52,1.3);
-        cylY(bucket,cx,Y+.08,cz,r*.82,r*.82,.78,iron,1,8);
-        cylY(bucket,cx,Y+.86,cz,r,r,2.03,0x637e7d,1,10);
-        cylY(bucket,cx,Y+2.89,cz,r,.33*r,.255,0x86959b,1,10);
-      }else for(let i=0;i<(rhythm===0?1:2);i++){
-        if(access&&Math.abs(access.x-v)<1.96&&Math.abs(access.z-z-i*1.58)<2.14)continue;
-        detail(v,Y+.37,z+i*1.58,1.17,.68,1.23,stone);
-        detail(v,Y+.75,z+i*1.58,.83,.083,.89,iron);
+      if(tank){
+        const {x,z,r,h,paint}=tank;
+        detail(x,Y+1.11,z,r*2.25,.14,r*2.25,iron);
+        for(const i of [-1,1])for(const j of [-1,1])
+          detail(x+i*r*.74,Y+.53,z+j*r*.74,.169,1.06,.169,iron);
+        cylY(bucket,x,Y+1.18,z,r,r,h,paint,1,10);
+        for(const t of [.25,.75])cylY(bucket,x,Y+1.18+h*t,z,r*1.035,r*1.035,.088,0x394855,1,10);
+        cylY(bucket,x,Y+1.18+h,z,r,.33*r,.6*r,0x616a69,1,10);
+      }
+      for(const {x,z,w,d,h} of units){
+        detail(x,Y+.09+h*.5,z,w,h+.12,d,0x697575);
+        detail(x,Y+h+.2,z,w*.79,.11,d*.79,0x27373d);
+        cylY(bucket,x,Y+h+.255,z,.275,.275,.046,0x566466,1,6);
       }
     }
     if(factory){

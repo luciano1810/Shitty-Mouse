@@ -1,4 +1,4 @@
-function facadeFar(state,materials,geometry,features){
+function facadeFar(state,materials,geometry,features,roofs){
   const {lod1Tint}=materials;
   const {mixHex, shade} = ColorHex;
   const {rngFor} = FacadeSeed;
@@ -108,7 +108,103 @@ function facadeFar(state,materials,geometry,features){
     return { map, emissive };
   }
 
-  // 远、中景共用同一组实例，避免两档分别缩放屋顶、改变灯带或重复生成天线。
+  // 普通楼的远景只保留从高处仍能分辨的轮廓和色块。所有楼共用按形状分组的实例。
+  function ordinaryRoof(b,bb,y,cx,cz,place){
+    const box=(...args)=>place('block','wall',...args);
+    if(b.kind==='parking'){
+      geometry.parkingPortal(b,2,box);
+      for(let f=0;f<=b.floorCount;f++){
+        const roof=f===b.floorCount,h=f&&!roof?1.29:.28;
+        box(b.cx,f*FLOOR1_Y-.28+h*.5,b.cz,b.w,h,b.d,roof?0x98a5ac:0xd4cab5);
+      }
+      for(const x of [-1,1])for(const z of [-1,1])
+        box(b.cx+x*(b.w*.5-.64),b.height*.5,b.cz+z*(b.d*.5-.64),.55,b.height,.55,0xbfc1be);
+      for(const s of [-1,1]){
+        box(cx,y+.28,cz+s*(b.d*.5-.1),b.w,.56,.2,0xbfc1be);
+        box(cx+s*(b.w*.5-.1),y+.28,cz,.2,.56,b.d-.4,0xbfc1be);
+      }
+    }
+    const {w,d,x0,z0}=bb,along=w>=d,turn=along?0:Math.PI*.5;
+    const saw=b.style.roof==='saw';
+    if(saw){
+      const span=Math.min(w,d),n=CityMath.clamp(Math.floor(span/3.2),2,8);
+      const len=Math.max(w,d),seg=span/n;
+      for(let i=0;i<n;i++){
+        const u=(i+.5)*seg;
+        place('ridge','wall',along?cx:x0+u,y+.1,along?z0+u:cz,len,1.35,seg,ridgeTone(b),turn);
+        // 天窗和光伏板共用一片斜面实例，颜色独立于屋面底漆。
+        ridgeLights(b,i,n,(u0,u1,v0,v1,color)=>{
+          const a=len*(u0+u1)*.5,v=seg*(i+(v0+v1)*.5);
+          place('ridgeLight','wall',x0+(along?a:v),y+.148+1.35*v0,z0+(along?v:a),
+            len*(u1-u0),1.35*(v1-v0),seg*(v1-v0),color,turn);
+        });
+      }
+    }
+    if(b.kind==='factory'){
+      const x=x0+w*(saw?.22:.24),z=z0+d*(saw?.25:.28),h=10+b.seed%6;
+      box(x,y+h*.5,z,1.48,h,1.48,0x9e7261);
+      for(const t of [h-2.8,h-1.3])box(x,y+t+.36,z,1.51,.72,1.51,0xe6d8bc);
+      if(!saw)for(const k of [.54,.81])place('tank','wall',x0+w*k,y,z,1,.94,1,0xffffff);
+      return;
+    }
+    if(saw)return;
+    if(b.style.roof==='garden'){
+      if(b.gardenDesign&&b.gardenDesign!=='cross')return roofs.gardens(b,b.tiers.at(-1),null,place);
+      box(cx,y+.04,cz,w*.94,.08,d*.94,0x486737);
+      box(cx,y+.12,cz,w-.9,.08,.82,0xb38a5e);
+      box(cx,y+.13,cz,.82,.08,d-.9,0xb38a5e);
+      for(const sx of [-1,1])for(const sz of [-1,1]){
+        const x=cx+sx*(w*.5-1),z=cz+sz*(d*.5-1);
+        place('tree','wall',x,y,z,1,1,1,0xffffff);
+        if(roofs.rockBed(b,sx,sz)&&Math.min(w,d)>10.7)
+          place('gravel','wall',cx+sx*w*.25,y+.11,cz+sz*d*.25,(w-5)*.17,1,(d-6)*.17,0xffffff);
+      }
+      return;
+    }
+    if(!b.roofPreview)return;
+    place('deck','wall',cx,y+.064,cz,Math.max(w,d),1,Math.min(w,d),shade(roofs.deckTone(b),.93),turn);
+    roofs.courts(b,y,null,place);
+    const {access,units,tank}=b.roofPreview;
+    if(access?.face){
+      box(access.x,y+1.23,access.z,2.18,2.38,2.62,shade(lod1Tint(b),.75));
+      box(access.x,y+2.48,access.z,2.4,.12,2.85,0x486067);
+    }else if(access)box(access.x,y+.163,access.z,1.12,.24,1.34,0x486067);
+    if(tank)place('tank','wall',tank.x,y,tank.z,tank.r,(1.18+tank.h+tank.r*.6)/3.145,tank.r,tank.paint);
+    for(const unit of units)place('fan','wall',unit.x,y,unit.z,unit.w,(unit.h+.25)/1.12,unit.d,0xffffff);
+  }
+
+  function ordinaryShape(shape,bucket){
+    const box=(...a)=>geometry.boxC(bucket,...a);
+    const round=(y,r0,r1,h,col)=>geometry.cylY(bucket,0,y,0,r0,r1,h,col,1,7);
+    if(shape==='block')box(0,0,0,1,1,1,0xffffff);
+    else if(shape==='deck')roofs.deckStrips(bucket,0,0,0,1,1,0xaaaaaa);
+    else if(shape==='fan'){
+      box(0,.53,0,1,.96,1,0x697575);
+      box(0,1.064,0,.79,.11,.79,0x27373d);
+    }else if(shape==='tree'){
+      round(.08,.21,.14,1.28,0x63513b);
+      round(1.36,.54,.94,.66,0x3c7240);
+      round(2.02,.94,.39,.85,0x73a64b);
+    }else if(shape==='gravel'){
+      round(0,1,1,.02,0xd7c6a3);
+      round(.02,.28,.175,.63,0x596563);
+    }else if(shape==='shade'){
+      round(.10,.048,.038,2.64,0x5d4a36);
+      round(2.09,1,1,.16,0xffffe1);
+      round(2.25,1,.02,.55,0xffffff);
+    }else if(shape==='tank'){
+      round(.08,.82,.82,.78,0x486067);
+      round(.86,1,1,2.03,0xffffff);
+      round(2.89,1,.33,.255,0x86959b);
+    }else if(shape==='ridge'||shape==='ridgeLight'){
+      const tone=shape==='ridge'?.8:.91;
+      bucket.quad(-.5,0,-.5,-.5,1,.5,.5,1,.5,.5,0,-.5,0,0,1,1,tone,tone,tone,0,.707,-.707);
+      if(shape==='ridge')bucket.quad(-.5,0,.5,.5,0,.5,.5,1,.5,-.5,1,.5,0,0,1,1,.61,.88,1,0,0,1);
+    }else return false;
+    return true;
+  }
+
+  // 地标的楼冠、灯带和天线同时服务中远景，普通楼的中景设备已经合进各自的楼体。
   function registerRoof(groups,b,kind){
     const top=b.tiers.at(-1),bb=FacadeShape.polyBBox(top.poly),y=top.y1;
     const cx=(bb.x0+bb.x1)/2,cz=(bb.z0+bb.z1)/2;
@@ -124,6 +220,17 @@ function facadeFar(state,materials,geometry,features){
     };
     const emit=(...a)=>place('bar','neon',...a);
     const metal=(...a)=>place('bar','metal',...a);
+    if(b.generatedRoof)return ordinaryRoof(b,bb,y,cx,cz,place);
+    if(!kind){
+      // 预设中庭、规划馆等仍用原有的两级收分屋面。
+      const cap=(w,h,d,color)=>place('cap','plaster',b.cx,b.height,b.cz,w,h,d,color);
+      if(b.raw.complex){
+        const w=b.w-2*Math.max(3,Math.floor(b.w*.32)),d=b.d-2*Math.max(3,Math.floor(b.d*.32));
+        cap(w+.7,.81,d+.7,0x7fc5cc);
+      }else if(b.style.roof==='garden')cap(b.w*.71,.68,b.d*.71,0x83ae62);
+      else cap(b.w*.56,Math.min(12,Math.max(1.2,b.height*.08)),b.d*.56,shade(lod1Tint(b),.52));
+      return;
+    }
     if(kind==='helipad'){
       const r=features.padRadius(bb);
       for(const part of ['wall','neon'])place('pad',part,cx,y,cz,r,1,r,0xffffff);
@@ -157,7 +264,18 @@ function facadeFar(state,materials,geometry,features){
       if(!shapes.has(shape)){
         const R={};
         for(const kind of ['wall','metal','glass','neon'])R[kind]=new geometry.Bucket();
-        if(shape==='bar'||shape==='mast'){
+        if(shape==='cap'){
+          const geo=R.shared=FORM3.loft('y',[[0,.5,.5],[.62,.5,.5],[.62,.359,.359],[1,.359,.359]],8,.14).toNonIndexed();
+          geo.computeVertexNormals();
+          geo.computeBoundingSphere();
+          geo.lods=[{pixels:35,geometry:geo},{pixels:0,geometry:new THREE.BoxGeometry(1,1,1).translate(0,.5,0)}];
+          R.mat=new THREE.MeshStandardMaterial({color:0x626b72,roughness:.68,metalness:.20});
+          SURFACE3.apply(R.mat,'plaster');
+        }else if(ordinaryShape(shape,R.wall)){
+          R.shared=geometry.buildingGeometry(R.wall);
+          // 复用投影裁剪，零矩阵、镜头外和不足一像素的设备不用提交。
+          R.shared.lods=[{pixels:0,geometry:R.shared}];
+        }else if(shape==='bar'||shape==='mast'){
           if(shape==='bar')geometry.boxC(R.wall,0,0,0,1,1,1,0xffffff,1,0);
           else geometry.cylY(R.wall,0,0,0,.18,.055,1,0xffffff,1,6);
           R.shared=geometry.buildingGeometry(R.wall);
@@ -166,16 +284,18 @@ function facadeFar(state,materials,geometry,features){
         shapes.set(shape,R);
       }
       const R=shapes.get(shape),geo=R.shared||geometry.buildingGeometry(R[finish]);
-      const mesh=new THREE.InstancedMesh(geo,state.mats[finish],items.length);
+      const mesh=new THREE.InstancedMesh(geo,R.mat||state.mats[finish],items.length);
       mesh.name='cb3-roof-profile:'+key;
+      // 远景设备只在楼栋切档或销毁时换矩阵，用版本号刷新预计算的包围球。
+      if(geo.lods)mesh._minPixels=1;
+      else mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled=mesh.visible=false;
-      mesh.receiveShadow=finish!=='neon'&&finish!=='beacon';
+      mesh.receiveShadow=!geo.lods&&finish!=='neon'&&finish!=='beacon';
       mesh.userData.farLOD=true;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       for(const item of items){
         item.mesh=mesh;
         mesh.setMatrixAt(item.slot,hidden);
-        mesh.setColorAt(item.slot,color.fromArray(geometry.col3(item.color,1)));
+        mesh.setColorAt(item.slot,shape==='cap'?color.setHex(item.color):color.fromArray(geometry.col3(item.color,1)));
       }
       mesh.instanceColor.needsUpdate=true;
       state.root.add(mesh);
@@ -249,43 +369,21 @@ function facadeFar(state,materials,geometry,features){
     };
     // 楼身和退台共享同一开间规格、颜色图与亮灯图。冠顶仍按楼栋索引更新。
     const ornaments=new Map(),profiles=new Map();
-    let crownSlots=n;
     for(const b of state.buildings){
       const profile=FacadeLayout.windowProfile(b);
       if(!profiles.has(profile))profiles.set(profile,{slots:0,active:0,mesh:null});
       const batch=b.farBatch=profiles.get(profile);
       b.bodySlot=batch.slots++;
       const extra=[];
-      if(b.kind==='parking'&&!b.raw.complex){
-        geometry.parkingPortal(b,2,(x,y,z,w,h,d,color,rot)=>{
-          const matrix=new THREE.Matrix4().makeRotationY(rot).scale(new THREE.Vector3(w,h,d));
-          extra.push({slot:crownSlots++,crown:true,color,matrix:matrix.setPosition(x,y-h*.5,z)});
-        });
-        for(let f=0;f<=b.floorCount;f++){
-          const roof=f===b.floorCount;
-          extra.push({slot:crownSlots++,crown:true,color:roof?0x98a5ac:0xd4cab5,
-            matrix:new THREE.Matrix4().makeScale(b.w,roof?.84:f?1.29:.28,b.d)
-              .setPosition(b.cx,f*FLOOR1_Y-.28,b.cz)});
-        }
-        for(const x of [-1,1])for(const z of [-1,1]){
-          extra.push({slot:crownSlots++,crown:true,color:0xbfc1be,
-            matrix:new THREE.Matrix4().makeScale(.55,b.height,.55)
-              .setPosition(b.cx+x*(b.w*.5-.64),0,b.cz+z*(b.d*.5-.64))});
-        }
-      }else if(!b.raw.complex&&b.tiers.length>1){
+      if(b.kind!=='parking'&&!b.raw.complex&&b.tiers.length>1){
         for(const tier of b.tiers.slice(1)){
           const bb=FacadeShape.polyBBox(tier.poly);
-          extra.push({slot:batch.slots++,crown:false,color:lod1Tint(b),
+          extra.push({slot:batch.slots++,color:lod1Tint(b),
             matrix:new THREE.Matrix4().makeScale(bb.w,tier.y1-tier.y0,bb.d)
               .setPosition((bb.x0+bb.x1)*.5,tier.y0,(bb.z0+bb.z1)*.5)});
         }
       }
-      b.farCap=null;
-      const feature=skylineFeature(b);
-      if(feature){
-        registerRoof(ornaments,b,feature);
-        b.farCap={matrix:hidden,color:0};
-      }
+      registerRoof(ornaments,b,b.farCap);
       if(extra.length)b.farParts=extra;
     }
     roofInstances(ornaments);
@@ -302,21 +400,6 @@ function facadeFar(state,materials,geometry,features){
       body.userData.farLOD=true;
       state.root.add(body);
     }
-
-    // 高层机房两级收分，日照方向和近景建筑一致。
-    const cgeo=FORM3.loft('y',[[0,.5,.5],[.62,.5,.5],[.62,.359,.359],[1,.359,.359]],8,.14).toNonIndexed();
-    cgeo.computeVertexNormals();
-    cgeo.computeBoundingSphere();
-    cgeo.lods=[{pixels:35,geometry:cgeo},{pixels:0,geometry:new THREE.BoxGeometry(1,1,1).translate(0,.5,0)}];
-    const crownMat = new THREE.MeshStandardMaterial({color:0x626b72,roughness:.68,metalness:.20});
-    SURFACE3.apply(crownMat, 'plaster');
-    const crown = new THREE.InstancedMesh(cgeo, crownMat, crownSlots);
-    crown.name = 'cb3-far-crowns';
-    crown.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    crown.frustumCulled = false;
-    crown.castShadow = false;
-    crown.receiveShadow = false;
-    crown.userData.farLOD = true;
 
     // 中远景共用入口的原材质和投影分档，门板不再乘上墙体色或采样窗图集。
     const doors=new Map();
@@ -341,7 +424,6 @@ function facadeFar(state,materials,geometry,features){
       state.root.add(mesh);
     }
     const col = new THREE.Color();
-    const crownCol = new THREE.Color();
     for (let i = 0; i < n; i++){
       const b = state.buildings[i];
       const tint = lod1Tint(b);
@@ -349,26 +431,14 @@ function facadeFar(state,materials,geometry,features){
       col.setHex(mixHex(tint,accents[(b.seed>>>6)%accents.length],.32));
       const body=b.farBatch.mesh;
       body.setColorAt(b.bodySlot,col);
-      const baseCrown = shade(tint, 0.52);
-      const feature=b.raw.complex?0x7fc5cc:b.kind==='factory'?0xc98061:
-        b.style.roof==='garden'?0x83ae62:b.kind==='hotel'?mixHex(baseCrown,0xb89668,.35):baseCrown;
-      crownCol.setHex(b.farCap?.color??feature);
-      crown.setColorAt(i, crownCol);
       body.setMatrixAt(b.bodySlot,hidden);
-      crown.setMatrixAt(i,hidden);
       if(b.farParts)for(const item of b.farParts){
-        const mesh=item.crown?crown:body;
-        mesh.setColorAt(item.slot,col.setHex(item.color));
-        mesh.setMatrixAt(item.slot,hidden);
+        body.setColorAt(item.slot,col.setHex(item.color));
+        body.setMatrixAt(item.slot,hidden);
       }
-      b.farIndex=i;
       b._farActive=false;
     }
-    crown.visible=false;
     for(const batch of state.farBatches)batch.mesh.instanceColor.needsUpdate=true;
-    crown.instanceColor.needsUpdate = true;
-    state.root.add(crown);
-    state.farCrown = crown;
   }
 
   function setEntry(b,visible){
@@ -393,11 +463,10 @@ function facadeFar(state,materials,geometry,features){
   function setFarMatrix(b,active){
     const visible=active||b.group.visible&&b.lod===1;
     setEntry(b,visible);
-    setRoof(b,visible);
+    setRoof(b,b.farCap?visible:active);
     if(b._farActive===active)return;
     b._farActive=active;
-    state.farActive+=active?1:-1;
-    const i=b.farIndex,batch=b.farBatch;
+    const batch=b.farBatch;
     batch.active+=active?1:-1;
     batch.dirty=true;
     if(active){
@@ -408,41 +477,14 @@ function facadeFar(state,materials,geometry,features){
         transform.makeScale(b.w,b.farParts?b.tiers[0].y1:b.height,b.d).setPosition(b.cx,0,b.cz);
       }
       batch.mesh.setMatrixAt(b.bodySlot,transform);
-      // Spend the existing second instance on the landmark the street view
-      // actually shows, without another material or per-building draw.
-      if(b.farCap){
-        transform.copy(b.farCap.matrix);
-      }else if(b.raw.complex){
-        const w=b.w-2*Math.max(3,Math.floor(b.w*.32)),d=b.d-2*Math.max(3,Math.floor(b.d*.32));
-        transform.makeScale(w+.7,.81,d+.7).setPosition(b.cx,b.height,b.cz);
-      }else if(b.kind==='factory'){
-        transform.makeScale(1.86,10+b.seed%6,1.86).setPosition(b.x0+b.w*.24,b.height,b.z0+b.d*.28);
-      }else if(b.style.roof==='garden'){
-        transform.makeScale(b.w*.71,.68,b.d*.71).setPosition(b.cx,b.height,b.cz);
-      }else if(b.highrise||b.towerish){
-        const h=Math.min(12,Math.max(1.2,b.height*.08));
-        transform.makeScale(b.w*.56,h,b.d*.56).setPosition(b.cx,b.height,b.cz);
-      }else{
-        const side=b.seed&1?1:-1;
-        transform.makeScale(Math.min(3,b.w*.31),1.36,Math.min(3.21,b.d*.31))
-          .setPosition(b.cx+b.w*.2*side,b.height,b.cz-b.d*.18);
-      }
-      state.farCrown.setMatrixAt(i,transform);
-    }else{
-      batch.mesh.setMatrixAt(b.bodySlot,hidden);
-      state.farCrown.setMatrixAt(i,hidden);
-    }
-    if(b.farParts)for(const item of b.farParts){
-      const mesh=item.crown?state.farCrown:batch.mesh;
-      mesh.setMatrixAt(item.slot,active?item.matrix:hidden);
-    }
+    }else batch.mesh.setMatrixAt(b.bodySlot,hidden);
+    if(b.farParts)for(const item of b.farParts)
+      batch.mesh.setMatrixAt(item.slot,active?item.matrix:hidden);
     state.farDirty=true;
   }
   // 远景和冠顶是独立实例批次。倒塌、进屋和替换都要同时提交两组变换。
   function flushSkyline(){
     if(!state.farDirty)return;
-    state.farCrown.visible=state.farActive>0;
-    state.farCrown.instanceMatrix.needsUpdate=true;
     for(const batch of state.farBatches){
       if(!batch.dirty)continue;
       batch.mesh.visible=batch.active>0;

@@ -34,14 +34,28 @@ function facadeRoofs(geometry,equipment,crowns,terraces,features){
     const x = edge.mx - edge.nx * 1.05, z = edge.mz - edge.nz * 1.05;
     return reserveRoof(bb, occupied, x, z, edge.nx ? depth : signWidth, edge.nx ? signWidth : depth);
   }
-  // 普通平屋顶在两个精度档按同一套检修口、标牌和水塔净空选位，不创建额外承载点。
-  function accessPreview(b,top,bb){
-    const occupied=[];
-    if(b.style.roof==='tank'){
-      const width=clamp(Math.min(bb.w,bb.d)*.17,.52,1.3)*2.4+1.2;
-      reserveRoof(bb,occupied,(bb.x0+bb.x1)/2,(bb.z0+bb.z1)/2,width,width);
-    }else reserveSign(b,top,bb,occupied);
-    return terraces.locateAccess(b,bb,occupied);
+  const {assign,plan:servicePreview}=facadeRoofLayout(equipment,terraces,reserveSign);
+  const courts=roofCourts(geometry,terraces);
+  const gardens=roofGardens(geometry,terraces);
+  // 远处只能分辨成组的卷材和两侧收边。用同一张无厚度的分色面覆盖中远景。
+  function deckTone(b){
+    const finish=[0x788e91,0x9b8a73,0x849586,0x736d68,0x986e58,0x687d8e];
+    const material={orchard:0x958875,terrace:0xaf8264,laundry:0x647e87,solar:0x84969a,
+      court:0x6c736f,utility:0x52606e,conservatory:0x967266};
+    const color=finish[(b.seed>>>7)%finish.length];
+    return ColorHex.mixHex(b.style.base,ColorHex.mixHex(color,material[b.flatDesign]??color,.63),.83);
+  }
+  function deckStrips(bucket,x,y,z,w,d,tint){
+    const run=(u0,u1,v0,v1,k)=>{
+      if(w<d)[u0,u1,v0,v1]=[v0,v1,u0,u1];
+      const l=x+w*u0,r=x+w*u1,a=z+d*v0,b=z+d*v1;
+      bucket.quad(l,y,a,l,y,b,r,y,b,r,y,a,0,0,1,1,...geometry.col3(tint,k),0,1,0);
+    };
+    for(let i=0;i<4;i++){
+      const a=-.46+i*.23;
+      run(-.446,.446,a,a+.22,[.94,1.07,.89,1][i]);
+    }
+    for(const s of [-1,1])run(s*.457-.006,s*.457+.006,-.46,.45,1.48);
   }
   function membrane(R,bb,y,roofHex){
     // Offset lap joints and a continuous gravel verge. Bake the courses
@@ -82,7 +96,7 @@ function facadeRoofs(geometry,equipment,crowns,terraces,features){
     const bb = polyBBox(top.poly);
     const area = Math.max(1, bb.w * bb.d);
     const tiny = bb.w < 4.6 || bb.d < 4.6;
-    const roofHex = shade(b.style.base, 0.52);
+    const roofHex = shade(b.generatedRoof?deckTone(b):b.style.base, 0.52);
     const trim = b.style.trim;
     const cx = (bb.x0 + bb.x1) * 0.5, cz = (bb.z0 + bb.z1) * 0.5;
     /* 女儿墙 + 压顶 + 屋面；每栋楼都要有明确的屋顶边界 */
@@ -125,10 +139,12 @@ function facadeRoofs(geometry,equipment,crowns,terraces,features){
       }
       if(b.hasHelipad && Math.hypot(x-cx,z-cz)<Math.min(span*.426,8.6))return topY+.165;
       if(type==='saw')return topY+.1+1.35*((along?z-bb.z0:x-bb.x0)%pitch)/pitch;
-      if(type==='garden')return topY+(Math.min(Math.abs(x-cx),Math.abs(z-cz))<.41?.105:.04);
+      if(type==='garden')return topY+((!b.gardenDesign||b.gardenDesign==='cross')&&
+        Math.min(Math.abs(x-cx),Math.abs(z-cz))<.41?.105:.04);
       return topY+.01;
     },type==='garden'?.94:.58);
-    const occupied = [];
+    const layout=b.roofPreview;
+    const occupied=layout?layout.occupied.slice():[];
     b.hasBillboard = false;
     b.hasHelipad = b.wantHelipad;
     b.roofFeature = type;
@@ -137,13 +153,16 @@ function facadeRoofs(geometry,equipment,crowns,terraces,features){
       RoofPlan.item(r,'signal',cx,cz,1,1,topY+.205);
       addHelipad(b, R, top, rng);
       b.roofFeature = 'helipad';
+    } else if (b.gardenDesign&&b.gardenDesign!=='cross'){
+      gardens(b,top,R);
     } else if (type === 'garden'){
       addGardenRoof(b, R, top, rng);
     } else if (type === 'saw'){
-      addSawRoof(b, R, top, rng);
+      addSawRoof(b, R, top);
       if (b.kind === 'factory'){
-        addChimney(R, bb.x0 + bb.w * 0.22, bb.z0 + bb.d * 0.25, topY + 1.5,
-          9 + rng() * 10, 0.8 + rng() * 0.3, 0x8c877b);
+        const x=bb.x0+bb.w*.22,z=bb.z0+bb.d*.25;
+        if(b.generatedRoof)addChimney(R,x,z,topY,10+b.seed%6,.87,0x9e7261);
+        else addChimney(R,x,z,topY+1.5,9+rng()*10,.8+rng()*.3,0x8c877b);
       }
     } else {
       if(!tiny&&top.poly.length===4&&!b.raw.complex)membrane(R,bb,topY,roofHex);
@@ -152,8 +171,8 @@ function facadeRoofs(geometry,equipment,crowns,terraces,features){
       const service = type === 'tank' || b.kind === 'factory';
       if (type === 'tank'){
         const width = clamp(minDim * 0.17, 0.52, 1.3) * 2.4 + 1.2;
-        reserveRoof(bb, occupied, cx, cz, width, width);
-        addWaterTankRoof(R, top, rng);
+        if(!layout)reserveRoof(bb,occupied,cx,cz,width,width);
+        if(!layout||layout.tank)addWaterTankRoof(R,top,rng,layout?.tank);
       } else if (crown){
         const w = minDim * 0.84;
         reserveRoof(bb, occupied, cx, cz, w, w);
@@ -179,16 +198,17 @@ function facadeRoofs(geometry,equipment,crowns,terraces,features){
         b.roofFeature += '+industrial';
       }
       if (!service && !crown && type !== 'spire'){
-        if(reserveSign(b,top,bb,occupied)){
+        if(layout?layout.sign:reserveSign(b,top,bb,occupied)){
           if (b.wantBillboard && b.billSlot) b.hasBillboard = addRooftopBillboard(b, R, top, rng);
           else addRooftopSign(b, R, top);
         }
       }
       addRoofAccess(b, R, bb, topY + 0.04, occupied);
       const machines = b.kind === 'house' || tiny ? 1 : clamp(Math.round(area / 58), 2, 5);
-      addHVAC(R, bb, topY + 0.04, rng, machines, occupied);
+      addHVAC(R, bb, topY + 0.04, rng, machines, occupied,layout?.units);
       addRoofVents(R, bb, topY + 0.02, rng, tiny || b.kind === 'house' ? 1 : 2, occupied);
-      if (!service && !b.hasBillboard && !b.highrise && rng() < 0.35 && bb.w > 5.5 && bb.d > 5){
+      if(layout)courts(b,topY,R);
+      else if (!service && !b.hasBillboard && !b.highrise && rng() < 0.35 && bb.w > 5.5 && bb.d > 5){
         for (let i = 0; i < 3; i++){
           const sx = bb.x0 + 1.9 + i * 1.78, sz = bb.z0 + bb.d * 0.72;
           if (!reserveRoof(bb, occupied, sx, sz, 1.45, 1.05)) continue;
@@ -201,5 +221,5 @@ function facadeRoofs(geometry,equipment,crowns,terraces,features){
     RoofFixtures.furnish(r,bb,(x,y,z,w,h,d,c)=>boxC(R.metal,x,y,z,w,h,d,c,1,0),
       type==='garden'||b.kind==='house'?['bell','food']:['fan','food']);
   }
-  return {buildRoof,accessPreview,groundCover:terraces.groundCover};
+  return {buildRoof,assign,servicePreview,deckTone,deckStrips,courts,gardens,groundCover:terraces.groundCover,rockBed:terraces.rockBed};
 }

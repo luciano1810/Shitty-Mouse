@@ -27,9 +27,11 @@ function bayScene(city,{roads,fixtures,cityPart,inMerge,railway}){
     luminous.color.setScalar(.37+.72*DAY3.view.lamps);
     sweeping=!!state.wave;
     const p=state.player;
-    // 高位镜头能越过几排街屋。此时用完整的相机视锥，窗、檐和主体一起保留。
+    // 从路口、门窗也能望见远处街屋。整栋外壳、窗和屋檐按实际包围盒裁剪，
+    // 小件与标牌仍走局部预算，不能因为提高相机远端就唤醒全城的细节。
     for(const b of chunks)b.mesh.visible=b.inRange=
-      (sweeping&&!b.small)||(p.x-b.x)**2+(p.z-b.z)**2<(sweeping?108:b.range)**2;
+      b.mesh.userData.buildingShell||(sweeping&&!b.small)||
+      (p.x-b.x)**2+(p.z-b.z)**2<(sweeping?108:b.range)**2;
   }
   function cull(view,camera){
     // 这些静态实例只接收阴影。列车和其他运动部件由各自的模型更新。

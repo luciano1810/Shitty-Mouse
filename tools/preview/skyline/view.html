@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>潮湾市 · 九座地标</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#142e3a;--mute:#56717b;--rule:#17344231;--accent:#af4c2c;--paper:#f7f6f0;--blue:#d4e5ea;--foot:#edede6;--hover:#fff9;--font:"Avenir Next","PingFang SC","Microsoft Yahei",sans-serif}
+body.night{--ink:#ebf0e7;--mute:#9db7c8;--rule:#b5d5f337;--accent:#ffaf76;--paper:#131f36;--blue:#0a1429;--foot:#1c2e44;--hover:#fff1}
+html,body{margin:0;width:100%;height:100%;overflow:hidden}
+body{font:14px/1.5 var(--font);font-variant-numeric:tabular-nums;color:var(--ink);background:var(--paper);display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;padding:0 3vw;gap:20px;min-height:76px;border-bottom:1px solid var(--rule);position:relative}
+h1{font-weight:650;font-size:20px;letter-spacing:.06em;margin:0;display:flex;align-items:center;gap:14px}
+h1 svg{width:35px;height:39px;color:var(--ink)}
+button{font:inherit;font-weight:550;padding:0;border:0;background:none;color:inherit;cursor:pointer;transition:background .16s;white-space:nowrap}
+button:hover{background:var(--hover)}#trace{transition:none}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+nav{display:flex;height:100%;position:absolute;left:50%;transform:translateX(-50%);gap:12px}
+nav button{padding:0 18px;position:relative;color:var(--mute);letter-spacing:.06em}
+nav button[aria-pressed=true]{color:var(--ink);font-weight:650}
+nav button[aria-pressed=true]:after{content:"";position:absolute;height:3px;left:18px;right:18px;bottom:0;background:var(--accent)}
+#tools{display:flex;gap:10px;align-items:center}
+#tools button{display:flex;align-items:center;justify-content:center;gap:7px;font-size:13px;font-weight:500;height:38px;padding:0 9px;border-radius:6px}
+button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#tools i{border-left:1px solid var(--rule);height:18px}
+main{flex:1;min-height:0;position:relative;isolation:isolate;background:linear-gradient(170deg,var(--blue),transparent 66%),linear-gradient(var(--blue),var(--paper) 74%,var(--foot))}
+canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:grab;outline:none}
+canvas:active{cursor:grabbing}
+#hint,#north,#actions,#detail,#mapInfo,#guide{position:absolute;z-index:1}
+#hint,#north,#mapInfo{pointer-events:none}
+#hint{bottom:17px;left:3vw;color:var(--mute);font-size:12px;letter-spacing:.04em}
+#actions{display:flex;align-items:center;bottom:14px;right:3vw;gap:1px;border:1px solid var(--rule);border-radius:7px;overflow:hidden;background:color-mix(in srgb,var(--paper) 89%,transparent)}
+#actions button{display:grid;place-items:center;width:38px;height:34px}
+#actions button +button{border-left:1px solid var(--rule)}
+#detail{width:min(31vw,410px);right:9%;top:49%;transform:translateY(-50%);pointer-events:none}
+#kicker,#eyebrow{text-transform:uppercase;color:var(--accent);font-weight:650;font-size:13px;letter-spacing:.11em}
+h2{font-family:"Songti SC",STSong,serif;line-height:1.27;letter-spacing:.035em;font-size:clamp(35px,3.55vw,63px);margin:17px 0 5px}
+#location{color:var(--mute);margin:0 0 24px;font-size:14px}
+#detail h3{font-size:18px;margin:23px 0 8px;letter-spacing:.04em}
+#desc{font-size:15px;text-wrap:pretty;line-height:1.95;letter-spacing:.03em;margin:0 0 24px}
+#metrics{display:flex;border-block:1px solid var(--rule);padding:14px 0;gap:9%}
+#metrics strong{font-size:clamp(18px,1.65vw,29px);font-weight:550}
+#metrics div{display:grid;gap:3px;white-space:nowrap}
+#metrics span,#palette{color:var(--mute);font-size:12px}
+#palette{display:flex;flex-wrap:wrap;gap:10px 17px}
+#palette span{display:flex;gap:7px;align-items:center}
+#palette i{width:14px;height:14px;border-radius:50%;border:1px solid var(--rule)}
+#detail button{pointer-events:auto;margin-top:26px;color:var(--accent);border-bottom:1px solid currentColor;padding:4px 0;letter-spacing:.08em}
+#mapInfo{top:22px;left:3vw;background:var(--paper);padding:16px 23px 16px 18px;border-left:4px solid var(--accent);box-shadow:0 4px 20px #162b3412}
+#foreground{pointer-events:auto;display:block;border-top:1px solid var(--rule);margin-top:9px;padding:8px 0 0;text-align:left;width:100%;color:var(--accent);font-size:13px}
+#mapInfo b{font-size:22px;margin-right:12px}
+#mapInfo p{margin:4px 0;font-size:13px}
+#mapInfo small{color:var(--mute);font-size:12px}
+#north{right:3vw;top:19px;border-radius:50%;width:62px;height:62px;background:var(--paper);border:1px solid var(--rule)}
+#north svg{position:absolute;inset:0;width:100%;height:100%}
+#guide{right:3vw;top:22px;display:flex;flex-direction:column;align-items:flex-end;gap:2px;pointer-events:none}
+#guide b{font-size:12px;font-weight:600;letter-spacing:.12em;color:var(--mute)}
+#guide span{font-size:12px;color:var(--mute)}
+[data-mode=map] #hint{padding:7px 13px;background:var(--paper);border-radius:5px;bottom:14px}
+footer{padding:0 2.75%;display:grid;grid-template-columns:repeat(9,1fr);border-top:1px solid var(--rule);background:var(--paper)}
+footer button{position:relative;padding:17px 2px 20px;display:flex;flex-direction:column;gap:4px;align-items:center}
+footer button:not(:first-child):after{content:"";position:absolute;top:22%;bottom:22%;width:1px;left:0;background:var(--rule)}
+footer button[aria-pressed=true]{color:var(--accent)}
+footer button[aria-pressed=true]:before{content:"";position:absolute;top:-1px;left:13%;right:13%;height:3px;background:currentColor}
+footer strong{font-weight:650;font-size:clamp(14px,1vw,18px);letter-spacing:.04em}
+footer small{font-size:13px;color:var(--mute);font-weight:500;letter-spacing:.04em}
+#north[hidden],#mapInfo[hidden],#guide[hidden],#detail[hidden]{display:none}
+@media(max-height:710px) and (min-width:821px){
+header{min-height:58px}footer button{padding:9px 0}#detail h2{font-size:34px;margin:8px 0}#detail h3{margin:12px 0 4px}#metrics{padding:8px 0}#location,#desc{margin-bottom:11px;font-size:13px}#detail button{margin-top:9px}
+}
+@media(max-width:900px){
+header{padding-inline:2.5%}h1{font-size:17px;gap:7px}h1 svg{width:26px}
+nav{gap:0;left:54%}nav button{padding:0 12px;font-size:13px}
+#tools span{display:none}#tools{gap:2px}#tools button{padding:0 7px}
+footer{overflow-x:auto;scrollbar-width:none;grid-template-columns:repeat(9,minmax(103px,1fr));padding:0}
+#detail{width:38%;right:5%}#metrics{gap:5%}#palette{gap:9px}#desc{font-size:14px}
+}
+@media(max-width:680px){
+header{min-height:91px;align-items:flex-start;padding:9px 15px}nav{top:auto;bottom:0;height:39px;left:0;right:0;transform:none;justify-content:space-evenly;gap:6px}nav button{flex:1;padding:0 10px}
+footer button{padding:9px 0 11px;gap:1px}#hint{font-size:10px;bottom:12px;max-width:53%}
+#actions{bottom:9px}#actions button{width:32px;height:32px}
+#detail{top:auto;bottom:49px;left:6%;width:88%;transform:none}#detail h2{font-size:28px;display:inline-block;margin:0 10px 0 0}
+#kicker,#palette,#location,#detail h3{display:none}#metrics{border:0;gap:16px;flex-wrap:wrap;padding:3px 0}#metrics div{display:block}#metrics strong{font-size:14px;margin-left:4px}#metrics span{font-size:11px}
+#desc{font-size:12px;margin:2px 0 0;line-height:1.7}#detail button{position:absolute;right:0;top:0;margin-top:0;font-size:12px}
+#north{width:47px;height:47px}#mapInfo{padding:10px 12px;max-width:76%}#mapInfo b{font-size:17px}#mapInfo small{font-size:10px}#mapInfo p{font-size:11px;margin:2px 0}
+}
+@media(max-height:520px){#detail #desc,#palette,#kicker,#detail h3,#guide{display:none}#metrics{border:none;padding:4px 0}#detail h2{font-size:25px;margin:0 0 8px}#detail button{margin-top:5px}}
+#inside{position:absolute;z-index:2;top:49%;right:5%;transform:translateY(-50%);width:clamp(310px,29vw,420px)}
+#roomKicker{color:var(--accent);font-size:13px;font-weight:600;letter-spacing:.085em}
+#inside h4{font-family:"Songti SC",STSong,serif;font-size:clamp(26px,2.24vw,40px);margin:9px 0 21px;letter-spacing:.026em;line-height:1.3}
+.flrow,#route,#shortcuts,#roomTools{display:flex;align-items:center;gap:8px}
+.flrow button,#trace,#inside select{background:var(--hover);height:41px;border-radius:5px;border:1px solid var(--rule);color:var(--ink)}
+.flrow button{width:41px;font-weight:400;font-size:21px}
+#inside select{padding:0 9px;flex:1;min-width:1px;font:500 14px var(--font);cursor:pointer}
+#inside option{background:var(--paper)}
+#inside button:disabled{opacity:.29;cursor:default}
+#shortcuts{gap:10px;margin:13px 0 19px;flex-wrap:wrap}
+#shortcuts button{font-size:12px;font-weight:500;color:var(--mute);border-bottom:1px solid transparent}
+#shortcuts button[aria-pressed=true],#shortcuts button:hover{color:var(--accent);border-color:currentColor}
+#intent{padding:17px 0;font-size:14px;line-height:1.93;letter-spacing:.021em;border-block:1px solid var(--rule);margin:0 0 19px}
+#trace{flex:none;padding:0 12px;font-size:13px}
+#trace[aria-pressed=true]{background:var(--accent);color:var(--paper);border-color:transparent}
+#roomTools{gap:21px;margin-top:22px}
+#roomTools button{border-bottom:1px solid var(--rule);font-size:13px;padding-bottom:2px}
+#roomTools button:hover{color:var(--accent)}
+#roomTools #export{margin-left:auto;color:var(--mute)}
+@media(max-width:1060px) and (min-width:901px){nav{gap:2px}nav button{padding:0 12px}#tools{gap:3px}#tools span{display:none}}
+@media(max-width:900px){#inside{width:39vw;right:3%}#roomTools{gap:12px}#target{font-size:12px!important}nav{left:53%}nav button{padding:0 8px}#inside select{font-size:13px}#trace{padding:0 7px}}
+@media(max-width:680px){
+nav{left:0;gap:0}nav button{padding:0 4px;font-size:12px}
+#inside{left:5%;width:90%;top:auto;bottom:51px;transform:none}
+#inside h4{font-size:21px;display:inline-block;margin:2px 0 9px}
+#roomKicker{font-size:11px;margin-bottom:2px}
+.flrow button,#trace,#inside select{height:32px}#shortcuts{gap:11px;margin:7px 0}#shortcuts button{font-size:11px}
+#intent{padding:7px 0;line-height:1.5;font-size:12px;margin:0 0 7px}
+#roomTools{margin-top:9px}#roomTools button{font-size:12px}#detail #locate{display:none}
+}
+@media(max-height:620px){#inside #intent{display:none}#inside h4{margin:4px 0 7px;font-size:19px}#roomTools{margin-top:9px}#shortcuts{margin:7px 0}}
+@media(max-width:680px) and (max-height:550px){#shortcuts,#roomTools,#roomKicker{display:none}#inside #route{margin-top:5px}}
+#section{display:none}
+@media(min-width:1120px) and (min-height:660px){
+[data-mode=floor] #section{display:flex;position:absolute;left:1.6vw;top:49%;transform:translateY(-50%);flex-direction:column-reverse;gap:1px;align-items:center}
+#section button{height:clamp(8px,1.2vh,13px);position:relative;width:70px}
+#section i{position:absolute;display:block;top:0;height:100%;background:var(--mute);opacity:.33}
+#section button:hover i,#section button[aria-pressed=true] i{opacity:1;background:var(--accent)}
+#section button[aria-pressed=true]:after{content:attr(aria-label);font-size:11px;color:var(--accent);position:absolute;right:100%;margin-right:2px;top:50%;transform:translateY(-50%)}
+}
+#detail #crest{margin-right:22px}
+@media(max-width:960px){#detail #crest{margin-right:12px}#detail button{font-size:12px}}
+@media(max-width:680px){#detail #crest{right:88px;margin-right:0}}
+#tags{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#tags button{position:absolute;transform:translate(-50%,-50%);color:#fbf9ef;background:#193c42ed;box-shadow:0 2px 9px #16272e22;border:1px solid #fbfcf084;border-radius:3px;font-size:12px;padding:3px 8px;letter-spacing:.04em;font-weight:500;pointer-events:auto}
+#tags button:hover,#tags button[aria-pressed=true]{background:#a64124}
+#areas[aria-pressed=true]{color:var(--accent);border-color:currentColor}
+#inside #roomTools{gap:clamp(10px,1.26vw,20px)}
+@media(max-width:800px){#tags button{font-size:10px;padding:2px 4px}#roomTools button{font-size:11px}}
+</style>
+<body data-mode="all">
+<header>
+  <h1><svg viewBox="0 0 38 40" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M3 34V18l7-4v20m5 0V7l7-4v31m5 0V14l7 5v15"/><path d="M1 38h36" stroke="var(--accent)"/></svg>潮湾市 · 九座地标</h1>
+  <nav aria-label="查看方式"><button data-view="all">天际线</button><button data-view="one">单栋细看</button><button data-view="floor">室内分层</button><button data-view="map">地图原址</button></nav>
+  <div id="tools"><button id="light" aria-label="切换日夜"><svg viewBox="0 0 24 24"><path d="M20.7 14.3A9 9 0 0 1 9.7 3.2a9 9 0 1 0 11 11.1Z"/></svg><span>夜景</span></button><i></i><button id="reset" title="重置视角" aria-label="重置视角"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4.5 9.5a8 8 0 1 1 .7 7"/></svg><span>重置</span></button></div>
+</header>
+<main>
+  <canvas aria-label="三维建筑模型，拖动旋转，滚轮缩放" tabindex="0"></canvas><div id="tags" aria-label="室内分区"></div>
+  <div id="guide"><b>同尺度比较</b><span>下方标注屋面高度</span></div>
+  <section id="detail" hidden><div id="kicker"></div><h2></h2><p id="location"></p><section id="metrics"></section><h3></h3><p id="desc"></p><div id="palette"></div><button id="crest" hidden>塔冠特写</button><button id="into">查看室内　↗</button>　　<button id="locate">查看地图原址　↗</button></section>
+  <div id="section" aria-label="点击剖面切换楼层"></div>
+  <aside id="inside" hidden>
+    <div id="roomKicker"></div><h4></h4>
+    <div class="flrow"><button id="prev" aria-label="下一层">−</button><select id="level" aria-label="选择楼层"></select><button id="next" aria-label="上一层">＋</button></div>
+    <div id="shortcuts" aria-label="推荐楼层"></div>
+    <p id="intent"></p>
+    <div id="route"><button id="trace" aria-pressed="false">显示动线</button><select id="target" aria-label="选择动线"></select></div>
+    <div id="roomTools"><button id="plan">俯视平面</button><button id="axis">三维剖看</button><button id="areas" aria-pressed="false">标注</button><button id="export">本层 GLB ↓</button></div>
+  </aside>
+  <section id="mapInfo" hidden><div></div><button id="foreground" aria-pressed="false">显示前景建筑</button></section>
+  <div id="north" hidden><svg viewBox="0 0 60 60"><text x="30" y="13" fill="currentColor" text-anchor="middle" font-size="11" font-weight="600">N</text><path d="M30 17L24 35H36Z" fill="var(--accent)"/><path d="M24 35H36L30 51Z" fill="var(--mute)"/></svg></div>
+  <div id="hint"></div>
+  <div id="actions">
+    <button id="elevation" title="正视" aria-label="正视"><svg viewBox="0 0 24 24"><path d="M3 21h18M6 21V6h12v15M9 6V3h6v3M10 10h4m-4 4h4m-4 4h4"/></svg></button>
+    <button id="top" title="俯视" aria-label="俯视"><svg viewBox="0 0 24 24"><path d="M3 3h18v18H3zM7 17V7h10v10zM3 3l4 4m10 0 4-4M3 21l4-4m10 0 4 4"/></svg></button>
+    <button id="minus" title="缩小" aria-label="缩小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button id="plus" title="放大" aria-label="放大"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+  </div>
+</main>
+<footer aria-label="选择建筑"></footer>
+<script>/* BUILD */</script>
+</body>
+</html>

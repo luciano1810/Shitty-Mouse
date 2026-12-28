@@ -63,6 +63,25 @@ function entryDoor(live=false){
   };
 
   const variants = {};
+  // 地标正门的门扇、把手、按钮和门洞共用外立面图纸的米制尺寸。
+  {
+    const group=new THREE.Group(),leafW=1.47;
+    const leaf=side=>{
+      const door=new THREE.Group();
+      door.position.set(side*.77,1.51,0);
+      box(leafW,3,.08,glassMat,0,0,0,door);
+      box(.055,.90,.07,accentMat,-side*.66,-.06,.09,door);
+      box(.055,.90,.07,accentMat,-side*.66,-.06,-.09,door);
+      box(.1,3,.43,frameMat,side*1.55,1.5,-.155,group);
+      group.add(door);
+      return door;
+    };
+    box(.13,.28,.052,frameMat,1.70,1.14,-.101,group);
+    box(.074,.074,.016,accentMat,1.70,1.14,-.069,group);
+    variants.skyline={group,left:leaf(-1),right:leaf(1),leafW};
+    group.visible=false;
+    g.add(group);
+  }
   // 门诊的中央两扇玻璃与固定侧窗等高、同一条防撞带。开启后退入侧窗前的独立轨道。
   for(const gate of [HospitalPlan.main,HospitalPlan.outpatient]){
     const group=new THREE.Group(),leafW=gate.half;
@@ -345,9 +364,9 @@ function entryDoor(live=false){
   function place(b,x,z,nx,nz){
     const {style,mode,frame,leaf,accent,glass,lamp}=BuildingDoors.doorSpec(b);
     active.group.visible=false;
-    active=b.hospital?variants[b.id]:b.policeStation?variants.station:b.planningHall?variants.gallery:variants[style];
-    rig.W=b.hospital?active.leafW*2:b.policeStation?3.44:b.planningHall?1.776:W;
-    rig.H=b.hospital?2.92:b.policeStation?3.14:H;
+    active=b.skyline?variants.skyline:b.hospital?variants[b.id]:b.policeStation?variants.station:b.planningHall?variants.gallery:variants[style];
+    rig.W=b.skyline?3.2:b.hospital?active.leafW*2:b.policeStation?3.44:b.planningHall?1.776:W;
+    rig.H=b.skyline?3.01:b.hospital?2.92:b.policeStation?3.14:H;
     active.group.visible=true;
     rig.building=b;
     rig.style=style;
@@ -360,7 +379,7 @@ function entryDoor(live=false){
     metalAltMat.color.setHex(ColorHex.shade(leaf,.80));
     accentMat.color.setHex(accent);
     glassMat.color.setHex(glass);
-    glassMat.opacity=b.hospital||b.planningHall?.28:.44;
+    glassMat.opacity=b.skyline?.95:b.hospital||b.planningHall?.28:.44;
     warmGlassMat.color.setHex(glass);
     lampBase=lamp;
     lampMat.color.setHex(lamp);
@@ -374,7 +393,7 @@ function entryDoor(live=false){
   function panel(index,leaf,w,d,offset=0,low=.04,high=2.26){
     const col=colliders[index],a=leaf.rotation.y;
     col.lx=leaf.position.x+offset*Math.cos(a);
-    col.lz=(rig.mode==='slide'&&!active.clinic?.035:leaf.position.z)-offset*Math.sin(a);
+    col.lz=(rig.mode==='slide'&&!active.clinic&&active!==variants.skyline?.035:leaf.position.z)-offset*Math.sin(a);
     col.w=w;col.d=d;col.dyaw=a;col.low=low;col.high=high;
     col.visible=leaf.visible;
   }
@@ -467,10 +486,11 @@ function entryDoor(live=false){
     if(right)right.visible=visible;
     colliders[1].visible=false;
     if(rig.mode==='slide'){
-      right.position.x=active.clinic?leafW*(.5+k):active===variants.station?.815+k*1.606:leafW?.444+k*.87:W*(.235+k*.4);
+      right.position.x=active===variants.skyline?.77+k*1.485:active.clinic?leafW*(.5+k):active===variants.station?.815+k*1.606:leafW?.444+k*.87:W*(.235+k*.4);
       left.position.x=-right.position.x;
       for(const [i,leaf] of [left,right].entries()){
-        if(active.clinic)panel(i,leaf,leafW,.061,0,.14,2.92);
+        if(active===variants.skyline)panel(i,leaf,leafW,.08,0,.01,3.01);
+        else if(active.clinic)panel(i,leaf,leafW,.061,0,.14,2.92);
         else if(active===variants.station)panel(i,leaf,leafW,.055,0,.18,3.1);
         else panel(i,leaf,leafW||W*.47,.055);
       }
@@ -606,7 +626,7 @@ const EntryPanels=(()=>{
   }
   function template(b){
     const spec=BuildingDoors.doorSpec(b);
-    const key=[b.policeStation?'station':b.planningHall?'gallery':spec.style,spec.frame,spec.leaf,spec.glass,spec.lamp,spec.accent].join('/');
+    const key=[b.skyline?'skyline':b.policeStation?'station':b.planningHall?'gallery':spec.style,spec.frame,spec.leaf,spec.glass,spec.lamp,spec.accent].join('/');
     if(templates.has(key))return templates.get(key);
     const {group}=sample(b),parts=[],faces=[],markings=[];
     group.traverseVisible(node=>{
@@ -634,7 +654,7 @@ const EntryPanels=(()=>{
     // 独立内衬要留在碎门裁切范围之后，放大中远景时也不能透出墙体的亮窗。
     const lining={g:new THREE.PlaneGeometry(1.84,2.37),c:0x19252a,finish:SURFACE3.codes.metal,
       m:new THREE.Matrix4().makeTranslation(0,1.185,-.035)};
-    if(!b.planningHall){parts.push(lining);faces.push(lining);}
+    if(!b.skyline&&!b.planningHall){parts.push(lining);faces.push(lining);}
     const geometry=RIG.bake(parts);
     const flat=RIG.bake(faces),tiny=RIG.bake(faces.filter(f=>!f.hardware));
     for(const g of [geometry,flat,tiny]){

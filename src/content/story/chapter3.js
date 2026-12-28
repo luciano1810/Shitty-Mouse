@@ -138,10 +138,28 @@ function createChapter3CBD(services){
 
   // 预览与实际入住由 WorldManager 在同一份二楼名单上调用。只登记本局一次的现场演员和食物。
   function prepareRoom(plan){
-    const site=SITES.tower;
-    if(plan.buildingId!==site.id||plan.level!==site.targetLevel||activeStage<2||activeStage>=4||
-      TideStory.state.interrupted||cleared.tower)return;
-    roomStage.prepare(site,populateTower);
+    if(plan.level!==1||activeStage<2||activeStage>=4||TideStory.state.interrupted)return;
+    if(plan.buildingId===SITES.tower.id&&!cleared.tower)roomStage.prepare(SITES.tower,populateTower);
+    if(plan.buildingId===SITES.finance.id&&!cleared.finance){
+      roomStage.prepare(SITES.finance,(owner,{x,z,subX,subZ})=>{
+        const gifts=[['durian',x+1.2,z+1.8]];
+        if(StoryKit.equipmentIntact(SITES.finance,'copier'))gifts.push(['chili',subX+1.05,subZ]);
+        StoryKit.staffRoom(plan,owner,[
+          {baseKind:'commuter',look:'boss',name:'首席分析师',ai:'boss_lecture',ang:PI/2,seed:3301,
+            idleLines:['看这根涨停线！潮湾保险零鼠患稳赚不赔！'],disruptLines:['复印机怎么喷出满屋鼠臀 K 线图！！快停机！！']},
+          {baseKind:'guard',look:'guard',name:'路演保安',ai:'story_guard',aggroR:11*T,ang:PI,seed:3320,
+            disruptLines:['抓住那只大老鼠！！别让它碰复印机和路演屏！！']}
+        ],gifts);
+      });
+    }
+    if(plan.buildingId===SITES.hotel.id&&!cleared.hotel){
+      roomStage.prepare(SITES.hotel,(owner,{x,z})=>StoryKit.staffRoom(plan,owner,[
+        {baseKind:'commuter',look:'groom',name:'保险高管新郎',ai:'boss_lecture',ang:PI/2,seed:3501,
+          idleLines:['感谢各位来宾！我司连续七年零鼠患，今日双喜临门！'],disruptLines:['我的三层婚礼蛋糕！！我的西装全糊了！！']},
+        {baseKind:'walker',look:'bride',name:'新娘',ai:'queue_mob',ang:PI/2,seed:3502,
+          idleLines:['亲爱的，你确定这里绝对没有老鼠吧？'],disruptLines:['啊！！大老鼠跳进蛋糕里了！！我不结了！！']}
+      ],[['chili',x+1.38,z+1.43],['durian',x-1.45,z+1.39],['cheese',x,z+1.35]]));
+    }
   }
   function populateTower(owner,{x:mx,z:mz,subX,subZ}){
     spawnUnified(owner,{indoor:true,baseKind:'commuter',look:'boss',name:'大屏总导播',
@@ -167,30 +185,16 @@ function createChapter3CBD(services){
     ItemStore.gift('durian',(mx+1.6)*T,(mz+1.85)*T,0);
   }
 
-  function buildIndoorF2(siteKey){
-    // 电视塔的总控台与复印机是房间的常设设备，不再叠放临时展台。
-    if(siteKey==='tower'){
-      roomStage.prepare(SITES.tower,populateTower);
+  function buildIndoorF2(siteKey,plan){
+    // 常设设备随楼层加载，快闪展才需要临时搭台。
+    if(siteKey!=='mall'){
+      prepareRoom(plan);
       roomStage.mount({siteKey});
       return;
     }
-    const {x:mx,z:mz,subX,subZ}=roomStage.mount({siteKey},
+    const {x:mx,z:mz}=roomStage.mount({siteKey},
       state=>DowntownStage.room(state,SITES[siteKey],cleared[siteKey]));
-
-    // 只剩复印机仍能完成路演时，不再给失去支撑的展台补人、补货。
-    if(!StoryRoutes.mainReady(SITES[siteKey]))return;
-    if(siteKey==='finance'){
-      const host=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'boss',name:'首席分析师',ai:'boss_lecture',x:mx*T,y:(mz-0.5)*T,ang:PI/2,seed:3301,idleLines:['看这根涨停线！潮湾保险零鼠患稳赚不赔！'],disruptLines:['复印机怎么喷出满屋鼠臀 K 线图！！快停机！！']});
-      if(host)roomStage.actors.push(host);
-      for(let i=0;i<4;i++){
-        const n=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:i%2?'worker':'sales',ai:'seated_victim',seated:true,x:(mx-1.6+i*1.05)*T,y:(mz+1.3)*T,ang:-PI/2,seed:3310+i,idleLines:['买买买！满仓潮湾保险！'],disruptLines:['天哪鼠臀 K 线跌停了！！快抛售！！']});
-        if(n)roomStage.actors.push(n);
-      }
-      const g1=spawnUnified(roomStage.owner,{indoor:true,baseKind:'guard',look:'guard',name:'路演保安',ai:'story_guard',aggroR:11*T,x:(mx+2.1)*T,y:(mz+0.6)*T,ang:PI,seed:3320,disruptLines:['抓住那只大老鼠！！别让它碰复印机和路演屏！！']});
-      if(g1)roomStage.guards.push(g1);
-      ItemStore.gift('durian',(mx+1.2)*T,(mz+0.4)*T,0);
-      if(StoryRoutes.copyReady(SITES[siteKey]))ItemStore.gift('chili',(subX+1.0)*T,subZ*T,0);
-    }else if(siteKey==='mall'){
+    if(StoryRoutes.mainReady(SITES[siteKey])){
       for(let i=0;i<4;i++){
         const n=spawnUnified(roomStage.owner,{indoor:true,baseKind:'shopper',look:i%2?'shopper':'elder',ai:'queue_mob',x:(mx-1.6+i*1.05)*T,y:(mz+1.2)*T,ang:-PI/2,seed:3410+i,idleLines:['九千九买个防鼠黄金盒，真管用吗？'],disruptLines:['防鼠盒里都能钻出大老鼠？！退钱！！']});
         if(n)roomStage.actors.push(n);
@@ -202,18 +206,6 @@ function createChapter3CBD(services){
       ItemStore.gift('banana',(mx-1.4)*T,(mz+0.4)*T,0);
       ItemStore.gift('durian',(mx+1.4)*T,(mz+0.4)*T,0);
       ItemStore.gift('soda',mx*T,(mz+1.9)*T,0);
-    }else if(siteKey==='hotel'){
-      const groom=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'groom',name:'保险高管新郎',ai:'boss_lecture',x:(mx-0.5)*T,y:(mz-1.0)*T,ang:PI/2,seed:3501,idleLines:['感谢各位来宾！我司连续七年零鼠患，今日双喜临门！'],disruptLines:['我的三层婚礼蛋糕！！我的西装全糊了！！']});
-      const bride=spawnUnified(roomStage.owner,{indoor:true,baseKind:'walker',look:'bride',name:'新娘',ai:'queue_mob',x:(mx+0.6)*T,y:(mz-1.0)*T,ang:PI/2,seed:3502,idleLines:['亲爱的，你确定这里绝对没有老鼠吧？'],disruptLines:['啊！！大老鼠跳进蛋糕里了！！我不结了！！']});
-      if(groom)roomStage.actors.push(groom);
-      if(bride)roomStage.actors.push(bride);
-      for(let i=0;i<4;i++){
-        const n=spawnUnified(roomStage.owner,{indoor:true,baseKind:'shopper',look:i%2?'shopper':'worker',ai:'seated_victim',seated:true,x:(mx-1.8+i*1.2)*T,y:(mz+1.3)*T,ang:-PI/2,seed:3510+i,idleLines:['这喜宴菜色不错，来点辣椒！'],disruptLines:['新郎一头栽进蛋糕塔里了！！快发同城群！！']});
-        if(n)roomStage.actors.push(n);
-      }
-      ItemStore.gift('chili',(mx+1.5)*T,(mz-0.2)*T,0);
-      ItemStore.gift('durian',(mx-1.5)*T,(mz-0.2)*T,0);
-      ItemStore.gift('cheese',mx*T,(mz+0.6)*T,0);
     }
   }
 
@@ -240,6 +232,8 @@ function createChapter3CBD(services){
 
     if(siteKey==='finance'&&!cleared.finance){
       cleared.finance=true;
+      StoryKit.audience(roomStage.owner,'seats','天哪，鼠臀 K 线跌停了！！快抛售！！');
+      StoryKit.breakEquipment(alternate?'copier':'main');
       Claims.record('satire','ch3Finance',{at:{x:x/T,z:y/T},asset:{quote:[16800,'铁港大厦路演会遭复印机狂印百份鼠臀 K 线图']}});
       TideStory.onAction('copy',x,y,0,{forcedWitness:true,camera:true});
     }else if(siteKey==='mall'&&!cleared.mall){
@@ -248,6 +242,9 @@ function createChapter3CBD(services){
       TideStory.onAction('shopping',x,y,0,{forcedWitness:true,camera:true});
     }else if(siteKey==='hotel'&&!cleared.hotel){
       cleared.hotel=true;
+      StoryKit.audience(roomStage.owner,'dine','新郎一头栽进蛋糕塔里了！！快发同城群！！');
+      StoryKit.breakEquipment('main');
+      StoryKit.breakEquipment('glasses');
       Claims.record('satire','ch3Hotel',{at:{x:x/T,z:y/T},asset:{quote:[21000,'南湾酒店高管零鼠患庆功婚宴蛋糕塔当众崩塌']}});
       TideStory.onAction('wedding',x,y,0,{forcedWitness:true,camera:true});
     }else if(siteKey==='tower'&&!cleared.tower){
@@ -300,13 +297,13 @@ function createChapter3CBD(services){
       const {subX,subZ,copyReady}=roomStage.state;
       const ds=copyReady?Math.hypot(rat.x-subX*T,rat.y-subZ*T):Infinity;
       if(k==='finance'&&!cleared.finance){
-        if(ds<=3.0*T)return {kind:'ch3Finance',copier:true,label:'踩爆复印机 · 狂印百份鼠臀 K 线图',name:'金融部复印机',x:subX*T,y:subZ*T,d:ds,anchor:{x:roomStage.state.subX,z:roomStage.state.subZ,base:roomStage.state.baseY+0.9,r:0.7,h:0.5}};
-        if(roomStage.state.mainReady&&dm<=3.2*T)return {kind:'ch3Finance',label:'冲上路演台 · 搅翻涨停 PPT',name:'投资者路演台',x:mx,y:mz,d:dm,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+0.9,r:0.8,h:0.5}};
+        if(ds<=3.0*T&&StoryKit.equipmentInSight(SITES.finance,'copier',subX*T,subZ*T,1.28))return {kind:'ch3Finance',copier:true,label:'踩爆复印机 · 狂印百份鼠臀 K 线图',name:'金融部复印机',x:subX*T,y:subZ*T,d:ds,anchor:{x:roomStage.state.subX,z:roomStage.state.subZ,base:roomStage.state.baseY+0.9,r:0.7,h:0.5}};
+        if(roomStage.state.mainReady&&dm<=3.2*T&&StoryKit.equipmentInSight(SITES.finance,'main',mx,mz,1.38))return {kind:'ch3Finance',label:'冲上路演台 · 搅翻涨停 PPT',name:'投资者路演台',x:mx,y:mz,d:dm,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+0.9,r:0.8,h:0.5}};
       }
       if(k==='mall'&&!cleared.mall&&dm<=3.4*T){
         return {kind:'ch3Mall',label:'掀翻 ¥9,999 黄金防鼠盒展台',name:'奢华防鼠快闪展',x:mx,y:mz,d:dm,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.0,r:0.9,h:0.5}};
       }
-      if(k==='hotel'&&!cleared.hotel&&dm<=3.4*T){
+      if(k==='hotel'&&!cleared.hotel&&dm<=3.4*T&&StoryKit.equipmentInSight(SITES.hotel,'main',mx,mz,1.45)){
         return {kind:'ch3Hotel',label:'扑倒三层婚礼蛋糕与香槟塔',name:'庆功婚宴蛋糕塔',x:mx,y:mz,d:dm,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.1,r:0.9,h:0.6}};
       }
       if(k==='tower'&&!cleared.tower){
@@ -332,6 +329,10 @@ function createChapter3CBD(services){
   function use(target){
     if(!target)return false;
     if(target.kind==='ch3Ribbon')return triggerPlazaRibbon('use');
+    if(target.kind==='ch3Finance'||target.kind==='ch3Hotel'){
+      const current=offer();
+      if(current?.kind!==target.kind||current.copier!==target.copier)return false;
+    }
     if(target.kind==='ch3Finance')return completeIndoorSite('finance',target.copier?'copy':'use');
     if(target.kind==='ch3Mall')return completeIndoorSite('mall','use');
     if(target.kind==='ch3Hotel')return completeIndoorSite('hotel','use');

@@ -1978,7 +1978,7 @@ const RIGHUMAN = (function(){
   }
 
   return {
-    create, createOwner, gaitPose,
+    create, createOwner, ownerLook, gaitPose,
     ACTIONS, actionIds
   };
 })();

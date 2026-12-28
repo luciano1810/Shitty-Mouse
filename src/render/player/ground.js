@@ -158,7 +158,8 @@ function playerGroundContact(world,body){
   // 楼梯上已由朝向和坡度摆正躯干。沿四爪实际投影取高，避免在台阶边二次旋转身体。
   function fitFlight(root,{soles,anchors,shell},plan){
     const to=world.stairPlan(),b=world.body();
-    const f=plan.hospital&&plan.arrivalFlight&&(!plan.flight||rat.x/unit<725)?plan.arrivalFlight:plan.museum&&rat.x/unit<plan.flight.origin?plan.arrivalFlight:plan.flight;
+    const f=plan.skyline&&plan.arrivalFlight&&rat.y/unit>plan.site.z?plan.arrivalFlight:
+      plan.hospital&&plan.arrivalFlight&&(!plan.flight||rat.x/unit<725)?plan.arrivalFlight:plan.museum&&rat.x/unit<plan.flight.origin?plan.arrivalFlight:plan.flight;
     const {x,z}=LANDING3.local(f,rat.x/unit,rat.y/unit);
     if(!to&&(z<f.front||z>f.front+b.reach+.1||abs(x-f.x)>f.lane||
       abs(x-f.x)<f.center||rat.jumpY>0))return false;
@@ -166,6 +167,7 @@ function playerGroundContact(world,body){
     if(!s)return false;
     const base=world.floorY(),runY=LANDING3.height(s,x,z)*(s.landings||1)*s.rise;
     function surface(u,v){
+      if(s.frame)({x:u,z:v}=LANDING3.local(s,u,v));
       if(s.mirror)v=s.mirror-v;
       if(s.axis)[u,v]=[v,(s.origin-u)*s.axis];
       if(v>=s.front&&!to)return base;
@@ -196,7 +198,7 @@ function playerGroundContact(world,body){
   function fitStreet(root,feet){
     const activePlan=world.plan();
     const floating=world.riding();
-    if(feet&&G.inBuilding&&(activePlan?.hospital||activePlan?.tvTower||activePlan?.policeStation||activePlan?.museum)&&(!G.inBuilding.riding||world.stairs())&&
+    if(feet&&G.inBuilding&&(activePlan?.skyline||activePlan?.hospital||activePlan?.tvTower||activePlan?.policeStation||activePlan?.museum)&&(!G.inBuilding.riding||world.stairs())&&
       !G.fall&&!rat.jetLift&&!rat.hidden&&fitFlight(root,feet,activePlan))return;
     if(!world.ready() || !feet || (G.inBuilding&&(G.inBuilding.riding||world.stairs())) ||
        G.inHole ||

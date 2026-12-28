@@ -6,7 +6,7 @@ const StructuralDamage=(()=>{
     return rec.structure??=buildingStructure(buildingFrame(rec.b));
   }
   function supported(b){
-    return b.jinghu||b.newBay||b.wanxinli||(b.hospital||b.tvTower||b.policeStation||b.museum)||b.airport||b.marina||b.production==='standard'&&b.floors?.length>1&&b.w>=6&&b.d>=6;
+    return b.jinghu||b.newBay||b.wanxinli||(b.skyline||b.hospital||b.tvTower||b.policeStation||b.museum)||b.airport||b.marina||b.production==='standard'&&b.floors?.length>1&&b.w>=6&&b.d>=6;
   }
   function warn(rec,info,h,indirect,fromRat){
     const level=h.lv+(rec.b.streetLevel||0);

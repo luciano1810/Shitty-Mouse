@@ -1,7 +1,7 @@
 const TIDE_AIRFIELD=(()=>{
   const {rw,L,H,fieldX,fieldZ}=Runway;
   const {branch}=TIDE_KIT;
-  let root,site,flights,dispatch,elapsed=0;
+  let layer,root,site,flights,dispatch,elapsed=0;
   const jets=[],airTraffic=[];
   const clampDelta=d=>clamp(d,0,.125);
   const dist2=(x,z,p)=>(x-p.x)**2+(z-p.z)**2;
@@ -23,23 +23,27 @@ const TIDE_AIRFIELD=(()=>{
       frame:new THREE.Matrix4(),hide};
   }
   function build(parent){
-    if(root)return root;
-    root=branch(parent,'白帆机场 / 飞行区');
-    site=buildAirfield(root,{parts:CITYPARTS,contacts:CONTACT3,available:TIDE_STRUCTURE.available,
+    if(layer)return layer;
+    layer=branch(parent,'白帆机场 / 飞行区');
+    root=branch(layer,'白帆机场 / 飞机与地勤');
+    site=buildAirfield(root,{scenery:layer,parts:CITYPARTS,contacts:CONTACT3,available:TIDE_STRUCTURE.available,
       collapse:bounds=>TideDynamics.collapse(bounds),heat:()=>Tide.heat});
     flights=flightSchedule(Runway,TIDE_JET.floor);
     dispatch=runwayDispatch(Runway,flights,airTraffic);
     jets.push(movingJet(root,0));
     jets.push(movingJet(root,1,jets[0].model));
     CITYPARTS.commit();
-    root.visible=false;
-    return root;
+    layer.visible=root.visible=false;
+    return layer;
   }
-  function update(dt,eye,indoor){
+  function update(dt,eye,indoor,panorama){
     if(!root||!eye)return;
     const step=clampDelta(dt);
     elapsed+=step;
     const inRange=dist2(fieldX,fieldZ,eye)<(L*.5+481)**2;
+    // 全景只保留跑道、机坪和塔台。异地观景不会启动飞机接触和地勤调度。
+    layer.visible=inRange||panorama;
+    if(layer.visible)site.showAreas(eye,panorama);
     if(!inRange){
       if(root.visible)for(const j of jets)j.hide();
       root.visible=false;return;
@@ -55,7 +59,7 @@ const TIDE_AIRFIELD=(()=>{
     elapsed=0;
     site?.reset();
     for(const j of jets)j.reset();
-    if(root)root.visible=false;
+    if(layer)layer.visible=root.visible=false;
     airTraffic.length=0;
   }
   function state(){

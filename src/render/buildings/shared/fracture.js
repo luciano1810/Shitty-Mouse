@@ -42,7 +42,7 @@ const BreachTrim=(()=>{
       return true;
     }));
     const pal=FloorPlans.PROGRAMS[plan.program];
-    for(let j=1;j<plan.h-1;j++)for(let i=1;i<w-1;i++){
+    if(!plan.skyline)for(let j=1;j<plan.h-1;j++)for(let i=1;i<w-1;i++){
       const x=x0+i+.5,z=y0+j+.5;
       if(!within(x,z))continue;
       if(solid(i,j)){

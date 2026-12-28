@@ -15,9 +15,14 @@ function facadeTerraces(options,geometry,equipment){
         c[0]*k,c[1]*k,c[2]*k);
     }
   }
-  // A continuous outline across both viewing distances. The clearance band
-  // leaves the existing deck, seats, lights and planted tree boxes alone.
-  function groundCover(bucket,b,top,y,plants){
+  // 部分花园用一块或两块砾石庭与花境相间。石组偏离圆心，耙纹随边界收拢。
+  function rockBed(b,ex,ez){
+    const style=(b.seed>>>11)%6;
+    if(!b.generatedRoof||!style)return false;
+    if(style>=4)return ex*ez===(style===4?1:-1);
+    return ex===(b.seed&8?1:-1)&&ez===(b.seed&64?1:-1);
+  }
+  function groundCover(bucket,b,top,y,plants,site){
     const bb=polyBBox(top.poly),w=bb.w/2,d=bb.d/2;
     if(Math.min(w,d)<4.5)return;
     const cx=bb.x0+w,cz=bb.z0+d;
@@ -36,6 +41,27 @@ function facadeTerraces(options,geometry,equipment){
       const ring=k=>Array.from({length:20},(_,i)=>shape(i*PI*.1,k));
       const outside=ring(1);
       if(!outside.every(([x,z])=>pointInPoly(x,z,top.poly)))continue;
+      if(rockBed(b,ex,ez)&&Math.min(rx,rz)>.98){
+        capPoly(bucket,outside,y+.012,0x746756,1);
+        capPoly(bucket,ring(.915),y+.027,0xd7c6a3,1);
+        if(plants)for(let k=1;k<=7;k++){
+          const edge=ring(.109*k+.08),inner=ring(.109*k+.061);
+          const p=a=>[a[0],y+.032,a[1]];
+          for(let i=0;i<edge.length;i++){
+            const j=(i+1)%edge.length;
+            bucket.quad(...p(edge[i]),...p(inner[i]),...p(inner[j]),...p(edge[j]),
+              0,0,1,1,...geometry.col3(0xae9878,1),0,1,0);
+          }
+        }
+        const scale=Math.min(1.32,rx*.52,rz*.52);
+        for(const [u,v,r,h,c] of [[-.22,.09,.52,.67,0x596563],[.12,.24,.36,.32,0x7d8378],[.27,-.28,.27,.24,0x778478]]){
+          const px=x+ex*u*rx,pz=z+ez*v*rz,a=r*scale,t=h*scale;
+          cylY(bucket,px,y+.012,pz,a,a*.73,t*.76,c,.93,7);
+          cylY(bucket,px,y+.012+t*.76,pz,a*.73,a*.42,t*.24,c,1.15,7);
+          if(site)RoofPlan.item(site,null,px,pz,a*1.63,a*1.63,y+.012+t);
+        }
+        continue;
+      }
       const moss=random()<.5?0x335924:0x284d30;
       if(plants){
         capPoly(bucket,outside,y+.009,0x846e4c,1);
@@ -81,7 +107,7 @@ function facadeTerraces(options,geometry,equipment){
     const pick=CityMath.lcg(CityMath.hashStr(b.id+'/roof/grass'));
     const turf=[0x456839,0x53703a,0x3d6538,0x46673d][Math.floor(pick()*4)];
     capPoly(R.wall,lawn,y,turf,1);
-    groundCover(R.wall,b,top,y,set);
+    groundCover(R.wall,b,top,y,set,R.site);
     // 将同高木板、底座与交叉点拆开，保持既有承载高度。横竖步道共一块收口板。
     const path=[0xbb9062,0xc59971,0xb48459,0xcc9f74];
     for(const axis of [0,1])for(const s of [-1,1]){
@@ -132,7 +158,7 @@ function facadeTerraces(options,geometry,equipment){
       };
       plant(1.11+sx,spanZ-1.17,sx,dz>0?0:Math.PI);
       plant(spanX-.94,1.08+sz,sz,Math.PI*.5*dx);
-      if(spanX>5.4&&spanZ>5.4){
+      if(spanX>5.4&&spanZ>5.4&&!rockBed(b,dx,dz)){
         plant(2.75,2.38,1.32,dx*dz*.63+(dz>0?0:Math.PI));
         plant(1.01,3.38,1.25,Math.PI*.5*dx);
       }
@@ -201,13 +227,13 @@ function facadeTerraces(options,geometry,equipment){
   }
 
   /* 屋顶水箱：钢架 + 交叉斜撑 + 圆桶 + 箍带 + 爬梯 + 出水管 */
-  function addWaterTankRoof(R, top, rng){
+  function addWaterTankRoof(R, top, rng,tank){
     const bb = polyBBox(top.poly);
     const y = top.y1 + 0.08;
-    const r = clamp(Math.min(bb.w, bb.d) * 0.17, 0.52, 1.3);
-    const h = 1.95 + rng() * 1.05;
+    const {r,h,x:cx,z:cz,paint}=tank||{
+      r:clamp(Math.min(bb.w,bb.d)*.17,.52,1.3),h:1.95+rng()*1.05,
+      x:(bb.x0+bb.x1)*.5,z:(bb.z0+bb.z1)*.5,paint:0x6b6e66};
     const frameH = 0.95;
-    const cx = (bb.x0 + bb.x1) * 0.5, cz = (bb.z0 + bb.z1) * 0.5;
     const lx = r * 0.74, lz = r * 0.74;
     RoofPlan.item(R.site,'tank',cx,cz,r*2,r*2,y+frameH+h+.15+r*.6);
     /* 四条钢腿 */
@@ -226,7 +252,7 @@ function facadeTerraces(options,geometry,equipment){
     }
     /* 平台与圆桶 */
     boxC(R.metal, cx, y + frameH + 0.08, cz, r * 2.25, 0.12, r * 2.25, 0x454b4f, 1, 0);
-    cylY(R.metal, cx, y + frameH + 0.15, cz, r, r, h, 0x6b6e66, 1, 12);
+    cylY(R.metal, cx, y + frameH + 0.15, cz, r, r, h, paint, 1, 12);
     for (let i = 1; i <= 3; i++){
       cylY(R.metal, cx, y + frameH + 0.15 + h * i / 4, cz, r * 1.035, r * 1.035, 0.09, 0x474d50, 1, 12);
     }
@@ -307,7 +333,7 @@ function facadeTerraces(options,geometry,equipment){
     }
   }
   function addRoofAccess(b,R,bb,y,occupied){
-    const access=locateAccess(b,bb,occupied);
+    const access=b.roofPreview?b.roofPreview.access:locateAccess(b,bb,occupied);
     if(!access)return;
     const {x,z,face}=access;
     if(face){
@@ -351,5 +377,5 @@ function facadeTerraces(options,geometry,equipment){
       boxC(R.metal,x,y+.303,z+.526,.225,.022,.028,0xc3b393,1);
     }
   }
-  return {groundCover,addGardenRoof,addRoofAccess,locateAccess,addRoofVents,addWaterTankRoof};
+  return {crown,groundCover,rockBed,addGardenRoof,addRoofAccess,locateAccess,addRoofVents,addWaterTankRoof};
 }

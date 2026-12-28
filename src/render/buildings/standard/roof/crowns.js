@@ -133,6 +133,36 @@ function crownSilhouette(b,kind,put,near=false){
   }
 }
 
+function ridgeTone(b){
+  return [0x628687,0x935348,0x698097,0x879490,0x4b686f][(b.seed>>>3)%5];
+}
+
+// 每跨的采光面按沿脊、上坡两个方向归一化。三档共用整块轮廓，窗格只在靠近时细分。
+function ridgeLights(b,row,rows,put){
+  const glass=0x98d1d9,pv=0x142d59;
+  switch(b.sawDesign){
+    case 1:{ // 左右错列的半跨高窗
+      const x=row%2?.52:.04;
+      put(x,x+.44,.14,.88,0x75c6ce);
+      break;
+    }
+    case 2: // 两列跨坡的光伏板，靠烟囱的一侧留出检修通道
+      for(const x of [.432,.795])put(x-.117,x+.117,.049,.94,pv,true);
+      break;
+    case 3: // 单独铺满一到两道屋脊
+      if(row===Math.floor(rows*.71)||(rows>=5&&row===Math.floor(rows*.28)))
+        put(.038,.962,.069,.919,pv,true);
+      break;
+    case 4: // 中央连片采光厅，四周留整片金属屋面
+      if(Math.abs(row+.5-rows*.5)<=rows*.265)put(.214,.786,.08,.91,0xb2e3df);
+      break;
+    case 5: // 相邻两道屋脊错开一格
+      for(let i=row%2;i<6;i+=2)put((i+.082)/6,(i+.918)/6,.18,.831,glass);
+      break;
+    default:put(.048,.952,.479,.835,glass);
+  }
+}
+
 function facadeCrowns(geometry,panels,equipment){
   const {boxC, cylY, facadeQuad}=geometry;
   const {addSignPanel}=panels;
@@ -152,7 +182,57 @@ function facadeCrowns(geometry,panels,equipment){
     boxC(R.metal, cx + r + 0.08, y + h * 0.5, cz, 0.08, h * 0.9, 0.08, 0x3a3e42, 1, 0);
   }
 
-  function addSawRoof(b, R, top, rng){
+  // 折板、横窗和两端的山墙共用斜面的标高。每跨的窗间柱和压缝对齐。
+  function metalBay(b,R,bb,along,a,seg,low,row,rows){
+    const len=Math.max(bb.w,bb.d),slope=Math.hypot(seg,1.35);
+    const roof=ridgeTone(b),trim=shade(roof,.57);
+    const normal=along?[0,seg/slope,-1.35/slope]:[-1.35/slope,seg/slope,0];
+    const at=(u,v,h)=>along?[bb.x0+u,h,a+v]:[a+v,h,bb.z0+u];
+    function panel(u0,u1,v0,v1,lift,color){
+      const p=(u,v)=>at(u,v,low+v*1.35/seg+lift);
+      const pts=[p(u0,v0),p(u0,v1),p(u1,v1),p(u1,v0)];
+      if(!along)pts.reverse();
+      R.wall.quad(...pts.flat(),0,0,1,1,...geometry.col3(color,.91),...normal);
+    }
+    function bar(u,v,h,w,d,t,color){
+      boxC(R.metal,...at(u,v,low+h),along?w:d,t,along?d:w,color,.87);
+    }
+    panel(0,len,0,seg,0,roof);
+    const glass=[at(0,seg,low),at(len,seg,low),at(len,seg,low+1.35),at(0,seg,low+1.35)];
+    if(!along)glass.reverse();
+    R.glass.quad(...glass.flat(),0,0,1,1,...geometry.col3(0x71a2ae,.97),along?0:1,0,along?1:0);
+    for(const end of [0,len]){
+      const pts=[at(end,0,low),at(end,seg,low+1.35),at(end,seg,low)];
+      const sign=end?1:-1;
+      if(along!==!!end)pts.reverse();
+      R.wall.tri(...pts,...geometry.col3(roof,.73),along?sign:0,0,along?0:sign);
+    }
+    bar(len/2,seg,1.35,len+.06,.184,.115,trim);
+    ridgeLights(b,row,rows,(u0,u1,v0,v1,color,solar)=>{
+      const x=u0*len,end=u1*len,z=v0*seg,top=v1*seg;
+      const frame=solar?0x97b2bc:trim;
+      panel(x,end,z,top,.021,frame);
+      panel(x+.071,end-.071,z+.071,top-.071,.034,color);
+      if(!R.site)return;
+      const n=Math.max(1,Math.round((end-x)/(solar?1.13:1.48)));
+      for(let j=1;j<n;j++){
+        const u=x+j*(end-x)/n;
+        panel(u-.023,u+.023,z,top,.046,frame);
+      }
+      if(solar||top-z>2)panel(x,end,(z+top)/2-.021,(z+top)/2+.021,.047,frame);
+    });
+    if(!R.site)return;
+    const cols=Math.max(4,Math.round(len/2.37)),step=len/cols;
+    for(let i=0;i<cols;i++){
+      const x=i*step;
+      for(const u of [x,x+step/2])
+        panel(u,u+.042,0,seg,.014,shade(roof,1.32));
+      bar(x,seg,.668,.073,.095,1.34,trim);
+    }
+    bar(len/2,seg,.37,len,.09,.058,trim);
+  }
+
+  function addSawRoof(b, R, top){
     const bb = polyBBox(top.poly);
     const y = top.y1;
     const alongX = bb.w >= bb.d;
@@ -163,6 +243,10 @@ function facadeCrowns(geometry,panels,equipment){
       const c = a + seg;
       const high = y + 1.45;
       const low = y + 0.1;
+      if(b.generatedRoof){
+        metalBay(b,R,bb,alongX,a,seg,low,i,n);
+        continue;
+      }
       if (alongX){
         /* 斜面：从低边 a 到高边 c */
         const nx = 0, nz = -0.82, ny = 0.57;
@@ -189,6 +273,7 @@ function facadeCrowns(geometry,panels,equipment){
         boxC(R.metal, c, high, (bb.z0 + bb.z1) * 0.5, 0.18, 0.12, bb.d, 0x4a5054, 1, 0);
       }
     }
+    if(b.generatedRoof)return;
     /* 屋脊梁 */
     boxC(R.metal, (bb.x0 + bb.x1) * 0.5, y + 1.62, (bb.z0 + bb.z1) * 0.5,
       alongX ? bb.w : 0.2, 0.16, alongX ? 0.2 : bb.d, 0x3d4246, 1, 0);

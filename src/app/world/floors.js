@@ -46,7 +46,8 @@ function floorTransfer(space,passage,entry,landing,lobby){
 
     C3.setIndoor(true);
     if(!opts.walk)C3.snap();
-    W3.setVisible(false);
+    // 老城本身也在城市天际线里。只有老宅自己的室内和 T1 局部坐标系需要隔离。
+    W3.setVisible(!building.legacy&&!building.airport);
     const away=level!==(building.streetLevel||0)?building.id:null;
     CBAY.setIndoor(away);
     CB3.setIndoor(away);
@@ -144,7 +145,7 @@ function floorTransfer(space,passage,entry,landing,lobby){
   // 天台与街道使用同一平面坐标。只有越过矮墙且外侧有落脚空间时才切回街景。
   function jumpOffRoof(){
     const p=space.current?.plan;
-    const terrace=p?.policeStation&&p.level===3||p?.hospital&&p.level===4;
+    const terrace=p?.skyline&&p.design.decks.length||p?.policeStation&&p.level===3||p?.hospital&&p.level===4;
     if((p?.program!=='roof'&&!p?.roofEdges&&!terrace) || space.ride || space.climb || !space.saved || !(rat.jumpY>0))return false;
     const x=rat.x/TILE,z=rat.y/TILE,inset=p.meta.thinWalls?0:.5;
     // 西翼屋面接连廊，过桥由 crossHospital 处理。其余边界按实际弧形栏杆取外法线。
@@ -175,6 +176,24 @@ function floorTransfer(space,passage,entry,landing,lobby){
       rat.jumpY=rat.jumpVy=rat.jumpBuf=rat.coyoteT=rat.dashT=rat.glideT=0;
       G.fall={height,speed,cause:'fall',launch:{x:rat.x,y:rat.y,ux,uz,distance,duration,t:0,
         lipEnd:.79,lipY:PolicePlan.heights[3]+.28}};
+      return true;
+    }
+    if(p.skyline){
+      const {site,design}=p;
+      if(!design.decks.length||design.decks.some(d=>SkylinePlan.contains(d,x-site.x,z-site.z))||
+         design.parts.some(t=>SkylinePlan.contains(t.loop,x-site.x,z-site.z)))return false;
+      // 按跨越的实际栏杆向外抛出，直到避开首层退台。保留离开栏杆时的方向和高度。
+      const rail=p.fittings.find(f=>f.type==='rail'&&Math.hypot(f.x-x,f.z-z)<.69);
+      if(!rail)return false;
+      const ux=-Math.sin(rail.yaw),uz=-Math.cos(rail.yaw);
+      let distance=1;
+      while(distance<32&&SkylinePlan.footprint(space.current.building,x+ux*distance,z+uz*distance))distance+=.5;
+      const height=floorBaseY()+rat.jumpY,speed=-(rat.jumpVy||0);
+      const duration=2*distance/Math.max(CFG.ratSpeed/TILE,(rat.vx*ux+rat.vy*uz)/TILE);
+      leaveBuilding({curb:true});
+      playerSupport();
+      rat.jumpY=rat.jumpVy=rat.jumpBuf=rat.coyoteT=rat.dashT=rat.glideT=0;
+      G.fall={height,speed,cause:'fall',launch:{x:rat.x,y:rat.y,ux,uz,distance,duration,t:0,lipEnd:.18,lipY:p.floorY+.91}};
       return true;
     }
     if(p.tvTower){

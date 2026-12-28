@@ -179,7 +179,7 @@ function worksiteModel(parent,layout,state,{cityPart,trackingPart}){
   }
   function visible(eye){
     const near=(eye.x-(plan.x0+plan.x1+1)*.5)**2+(eye.z-(plan.y0+plan.y1+1)*.5)**2;
-    root.visible=near<185**2;
+    root.visible=eye.y>14||near<320**2;
   }
   function reset(){
     for(const m of moving.values())root.remove(m);

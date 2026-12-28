@@ -74,7 +74,7 @@ const CITYUI=(()=>{
         if('#XV~'.includes(p.grid[j][i])||p.loss?.gap(p.x0+i,p.y0+j))continue;
         const a=p.x0+i+.5,b=p.y0+j+.5,k=(a-x)**2+(b-y)**2;
         if(k>=best)continue;
-        if((p.hospital||p.tvTower||p.policeStation||p.museum)&&!G.inBuilding?.riding&&CONTACT3.blocked(a*TILE,b*TILE,
+        if((p.skyline||p.hospital||p.tvTower||p.policeStation||p.museum)&&!G.inBuilding?.riding&&CONTACT3.blocked(a*TILE,b*TILE,
           Math.max(.18,HERO3.active.body.waist)*TILE,0,HERO3.active.body.height))continue;
         best=k;tx=a;tz=b;
       }
@@ -86,25 +86,29 @@ const CITYUI=(()=>{
     if(next)waypoint.next=next;
     return waypoint;
   }
-  function showFloorPicker(building,level,cb){
+  function showFloorPicker(building,level,cb,wing){
     const connections=building.hospital?Object.fromEntries(building.floors.map((f,i)=>[f.label,
       HospitalPlan.linked(i)?(building.hospitalWest?'连廊至东楼':'连廊至西翼'):i===8?'西北梯至停机坪':'+'+f.y+' m'])):
-      building.tvTower||building.policeStation||building.museum?Object.fromEntries(building.floors.map(f=>[f.label,'+'+f.y+' m'])):
+      building.skyline||building.tvTower||building.policeStation||building.museum?Object.fromEntries(building.floors.map(f=>[f.label,'+'+f.y+' m'])):
       building.stadium?{'1F':'南门 / 公交东门 · 12 路','3F':'镜湖站 · 体育场口 / 停车楼 P3'}:
       building.musicHall?{'1F':'镜湖站 · 音乐厅口'}:building.jinghuParking?{'3F':'足球场 · 东厅'}:building.wanxinli?{'1F':building.approachNames[0],'4F':'西关站 · G02 南北线'}:
       building.newBay&&{B2:RailGuide.landing('blue'),'1F':'地铁 '+RailGuide.board('central'),'5F':RailGuide.landing('red')};
-    const open=i=>!BuildingDamage.floor(building.id,i)?.removed||
-      !!BuildingDamage.landing(FloorPlans.generate(building,i),'elevator');
+    const open=i=>{
+      if(!BuildingDamage.floor(building.id,i)?.removed)return true;
+      const p=FloorPlans.generate(building,i);
+      return !!BuildingDamage.landing(wing?{...p,elevator:p.skyElevators[wing]}:p,'elevator');
+    };
     const floors=[];
     for(let i=building.floors.length-1;i>=0;i--){
       const f=building.floors[i];
-      if(f.liftStop===false)continue;
+      if(f.liftStop===false||wing&&i>=23)continue;
       floors.push([i,building.production==='special'?f.label:(i+1)+'F',f.theme||f.work?.theme||labels[f.program]||f.programLabel||'楼层',
+        wing&&(i===18||i===19)?'连桥至北翼 · 可换乘至 24F 以上':
         connections?(connections[f.label]||''):f.tenant||building.name||'',f.enterable!==false&&open(i)]);
     }
-    if(ROOFS3.hatch(building))
+    if(!wing&&ROOFS3.hatch(building))
       floors.unshift([building.floors.length,'R','室外屋顶','检修平台',true]);
-    picker={name:building.name,level,floors,index:Math.max(0,floors.findIndex(r=>r[0]===level)),cb};
+    picker={name:building.name+(building.skyline==='gate'?(wing?' · 南翼':' · 北翼'):''),level,floors,index:Math.max(0,floors.findIndex(r=>r[0]===level)),cb};
     map=false;PlayInput.clear();return true;
   }
   function confirm(i){
@@ -288,7 +292,7 @@ const CITYUI=(()=>{
           {ticket:'01 售票',check:'02 检票',rail:'旅客服务',wait:'候船座席'}[o.marinaService]}))}:null;
     return {id:p.buildingId,concourse,displayFloor:p.newBay||p.stadium?p.label:(level+1)+'F',airport:!!p.airport,marina,name:current.building.name,level,tenant:p.tenant||'',program:p.programLabel||labels[p.program]||'',
       w:p.w,h:p.h,x:p.x0,z:p.y0,grid:p.grid.map((row,j)=>Array.from(row).map((k,i)=>{
-        if((p.wanxinli||p.stadium||p.hospital||p.tvTower||p.policeStation||p.museum)&&k==='#'&&!p.lanes[j*p.w+i])return ' ';
+        if((p.wanxinli||p.stadium||p.skyline||p.hospital||p.tvTower||p.policeStation||p.museum)&&k==='#'&&!p.lanes[j*p.w+i])return ' ';
         if(p.marina&&!TIDE_MARINA_FORM.inside(hull,i+.5,j+.5,.18))return '_';
         return p.airport&&j>=42&&k==='#'?'_':k==='#'||k==='V'?'#':k==='~'||k==='X'?'~':k==='='?'=':'.';
       }).join('')),

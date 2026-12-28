@@ -37,6 +37,15 @@ function wallLayout({corner,closest,hasPane}){
         }
         info.faces.push([...face]);
       }
+    }else if(b.skyline){
+      const {site}=SkylinePlan.get(b);
+      for(const [label,dx] of [['w',-1],['e',1]])for(const [side,dz] of [['n',-1],['s',1]]){
+        const face=SkylinePlan.panels(b,0).filter(q=>(q.cx-site.x)*dx>=0&&(q.cz-site.z)*dz>=0);
+        const project=q=>(q.cx-site.x)*dx+(q.cz-site.z)*dz;
+        const max=Math.max(...face.map(project));
+        for(const q of face)if(project(q)>max-1.05)bind(side+label,q.x,q.z);
+        info.faces.push([...new Set(face.map(q=>BuildingDamage.key(0,q.x,q.z)))]);
+      }
     }else if(b.tvTower||b.policeStation||b.museum){
       // 椭圆基座按四道斜向肋定位，避开地契矩形的空角。
       const {cx,cz,panels}=b.policeStation?PolicePlan:b.museum?MuseumPlan:TVTowerPlan;
@@ -75,6 +84,7 @@ function wallLayout({corner,closest,hasPane}){
     return info;
   }
   function edge(b,x,z,lv){
+    if(b.skyline)return SkylinePlan.nearest(b,lv,Math.floor(x)+.5,Math.floor(z)+.5);
     if(b.hospital)return HospitalPlan.nearest(b.hospitalWest,lv,Math.floor(x)+.5,Math.floor(z)+.5);
     if(b.tvTower||b.policeStation||b.museum)return (b.policeStation?PolicePlan:b.museum?MuseumPlan:TVTowerPlan).nearest(lv,Math.floor(x)+.5,Math.floor(z)+.5);
     if(b.stadium)return stadiumEdge(b,Math.floor(x)+.5,Math.floor(z)+.5,lv);
@@ -93,6 +103,7 @@ function wallLayout({corner,closest,hasPane}){
   }
   // 在转角附近可能同时碰到两面墙。比较到实际墙段的距离，不把冲击点先吸到整格。
   function nearestPanel(b,x,z,lv){
+    if(b.skyline)return SkylinePlan.nearest(b,lv,x,z);
     if(b.hospital)return HospitalPlan.nearest(b.hospitalWest,lv,x,z);
     if(b.tvTower||b.policeStation||b.museum)return (b.policeStation?PolicePlan:b.museum?MuseumPlan:TVTowerPlan).nearest(lv,x,z);
     if(b.stadium)return stadiumEdge(b,x,z,lv);
@@ -104,9 +115,9 @@ function wallLayout({corner,closest,hasPane}){
       :edge(b,Math.min(px,b.x1-1),top?b.y0:b.y1,lv);
   }
   function adjacent(b,h,span,visit){
-    if(b.hospital||b.tvTower||b.policeStation||b.museum){
+    if(b.skyline||b.hospital||b.tvTower||b.policeStation||b.museum){
       const seen=new Set();
-      for(const p of b.hospital?HospitalPlan.panels(b.hospitalWest,h.lv):(b.policeStation?PolicePlan:b.museum?MuseumPlan:TVTowerPlan).panels(h.lv)){
+      for(const p of b.skyline?SkylinePlan.panels(b,h.lv):b.hospital?HospitalPlan.panels(b.hospitalWest,h.lv):(b.policeStation?PolicePlan:b.museum?MuseumPlan:TVTowerPlan).panels(h.lv)){
         if(Math.hypot(p.cx-h.cx,p.cz-h.cz)>span+.5)continue;
         const key=p.x+p.z*2048;
         if(!seen.has(key)){visit(p.x,p.z);seen.add(key);}

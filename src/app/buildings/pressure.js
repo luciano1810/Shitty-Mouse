@@ -58,10 +58,10 @@ function facadePressure(hit,scheduleCollapse){
     const y=p.y??p.base??0;
     if(y>b.height+.32||y<-.52)return 0;
     const [x,z]=b.airport?TIDE_FRAME.plan(p.x,p.z):[p.x,p.z];
-    const lv=b.newBay||b.wanxinli||b.jinghu||(b.hospital||b.tvTower||b.policeStation||b.museum)?Math.max(0,b.floors.findLastIndex(f=>f.y<=y)-(b.streetLevel||0)):
+    const lv=b.newBay||b.wanxinli||b.jinghu||(b.skyline||b.hospital||b.tvTower||b.policeStation||b.museum)?Math.max(0,b.floors.findLastIndex(f=>f.y<=y)-(b.streetLevel||0)):
       clamp(Math.floor(y/(b.floorHeight||3.2)),0,b.floors.length-1);
     // 井架和天线没有公共楼层的窗墙，不能把高空爆炸投影到下方编辑室。
-    if((b.hospital||b.tvTower||b.policeStation||b.museum)&&y>b.floors[lv].y+b.floors[lv].height+r)return 0;
+    if((b.skyline||b.hospital||b.tvTower||b.policeStation||b.museum)&&y>b.floors[lv].y+b.floors[lv].height+r)return 0;
     return strike(b,x,z,lv,p,r,fromRat,profile,thermal,depth);
   }
   function eachBuilding({x,z},r,visit){

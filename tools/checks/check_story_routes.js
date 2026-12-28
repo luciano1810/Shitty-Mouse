@@ -127,21 +127,27 @@
   reset();
 
   // 楼板完好，舞台道具单独受损。重访保留凹陷，主台损毁仍可用复印机。
-  const stageAsset=site=>CITYPARTS.dynamicSolids().find(o=>o.wreckKey===StoryRoutes.equipmentKey(site,'main'));
+  const stageAsset=site=>{
+    const key=StoryRoutes.equipmentKey(site,'main');
+    return (site===finance?CITYGAME.current().plan.objs:CITYPARTS.dynamicSolids()).find(o=>o.wreckKey===key&&!o.broken);
+  };
   TideStory.state.chapter=3;
   CITYGAME.goto(cbd.PLAZA.x,cbd.PLAZA.z);
   advance();
   assert.ok(cbd.use(cbd.offer()));
   assert.ok(CITYGAME.enterBuilding(finance.id,1));advance();
   const first=stageAsset(finance);
-  assert.ok(CONTACT3.nearOwners(podium.x,0,podium.z-1.2,.12,.5).has(first),'舞台讲台在本层有实体');
-  assert.ok(!CONTACT3.nearOwners(podium.x,0,podium.z+.65,.12,.5).has(first),'地毯不扩大讲台占地');
+  assert.ok(CONTACT3.nearOwners(podium.x,.5,podium.z-.4,.12,.5).has(first),'舞台讲台在本层有实体');
+  assert.ok(!CONTACT3.nearOwners(podium.x,.5,podium.z+.65,.12,.5).has(first),'地台不扩大讲台占地');
+  assert.equal(first.kind,'stage');
+  assert.ok(!CITYPARTS.dynamicSolids().some(o=>o.wreckKey===first.wreckKey),'常设讲台上不重复搭建活动展台');
   assert.equal(CITYDAMAGE.damage(first,1,false,true),false);
   CITYGAME.leaveBuilding();advance();
   assert.ok(!CITYPARTS.dynamicSolids().includes(first));
   assert.ok(CITYGAME.enterBuilding(finance.id,1));advance();
   const again=stageAsset(finance);
-  assert.ok(again!==first&&again._dented===first._dented&&Math.abs(again.box.x0-first.box.x0)<.001);
+  assert.ok(again.hp===again.maxHp-1&&again.centerX===first.centerX&&again.centerZ===first.centerZ);
+  assert.deepEqual(again.dent,AssetDamage.wound(first.wreckKey).dent);
   assert.ok(CITYDAMAGE.damage(again,99,false,true));advance();
   assert.ok(!StoryRoutes.mainReady(finance)&&StoryRoutes.copyReady(finance)&&!TideStory.state.interrupted);
   assert.match(cbd.activeMarker().label,/复印机/);

@@ -98,7 +98,8 @@ function interiorElevator({Batch,finishBatch,ensureGeo,ensureMats,release}){
     const shape=plan.lift;
     const {half,deep,wall,gap,inner}=shape,carH=plan.museum?2.53:2.45,carW=2*half,carD=2*deep;
     const frontZ=deep,doorZ=plan.museum?1.179:plan.policeStation?1.809:(shape.door-shape.z)*shape.face;
-    if(shape.face<0)group.rotation.y=Math.PI;
+    if(shape.frame)group.rotation.y=LANDING3.worldYaw(shape,0);
+    else if(shape.face<0)group.rotation.y=Math.PI;
     const batch=new Batch(),G=ensureGeo();
     batch.preview=true;
     // 地坎与室内地坪齐平，避免走进轿厢时脚底陷入踢脚板。
@@ -188,8 +189,9 @@ function interiorElevator({Batch,finishBatch,ensureGeo,ensureMats,release}){
     owned.geos.push(indGeo);
     const indicator = new THREE.Mesh(indGeo, indMat);
     // 厅外数码牌使用楼面坐标，和轿内数码牌共用纹理。
-    indicator.position.set(shape.x,plan.museum?2.572:2.354,shape.front+shape.face*.062);
-    if(shape.face<0)indicator.rotation.y=Math.PI;
+    const face=LANDING3.world(shape,shape.x,shape.front+shape.face*.062);
+    indicator.position.set(face.x,plan.museum?2.572:2.354,face.z);
+    indicator.rotation.y=group.rotation.y;
     indicator.renderOrder = 6;
     const adjacent=indicator.clone(),innerDisplay=indicator.clone();
     innerDisplay.rotation.y=0;
@@ -237,7 +239,7 @@ function interiorElevator({Batch,finishBatch,ensureGeo,ensureMats,release}){
     let t = 0, disposed = false;
     const rig = {
       group: group,
-      car: carBody,
+      car: carBody,wing:shape.wing,
       doors: [doorL, doorR],
       indicator: indicator,
       showLanding(room){

@@ -29,12 +29,13 @@ function facadeLevels(state,options,detail,far){
     b.lod = lod;
   }
 
-  function updateVisibility(camX, camZ, sweepRange=0, camY=0){
+  function updateVisibility(camX, camZ, sweep=false, camY=0){
     const ranges=lodRanges(camY);
     const rampView=newBayRoads.roadView(camX,camY,camZ);
     const [lodNear,lodMid,chunkView]=rampView?[Math.min(28,ranges[0]),Math.min(96,ranges[1]),ranges[2]]:ranges;
     for (const c of state.chunks.values()){
-      const vis = pointToChunk(c, camX, camZ) <= (sweepRange || chunkView);
+      // 分块只管理单楼模型与近处投影。远景实例在分块之外，由最终镜头逐栋裁剪。
+      const vis = !!c.falling || pointToChunk(c, camX, camZ) <= chunkView;
       c.visible = vis;
       c.group.visible = vis;
     }
@@ -48,12 +49,10 @@ function facadeLevels(state,options,detail,far){
       }
       if (!b.chunk.visible){
         // 快速移开相机时也注销近处窗景，重新进入区块再按距离选档。
-        if(b.lod===0&&!b.indoor)applyLOD(b,2);
+        if(b.lod!==2&&!b.indoor)applyLOD(b,2);
         b.group.visible = false;
-        const farD = pointRectDist(camX, camZ, b.x0, b.z0, b.x1c, b.z1c);
-        b._dist = farD;
-        const showSkyline = !b.indoor && farD <= Math.max(435, sweepRange);
-        setFarMatrix(b,showSkyline);
+        b._dist = pointRectDist(camX, camZ, b.x0, b.z0, b.x1c, b.z1c);
+        setFarMatrix(b,!b.indoor);
         continue;
       }
       b.group.visible = true;
@@ -69,8 +68,8 @@ function facadeLevels(state,options,detail,far){
       }
       if (b.indoor){
         lod = 0;
-      } else if (b.collapsing || (sweepRange && d <= lodMid + 8)){
-        // 扫视只扩大可见范围。正在倾倒的楼体始终保留独立变换。
+      } else if (b.collapsing || (sweep && d <= lodMid + 8)){
+        // 正在倾倒的楼体始终保留独立变换。
         if (!b.lod0Built && d <= lodNear + 8) state.details.request(b);
         lod = b.lod0Built && d < lodNear ? 0 : 1;
       } else if (!b.lod0Built){

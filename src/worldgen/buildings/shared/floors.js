@@ -4,7 +4,7 @@ const FloorPlans=(()=>{
   const {PROGRAMS,newGrid,placeLandings}=RoomLayout;
   const layouts=CITY3D.catalog.generators(CITY3D.allBuildings,StandardLayout.generate,{
     terminal:TIDE_T1.layout,marina:TIDE_MARINA_LAYOUT.layout,newBay:newBayLayout,wanxinli:wanxinliLayout,
-    musicHall:musicHallLayout,stadium:jinghuLayout,parkingWing:jinghuLayout,tvTower:tvTowerLayout,hospital:hospitalLayout,hospitalWest:hospitalLayout,policeStation:policeLayout,museum:museumLayout
+    musicHall:musicHallLayout,stadium:jinghuLayout,parkingWing:jinghuLayout,skyline:skylineLayout,tvTower:tvTowerLayout,hospital:hospitalLayout,hospitalWest:hospitalLayout,policeStation:policeLayout,museum:museumLayout
   });
   // 缓存只保留已登记楼层的原始图纸。可变的房间、副本和当前损毁另由世界管理。
   const templates=new Map();

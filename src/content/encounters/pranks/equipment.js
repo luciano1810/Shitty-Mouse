@@ -45,10 +45,13 @@ function prankEquipment(api){
     });
   }
   function officeChair(o){
-    const seat=place(o),n=G.npcs.find(n=>local(n)&&n.post?.seat?.seed===o.seed&&
+    const plan=state.world.plan;
+    if(!plan||o.broken||o._hidden||plan.skyline&&!o.fragments?.length)return;
+    const seat=place(o),n=G.npcs.find(n=>local(n)&&!n.shiftExit&&
+      (plan.skyline?n.post?.seat?.obj===o:n.post?.seat?.seed===o.seed)&&
       n.seatMix>.18&&gap(n,seat)<.67*T&&n.state==='walk');
-    if(!n||state.world.chair||gap(rat,n)>1.56*T||!once('轮子'+o.seed))return;
-    const motion=moveRoomFurniture(state.world.plan,o,seat.x/T,seat.y/T,o.flip?P:0);
+    if(!n||state.world.chair||gap(rat,n)>1.56*T||!once('轮子'+(plan.skyline?o.roomSlot:o.seed)))return;
+    const motion=moveRoomFurniture(plan,o,seat.x/T,seat.y/T,plan.skyline?P/2-o.ang:o.flip?P:0);
     // 选择通往过道的方向，避免坐着的人正面撞向自己的桌板。
     const aim=Math.atan2(n.y-rat.y,n.x-rat.x);
     let a=aim,score=-1;
@@ -81,7 +84,8 @@ function prankEquipment(api){
     const b=state.world.chair;
     if(!b)return;
     const {n,a,o}=b;
-    if(o.broken || o._hidden || o.destroyed || n.state!=='walk'||!local(n)||b.speed<.9){endChair();return;}
+    if(o.broken || o._hidden || o.destroyed || n.state!=='walk'||!local(n)||b.speed<.9||
+       n.skyline&&(n.shiftExit||n.post?.seat?.obj!==o)){endChair();return;}
     const x=n.x,y=n.y,d=b.speed*dt*T;
     n.vx=n.vy=0;n.seatMix=1;
     CONTACT3.move(n,Math.cos(a)*d,Math.sin(a)*d,11,o);

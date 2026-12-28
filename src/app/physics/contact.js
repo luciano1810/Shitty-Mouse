@@ -262,13 +262,18 @@ const CONTACT3 = (function(){
       if(activePlan?.policeStation&&!activePlan.level&&x0<504&&z1>733)
         POLICE_STATION.garageContacts(candidates,x0,z0,x1,z1,low,high);
       indoorFixtures.get(activePlan)?.collect(x0,z0,x1,z1,low,high);
-      const g=activePlan?.lift;
       const depth=activePlan?.museum ? .053 : .044,header=activePlan?.museum ? 2.476 : 2.26;
-      if(g && activePlan.aperture<1 && low<header && high>0 &&
-         x0<g.x+g.gap && x1>g.x-g.gap && z0<g.door+depth/2 && z1>g.door-depth/2){
-        const {center,width}=LANDING3.panels(g,activePlan.aperture);
-        for(let i=0;i<2;i++)candidates.push(updateBox(liftDoors,i,g.x+(2*i-1)*center,
-          g.door,width,depth,0,0,header));
+      if(activePlan?.lift&&low<header&&high>0)for(const g of activePlan.skyLifts||[activePlan.lift]){
+        const k=g===activePlan.lift?activePlan.aperture:0;
+        if(k>=1)continue;
+        const p=LANDING3.world(g,g.x,g.door),turn=g.frame?.s;
+        const dx=turn?depth/2:g.gap,dz=turn?g.gap:depth/2;
+        if(x0>=p.x+dx||x1<=p.x-dx||z0>=p.z+dz||z1<=p.z-dz)continue;
+        const {center,width}=LANDING3.panels(g,k);
+        for(let i=0;i<2;i++){
+          const q=LANDING3.world(g,g.x+(2*i-1)*center,g.door);
+          candidates.push(updateBox(liftDoors,2*(g.wing||0)+i,q.x,q.z,turn?depth:width,turn?width:depth,0,0,header));
+        }
       }
     }
     if(gearList===G.items)for(let i=0;i<gearCount;i++){
@@ -330,7 +335,7 @@ const CONTACT3 = (function(){
     if(G.inBuilding&&activePlan?.hospital&&activePlan.level===9&&!activePlan.loss?.gap(x,z))
       lift+=HospitalPlan.padRise(x,z);
     const g=G.inBuilding && activePlan?.lift;
-    if(g && !CITYGAME.onStairs() && x>g.left && x<g.right && (z-g.rear)*g.face>0 && (z-g.front)*g.face<0)
+    if(g && !CITYGAME.onStairs() && LANDING3.inCab(g,x,z))
       lift=Math.max(lift,.020);
     const mat=G.inBuilding && !activePlan?.museum && !activePlan?.airport && activePlan?.exit;
     if(mat && !G.inBuilding.riding && abs(x-mat.x)<.625 && abs(z-mat.y)<.39)
@@ -398,7 +403,7 @@ const CONTACT3 = (function(){
     // 异形建筑按落地墙段接触，街面网格只为寻路和摆放保留占地。
     if(!f&&!G.inBuilding&&ch==='#'){
       const b=CITY3D.buildingAt(x,z);
-      if(b?.airport||b?.marina||b?.tvTower||b?.policeStation||b?.hospital||b?.museum||b?.newBay)return false;
+      if(b?.airport||b?.marina||b?.skyline||b?.tvTower||b?.policeStation||b?.hospital||b?.museum||b?.newBay)return false;
     }
     // 地面站引道的 V 用于阻止街上行人出生在轨道内。贴墙、梁下和镜头查真实构件。
     if(ch==='V' && !f && !G.inBuilding && CITY3D.railBedAt(x,z))return false;

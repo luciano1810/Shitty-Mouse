@@ -37,6 +37,7 @@ const AssetDamage=(()=>{
     return dx||dz?{dx,dz}:{dx:Math.cos(rat.ang),dz:Math.sin(rat.ang)};
   }
   function fixtureKey(plan,o,i){
+    if(o.skyStory)return plan.buildingId+':'+plan.level+':stage:'+o.skyStory;
     if(o.fixture&&o.kind==='fountain')return plan.buildingId+':pool';
     return plan.buildingId+':'+plan.level+':'+i+':'+o.kind+':'+o.x+','+o.y;
   }

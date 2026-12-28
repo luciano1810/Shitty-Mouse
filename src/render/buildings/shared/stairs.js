@@ -56,8 +56,9 @@ function interiorStairs({Batch,finishBatch}){
   }
 
   function buildStairs(plan,group,batch,owned,s=plan.flight){
-    const tower=plan.hospital||plan.tvTower,stone=tower?0xbfb7a6:plan.atrium?0xb39879:0x928e83;
-    const steel=tower?0x254855:0x474e4f,trim=tower?0xc78e57:0xc7a86b;
+    const tower=plan.skyline||plan.hospital||plan.tvTower,stone=tower?0xbfb7a6:plan.atrium?0xb39879:0x928e83;
+    const steel=plan.skyline?plan.design.theme[0]:tower?0x254855:0x474e4f;
+    const trim=plan.skyline?plan.design.theme[1]:tower?0xc78e57:0xc7a86b;
     const low=LANDING3.segment(plan,s,-1),high=LANDING3.segment(plan,s,1);
     const spec=s.arrivals?plan.arrivalStairs:plan.stairs;
     const cap=spec?.headroom;
@@ -80,9 +81,9 @@ function interiorStairs({Batch,finishBatch}){
     ink.fillStyle=high?'#94e6ce':'#a1a7a1';
     const top=plan.level===plan.storeys-1?'顶层':'本梯终点';
     const bottom=plan.level?'本梯起点':plan.streetLevel?plan.directoryLabels[0]:plan.newBay?'底层':'首层';
-    ink.fillText(s.arrivals&&!plan.hospital?(high?'只出':'到达'):high?'↑  '+(plan.directoryLabels?.[plan.level+1]||((plan.level+2)+'F')):top,128,57);
+    ink.fillText(s.arrivals&&!plan.hospital&&!plan.skyline?(high?'只出':'到达'):high?'↑  '+(plan.directoryLabels?.[plan.level+1]||((plan.level+2)+'F')):top,128,57);
     ink.fillStyle=low?'#ffda8f':'#a1a7a1';
-    ink.fillText(low?'↓  '+(plan.directoryLabels?.[plan.level-1]||(plan.level+'F')):s.arrivals&&!plan.hospital?'出口':bottom,384,57);
+    ink.fillText(low?'↓  '+(plan.directoryLabels?.[plan.level-1]||(plan.level+'F')):s.arrivals&&!plan.hospital&&!plan.skyline?'出口':bottom,384,57);
     const map=new THREE.CanvasTexture(canvas);map.encoding=THREE.sRGBEncoding;map.anisotropy=4;
     const material=new THREE.MeshBasicMaterial({map,toneMapped:false});
     const geometry=new THREE.PlaneGeometry(half*2,half*.422);
@@ -91,6 +92,7 @@ function interiorStairs({Batch,finishBatch}){
     // 球场跨路层下方的板厚大于普通楼层，牌面上沿不能没入板底。
     const labelY=plan.stadium||plan.jinghuParking?Math.min(2.66,plan.ceilY-plan.floorY-half*.211-.02):2.66;
     placard.name='ci3:stair-directory';placard.position.set(s.x,tower?2.825:labelY,front+.022);
+    if(plan.skyline)placard.position.y=Math.min(2.61,wallHeight-.33);
     if(plan.hospital){
       if(s.mirror)placard.scale.x=-1;
       placard.position.y=Math.min(wallHeight-.31,2.825);
@@ -124,6 +126,22 @@ function interiorStairs({Batch,finishBatch}){
       }
     }
     batch.box(tower?lining:0x827b70,2*lane,wallHeight,side,s.x,wallHeight/2,back+side/2,'rough');
+    if(s.frame){
+      const stop=front+s.landing;
+      // 低矮端墙与反侧围板沿图纸回折，在梯厅一侧留出横向入口。
+      const edge=s.x+half-side/2;
+      batch.box(lining,side,wallHeight,s.landing,edge,wallHeight/2,(front+stop)/2,'rough');
+      batch.box(lining,2*half,1.07,side,s.x,.535,stop-side/2,'rough');
+      batch.box(trim,2*half,.045,side+.035,s.x,1.07,stop-side/2,'metal');
+      panel(edge-side/2,front,edge+side/2,stop,0,wallHeight);
+      panel(s.x-half,stop-side,s.x+half,stop,0,1.07);
+      const sign=placard.clone();
+      sign.scale.set(.36,.36,1);
+      sign.position.set(s.x-half-.016,2.17,(front+stop)/2);
+      sign.rotation.y=-Math.PI/2;
+      group.add(sign);
+      batch.box(steel,.047,.192,s.landing,s.x-half+.01,2.17,(front+stop)/2,'metal');
+    }
     if(tower){
       // 楼板实际开洞到 3×6 米整边。两端的梁封住门楣和上一层板底之间的窄缝。
       if(wallHeight>3.14)towerLintel(batch,s,0,wallHeight);
@@ -251,7 +269,7 @@ function interiorStairs({Batch,finishBatch}){
       }
       const mesh=finishBatch(flight,flightName,owned);
       if(s.arrivals)mesh.name+=':arrivals';
-      if(!plan.hospital&&!plan.airport&&!plan.newBay)mesh.add(landingPreview({...s,rise:pitch},owned,up,plan));
+      if(!plan.skyline&&!plan.hospital&&!plan.airport&&!plan.newBay)mesh.add(landingPreview({...s,rise:pitch},owned,up,plan));
       mesh.position.y=up?0:-pitch;
       group.add(mesh);
     }
@@ -259,4 +277,48 @@ function interiorStairs({Batch,finishBatch}){
     if(low)between(false);
   }
   return {buildLanding,buildStairs};
+}
+
+// 透视图中的交通核剖掉了上半部。实景沿用同一井心与朝向，接上真实的上下两跑和活动轿厢。
+function skylineCoreView(group,plan,owned,kit){
+  const {Batch,finishBatch}=kit;
+  const {buildLanding,buildStairs}=interiorStairs(kit);
+  const {buildLiftShaft}=interiorElevator(kit);
+  function mount(f){
+    const pivot=new THREE.Group(),content=new THREE.Group();
+    pivot.position.set(f.frame.x,0,f.frame.z);
+    pivot.rotation.y=LANDING3.worldYaw(f,0);
+    content.position.set(-f.frame.x,0,-f.frame.z);
+    pivot.add(content);group.add(pivot);
+    return content;
+  }
+  for(const g of plan.skyLifts){
+    const lift=mount(g),shaft=new Batch(),doors=new Batch();
+    shaft.preview=true;
+    buildLiftShaft({...plan,lift:g},shaft);
+    buildLanding(g,doors);
+    const [steel,trim]=plan.design.theme;
+    const x=g.x+1.52,z=g.z+1.641;
+    const floor=plan.surfaceY;
+    shaft.box(0xadbbb6,4.934,.008,1.136,x,floor+.007,z,'rough');
+    for(const side of [-1,1]){
+      shaft.box(trim,4.827,.005,.029,x,floor+.0135,z-.005+side*.478,'metal');
+      shaft.box(steel,.04,2.46,.04,g.x+side*.94,1.23,g.z+1.105,'metal');
+    }
+    for(let i=-2;i<=2;i++)shaft.box(0xdedacc,.018,.003,.942,x+i*.964,floor+.0125,z-.001,'rough');
+    shaft.box(0xb28c63,1.57,.018,.31,g.x+.01,floor+.022,g.z+1.21,'wood');
+    shaft.box(steel,1.92,.25,.036,g.x,2.353,g.z+1.082,'metal');
+    lift.add(finishBatch(shaft,'ci3:skyline-shaft',owned),finishBatch(doors,g.shell,owned));
+
+    const s=g.wing?plan.arrivalFlight:plan.flight;
+    const stair=mount(s),start=plan.slabs.length,batch=new Batch();
+    batch.preview=true;
+    buildStairs(plan,stair,batch,owned,s);
+    stair.add(finishBatch(batch,'ci3:skyline-stairs',owned));
+    // 镜头约束与楼梯模型同绕井心旋转，斜踏面的局部坡度保持不变。
+    for(let i=start;i<plan.slabs.length;i++){
+      const slab=plan.slabs[i];
+      Object.assign(slab,LANDING3.world(s,slab.x,slab.z),{c:s.frame.c,s:-s.frame.s});
+    }
+  }
 }

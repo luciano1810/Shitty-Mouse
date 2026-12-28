@@ -75,7 +75,7 @@ const BuildingDoors = (() => {
     const isHotel=kind==='hotel'||use==='hotel'||use==='hospitality';
 
     let style = 'glass_auto';
-    if (b.planningHall || b.policeStation || b.hospital || b.tvTower || b.museum || complex || kind === 'mall' || kind === 'hospital'){
+    if (b.skyline || b.planningHall || b.policeStation || b.hospital || b.tvTower || b.museum || complex || kind === 'mall' || kind === 'hospital'){
       style = 'glass_auto';
     } else if (kind === 'factory' || use === 'logistics' || use === 'yard' || use === 'silo'){
       style = 'industrial_steel';
@@ -116,6 +116,7 @@ const BuildingDoors = (() => {
       lamp: pal.lamp,
       seed: h
     };
+    if(b.skyline)Object.assign(spec,{frame:0x203b44,leaf:0x467283,glass:0x467283,accent:0xb99468});
     if(b.hospital)Object.assign(spec,{frame:0x71959b,glass:0x98d1d6,accent:0x027e7e});
     if(b.planningHall)Object.assign(spec,{frame:0x183944,glass:0x72b3ba,accent:0xdda45b});
     if (complex) {
@@ -128,6 +129,11 @@ const BuildingDoors = (() => {
   }
 
   function threshold(b){
+    if(b.skyEntry){
+      const {cx,cz,nx,nz}=b.skyEntry;
+      return {id:b.id,x:Math.floor(cx-nx*.32),z:Math.floor(cz-nz*.32),
+        cx:cx+nx*.39,cz:cz+nz*.39,nx,nz,main:true,half:1.5};
+    }
     if(b.hospital)return {...(b.hospitalWest?HospitalPlan.outpatient:HospitalPlan.main)};
     if(b.policeStation)return {...PolicePlan.entry};
     if(b.museum)return {...MuseumPlan.gates[0]};
@@ -142,7 +148,7 @@ const BuildingDoors = (() => {
 
   function mounting(b){
     const {cx,cz,nx,nz}=threshold(b);
-    const inset=b.policeStation?.14:b.museum?0:(b.tvTower||b.hospital)?.02:(b.thin||b.infill||b.fringe||b.complex) ? .045:.157;
+    const inset=b.skyEntry?0:b.policeStation?.14:b.museum?0:(b.tvTower||b.hospital)?.02:(b.thin||b.infill||b.fringe||b.complex) ? .045:.157;
     return {px:cx+nx*inset,pz:cz+nz*inset,nx,nz};
   }
   return {doorSpec,threshold,mounting};

@@ -21,7 +21,7 @@ function indoorEffects({used,mark,recordCeilingDrop}){
       TideWorldSystems.spawnLoose('bottle', lm.wx, lm.baseY, lm.wz, lm.scope, 4, 3.4);
       CITYDAMAGE.addOilZone(pt, true, { r: 5.0, scale: 'medium', flammable: false });
       bookIncident('prankBuffet', null, { at: pt });
-      addText(lm.x, lm.y - 40, '五层香槟塔全塌了！大堂变超滑酒池！', '#ffe17d', 17);
+      addText(lm.x, lm.y - 40, ctx.plan.skyline?'酒杯翻了！大堂变超滑酒池！':'五层香槟塔全塌了！大堂变超滑酒池！', '#ffe17d', 17);
     } else if (lm.effect === 'suite_flood') {
       CITYDAMAGE.addWetZone(pt, 6.2, 28);
       if (ctx.level > 0) CITYDAMAGE.addCrossFloorLeak(ctx.building.id, ctx.level - 1, lm.wx, lm.wz, 45, true);

@@ -139,7 +139,8 @@ function seaView(group,map,cityRef,WATER_Y,plan){
     const sheet=(x0,z0,x1,z1)=>[
       new THREE.Vector2(x0,-z0),new THREE.Vector2(x1,-z0),
       new THREE.Vector2(x1,-z1),new THREE.Vector2(x0,-z1)];
-    const shape=new THREE.Shape(sheet(-900,-900,worldCols+900,worldRows+900));
+    const margin=CITY_FAR+256;
+    const shape=new THREE.Shape(sheet(-margin,-margin,worldCols+margin,worldRows+margin));
     if(cityRef.railCut){
       const {x0,z0,x1,z1}=cityRef.railCut;
       shape.holes.push(new THREE.Path(sheet(x0,z0,x1,z1).reverse()));

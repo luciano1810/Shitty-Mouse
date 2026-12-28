@@ -33,17 +33,22 @@ function liftLanding(space,passage,entry){
     space.current.plan.aperture=k;
     space.elevatorRig.setDoor(k,true);
   }
+  function stopKey(){
+    const {building,plan}=space.current;
+    return plan.lift?.wing?building.id+':south':building.id;
+  }
   function remember(level){
-    liftStops.set(space.current.building.id,level);
+    liftStops.set(stopKey(),level);
   }
   function parkLift(){
     const {plan,built}=space.current,g=plan.lift;
+    if(g?.frame&&space.elevatorRig?.wing!==g.wing)buildElevator(space.current.building,plan);
     if(!space.elevatorRig || !g){
       if(space.elevatorRig)space.elevatorRig.group.visible=false;
       space.lift=null;
       return;
     }
-    const level=liftStops.get(space.current.building.id)??plan.streetLevel??0;
+    const level=liftStops.get(stopKey())??plan.streetLevel??0;
     space.lift={level,phase:'closed',time:0};
     if(g.fixedLanding){
       // 从楼梯到达时，轿厢仍在原停靠层。厅门关闭，直至实际呼梯运行结束。
@@ -76,7 +81,21 @@ function liftLanding(space,passage,entry){
     else if(space.lift.phase==='open')space.lift.time=0;
     return true;
   }
+  // 白帆之门只有裙楼和连桥能换翼。两个厅门与停靠层各自保留，换翼不移动角色。
+  function selectWing(){
+    const {plan,built}=space.current;
+    if(!plan.skyLifts?.[1]||space.climb||space.ride)return;
+    const side=rat.y/TILE-plan.site.z;
+    if(Math.abs(side)<.5||plan.lift.wing===(side>0?1:0))return;
+    const previous=built.group.getObjectByName(plan.lift.shell);
+    if(previous)previous.visible=true;
+    LANDING3.selectLift(plan,side>0?1:0);
+    parkLift();
+    const active=built.group.getObjectByName(plan.lift.shell);
+    if(active)active.visible=!!plan.liftAway;
+  }
   function tickLift(dt){
+    if(space.current.plan.skyLifts)selectWing();
     if(space.lift.phase==='closed')return;
     const g=space.current.plan.lift;
     space.lift.time+=dt;
@@ -93,7 +112,7 @@ function liftLanding(space,passage,entry){
       if(t<1)return;
       if(g.fixedLanding){
         space.current.plan.liftAway=false;
-        const hall=space.current.built.group.getObjectByName('ci3:lift-shell');
+        const hall=space.current.built.group.getObjectByName(g.shell||'ci3:lift-shell');
         if(hall)hall.visible=false;
         space.elevatorRig.group.visible=true;
       }
@@ -108,7 +127,7 @@ function liftLanding(space,passage,entry){
     }
     // 有人站在门线或留在轿内就保持开启。已经关到一半也会回开。
     const beam=(p,r)=>{
-      const x=p.x/TILE,z=p.y/TILE;
+      const {x,z}=LANDING3.local(g,p.x/TILE,p.y/TILE);
       // 宽轿厢两侧超出门口光束。靠边站立也应保持选层与出厢通道。
       if(x>=g.left&&x<=g.right&&(z-g.rear)*g.face>=0&&(z-g.front)*g.face<=0)return true;
       return Math.abs(x-g.x)<g.gap+r && (z-g.front)*g.face<r+.096 && (z-g.back)*g.face>0;
@@ -132,7 +151,8 @@ function liftLanding(space,passage,entry){
   function atLiftGate(){
     if(!space.lift || space.ride || space.climb || !['calling','opening','open'].includes(space.lift.phase))return false;
     const g=space.current.plan.lift;
-    return Math.abs(rat.x/TILE-g.x)<g.gap+.06 && (rat.y/TILE-g.back)*g.face>0 && (rat.y/TILE-g.front)*g.face<.65 &&
+    const {x,z}=LANDING3.local(g,rat.x/TILE,rat.y/TILE);
+    return Math.abs(x-g.x)<g.gap+.06 && (z-g.back)*g.face>0 && (z-g.front)*g.face<.65 &&
       !doorTarget()?.doorFocus;
   }
   function liftTarget(){
@@ -141,9 +161,10 @@ function liftLanding(space,passage,entry){
     if(!inside && (!byLift() || !['closed','closing'].includes(space.lift.phase) || doorTarget()?.doorFocus))return null;
     const g=space.current.plan.lift;
     const label=inside?'选择楼层':space.lift.level===space.current.level?'打开电梯门':'呼叫电梯';
+    const target=LANDING3.world(g,g.x,g.front+.34*g.face),pin=LANDING3.world(g,g.x,inside?g.z:g.front);
     return {kind:'elevator',label,ref:{building:space.current.building,plan:space.current.plan},
-      x:inside?rat.x:g.x*TILE,y:inside?rat.y:(g.front+.34*g.face)*TILE,r:52,
-      anchor:{x:g.x,z:inside?g.z:g.front,base:currentFloorY(),r:g.gap,h:1.33}};
+      x:inside?rat.x:target.x*TILE,y:inside?rat.y:target.z*TILE,r:52,
+      anchor:{x:pin.x,z:pin.z,base:currentFloorY(),r:g.gap,h:1.33}};
   }
   function callLift(button){
     if(!button || button.type!=='elevatorButton' || !space.current || button.broken ||

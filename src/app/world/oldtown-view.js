@@ -19,15 +19,15 @@ const OldTownView=(()=>{
     R3.add(furn1);
   }
   function syncIndoorView(){
-    // 房屋始终封顶。仅当切到独立的城市室内场景时才隐藏旧城。
+    // 老城家具只在原场景显示，窗外的街景单独管理。
     const legacy=!G.inBuilding;
     C3.setIndoor(!legacy || (!rat.deck && !BAYRAIL.active() &&
       Number.isFinite(W3.ceilingAt(rat.x/TILE,rat.y/TILE,G.floor))));
     const eye=R3.camera?.position;
     const ex=eye?eye.x:rat.x/TILE, ez=eye?eye.z:rat.y/TILE;
     const oldDist=Math.hypot(ex-55,ez-50);
-    // camera.far=340m 且老城半径 ~70m，超过 420m 时整片老城必在远裁面之外
-    if(streetGroup)streetGroup.visible=legacy && oldDist<420;
+    // 老城楼体由 W3 维护。只有街灯、树木等街具按距离休眠。
+    if(streetGroup)streetGroup.visible=!G.inBuilding?.building?.airport && oldDist<420;
     // 老城家具在远离老城(49,47) 110 格外保持隐藏，不要每帧被重新打开。
     // 二楼露台栏杆与阁楼外墙在一楼/街面可见并参与投射阴影，furn1 与 furn0 同步显隐。
     const showOldFurn=legacy && Math.hypot(rat.x/TILE-49,rat.y/TILE-47)<110;

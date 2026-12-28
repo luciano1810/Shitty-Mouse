@@ -82,7 +82,9 @@ function fixtureTransforms({pieces,record,fixtures,sliders,project}){
     let i=0;
     if(!rig.building?.museum)for(const sign of [-1,1]){
       const off=sign*(rig.W/2-.05);
-      updateBox(sliders,i++,group.position.x+c*off,group.position.z-s*off,.10,.12,yaw,0,rig.H);
+      const setback=rig.building?.skyline?.155:0;
+      updateBox(sliders,i++,group.position.x+c*off-s*setback,group.position.z-s*off-c*setback,
+        .10,setback?.43:.12,yaw,0,rig.H);
     }
     const frame=i;
     for(const col of rig.colliders){

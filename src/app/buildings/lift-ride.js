@@ -12,26 +12,27 @@ function liftRide(space,passage,landing,transfer){
       if(space.current?.plan!==plan)return;
       if(lv===building.floors.length)ROOFS3.visit(building);
       else enterFloor(lv);
-    });
+    },plan.lift.wing);
   }
   function enterFloor(to){
     if(!G.inBuilding || !canChoose() || !Number.isInteger(to))return false;
     const stop=space.current.building.floors[to];
     if(!stop || stop.liftStop===false || stop.enterable===false)return false;
     if(to===space.current.level)return true;
+    if(space.current.plan.skyline&&to>space.current.plan.elevator.last)return false;
     const {building,level}=space.current;
     if(space.current.plan.museum&&WorldManager.concourse()?.peer===MuseumPlan.id)
       WorldManager.releaseConcourse();
     const room=CityRooms.acquire(building,to),{plan}=room;
     const current=space.current.plan,g=current.lift;
+    if(g.frame)LANDING3.selectLift(plan,g.wing);
     if(!BuildingDamage.aligned(current,plan,'elevator')||
        !BuildingDamage.landing(current,'elevator')||!BuildingDamage.landing(plan,'elevator')){
       CityRooms.put(room);
       return false;
     }
     // 不把厅外的猫吸进来。只有追到门线的猫才可能随行。
-    const cats=boarding(2.5,c=>(c.y/TILE-g.front)*g.face<.045 && (c.y/TILE-g.rear)*g.face>0 &&
-      Math.abs(c.x/TILE-g.x)<g.inner);
+    const cats=boarding(2.5,c=>LANDING3.inCab(g,c.x/TILE,c.y/TILE,g.front+.045*g.face));
     space.ride={...room,cats,from:level,to,t:0,phase:'close',y:currentFloorY(),fromY:currentFloorY(),
       toY:floorAt(to),duration:.56+Math.min(building.hospital?4.2:3.6,landing.travelTime(level,to)),
       grid:room.grid||interiorGrid(plan)};
@@ -56,8 +57,10 @@ function liftRide(space,passage,landing,transfer){
       aperture(1-easeInOut(k));
       const g=space.current.plan.lift;
       for(const c of ride.cats){
-        const z=g.face*Math.min(c.entry.y*g.face,(g.door*g.face-.39)*TILE);
-        follow(c,c.x,c.entry.y+(z-c.entry.y)*Math.min(k*2,1),ride.y,dt);
+        const start=LANDING3.local(g,c.entry.x/TILE,c.entry.y/TILE);
+        const z=g.face*Math.min(start.z*g.face,g.door*g.face-.39);
+        const end=LANDING3.world(g,start.x,start.z+(z-start.z)*Math.min(k*2,1));
+        follow(c,end.x*TILE,end.z*TILE,ride.y,dt);
       }
       if(k<1)return;
       prepareFloor(ride).group.visible=false;
@@ -67,7 +70,7 @@ function liftRide(space,passage,landing,transfer){
       ride.y=ride.fromY+(ride.toY-ride.fromY)*k;
       rig.setCarY(ride.y);
       if(!ride.sealed&&Math.abs(ride.y-ride.fromY)>2.55){
-        const doors=space.current.built.group.getObjectByName('ci3:lift-shell');
+        const doors=space.current.built.group.getObjectByName(space.current.plan.lift.shell||'ci3:lift-shell');
         if(doors)doors.visible=true;
         ride.sealed=true;
       }

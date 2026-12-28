@@ -1,6 +1,12 @@
 function trafficInstances(S, inView) {
   const {MAX_CARS} = StreetCapacity;
   const {TAU, bumpTrs, setTrs, trsBuf} = StreetMesh;
+  // 接近时按原阈值升档，远离时缩小 15% 再降档，防止镜头轻晃造成反复切换。
+  // 最后一档仅用于裁掉投影不足 4 像素的车辆，停车场和残骸仍有自己的可见性规则。
+  function thresholds(cuts){
+    return cuts.map((_,prev)=>cuts.map((pixels,i)=>({pixels:i>=prev?pixels*.85:pixels})));
+  }
+  const levels=thresholds([...RoadModels.detailPixels.slice(0,-1),4,0]);
   /* =========================================================
      1. 车身与车轮（局部 +Z 向前，原点在轮胎接地面）
      ========================================================= */
@@ -20,12 +26,14 @@ function trafficInstances(S, inView) {
     const lightMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false, fog: true });
     const carGeo = {};
     for(const [t,g] of Object.entries(geos)){
-      const bands=[190,72,0].map((pixels,i)=>{
+      const bands=RoadModels.detailPixels.map((pixels,i)=>{
         const geo=i===0?g:RoadModels.profile(t,g.len,g.wid,i===2);
         const part=(name,geometry,material)=>{
           // 紧凑变换由同车三批共享，原生端不读未使用的 4×4 矩阵。
           const mesh=new THREE.InstancedMesh(geometry,material,0);
           mesh.name='cars-'+t+'-'+name+(i?'-lod'+i:'');
+          // 批次原点在世界原点。近档首次入镜时，车漆、饰件和灯组要在同帧上传。
+          mesh._nearInstance=i===0;
           mesh.frustumCulled=false;
           mesh.visible=false;
           group.add(mesh);
@@ -44,7 +52,7 @@ function trafficInstances(S, inView) {
     }
     return carGeo;
   }
-  const wheels=trafficWheels(S.group,MAX_CARS);
+  const wheels=trafficWheels(S.group,MAX_CARS,thresholds);
   const paint = new THREE.Color();
   function writeCars(dt=0){
     const m = S.meshes;
@@ -59,33 +67,31 @@ function trafficInstances(S, inView) {
 
     for (let i = 0; i < S.highways.length; i++) S.highways[i]._n = 0;
 
-    const px = S.playerRef ? S.playerRef.x : null, pz = S.playerRef ? S.playerRef.z : null;
-    const STREET_MAX_D2 = 195 * 195, HIGH_MAX_D2 = 278 * 278, STEER_D2 = 82 * 82;
+    const eye=S.camera?.position||S.playerRef;
+    const STEER_D2 = 82 * 82;
 
     for (let i = 0; i < cars.length; i++){
       const car = cars[i];
+      const previous=car.lightIndex>=0?car.lightLevel:levels.length-1;
       car.lightIndex=-1;
       if (!car.active) continue;
+      if (car.highway && car.loop) car.loop._n++;
+      if (car.effect?.exploded) continue; // WRECK3 owns the burned body until tow completion.
       const type = m.carGeo[car.type] ? car.type : 'sedan';
       const set = m.carGeo[type];
       if (!set) continue;
       const tow=car.effect?.tow;
       const {x:baseX,y,z:baseZ}=tow||car;
-      const d2=px==null?0:(baseX-px)**2+(baseZ-pz)**2;
-      const maxD2=(car.highway||y>1.6)?HIGH_MAX_D2:STREET_MAX_D2;
-      const vis=d2<=maxD2&&(!S.viewValid||inView(baseX,baseZ,3.8+set.len*car.scale*.55,y+.75));
-      if (!vis){
-        if (car.highway && car.loop) car.loop._n++;
-        continue;
-      }
-
-      const {yaw:heading,slope:slopeEff,roll:bRoll}=tow||VehicleSupport.road(car);
-      if (car.highway && car.loop) car.loop._n++;
-      if (car.effect?.exploded) continue; // WRECK3 owns the burned body until tow completion.
       const baseY=y-4.9*(car.drop||0)**2;
-      const level=car.bus&&d2<21*21?0:S.camera?ModelProjection.level(set.bands,S.camera,baseX,baseY+set.roof*car.scale*.5,baseZ,set.len*car.scale*.5):0;
+      const centerY=baseY+set.roof*car.scale*.5;
+      if(S.viewValid&&!inView(baseX,baseZ,3.8+set.len*car.scale*.55,centerY))continue;
+      const d2=eye?(baseX-eye.x)**2+(baseZ-eye.z)**2+((eye.y??centerY)-centerY)**2:0;
+      const nearBus=car.bus&&d2<21*21;
+      const level=!S.camera||nearBus?0:ModelProjection.level(levels[previous],S.camera,
+        baseX,centerY,baseZ,set.len*car.scale*.5);
       const band=set.bands[level];
-      if(band.used>=MAX_CARS)continue;
+      if(!band||band.used>=MAX_CARS)continue;
+      const {yaw:heading,slope:slopeEff,roll:bRoll}=tow||VehicleSupport.road(car);
       const idx=band.used++;
       const crush=car.effect?.pressedAt;
       const compression=crush==null||tow?0:CityMath.smooth01((G.t-crush)*3.3);
@@ -99,7 +105,7 @@ function trafficInstances(S, inView) {
         const buckled=band.buckled??={...set.wheel};
         buckled.R=axles.R*(1-.563*compression);axles=buckled;
       }
-      wheels.add(S.camera,axles,baseX,baseY,baseZ,heading,slopeEff,tow?bRoll:0,car.scale,car.wheelRoll||0,steer);
+      wheels.add(S.camera,car,axles,baseX,baseY,baseZ,heading,slopeEff,tow?bRoll:0,steer);
       const trs=trsBuf(band.paintMesh,MAX_CARS);
       band.trimMesh._tideTrs=band.lightMesh._tideTrs=trs;
       setTrs(trs,idx,baseX,baseY,baseZ,heading,-slopeEff,bRoll,car.scale,sy,car.scale);

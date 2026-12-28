@@ -101,7 +101,26 @@ function createChapter910SailFinale(services){
     StoryKit.lobby(roomStage,plan,{site:{siteKey:sk},line:msg,name:s.name+'接待员',seed:9100+sk.length*9});
   }
 
-  function buildF2(sk){
+  function prepareRoom(plan){
+    const site=CH9_SITES.gate;
+    if(activeStage!==1||cleared.gate||TideStory.state.interrupted||
+      plan.buildingId!==site.id||plan.level!==site.targetLevel)return;
+    roomStage.prepare(site,owner=>StoryKit.staffRoom(plan,owner,[
+      {baseKind:'commuter',look:'boss',name:'潮湾保险董事长',ai:'boss_lecture',ang:PI/2,seed:9501,
+        idleLines:['就算全城破产，最初那五十块地毯清洗费也绝不赔付！']},
+      {baseKind:'commuter',look:'sales',name:'法务总监',ai:'boss_lecture',ang:PI/2,seed:9502,
+        idleLines:['董事长放心！只要守住帆影码头潮声号、白帆机场和东北角核电站，我们就稳了！']},
+      ...[0,1].map(i=>({baseKind:'guard',look:'guard',name:'董事长亲卫',ai:'story_guard',
+        ang:i?PI:0,seed:9510+i,aggroR:9*T,idleLines:['誓死守护零赔付纯金巨印！']}))
+    ]));
+  }
+
+  function buildF2(sk,plan){
+    if(sk==='gate'){
+      prepareRoom(plan);
+      roomStage.mount({siteKey:sk});
+      return;
+    }
     const {x:mx,z:mz}=roomStage.mount({siteKey:sk},state=>SailStage.room(sk,state));
 
     if(sk==='art'){
@@ -116,15 +135,6 @@ function createChapter910SailFinale(services){
       if(dir)roomStage.actors.push(dir);
       const gd=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'guard',name:'演播室保镖',ai:'story_guard',x:(mx+2.1)*T,y:(mz+0.8)*T,ang:PI,seed:9405,guardReach:8.5*T,guardChaseSpeed:2.35*T,guardAlertLine:'拦住它！别让它锁死全球坦克漂移画面！！',idleLines:['严守直播总控台！']});
       if(gd){roomStage.actors.push(gd);roomStage.guards.push(gd);}
-    }else if(sk==='gate'){
-      const chm=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'boss',name:'潮湾保险董事长',ai:'boss_lecture',x:(mx-1.1)*T,y:(mz-1.05)*T,ang:PI/2,seed:9501,idleLines:['就算全城破产，最初那五十块地毯清洗费也绝不赔付！']});
-      const law=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'sales',name:'法务总监',ai:'boss_lecture',x:(mx+1.1)*T,y:(mz-1.05)*T,ang:PI/2,seed:9502,idleLines:['董事长放心！只要守住帆影码头潮声号、白帆机场和东北角核电站，我们就稳了！']});
-      if(chm)roomStage.actors.push(chm);
-      if(law)roomStage.actors.push(law);
-      for(let i=0;i<2;i++){
-        const gd=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'guard',name:'董事长亲卫',ai:'story_guard',x:(mx+(i===0?-2.2:2.2))*T,y:(mz+1.1)*T,ang:i===0?0:PI,seed:9510+i,guardReach:9.0*T,guardChaseSpeed:2.4*T,guardAlertLine:'SHITTY MOUSE 杀进最终董事会了！！保护纯金零赔付印章！！',idleLines:['誓死守护零赔付纯金巨印！']});
-        if(gd){roomStage.actors.push(gd);roomStage.guards.push(gd);}
-      }
     }
   }
 
@@ -152,9 +162,10 @@ function createChapter910SailFinale(services){
 
   function completeBoardroom(){
     if(cleared.gate)return false;
-    roomStage.finishBurst((fx,t)=>StoryProps.burst(fx,t,.48,.25,2.3));
     cleared.gate=true;
     activeStage=2;
+    StoryKit.audience(roomStage.owner,'board','巨印碎了！快停会！');
+    StoryKit.breakEquipment('main');
     roomStage.fxAt=G.t||0;
     const mx=roomStage.state?roomStage.state.mainX:CH9_SITES.gate.entrance.x;
     const mz=roomStage.state?roomStage.state.mainZ:CH9_SITES.gate.entrance.y;
@@ -202,14 +213,15 @@ function createChapter910SailFinale(services){
         return {kind:'ch9Tank',label:tankDestroyed?'直播坦克残骸':'塞香蕉屎让防暴坦克原地漂移！',name:TANK_SPOT.name,x:TANK_SPOT.x*T,y:TANK_SPOT.z*T,d,anchor:{x:TANK_SPOT.x,z:TANK_SPOT.z,base:1.4,r:1.2,h:0.8}};
       }
     }
-    if(activeStage===1&&G.inBuilding&&roomStage.state&&roomStage.state.level>=1){
+    if(activeStage===1&&G.inBuilding&&!G.inBuilding.riding&&roomStage.state&&roomStage.state.level>=1&&
+      G.inBuilding.id===roomStage.site.id&&G.inBuilding.level===roomStage.state.level){
       const sk=roomStage.state.siteKey;
       if(cleared[sk])return null;
       const d=Math.hypot(rat.x-roomStage.state.mainX*T,rat.y-roomStage.state.mainZ*T);
       if(d>3.6*T)return null;
       if(sk==='art')return {kind:'ch9Art',label:'在 ¥500 万空白画布创作《零赔付的凝视》',name:'空白画布展台',x:roomStage.state.mainX*T,y:roomStage.state.mainZ*T,d,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.1,r:0.9,h:0.6}};
       if(sk==='starbank')return {kind:'ch9Broadcast',label:tankDestroyed?'播出坦克爆炸画面':'锁死全球卫星直播：坦克踩屎漂移！',name:'全球直播总控台',x:roomStage.state.mainX*T,y:roomStage.state.mainZ*T,d,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.1,r:0.9,h:0.6}};
-      if(sk==='gate')return {kind:'ch9Board',label:'砸碎「绝不赔付五十块」纯金巨印！',name:'最终董事会圆桌',x:roomStage.state.mainX*T,y:roomStage.state.mainZ*T,d,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.1,r:0.9,h:0.6}};
+      if(sk==='gate'&&StoryKit.equipmentInSight(CH9_SITES.gate,'main',roomStage.state.mainX*T,roomStage.state.mainZ*T,1.4))return {kind:'ch9Board',label:'砸碎「绝不赔付五十块」纯金巨印！',name:'最终董事会巨印',x:roomStage.state.mainX*T,y:roomStage.state.mainZ*T,d,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.1,r:0.9,h:0.6}};
     }
     return null;
   }
@@ -219,7 +231,7 @@ function createChapter910SailFinale(services){
     if(target.kind==='ch9Art')return completeArt();
     if(target.kind==='ch9Tank')return triggerTankDrift('outdoor');
     if(target.kind==='ch9Broadcast')return triggerTankDrift('indoor');
-    if(target.kind==='ch9Board')return completeBoardroom();
+    if(target.kind==='ch9Board')return offer()?.kind===target.kind&&completeBoardroom();
     return false;
   }
 
@@ -319,7 +331,7 @@ function createChapter910SailFinale(services){
   }
 
   return {
-    cleanup,reset,update,offer,use,activeMarker,currentSpot,tutorialPrompt,FINALES,
+    cleanup,reset,update,offer,use,prepareRoom,activeMarker,currentSpot,tutorialPrompt,FINALES,
     sites:CH9_SITES,TANK_SPOT,tankReachable,blastTank,
     owns:b=>activeStage===1&&!!venues.keyOf(b),
     get activeStage(){return activeStage;},

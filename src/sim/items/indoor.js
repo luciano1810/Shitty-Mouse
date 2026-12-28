@@ -7,10 +7,11 @@ function indoorStock(){
     if(!hook)return;
     let best;
     for(const o of ctx.plan.objs){
-      if(o.broken||used(o)||!hook.kinds.includes(o.kind))continue;
+      if(o.broken||o.skyStory||used(o)||!hook.kinds.includes(o.kind))continue;
       if(ctx.plan.programFixture&&o.programFixture!==ctx.plan.programFixture)continue;
       const wx=o.centerX??o.x+(o.w||1)*.5,wz=o.frontZ??o.centerZ??o.y+(o.h||1)*.5,d=Math.hypot(wx*TILE-x,wz*TILE-y);
       if(d>=radius)continue;
+      if(ctx.visible&&!ctx.visible(o,wx,wz))continue;
       radius=d;
       best={o,wx,wz};
     }

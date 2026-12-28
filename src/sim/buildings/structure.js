@@ -26,6 +26,11 @@ const BuildingDamage=(()=>{
     const c=plan[shaft];
     if(!c)return null;
     const fd=BuildingDamage.floor(plan.buildingId,plan.level);
+    if(plan.skyline){
+      const q=c.landingPoints?.[dir]??{x:c.landingX,z:c.landingZ};
+      const x=Math.floor(q.x),z=Math.floor(q.z);
+      return fd?.gap(x,z)?null:{left:x,right:x,z};
+    }
     if(plan.hospital&&c.landingX!=null){
       const x=Math.floor(c.landingX-(dir?dir*plan.flight.mid:0)),z=Math.floor(c.landingZ);
       return fd?.gap(x,z)?null:{left:x,right:x,z};

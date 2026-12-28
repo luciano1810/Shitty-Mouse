@@ -34,13 +34,16 @@ function storyConnectivity(query){
       query.assetRev(),cell,access?.curb,access?.station].join('|');
     if(!cache.has(k)){
       if(cache.size>=256)cache.clear();
-      cache.set(k,search(b,level,tx,tz,radius,inside,access));
+      // 二楼的任务先从街道和本层查找。仅在损毁后可能要从高层绕行时才展开整座塔。
+      const extent=level+1;
+      const near=b.skyline&&extent<b.floors.length&&search(b,level,tx,tz,radius,inside,access,extent);
+      cache.set(k,near||search(b,level,tx,tz,radius,inside,access));
     }
     return cache.get(k);
   }
 
-  function search(b,targetLevel,tx,tz,radius,inside,access){
-    const plans=b.floors.map((_,lv)=>query.plan(b,lv));
+  function search(b,targetLevel,tx,tz,radius,inside,access,count=b.floors.length){
+    const plans=Array.from({length:count},(_,lv)=>query.plan(b,lv));
     const floors=plans.map(p=>BuildingDamage.floor(b.id,p.level));
     const visited=plans.map(p=>new Uint8Array(p.w*p.h));
     const queue=[];
@@ -58,7 +61,7 @@ function storyConnectivity(query){
       if(h.nx||h.nz)add(street,x-h.nx,z-h.nz);
     }
     for(const e of query.specialEntries(b,entry,access))add(e.level,e.x,e.z);
-    if(inside)add(inside.level,Math.floor(inside.x),Math.floor(inside.z));
+    if(inside&&inside.level<count)add(inside.level,Math.floor(inside.x),Math.floor(inside.z));
 
     // 楼梯的入口和出口位于不同的梯跑。电梯在门口任一有支撑的格子都能进出。
     const links=plans.map(()=>[]);
@@ -82,10 +85,23 @@ function storyConnectivity(query){
       }
       if(p.elevator&&b.floors[lv].enterable!==false)stops[lv]=BuildingDamage.landing(p,'elevator');
       if(!lv)continue;
+      // 白帆之门有两套独立梯井。南翼电梯也可跨越受损的楼梯。
+      if(p.skyElevators?.[1]){
+        const landing=q=>BuildingDamage.landing({...q,elevator:q.skyElevators[1]},'elevator');
+        const a=landing(p);
+        if(a)for(let to=0;to<lv;to++){
+          if(!BuildingDamage.aligned(p,plans[to],'arrivalStairs'))continue;
+          const dest=landing(plans[to]);
+          if(dest){
+            links[lv].push({a,b:dest,to});
+            links[to].push({a:dest,b:a,to:lv});
+          }
+        }
+      }
       connect(lv-1,lv,'stairs',1);
       connect(lv,lv-1,'stairs',-1);
       if(p.arrivalStairs)connect(lv,lv-1,'arrivalStairs',-1);
-      if(p.arrivalStairs?.axis!=null)connect(lv-1,lv,'arrivalStairs',1);
+      if(p.arrivalStairs?.axis!=null||p.skyline&&p.arrivalStairs)connect(lv-1,lv,'arrivalStairs',1);
     }
     // 第一次抵达电梯即可展开全部停靠层，避免每层两两连边。
     const at=(p,x,z)=>p&&z===p.z&&x>=p.left&&x<=p.right;

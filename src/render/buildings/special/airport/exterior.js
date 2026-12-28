@@ -371,11 +371,11 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
     SectionView.floorCuts(outer,floor,true);
     SectionView.terminalShell(BuildingDamage.states.get(id),!TerminalFrame.inside());
   }
-  function update(eye,plan){
+  function update(eye,plan,panorama){
     if(!root)return;
     const [cx,cz]=TIDE_SITE.world(34,41);
     const near=Math.hypot(eye.x-cx,eye.z-cz);
-    root.visible=near<329;
+    root.visible=panorama||near<329;
     if(!root.visible)return;
     outer.visible=!ruined(id);
     const cam=Tide.editorPreview&&Tide.inspectionCamera||R3.camera;

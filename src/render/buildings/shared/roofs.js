@@ -28,13 +28,14 @@ const RoofFixtures=(()=>{
       for(let j=-2;j<=2;j++)draw(.10*j,0,.486,.06,.02,.43,0x253942);
     }
   }
-  function house(b,red,dock,ns,sign,w,d,box){
-    const r=RoofPlan.house(b,red,dock,ns,sign,w,d);
-    for(const o of r.items){
+  function house(b,red,dock,ns,sign,w,d,box,generated){
+    const r=RoofPlan.house(b,red,dock,ns,sign,w,d,generated);
+    if(!generated)for(const o of r.items){
       const fan=o.kind==='fan',height=fan?.63:.48;
       box(o.x,o.top-height*.5,o.z,o.w,height,o.d,fan?'#899293':'#acada1');
     }
     furnish(r,{x0:b.x0,x1:b.x1+1,z0:b.y0,z1:b.y1+1},box,dock?['fan','food']:['bell','food']);
+    return r;
   }
   return {furnish,house,drawFixture};
 })();

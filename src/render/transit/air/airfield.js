@@ -1,6 +1,6 @@
 // 跑道、机坪、地勤设备及分区显示。中心线与飞机、行李车的行驶路径共用。
 const airfieldPlane=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
-function buildAirfield(root,{parts,contacts,collapse,available,heat}){
+function buildAirfield(root,{scenery,parts,contacts,collapse,available,heat}){
   const {Kit,branch,PI}=TIDE_KIT;
   const {axis,world,rw,L,H,north,south,turn,offset,apron,taxiStart,taxiEnd,apronV,arc,
     eastLoop,westLoop,toApron,atApron,offApron,toThreshold,servicePath}=Runway;
@@ -44,8 +44,8 @@ function buildAirfield(root,{parts,contacts,collapse,available,heat}){
     g.setIndex(indices);
     k.piece(g,new THREE.Matrix4(),color,kind);
   }
-  function area(name,x,z,r,range,make,runwayFrame=false){
-    const group=branch(root,name),k=new Kit(group,55);
+  function area(name,x,z,r,range,make,runwayFrame=false,parent=scenery){
+    const group=branch(parent,name),k=new Kit(group,55);
     const [ox,oz]=runwayFrame?rw.a:terminal.origin;
     // Bake static pieces into world space, including every breakable's bounds.
     k.at(ox,0,oz,runwayFrame?angle:-terminal.yaw,()=>make(k,group));
@@ -733,10 +733,12 @@ function buildAirfield(root,{parts,contacts,collapse,available,heat}){
     hangar(k,g,134,28);
     windsock(k,g,149,75);
   });
-  area('站坪设备',...world(75,48),79,189,equipment);
+  area('站坪设备',...world(75,48),79,189,equipment,false,root);
   const tow=towing(root);
+  function showAreas(eye,panorama){
+    for(const {group,x,z,r2} of areas)group.visible=panorama&&group.parent===scenery||dist2(x,z,eye)<r2;
+  }
   function draw(eye,elapsed,step,on){
-    for(const {group,x,z,r2} of areas)group.visible=dist2(x,z,eye)<r2;
     for(const {x,z,range,run} of operations)if(dist2(x,z,eye)<range*range)run(elapsed,step);
     runwayLights(eye,on);
     for(const {lamp,energy,owner} of lamps){
@@ -750,5 +752,5 @@ function buildAirfield(root,{parts,contacts,collapse,available,heat}){
     for(const op of operations)op.reset?.();
     ops.reset();
   }
-  return {draw,ops,tow,reset};
+  return {showAreas,draw,ops,tow,reset};
 }

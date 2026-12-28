@@ -5,6 +5,7 @@ function passageViewpoint(space,passage,landing){
   function flightAt(plan,x,z){
     if(space.climb)return space.climb.s;
     const a=plan.arrivalFlight;
+    if(plan.skyline)return a&&z>plan.site.z?a:plan.flight;
     if(plan.museum)return x<MuseumPlan.cx?a:plan.flight;
     return a&&Math.abs(x-a.x)<a.half+1.5&&z>a.back-1&&z<a.front+2?a:plan.flight;
   }
@@ -34,10 +35,10 @@ function passageViewpoint(space,passage,landing){
     }
     if(plan.hospital&&s?.arrivals&&Math.abs(z-s.front)<1&&Math.abs(x-s.x)<s.half+.15)
       return level===8?'屋面梯 · 左侧上停机坪':'屋面梯 · 右侧下九楼';
-    if(s?.arrivals && !s.axis && z>s.front-.04 && z<s.front+.94 && Math.abs(x-s.x)<s.half+.15)
+    if(s?.arrivals && !s.axis && !s.frame && z>s.front-.04 && z<s.front+.94 && Math.abs(x-s.x)<s.half+.15)
       return level?'到达旅客 · 右侧下楼到行李提取厅':'到达单向出口 · 出发请走公共大厅';
     const g=plan.lift;
-    if(g && (byLift() || Math.abs(x-g.x)<g.inner && (z-g.rear)*g.face>0 && (z-g.front)*g.face<0)){
+    if(g && (byLift() || LANDING3.inCab(g,x,z))){
       if(space.lift?.phase==='calling')return '已呼梯 · 电梯在 '+floorLabel(space.elevatorRig.level);
       if(space.lift?.phase==='opening')return '电梯开门中';
     }
@@ -50,7 +51,7 @@ function passageViewpoint(space,passage,landing){
   }
   function fitStairTurn(p,yaw){
     if(!space.climb)return;
-    if(space.climb.s?.axis||space.climb.s?.mirror){
+    if(space.climb.s?.axis||space.climb.s?.mirror||space.climb.s?.frame){
       const {s,index}=space.climb,q=LANDING3.local(s,p.x,p.z);
       LANDING3.fitTurn(s,q,LANDING3.localYaw(s,yaw),HERO3.active.body,index);
       Object.assign(p,LANDING3.world(s,q.x,q.z));
@@ -75,7 +76,7 @@ function passageViewpoint(space,passage,landing){
     }
     if(!space.climb)return 0;
     const {s}=space.climb;
-    if(s.axis||s.mirror){({x,z}=LANDING3.local(s,x,z));yaw=LANDING3.localYaw(s,yaw);}
+    if(s.axis||s.mirror||s.frame){({x,z}=LANDING3.local(s,x,z));yaw=LANDING3.localYaw(s,yaw);}
     const fading=clamp(Math.min(z-s.turn,(s.toe??s.front)-z)/.121,0,1);
     return Math.sign(x-s.x)*fading*s.rise*.5/s.run*Math.cos(yaw);
   }
@@ -90,26 +91,26 @@ function passageViewpoint(space,passage,landing){
     }
     const {s,from,to}=space.climb;
     const bodyPos=LANDING3.local(s,rat.x/TILE,rat.y/TILE);
-    if(s.axis||s.mirror)Object.assign(p,LANDING3.local(s,p.x,p.z));
+    if(s.axis||s.mirror||s.frame)Object.assign(p,LANDING3.local(s,p.x,p.z));
     p.x=clamp(p.x,s.x-s.lane+r,s.x+s.lane-r);
     p.z=Math.max(p.z,s.back+s.side+r);
     const closed=LANDING3.closedFront(s,bodyPos.x,space.climb.index);
     if(closed)p.z=Math.min(p.z,s.front-s.side-r);
-    if(((space.current.plan.hospital||space.current.plan.tvTower||space.current.plan.policeStation)||s.axis)&&Math.abs(p.x-s.x)<s.center+r){
+    if(((space.current.plan.hospital||space.current.plan.tvTower||space.current.plan.policeStation)||s.axis||s.frame)&&Math.abs(p.x-s.x)<s.center+r){
       if(bodyPos.z<=s.turn-r)p.z=Math.min(p.z,s.turn-r);
       if(closed&&bodyPos.z>=s.toe+r)p.z=Math.max(p.z,s.toe+r);
     }
     if(p.z>s.turn-r && bodyPos.z>s.turn-r && (!closed||bodyPos.z<s.toe+r)){
       p.x=bodyPos.x<s.x?Math.min(p.x,s.x-s.center-r):Math.max(p.x,s.x+s.center+r);
     }
-    if((space.current.plan.hospital||space.current.plan.tvTower||space.current.plan.policeStation)||s.axis){
+    if((space.current.plan.hospital||space.current.plan.tvTower||space.current.plan.policeStation)||s.axis||s.frame){
       // 下楼最后一级，身子已到平台，尾尖可能还在上一级。逐节取同一连续梯段的实际踏面。
       const n=s.landings||1;
       const body=LANDING3.height(s,bodyPos.x,bodyPos.z,space.climb.index)*n;
       const tread=LANDING3.tread(s,p.x,p.z)/s.rise;
       const k=clamp((tread+Math.round(body-tread))/n,0,1);
       p.y=Math.max(p.y,floorAt(Math.min(from,to)+k)+r+.006);
-      if(s.axis||s.mirror)Object.assign(p,LANDING3.world(s,p.x,p.z));
+      if(s.axis||s.mirror||s.frame)Object.assign(p,LANDING3.world(s,p.x,p.z));
       return;
     }
     const tick=2*s.count*(s.landings||1);

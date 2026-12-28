@@ -30,9 +30,10 @@ function cityFrame(space,entry,passage,landing,journey,stairs,transfer){
     if(!space.view)return;
     const {current}=space,previewing=Tide.editorPreview&&Tide.inspectionCamera;
     const camera=previewing||R3.camera;
-    const arcade=current?.plan.newBay&&current.level===current.building.streetLevel;
+    // 同一条街在门内外都要逐帧更新姿态和视锥，跨过门槛时不能跳过这一帧。
+    const streetFloor=current&&current.level===(current.building.streetLevel||0);
     const slow=G.inBuilding
-      ? !(arcade||current.plan.airport||current.plan.marina||CITYBREACH.entrances(current.building.id).length)
+      ? !(streetFloor||current.plan.airport||current.plan.marina||CITYBREACH.entrances(current.building.id).length)
       : !previewing&&!rat.onCar&&!rat.deck&&!BAYRAIL.active()&&Number.isFinite(W3.ceilingAt(rat.x/TILE,rat.y/TILE,G.floor));
     const tick=G.inBuilding?++space.insideTicks:++space.outsideTicks;
     if(!slow||(tick&1))CL3.update(slow?dt*2:dt,camera,{player:streetPosition(previewing,camera),paused:!!G.paused});
@@ -61,22 +62,20 @@ function cityFrame(space,entry,passage,landing,journey,stairs,transfer){
     const p = rat;
     const inT1 = !previewing && !!current?.plan.airport;
     const eye = inT1 ? TIDE_FRAME.camera(camera.position) : camera.position;
-    TIDE_TERMINAL.update(eye, previewing ? null : current?.plan);
-    TIDE_AIRFIELD.update(dt, eye, !previewing && !!G.inBuilding);
-    if(view.groups.islands)TIDE_ISLES.draw(eye);
-    TIDE_MARINA.update(eye);
-    WANXINLI.update(eye);
+    // 高处与长焦共用全景。塔顶、玻璃观景廊和临街房间都保留窗外的地标。
+    const panorama=!!TIDE_DISTRICT.show()||camera.isOrthographicCamera||eye.y>14||
+      camera.projectionMatrix.elements[5]>3.15;
+    TIDE_TERMINAL.update(eye, previewing ? null : current?.plan,panorama);
+    TIDE_AIRFIELD.update(dt, eye, !previewing && !!G.inBuilding,panorama);
+    if(view.groups.islands)TIDE_ISLES.draw(eye,panorama);
+    TIDE_MARINA.update(eye,panorama);
+    WANXINLI.update();
+    SKYLINE3.update(eye);
     TVTOWER.update(eye);
     POLICE_STATION.update(eye,dt);
     HOSPITAL.update(eye);
     MUSEUM.update(eye,dt);
-    JINGHU.update(dt,eye);
-    // 高空、长焦和全城事件需要更多街区。相同的镜头共用同一套距离，
-    // 包括进门时的反打、编辑器取景和正常跟随，避免低机位提交全城交通。
-    const panorama=!!TIDE_DISTRICT.show()||camera.isOrthographicCamera||eye.y>14||
-      camera.projectionMatrix.elements[5]>3.15;
-    if(view.groups.newBay)view.groups.newBay.visible=(!G.inBuilding||current?.plan.newBay)&&
-      (panorama||Math.abs(eye.x-628)<360&&Math.abs(eye.z-215)<360);
+    JINGHU.update(dt);
     // The basement is closed by two separate structural floors. Damage to
     // the lower one opens B1 to B2, without making the street visible.
     const adjacent=WorldManager.concourse()?.room;
@@ -120,9 +119,8 @@ function cityFrame(space,entry,passage,landing,journey,stairs,transfer){
     if(view.groups.newBay?.userData.mall){
       const bay=view.groups.newBay.userData;
       bay.mall.visible=!CITYBREACH.ruined('xinwancheng');
-      if(view.groups.newBay.visible)
-        bay.detail?.(eye,insideBay||!!adjacent?.plan.newBay||!!(rat.bayTunnel&&space.preview?.plan.newBay),BuildingDamage.states.has('xinwancheng'),
-          camera.projectionMatrix.elements[5],undergroundOnly,openFloor);
+      bay.detail?.(eye,insideBay||!!adjacent?.plan.newBay||!!(rat.bayTunnel&&space.preview?.plan.newBay),BuildingDamage.states.has('xinwancheng'),
+        camera.projectionMatrix.elements[5],undergroundOnly,openFloor);
     }
     if(view.groups.quay)TIDE_MARINA_FERRY.update(dt,eye);
     profile?.mark('c.air_marina');

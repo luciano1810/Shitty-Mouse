@@ -130,7 +130,7 @@ const ActorModels=(()=>{
       entry.mdl.dispose?.();
     }
   }
-  function syncList(list, map, factory, maxDist, yBaseFor, shouldHide, viewBase){
+  function syncList(list, map, factory, maxDist, yBaseFor, shouldHide, streetSet){
     if (!list) return;
     const pass = ++syncPass;
     const isHeavy = map === tracked.npcs || map === tracked.riders || map === tracked.cats ||
@@ -141,14 +141,17 @@ const ActorModels=(()=>{
     const rx = rat.x, ry = rat.y;
     // 镜头离开玩家时，街面仍由同一批居民的关节实例接替。室内、过场抓取、
     // 交互者和座位保持原有绑定，临界处用两个阈值避免来回切换。
-    const streetView=map===tracked.npcs&&!G.inBuilding&&!G.floor&&!rat.stairway&&
+    const floor=map===tracked.npcs&&G.inBuilding?CITYGAME.floorBaseY():0;
+    const streetView=map===tracked.npcs&&(!G.inBuilding||streetSet)&&!G.floor&&!rat.stairway&&
       !Capture.active()&&!G.over&&!G3.paused&&(Tide.inspectionCamera||R3.camera);
     const interacting=streetView&&I3.busy();
     const lens=streetView&&innerHeight*.5*streetView.projectionMatrix.elements[5];
     for (let li = 0; li < list.length; li++){
       const o = list[li];
       const room=roomLayers.get(o),pitch=room?.plan.program==='pitch',complete=room?.complete&&!room.plan.stadium;
-      const base=o.eventNpc?.seatAnchor?.y??o.deckY??room?.plan.floorY??viewBase?.(o)??0;
+      const fromStreet=streetSet?.has(o);
+      const base=o.eventNpc?.seatAnchor?.y??o.deckY??room?.plan.floorY??
+        (fromStreet?CITYGAME.groundYAt(o.x,o.y):floor);
       let mdl = map.get(o);
       const hidden = shouldHide && shouldHide(o);
       let d = 0;
@@ -157,11 +160,14 @@ const ActorModels=(()=>{
         // 看台另一侧仍在场内视野中。就座者已有固定标高，无需再采样远处地面。
         const reach2=pitch?Infinity:o.matchTeam!=null||o.eventNpc?.seatAnchor?(70*TILE)**2:maxDistPx2;
         let distant=!complete&&reach2!==Infinity&&d2>reach2;
-        if(!complete&&!pitch&&!distant&&streetView&&!o.eventNpc&&!o.vehicleSeat&&!o.launched&&
+        if(!complete&&!pitch&&!distant&&streetView&&(!G.inBuilding||fromStreet)&&!o.eventNpc&&!o.vehicleSeat&&!o.launched&&
            !o.prankLift&&(!interacting||d2>9*TILE*TILE)){
           const eye=streetView.position;
           const dx=w3x(o.x)-eye.x,dy=base+.84-eye.y,dz=w3z(o.y)-eye.z;
-          const reach=lens*1.7*(o.look?.scale||1)/(mdl?.group.visible?49:56);
+          // 小窗口下也保留门口到对街的细节。拉远镜头时再由关节实例接管。
+          const showing=mdl?.group.visible;
+          const close=streetView.isOrthographicCamera?0:showing?16:14;
+          const reach=Math.max(close,lens*1.7*(o.look?.scale||1)/(showing?36:42));
           distant=(streetView.isOrthographicCamera?1:dx*dx+dy*dy+dz*dz)>reach*reach;
         }
         if (distant){
@@ -191,7 +197,7 @@ const ActorModels=(()=>{
           // never stall 30-60ms in a single frame. Always allow at least 1 close actor per frame.
           // 坦克由共享刚性部件装配，不占人形骨骼的逐帧生成名额。
           if (isHeavy && !complete && !noBudget && o.role!=='tank'){
-            if (d > 7 && !CL3.inView(w3x(o.x), w3z(o.y), base + 1)) continue;
+            if (d > 7 && !CL3.inView(w3x(o.x), w3z(o.y), base)) continue;
             if (d > 6.5 && (heavySpawnBudget <= 0 || heavySpawnMs >= 1.2)) continue;
             if (d <= 6.5 && nearSpawned >= 1 && heavySpawnMs >= 3.2) continue;
           }
@@ -214,7 +220,7 @@ const ActorModels=(()=>{
         }
       }
       mdl.syncPass = pass;
-      if (map === tracked.npcs && !complete && d > 10 && !noBudget && !CL3.inView(w3x(o.x), w3z(o.y), base + 1)){
+      if (map === tracked.npcs && !complete && d > 10 && !noBudget && !CL3.inView(w3x(o.x), w3z(o.y), base)){
         mdl.group.visible = mdl.group.matrixWorldAutoUpdate = false;
         continue;
       }
@@ -235,7 +241,7 @@ const ActorModels=(()=>{
         if(o.role==='tank')mdl._firing=firing;
         if (isHeavy && !followShot && !mdl.fitRoad && mdl._poseTick !== undefined && d > 4.0 &&
             !(o.post?.leaving || o.post?.drop || o.railFall || o.state === 'slip' || o.state === 'downed' || o.state === 'burn' || o.launched || o.onFire || o.burning || (o.hopUntil && o.hopUntil > G.t))){
-          const outOfView = !CL3.inView(w3x(o.x), w3z(o.y), base + 1);
+          const outOfView = !CL3.inView(w3x(o.x), w3z(o.y), base);
           if (outOfView) stride = 16;
           else if (d > 12) stride = 4;
           else if (d > 7) stride = 2;
@@ -261,6 +267,8 @@ const ActorModels=(()=>{
         else if (bike){
           // 骑手随车座升降，避免单独采样路沿高度或复用上一帧的地面高度。
           y=o.vehicleSeat.y;
+        } else if (fromStreet){
+          y=base+(o.prankLift||0);
         } else {
           y = yBaseFor(o);
         }
@@ -444,14 +452,16 @@ const ActorModels=(()=>{
     syncList(transit.people, tracked.riders, o=>RIGHUMAN.create(o.look,null), Infinity, yOf);
     syncList(transit.foods, tracked.railFoods, newFood, 24, yOf);
     syncList(transit.poops, tracked.railPoops, StainModel.createPoop, 26, yOf);
-    const streetRange=(Tide.strictVerify)?26:(BAYRAIL.active()?14:18);
-    // Keep nearby street actors on their full models while looking out
-    // through New Bay's open doors. They still simulate on the outdoor map.
-    const arcade=G.inBuilding?.building?.newBay&&G.inBuilding.level===G.inBuilding.building.streetLevel||
-      (G.inBuilding?.building?.liveInterior||G.inBuilding?.building?.jinghu)&&G.inBuilding.level===(G.inBuilding.building.streetLevel||0);
-    const outside=arcade?WorldManager.streetActors().npcs.filter(n=>
-      Math.hypot(n.x-rat.x,n.y-rat.y)<=streetRange*TILE):[];
-    const streetSet=outside.length?new Set(outside):null;
+    const streetRange=BAYRAIL.active()?(Tide.strictVerify?26:14):30;
+    // 临街层借用门外同一批演员，过门前后共用骨架、动作和投影阈值。
+    // 机场室内另有局部坐标系，高层仍由街景实例接管。
+    const here=G.inBuilding,building=here?.building;
+    const atStreet=building&&!building.airport&&here.level===(building.streetLevel??0);
+    const nearby=n=>(n.x-rat.x)**2+(n.y-rat.y)**2<=(streetRange*TILE)**2;
+    const street=atStreet?WorldManager.streetActors():null;
+    const outside=street?street.npcs.filter(nearby):[];
+    const owners=street?street.owners.filter(n=>!n.floor&&n.state!=='sleep'&&nearby(n)):[];
+    const streetSet=outside.length||owners.length?new Set([...outside,...owners]):null;
     BusPassengers.append(outside,streetRange);
     // 站厅、街门和梯口都只读模拟层已挂载的同一个邻室。过门时对象本身不变。
     const gallery=WorldManager.concourse();
@@ -469,12 +479,9 @@ const ActorModels=(()=>{
       return local;
     }
     const place=roomLayers.size?roomHeight:yOf;
-    const floor=G.inBuilding?CITYGAME.floorBaseY():0;
-    // 模型与视锥剔除取同一层的标高。站厅一侧只显示商街人群，不并入当前的碰撞、互动名单。
-    const viewBase=n=>streetSet?.has(n)?0:floor;
+    // 只扩展绘制名单，门外行人的碰撞和互动仍归街面。
     syncList(outside.length?G.npcs.concat(outside):G.npcs,tracked.npcs,o=>RIGHUMAN.create(o.look,{toolGround}),
-      G.inBuilding?34:streetRange,n=>streetSet?.has(n)?
-        (n.deckY??CITYGAME.groundYAt(n.x,n.y))+(n.prankLift||0):place(n),hideUpstairs,viewBase);
+      G.inBuilding?34:streetRange,place,hideUpstairs,streetSet);
     if(G.pursuit && !rat.stairway && !atLanding && !onFlight)CITYCATS.ensureArea();
     let cats=rat.stairway?G.cats.concat(rat.stairway.cats):
       G.pursuit && !G.floor && !G.inBuilding?G.cats.concat(METRO_CATS.visible()):G.cats;
@@ -493,7 +500,8 @@ const ActorModels=(()=>{
     CONTACT3.beginItems();
     syncList(both('items'), tracked.items, EquipmentModel.createItem, 26, place, hideUpstairs);
     if(ratModel)ratModel.group.visible=!TIDE_DISTRICT.fatal()&&!TIDE_CAPSIZE.fatal()&&!CONTACT3.inCover();
-    syncList(both('owners'), tracked.owners, o=>RIGHUMAN.createOwner(o,toolGround), 34, place, hideUpstairs);
+    syncList(both('owners',owners.length?G.owners.concat(owners):G.owners), tracked.owners,
+      o=>RIGHUMAN.createOwner(o,toolGround), 34, place, hideUpstairs,streetSet);
     const p=G.pursuit;
     syncList(PATROL3.visible(p), tracked.pursuers, PURSUIT_ART.create, 42, yOf, hideUpstairs);
     syncList(both('foods'), tracked.foods, newFood, 22, place, hideUpstairs);

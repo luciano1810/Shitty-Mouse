@@ -8,8 +8,6 @@ const PLUMES = preload("res://shaders/combustion.gdshader")
 enum Plume { RING, CORE, FLAME, SOOT, EMBER, DUST }
 var crown = MeshInstance3D.new()
 var shock = MeshInstance3D.new()
-var skyline = MeshInstance3D.new()
-var distance_fade = ShaderMaterial.new()
 var smoke = ShaderMaterial.new()
 var front = ShaderMaterial.new()
 var jets: Array[MultiMesh] = []
@@ -69,13 +67,6 @@ func _ready() -> void:
 	front.render_priority = -2
 	shock.material_override = front
 	add_child(shock)
-	skyline.mesh = shock.mesh
-	skyline.extra_cull_margin = 512.
-	skyline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	distance_fade.shader = preload("res://shaders/skyline.gdshader")
-	distance_fade.render_priority = -3
-	skyline.material_override = distance_fade
-	add_child(skyline)
 	var noise = ImageTexture.create_from_image(Image.create_from_data(64,64,false,Image.FORMAT_R8,plane))
 	# Draw puffs on the far side before the volume, then those in front.
 	for i in 2:
@@ -293,15 +284,8 @@ func _wall(radius: float) -> void:
 		var layer=1 if (p-origin).dot(camera.position-origin)>0 else 0
 		_card(layer,Plume.SOOT,p,w,w*.61,.19+radius*.0031,a,alpha)
 
-func present(data: Dictionary, eye: Camera3D, quality: int, reduced: bool, sky: Dictionary) -> void:
+func present(data: Dictionary, eye: Camera3D, quality: int, reduced: bool) -> void:
 	camera=eye
-	skyline.visible=not data.opening and not data.ending
-	if skyline.visible:
-		skyline.position=camera.position
-		distance_fade.set_shader_parameter("far_plane",camera.far)
-		distance_fade.set_shader_parameter("horizon",sky.horizon)
-		distance_fade.set_shader_parameter("zenith",sky.zenith)
-		distance_fade.set_shader_parameter("daylight",sky.climate.x)
 	level=clampi(quality,0,3)
 	origin=Vector3(data.x,0.,data.z)
 	var age: float=data.age

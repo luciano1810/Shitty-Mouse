@@ -74,12 +74,252 @@ function streetWindowRows(building,plan,shell){
   }
   return rows;
 }
+// 每种屋面组合只烘焙一次。以一米立方体为模板，长轴沿檐口，+Z 指向屋后。
+// 同一套实例随楼壳升降、拆除，格栅、叶簇、支架和玻璃分格按投影尺寸收简。
+function streetRoofModels(){
+  const material=SURFACE3.apply(new THREE.MeshStandardMaterial({vertexColors:true}),'mixedProp',true);
+  const unit=new THREE.BoxGeometry(1,1,1);
+  function model(name,draw,bands=[126,38,0]){
+    const levels=bands.map((pixels,lod)=>{
+      const parts=[];
+      const part=(g,c,x,y,z,w,h,d,coat,tilt=0)=>{
+        RIG.addPart(parts,g,c,x,y,z,tilt,0,0,w,h,d);
+        parts.at(-1).finish=SURFACE3.codes[coat];
+      };
+      const box=(c,x,y,z,w,h,d,coat='metal',tilt=0)=>part(unit,c,x,y,z,w,h,d,coat,tilt);
+      const drum=(c,x,y,z,w,h,d)=>part(RIG.cylG(.5,.5,1,lod?8:14),c,x,y,z,w,h,d,'metal');
+      draw(lod,box,drum,part);
+      return {pixels,geometry:RIG.bake(parts)};
+    });
+    const geometry=levels[0].geometry;
+    geometry.lods=levels;
+    return {name:'street-roof-'+name,geometry,material,padding:.18};
+  }
+  const iron=0x334549,silver=0xbac5be;
+  const fan=model('cooler',(lod,box,drum)=>{
+    box(0x758789,0,-.08,0,1,.84,1);
+    box(silver,0,.375,0,1,.07,1);
+    for(const x of [-.235,.235]){
+      drum(iron,x,.454,0,.404,.09,.578);
+      if(lod===2)continue;
+      drum(0x202e34,x,.48,0,.328,.044,.485);
+      drum(0x737f7d,x,.5,0,.1,.037,.14);
+      if(!lod)for(let j=-4;j<=4;j++)
+        box(0x9faeac,x+.035*j,.51,0,.006,.012,.48*Math.sqrt(1-(j*.21)**2));
+    }
+    if(!lod)for(const s of [-1,1]){
+      box(iron,0,-.07,s*.501,.926,.53,.006);
+      for(let j=-2;j<=2;j++)box(silver,0,-.07+j*.105,s*.508,.93,.038,.014);
+    }
+  });
+  // 旧楼的抽风井有筒式和百叶式两种收口，底座大小和出风高度保持一致。
+  const turbine=model('turbine',(lod,box,drum)=>{
+    box(0x4e615e,0,-.392,0,1,.216,1);
+    box(0x839992,-.257,-.036,0,.481,.521,.66);
+    drum(0x335457,.177,-.007,0,.576,.599,.855);
+    drum(0xb3734d,.177,.341,0,.605,.21,.903);
+    drum(iron,.177,.449,0,.512,.112,.768);
+    if(lod===2)return;
+    drum(silver,.177,.497,0,.135,.04,.202);
+    for(let i=-3;i<=3;i++)box(iron,-.252+i*.053,.233,0,.029,.026,.53);
+    if(!lod)for(let i=-5;i<=5;i++)
+      box(0x89a09b,.177+i*.044,.512,0,.008,.013,.758*Math.sqrt(1-(i*.174)**2));
+  });
+  const louvers=model('louvers',(lod,box)=>{
+    box(0x687379,0,-.258,0,.985,.484,.908);
+    for(const end of [-1,1]){
+      box(0x466069,.245*end,.192,0,.456,.433,1);
+      box(iron,.245*end,.438,0,.411,.089,.913);
+      box(0xc78e43,.245*end,.397,-.478,.454,.142,.064);
+    }
+    if(lod===2)return;
+    for(let j=-4;j<=4;j++)for(const end of [-1,1])
+      box(silver,.245*end,.499,.093*j,.389,.037,.055,'metal',.32);
+    if(!lod)for(const end of [-1,1])for(const z of [-.35,0,.35])
+      box(iron,.495*end,-.236,z,.042,.434,.046);
+  });
+  const garden=model('garden',(lod,box,drum,part)=>{
+    box(0x885336,0,-.346,0,1,.308,1,'wood');
+    box(0xbd9467,0,-.163,0,1,.064,1,'wood');
+    if(lod<2){
+      box(0x49392d,0,-.127,0,.952,.018,.82,'rough');
+      for(const x of [-.41,.41])box(iron,x,-.34,0,.022,.306,1.012);
+    }
+    const leaves=lod===2?new THREE.IcosahedronGeometry(1,0):lod?FORM3.crown(1):leafyCrown(1);
+    for(const [i,x] of [-.35,-.145,.08,.32].entries()){
+      const radius=[.26,.182,.325,.213][i];
+      part(leaves,[0x709842,0x467739,0x507e40,0x94ac46][i],
+        x,radius-.17,i%2?.076:-.058,.15,radius,.407,'foliage');
+      if(!lod)for(let j=0;j<3;j++)
+        part(RIG.sphG(1,5,4),i%2?0xffb358:0xe77655,x+(j-1)*.047,radius*1.83-.165,
+          (i%2?.1:-.06)+(j===1?.11:-.09),.013,.036,.052,'foliage');
+    }
+  });
+  const solar=model('solar',(lod,box)=>{
+    // 上缘比下缘高六成架高，屋面承载也按这一坡度取值。
+    const tilt=-Math.atan(.60),length=Math.hypot(1,.60);
+    for(const x of [-.385,.385]){
+      for(const z of [-.38,.38]){
+        const h=.62+.6*z;
+        box(iron,x,h*.5-.5,z,.03,h,.058);
+        if(!lod)box(0x838888,x,-.469,z,.082,.062,.15,'stone');
+      }
+      if(!lod)box(silver,x,-.17,0,.013,.036,.9,'metal',-.54);
+    }
+    box(silver,0,.129,0,1,.072,length,'metal',tilt);
+    for(let j=-1;j<=1;j++){
+      box(j?0x285379:0x246682,.327*j,.17,0,.309,.024,length*.95,'glass',tilt);
+      if(lod===2)continue;
+      for(let k=-1;k<=1;k++)
+        box(0x88aab4,j*.327,.188+k*.141,k*.235,.309,.007,.009,'metal',tilt);
+      if(!lod)for(const s of [-1,1])
+        box(0x7699ab,j*.327+s*.053,.188,0,.002,.007,length*.95,'metal',tilt);
+    }
+  });
+  const monitor=model('monitor',(lod,box)=>{
+    box(0x53666b,0,-.32,0,1,.36,1);
+    box(0x5495a4,0,.115,0,.965,.53,.82,'glass');
+    box(silver,0,.439,0,1,.122,.975);
+    for(const x of [-.475,.475])box(iron,x,.117,0,.047,.54,.86);
+    if(lod===2)return;
+    for(const side of [-1,1]){
+      for(let j=-2;j<=2;j++)box(iron,j*.15,.117,side*.423,.013,.52,.036);
+      if(!lod)for(let j=0;j<3;j++)
+        box(silver,0,.19+j*.063,side*.444,.9,.021,.085,'metal',side*.32);
+    }
+    if(!lod)for(let j=-3;j<=3;j++)box(0x8a9899,j*.14,.51,0,.007,.028,.96);
+  });
+  // 单坡育苗房。长边分成六格，一侧的木百叶只遮两格。
+  const nursery=model('nursery',(lod,box)=>{
+    const tilt=-Math.atan(.30),length=Math.hypot(1,.30);
+    box(0x885136,0,-.401,0,.986,.198,.984,'wood');
+    box(0x538984,0,-.064,0,.954,.48,.952,'glass');
+    box(0x376361,0,.18,.474,.95,.5,.047,'glass');
+    box(0x94c6b7,0,.316,0,1,.041,length,'glass',tilt);
+    for(const z of [-.492,.492])box(iron,0,.336+.30*z,z,1,.05,.04);
+    if(lod===2)return;
+    for(let i=-3;i<=3;i++){
+      box(iron,i*.162,.346,0,.012,.048,length,'metal',tilt);
+      for(const z of [-.482,.482]){
+        const h=.623+.30*z;
+        box(0xe4d4b2,i*.162,h/2-.303,z,.012,h,.044);
+      }
+    }
+    for(let i=0;i<8;i++){
+      const z=.059+i*.055;
+      box(0xb97e42,-.324,.383+.30*z,z,.326,.028,.038,'wood',tilt);
+    }
+    if(!lod)for(const s of [-1,1])for(let j=-3;j<=3;j++){
+      const z=j*.13,h=.155+.3*z;
+      box(0x54857d,s*.474,.164+h/2,z,.019,h,.132,'glass');
+    }
+  });
+  // 山墙从楼板接到瓦片背面，封住双坡屋顶两端的三角空隙。
+  const prism=new THREE.CylinderGeometry(.5,.5,1,3,1,false,Math.PI/2)
+    .rotateZ(Math.PI/2).translate(0,-.125,0).scale(1,4/3,2/Math.sqrt(3));
+  const gable=model('gable',(lod,box,drum,part)=>part(prism,0xdac7a6,0,0,0,1,1,1,'plaster'),[0]);
+  const tiles=model('tiles',(lod,box)=>{
+    for(let j=1;j<36;j++)box(j%3?0x964e38:0x9f5b40,0,0,j/36-.5,1,1,.0034,'ceramic');
+  },[0]);
+  return {fan,turbine,louvers,garden,solar,monitor,nursery,gable,tiles,...streetRoofKit(model)};
+}
 function streetTenements(city,kit,shells,roads,fixtures){
   const {pane,templates}=streetBayPanels();
+  const roofModels=streetRoofModels();
+  const district=roofSpacing(city.buildings),pendingRoofs=[];
   const {pt,box,segment,solid,panel,finishSheet,mode}=kit;
   const addressPlates=[];
   const paint=['#cfb695','#bfa28b','#caa78d','#9eadac','#abc2b8','#c7b893','#d4c7af','#b29e90'];
   const marketCovers=[];
+  function fitStreetRoof({r,face,ns,sign,w,d,red,dock,bb,options}){
+    const b=r.b,h=b.height,seed=b.style.seed>>>0,side=seed&8?1:-1;
+    const x=(b.x0+b.x1+1)*.5,z=(b.y0+b.y1+1)*.5;
+    const at=(u,v,y)=>ns?pt(x+u,y,z+v*sign):pt(x+v*sign,y,z+u);
+    function place(shape,u,v,y,l,t,height){
+      const half=l*.5*(ns?-sign:sign);
+      segment(at(u-half,v,y),at(u+half,v,y),t,height,0xffffff,false,false,roofModels[shape]);
+    }
+    const metal='#3a5257',rim='#bbc6c1';
+    const choices=district.rank(bb,options,(seed>>>5)%options.length);
+    function record(design){
+      r.streetDesign=design;
+      district.add(bb,design);
+    }
+    if(red){
+      for(const type of choices){
+        if(streetGableDetails({type,r,w,d,face,at,segment})){record(type);break;}
+      }
+      const run=d*.5+.10;
+      place('gable',0,0,h+.634,w-.02,run*1.645,.718);
+      for(const s of [-1,1]){
+        face(0,s*run,h+.222,w+.18,.132,.19,metal);
+        for(const end of [-1,1]){
+          const u=end*(w*.5+.038);
+          segment(at(u,run*s,h+.26),at(u,0,h+1.10),.12,.224,'#713c2b');
+        }
+        segment(at(0,run*s,h+.337),at(0,0,h+1.177),w,.038,0xffffff,false,true,roofModels.tiles);
+      }
+      for(const a of [side,-side])for(const k of [-1,1]){
+        const u=a*(w*.5-1.31),v=k*d*.17;
+        if(!r.fit(u,v,.94,.86,2.22))continue;
+        face(u,v,h+1.39,.78,.72,1.45,'#925039');
+        face(u,v,h+2.155,.94,.86,.13,'#d9bd94');
+        face(u,v,h+2.22,.59,.48,.012,'#302c29',false,true);
+        for(let j=0;j<5;j++)face(u,v,h+1.06+j*.206,.803,.735,.028,'#c38964',false,true);
+        return;
+      }
+      return;
+    }
+    // 保留原风机和水阀的位置、大小和交互高度；检修口和食物已经完成抽签。
+    if(!dock){
+      const [fan,tank]=r.items;
+      const along=o=>ns?o.x-x:o.z-z,across=o=>(ns?o.z-z:o.x-x)*sign;
+      const [model]=district.rank(bb,['fan','louvers','turbine'],CityMath.hashStr(b.id+'/roof/air')%3);
+      district.add(bb,model);
+      place(model,along(fan),across(fan),(r.base+fan.top)*.5,ns?fan.w:fan.d,ns?fan.d:fan.w,fan.top-r.base);
+      const u=along(tank),v=across(tank);
+      face(u,v,(r.base+tank.top)*.5,ns?tank.w:tank.d,ns?tank.d:tank.w,tank.top-r.base,'#47787c');
+      face(u,v,tank.top-.04,.65,.82,.08,rim,false,true);
+      face(u,v,tank.top-.005,.29,.29,.034,'#915038',false,true);
+      for(const s of [-1,1])face(u+s*.32,v,h+.49,.046,.55,.29,metal,false,true);
+    }
+
+    // 连排街屋优先在原设备对侧留整幅主区。用实际放下的构件登记布局，避免
+    // 检修口挡住某种布置后，相邻屋顶一起退化成只剩同一台风机的空地。
+    const designs={
+      orchard:['garden',Math.min(w*.57,6.4),1.44,1.42,.37],
+      solar:['solar',Math.min(w*.7,8.4),2.46,1.12,.384,.60],
+      conservatory:['nursery',Math.min(w*.57,6.5),2.98,2.18,.70,.30],
+      cistern:['cistern',3.16,3.16,3.63,1],
+      terrace:['awning',5.32,3.21,2.63,1],
+      duct:['duct',Math.min(w*.6,6.34),2.77,1.66,1],
+      lantern:['lantern',3.8,3.8,1.14,1],
+      monitor:['monitor',Math.min(9.4,w*.71),2.13,1.52,1]
+    };
+    function mount([model,a,c,t,offset,rise=0],extra=false){
+      const facing=dock?side:1;
+      for(const scale of [1,.82,.66]){
+        const l=a*scale,depth=c*scale,height=t*(.62+.38*scale);
+        const across=(w-l)*.5-.53,back=(d-depth)*.5-.53;
+        if(across<0||back<0)continue;
+        const rows=extra?[-.75,.19,.91]:[.68,.98,.19,-.94,-.52];
+        for(const z of rows)for(const x of [side*.74,0,-side*.75,side,-side]){
+          const u=x*across,v=z*back*facing;
+          if(!r.fit(u,v,l,depth,.32+height*offset,rise*height))continue;
+          place(model,u,v,r.base+height*.5,l,depth,height);
+          return true;
+        }
+      }
+      return false;
+    }
+    for(const design of choices){
+      if(!mount(designs[design]))continue;
+      record(design);
+      if(design==='orchard'||(dock&&design!=='conservatory')||(design==='solar'&&(seed&4)))
+        mount(designs[design],true);
+      break;
+    }
+  }
   const streetShop=b=>b?.district==='commercial' ? b.infill||b.marketShop : b?.fringe&&b.marketShop;
   // u 沿店面，v 从地块线向街道。挑檐按开间收放，转角两面的檐口不能互穿。
   function marketFront(b,x,z,ns,sign,w,d,door,face,lit,bay,fill){
@@ -247,15 +487,28 @@ function streetTenements(city,kit,shells,roads,fixtures){
     }
     face(0,0,h-.12,w+.13,d+.15,.21,'#616570');
     face(0,0,h+.14,w+.08,d+.08,.28,roof);
-    face(0,0,h+.23,w-.35,d-.35,.18,red?'#bd7756':'#626969');
+    const generated=b.production==='standard'&&b.infill&&!b.fringe&&!b.marketShop&&
+      !b.landmark&&!b.liveInterior&&!b.legacy&&b.district!=='oldtown';
+    const finish=generated?b.style.seed>>>0:0;
+    const deck=dock?['#798a91','#738992','#748282','#828a8b']:
+      glass?['#617882','#526469','#758884','#5a6973']:['#847a6b','#687776','#847f74','#776f63'];
+    face(0,0,h+.23,w-.35,d-.35,.18,red?'#bd7756':generated?deck[finish&3]:'#626969');
     if(red){
       // 双坡瓦顶
-      const roofSide=(a,b)=>segment(a,b,w+.10,.19,'#af6045');
+      const clay=generated?['#af6045','#995044','#b9714d','#8b5346'][finish&3]:'#af6045';
+      const roofSide=(a,b)=>segment(a,b,w+.10,.19,clay);
       const at=(v,y)=>ns?pt(x,y,z+v):pt(x+v,y,z);
       for(const k of [-1,1]) roofSide(at(k*(d/2+.10),h+.24),at(0,h+1.08));
       face(0,0,h+1.17,w+.22,.25,.19,'#813b2f');
     }
-    RoofFixtures.house(b,red,dock,ns,sign,w,d,(x,y,z,l,h,t,c)=>box(x,y,z,l,h,t,c,false,true));
+    const roofPlan=RoofFixtures.house(b,red,dock,ns,sign,w,d,(x,y,z,l,h,t,c)=>box(x,y,z,l,h,t,c,false,true),generated);
+    if(generated){
+      const bb={x0:b.x0,z0:b.y0,w:b.w,d:b.d};
+      const options=red?['ridge','solar','stagger','plain','row','vent']:dock?
+        ['monitor','solar','duct','lantern','cistern','conservatory']:
+        ['orchard','solar','conservatory','cistern','terrace','duct','lantern','monitor'];
+      pendingRoofs.push({r:roofPlan,face,ns,sign,w,d,red,dock,bb,options,shell,house:mode.house});
+    }
     for(const side of [-1,1]){
       const v=side*(d*.5+.075);
       for(let j=0;j<b.floorCount;j++){
@@ -302,6 +555,14 @@ function streetTenements(city,kit,shells,roads,fixtures){
   }
   city.fringe.lots.forEach(tenement);
   city.infill.forEach(tenement);
+  // 只改变屋顶的排布顺序。壳体、门窗和原互动件仍按地契装配，构件回到各自的楼壳批次。
+  for(const lot of district.order(pendingRoofs)){
+    mode.shell=lot.shell;
+    mode.house=lot.house;
+    fitStreetRoof(lot);
+  }
+  mode.shell=mode.house=null;
+  pendingRoofs.length=0;
   // 住宅单独紧排到一张图集，单面朝街，背面从室内不可见。
   finishSheet();
   for(const a of addressPlates)panel(a.text,'',a.p,a.dx,a.dz,1.04,.29,'#184947','#fff7de',a.shell);

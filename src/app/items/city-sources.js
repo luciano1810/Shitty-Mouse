@@ -48,6 +48,7 @@ const CitySources=(()=>{
 
   const streetSources = [];
   const floorSources = new Map();
+  const skyStorage={bookshelf:'files',cabinet:'locker',nightstand:'minibar',kitchen:'fridge',credenza:'files'};
 
   function leave(current){
     if(!current)return;
@@ -64,7 +65,8 @@ const CitySources=(()=>{
     for (const o of plan.objs){
       if(o.broken||o.bayKey||o.jinghu||o.programFixture||(plan.stadium&&o.service)||o.teamShop||o.teamRack||o.honours||o.practice||o.foyer)continue;
       if(plan.work && ['server','tank','rack'].includes(o.kind))continue;
-      const m = (o.store && SHOP_SRC_KINDS[o.kind]) || CITY_SRC_KINDS[o.kind];
+      const kind=plan.skyline&&skyStorage[o.kind]||o.kind;
+      const m = (o.store && SHOP_SRC_KINDS[kind]) || CITY_SRC_KINDS[kind];
       if (!m) continue;
       const retailFood = plan.program === 'retail' && (o.kind === 'shelf' || o.kind === 'freezer' || o.kind === 'fridge');
       if (n >= 18 && !retailFood) continue;

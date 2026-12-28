@@ -60,11 +60,10 @@ const WANXINLI=(()=>{
     }
     if(fromRat)UI3.toast(text,'info',2.8);
   }
-  function update(eye){
+  function update(){
     if(!model)return;
     const {root,parts}=model;
-    root.visible=(!G.inBuilding||G.inBuilding.id===building.id)&&!CITYBREACH.ruined(building.id)&&
-      (eye.y>14||Math.abs(eye.x-220)<360&&Math.abs(eye.z-90)<360);
+    root.visible=!CITYBREACH.ruined(building.id);
     const s=state(),minute=CityTime.minute();
     if(s.minute!==minute){
       const hour=CityTime.hour;

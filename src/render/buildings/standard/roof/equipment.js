@@ -19,26 +19,32 @@ function facadeEquipment(geometry){
     return true;
   }
 
-  /* 空调机组排，底座、风扇格栅、侧面百叶与冷媒管 */
-  function addHVAC(R, bb, y, rng, count, avoid){
-    count = clamp(count | 0, 1, 8);
-    const area = Math.max(1, bb.w * bb.d);
-    const s = clamp(Math.sqrt(area / Math.max(3, count)) * 0.34, 0.38, 1.0);
-    const roofCol = 0x5a6066;
+  function hvacGrid(bb){
     const cols = Math.max(1, Math.floor((bb.w - 0.8) / 2.08));
     const rows = Math.max(1, Math.floor((bb.d - 0.8) / 2.14));
     const mx = 0.62, mz = 0.62;
     const cw = Math.max(0.4, (bb.w - mx * 2) / cols);
     const cd = Math.max(0.4, (bb.d - mz * 2) / rows);
+    return {cols,rows,cw,cd,x0:bb.x0+mx,z0:bb.z0+mz};
+  }
+  /* 空调机组排，底座、风扇格栅、侧面百叶与冷媒管 */
+  function addHVAC(R, bb, y, rng, count, avoid, units){
+    count = units?.length??clamp(count | 0, 1, 8);
+    const area = Math.max(1, bb.w * bb.d);
+    const s = clamp(Math.sqrt(area / Math.max(3, count)) * 0.34, 0.38, 1.0);
+    const roofCol = 0x5a6066;
+    const {cols,rows,cw,cd,x0,z0}=hvacGrid(bb);
     let placed = 0;
-    for (let i = 0; i < rows * cols && placed < count; i++){
+    const slots=units?.length??rows*cols;
+    for (let i = 0; i<slots && placed<count; i++){
+      const unit=units?.[i];
       const col = i % cols, row = (i / cols) | 0;
-      const w = Math.min(cw * 0.78, (0.92 + rng() * 0.72) * s);
-      const d = Math.min(cd * 0.78, (0.86 + rng() * 0.62) * s);
-      const h = (0.5 + rng() * 0.48) * s + 0.26;
-      const x = bb.x0 + mx + cw * (col + 0.5);
-      const z = bb.z0 + mz + cd * (row + 0.5) - 0.18;
-      if (!reserveRoof(bb, avoid, x, z + 0.18, w + 0.1, d + 0.42)) continue;
+      const w = unit?.w??Math.min(cw * 0.78, (0.92 + rng() * 0.72) * s);
+      const d = unit?.d??Math.min(cd * 0.78, (0.86 + rng() * 0.62) * s);
+      const h = unit?.h??(0.5 + rng() * 0.48) * s + 0.26;
+      const x = unit?.x??x0 + cw * (col + 0.5);
+      const z = unit?.z??z0 + cd * (row + 0.5) - 0.18;
+      if (!unit&&!reserveRoof(bb, avoid, x, z + 0.18, w + 0.1, d + 0.42)) continue;
       RoofPlan.item(R.site,'fan',x,z,w,d,y+h+.225);
       /* 底座 + 机身 + 顶部风扇罩 */
       boxC(R.metal, x, y + 0.05, z, w * 0.96, 0.12, d * 0.96, 0x353a3e, 1, 0);

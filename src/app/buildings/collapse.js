@@ -48,7 +48,7 @@ function buildingCollapse({point,domino}){
     CITYUI.invalidateDamage(b);
     const centre=b.airport?{x:b.cx,z:b.cy}:{x:(b.x0+b.x1+1)/2,z:(b.y0+b.y1+1)/2};
     CITYDAMAGE.record('building',centre,indirect,fromRat,rec);
-    if(wave || b.airport || b.marina || b.newBay || b.wanxinli || b.jinghu || (b.hospital||b.tvTower||b.policeStation||b.museum)){
+    if(wave || b.airport || b.marina || b.newBay || b.wanxinli || b.jinghu || (b.skyline||b.hospital||b.tvTower||b.policeStation||b.museum)){
       Openings.ruin(rec);
       Ruins.collapse(b,wave);
       if(b.airport)TIDE_STRUCTURE.collapse();

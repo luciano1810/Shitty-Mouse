@@ -30,9 +30,7 @@ function floorPassages(space){
     return result;
   }
   const onCarFloor=()=>!!space.lift && !space.climb && space.lift.level===space.current.level &&
-    Math.abs(rat.x/TILE-space.current.plan.lift.x)<space.current.plan.lift.inner &&
-    (rat.y/TILE-space.current.plan.lift.rear)*space.current.plan.lift.face>0 &&
-    (rat.y/TILE-space.current.plan.lift.door)*space.current.plan.lift.face<0;
+    LANDING3.inCab(space.current.plan.lift,rat.x/TILE,rat.y/TILE,space.current.plan.lift.door);
   function dropInTransit(p){
     const id=rat.stairway?.s.o??space.current.building.id;
     if(!passagePiles.has(id))passagePiles.set(id,[]);

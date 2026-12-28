@@ -197,6 +197,8 @@ src/worldgen/buildings/special/jinghu/definition.js
 src/worldgen/buildings/special/police/definition.js
 src/worldgen/buildings/special/museum/definition.js
 src/worldgen/buildings/special/hospital/definition.js
+src/worldgen/buildings/special/skyline/draft.js
+src/worldgen/buildings/special/skyline/definition.js
 src/worldgen/buildings/special/tvtower/definition.js
 src/worldgen/buildings/special/wanxinli/definition.js
 src/worldgen/buildings/special/newbay/definition.js
@@ -416,6 +418,11 @@ src/render/buildings/standard/roof/equipment.js
 src/render/buildings/standard/roof/crowns.js
 src/render/buildings/standard/roof/terraces.js
 src/render/buildings/standard/roof/landmarks.js
+src/render/buildings/standard/roof/layout.js
+src/render/buildings/standard/roof/drying.js
+src/render/buildings/standard/roof/gardens.js
+src/render/buildings/standard/roof/recreation.js
+src/render/buildings/standard/roof/courts.js
 src/render/buildings/standard/roof/assembly.js
 src/render/buildings/standard/galleries.js
 src/render/buildings/standard/frame.js
@@ -539,6 +546,9 @@ src/render/buildings/special/museum/fossils.js
 src/render/buildings/special/museum/forecourt.js
 src/render/buildings/special/museum/building.js
 src/render/buildings/special/hospital/building.js
+src/render/buildings/special/skyline/office.js
+src/render/buildings/special/skyline/screens.js
+src/render/buildings/special/skyline/finish.js
 src/render/buildings/special/tvtower/skin.js
 src/render/buildings/special/tvtower/tower.js
 src/render/buildings/special/tvtower/studio.js
@@ -564,6 +574,10 @@ src/worldgen/buildings/special/police/rooms.js
 src/worldgen/buildings/special/police/layout.js
 src/worldgen/buildings/special/museum/layout.js
 src/worldgen/buildings/special/hospital/layout.js
+src/worldgen/buildings/special/skyline/landings.js
+src/worldgen/buildings/special/skyline/fixtures.js
+src/worldgen/buildings/special/skyline/activities.js
+src/worldgen/buildings/special/skyline/layout.js
 src/worldgen/buildings/special/tvtower/layout.js
 src/worldgen/buildings/special/wanxinli/layout.js
 src/worldgen/buildings/special/newbay/layout.js
@@ -742,6 +756,8 @@ src/app/transit/rail/service.js
 src/render/buildings/standard/shells.js
 src/render/world/wayfinding.js
 src/render/world/bay-parts.js
+src/render/buildings/standard/roof/street-kit.js
+src/render/buildings/standard/roof/gables.js
 src/render/buildings/standard/tenements.js
 src/render/environment/seawall.js
 src/render/roads/crossings.js
@@ -794,6 +810,7 @@ src/app/npc/planning-hall.js
 src/app/npc/precinct.js
 src/app/npc/museum.js
 src/app/npc/hospital.js
+src/app/npc/skyline.js
 src/app/npc/tvtower.js
 src/app/npc/population.js
 src/app/vehicles/support.js
@@ -900,6 +917,7 @@ src/app/jinghu/building.js
 src/app/buildings/police.js
 src/app/buildings/museum.js
 src/app/buildings/hospital.js
+src/app/buildings/skyline.js
 src/app/buildings/tvtower.js
 src/app/wanxinli/building.js
 src/app/newbay/building.js

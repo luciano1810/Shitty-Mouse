@@ -6,7 +6,7 @@ function npcObjGone(o){
 function npcSeatBroken(n){
   const j=n.post;
   if(j?.benchKey && CITYDAMAGE.destroyed(j.benchKey))return true;
-  if(j?.table && npcObjGone(j.table))return true;
+  if(j?.table && (npcObjGone(j.table)||n.skyline&&j.table.thrown))return true;
   const s=j?.seat || (n.tripT1 && n.tripT1.index===n.tripT1.path.length ? n.tripT1.seat : null);
   if(s){
     if(npcObjGone(s) || s.obj?.thrown || (s.obj && npcObjGone(s.obj)))return true;
@@ -60,7 +60,7 @@ function npcPostBroken(n){
     const stop=CL3.busNetwork().stops[j.stopIndex];
     if(!busStopOpen(stop))return stop&&AssetDamage.broken(stop)?'stop':'suspended';
   }
-  if(j.fixture && (npcObjGone(j.fixture)||j.care&&j.fixture.thrown))return 'fixture';
+  if(j.fixture && (npcObjGone(j.fixture)||(j.care||n.skyline)&&j.fixture.thrown))return 'fixture';
   return null;
 }
 
@@ -218,6 +218,7 @@ function npcLeaveRoom(n,state){
   if(n.post?.seat?.sip)n.cup=false;
   if(n.meeting)npcEndMeeting(n,state.npcs);
   n.terminalDesk=null;
+  if(n.skyline){n.skyline=n.shiftDoor=n.dutyHours=null;n.skyGuide=false;}
   n.post=n.shiftExit=n.cityHome=n.interest=n.activity=n.routine=null;
   n.seatMix=n.restT=0;
 }

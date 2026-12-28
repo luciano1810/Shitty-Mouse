@@ -267,6 +267,22 @@ function fixturePlacement(city,streetItems,catalogue,clearway){
   }
 
   function indoorPanels(plan,chosen){
+    if(plan.skyline){
+      // 两翼的按钮与各自梯井同向，使用同一块已安装的面板。
+      function panel(type,x,z,rot){
+        const cx=x-plan.x0,cy=z-plan.y0;
+        chosen.push({type,x:Math.floor(cx),y:Math.floor(cy),cx,cy,rot,mounted:true});
+      }
+      for(const g of plan.skyLifts){
+        const {x,z}=LANDING3.world(g,g.x+(g.half+g.gap)*.5,g.z+1.11);
+        panel('elevatorButton',x,z,-Math.atan2(g.frame.s,g.frame.c));
+      }
+      if(plan.exit){
+        const {px,pz,nx,nz}=BuildingDoors.mounting(city.getBuilding(plan.buildingId));
+        panel('doorButton',px+1.7*nz-.08*nx,pz-1.7*nx-.08*nz,Math.atan2(nx,nz));
+      }
+      return;
+    }
     // 门框平面和电梯前脸均由 CI3 生成。挂件留在已存在的框面之内，
     // 交互中心、模型和呼梯距离都按同一套米制坐标取值。
     const {lift}=plan;

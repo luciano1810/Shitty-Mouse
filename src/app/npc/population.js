@@ -371,6 +371,7 @@ const CityPopulation=(()=>{
       }
       return n;
     }
+    if(plan.skyline)return skylinePeople(plan,place,seatGuest);
     if(plan.planningHall)return planningHallPeople(plan,place,seatGuest);
     if(plan.museum)return museumPeople(plan,place,seatGuest);
     if(plan.policeStation)return policePeople(plan,place,seatGuest);
@@ -593,7 +594,7 @@ const CityPopulation=(()=>{
     const roof=program==='roof';
     // 先登记本层设备的真实碰撞，再从与入口连通的地面里选位置。
     CITYACT.listIndoor(plan);
-    if(plan.planningHall||plan.policeStation||plan.tvTower||plan.hospital||plan.museum||plan.musicHall||plan.stadium&&plan.program==='pitch'||plan.wanxinli)return stockConcourse(plan,random,[],[]);
+    if(plan.skyline||plan.planningHall||plan.policeStation||plan.tvTower||plan.hospital||plan.museum||plan.musicHall||plan.stadium&&plan.program==='pitch'||plan.wanxinli)return stockConcourse(plan,random,[],[]);
     const entries=[plan.elevator?.approach,plan.stairs?.approach,plan.spawn].filter(Boolean);
     const gap=p=>Math.min(cellDistance(p,rat.x/TILE,rat.y/TILE),
       ...entries.map(e=>cellDistance(p,e.x/TILE,e.y/TILE)));
@@ -729,7 +730,7 @@ const CityPopulation=(()=>{
       DAILY3.register(plan);
       for(const [n,post,role] of posts){n.post=post;n.dailyRole=role;}
       for(const n of duty){DAILY3.assign(n);G.npcs.push(n);}
-    }else if(!plan.work&&!plan.airport)DAILY3.register(plan);
+    }else if(plan.skyline||!plan.work&&!plan.airport)DAILY3.register(plan);
     if(plan.hospital)HospitalAdmissions.register(plan,person);
     if(plan.airport)TIDE_STAFF.inside(plan);
   }

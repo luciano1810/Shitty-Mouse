@@ -93,25 +93,24 @@
   assert.ok(targetB,'应找到标准 CB3 城市建筑');
   const cbModel=CB3.buildingAt(targetB.id);
   const bx=(targetB.x0+targetB.x1+1)/2,bz=(targetB.y0+targetB.y1+1)/2;
-  const bodies=cbModel.farBatch.mesh,crowns=scene.getObjectByName('cb3-far-crowns');
+  const bodies=cbModel.farBatch.mesh;
   const caster=cbModel.chunk.group.children.find(m=>m._shadowOnly);
   const shadowSize=()=>Math.min(caster.geometry.index.count,caster.geometry.drawRange.count);
   const shadowFull=shadowSize();
   const skylineView=()=>{
-    const eye=new THREE.Vector3(bx+325,4,bz);
+    const eye=new THREE.Vector3(bx+760,4,bz);
     CB3.update(1/60,eye,{player:eye});
     CB3.prepareShadows();
   };
-  const parts=[{mesh:bodies,slot:cbModel.bodySlot},
-    ...(cbModel.crownParts||[{mesh:crowns,slot:cbModel.farIndex}])];
-  for(const {slot,crown} of cbModel.farParts||[])parts.push({slot,mesh:crown?crowns:bodies});
+  const parts=[{mesh:bodies,slot:cbModel.bodySlot},...cbModel.crownParts];
+  for(const {slot} of cbModel.farParts||[])parts.push({slot,mesh:bodies});
   const m=new THREE.Matrix4();
   const skylineVisible=expected=>parts.every(({mesh,slot})=>{
     mesh.getMatrixAt(slot,m);
     return expected?mesh.visible&&Math.abs(m.determinant())>0:m.determinant()===0;
   });
   skylineView();
-  assert.ok(skylineVisible(true),'从街区外应看见完好的楼体和冠顶');
+  assert.ok(cbModel.lod===2&&cbModel.crownParts.length&&skylineVisible(true),'从街区外应看见完好的楼体和冠顶');
   const versions=new Map(parts.map(({mesh})=>[mesh,mesh.instanceMatrix.version]));
   CB3.setReplaced([targetB.id]);
   CB3.prepareShadows();

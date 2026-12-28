@@ -12,15 +12,16 @@ function cityStairs(space,passage,look,transfer){
   function climbFloor(to){
     if(!space.current || space.ride || space.climb || !G.inBuilding || !space.current.building.floors[to])return false;
     const s=flightAt(space.current.plan,rat.x/TILE,rat.y/TILE),from=space.current.level;
-    if(s?.arrivals && !s.axis && !from)return false;
+    if(s?.arrivals && !s.axis && !s.frame && !from)return false;
     const pos=LANDING3.local(s,rat.x/TILE,rat.y/TILE);
-    if(!s || (s.axis?-s.axis*rat.vx:s.mirror?-rat.vy:rat.vy)>=0 || pos.z>s.front || pos.z<s.front-.061 ||
+    if(!s || LANDING3.localDelta(s,rat.vx,rat.vy).z>=0 || pos.z>s.front || pos.z<s.front-.061 ||
        to-from!==LANDING3.laneAt(s,pos.x,HERO3.active.body) || to===from)return false;
     const current=space.current.plan,flight=LANDING3.segment(current,s,to-from);
     if(!flight)return false;
     if(space.current.plan.museum&&WorldManager.concourse()?.peer===MuseumPlan.id)
       WorldManager.releaseConcourse();
     const room=CityRooms.acquire(space.current.building,to),{plan}=room;
+    if(plan.skyline)LANDING3.selectLift(plan,s.arrivals?1:0);
     const shaft=s.arrivals?'arrivalStairs':'stairs';
     if(!LANDING3.segment(plan,s.arrivals?plan.arrivalFlight:plan.flight,from-to)||
        !BuildingDamage.aligned(current,plan,shaft)||
@@ -38,7 +39,7 @@ function cityStairs(space,passage,look,transfer){
     space.climb.residents=G.pursuit?WorldManager.previewCats(b,to,plan,()=>
       CITYCATS.preview(b,to,plan,space.climb.grid)):[];
     // 楼梯门楣的导视在出发层和到达层可能恰好贴住镜头，离开梯段后再显示。
-    if(!current.hospital&&!current.tvTower&&!current.policeStation&&!current.museum)for(const layer of [group,space.current.built?.group]){
+    if(!current.skyline&&!current.hospital&&!current.tvTower&&!current.policeStation&&!current.museum)for(const layer of [group,space.current.built?.group]){
       if(layer?.userData.stairLabel)layer.userData.stairLabel.visible=false;
     }
     // 共享梯段只保留一份，两层共用出发层灯光，防止爬梯中重新编译着色器。
@@ -47,7 +48,7 @@ function cityStairs(space,passage,look,transfer){
     space.climb.preview=space.current.built?.group?.getObjectByName(previewName);
     if(space.climb.preview)space.climb.preview.visible=false;
     // 电视塔各层都有实际门厅。转过平台时，目标层的灯和指示牌已经在原位。
-    if(!current.hospital&&!current.tvTower&&!current.policeStation&&!current.planningHall)for(const l of group.userData.lights||[])l.visible=false;
+    if(!current.skyline&&!current.hospital&&!current.tvTower&&!current.policeStation&&!current.planningHall)for(const l of group.userData.lights||[])l.visible=false;
     const curGal=space.current.built?.group?.userData?.gallery;
     const dstGal=group.userData.gallery;
     space.climb.proxies=[];
@@ -148,8 +149,8 @@ function cityStairs(space,passage,look,transfer){
   function stepStairs(dx,dz){
     const {s,from,to}=space.climb;
     const a=LANDING3.local(s,rat.x/TILE,rat.y/TILE);
-    const v=s.axis?-s.axis*dx:s.mirror?-dz:dz;
-    const p=LANDING3.walk(s,a.x,a.z,s.axis?dz:dx,v,HERO3.active.body,space.climb.index);
+    const {x:u,z:v}=LANDING3.localDelta(s,dx,dz);
+    const p=LANDING3.walk(s,a.x,a.z,u,v,HERO3.active.body,space.climb.index);
     const end=LANDING3.world(s,p.x,p.z);
     rat.x=end.x*TILE;rat.y=end.z*TILE;
     space.climb.index=p.index;
@@ -164,9 +165,9 @@ function cityStairs(space,passage,look,transfer){
     const x=rat.x/TILE,z=rat.y/TILE,dx=rat.vx*dt/TILE,dz=rat.vy*dt/TILE;
     if(!dx&&!dz)return !!space.climb;
     const s=flightAt(plan,x,z);
-    const a=LANDING3.local(s,x,z),forward=s?.axis?-s.axis*dx:s?.mirror?-dz:dz;
+    const a=LANDING3.local(s,x,z),{x:across,z:forward}=LANDING3.localDelta(s,dx,dz);
     const approach=s&&forward<0&&a.z+forward<=s.front+.014&&a.z>=s.front-.061&&
-      Math.abs(a.x-s.x)<=s.half+Math.abs(s.axis?dz:dx);
+      Math.abs(a.x-s.x)<=s.half+Math.abs(across);
     if(!space.climb&&!approach){
       if(!plan.newBay&&!plan.galleryFlights)return false;
       if(!enterGallery(x,z,dx,dz))return false;

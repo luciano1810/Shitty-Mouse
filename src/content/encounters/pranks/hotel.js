@@ -81,7 +81,7 @@ function prankHotel(api){
       // 婚礼宾客全员炸锅四散，新郎新娘当场崩溃！
       for(const n of b.people||[]){
         if(!local(n)||n.burning)continue;
-        n.post=null;
+        if(!n.skyline)n.post=null;
         npcStartle(n,2);
         npcPanic(n,2,false,b);
         n.bubble={txt:n.kindName==='新郎'?'摄影师把老鼠P掉！押金能退吗？！':n.kindName==='新娘'?'我的婚礼啊！！':'快抓那只鼠！',life:2.6,max:2.6};
@@ -194,12 +194,14 @@ function prankHotel(api){
     }
   }
   function evacuate(b,p){
-    if(!b.m.visible||b.table?.broken||!once('撤餐'))return;
-    b.m.visible=false;b.label=null;
+    if(b.m?.visible===false||b.table?.broken||!once('撤餐'))return;
+    if(b.m)b.m.visible=false;
+    b.label=null;
     const source=p||Evidence.begin('prank','酒店自助餐',null);
     for(const n of b.people){
       if(!local(n)||n.burning||gap(n,b)>4*T)continue;
-      n.post=null;n.carries=false;
+      if(!n.skyline)n.post=null;
+      n.carries=false;
       Evidence.within(source,npcStartle,n,1);
       npcPanic(n,2,false,b);
     }

@@ -77,16 +77,12 @@ function interiorSamples(scene){
   return {samples,collect,finish};
 }
 
-// 确保远处城市进入视锥，夜雾仍保留在近处。
-function cityAtmosphere({scene,camera},indoor,density){
+// 天气控制近地雾。相机远端与天气、是否在建筑内无关。
+function cityAtmosphere({scene},indoor,density){
   const fog = scene.fog;
   if (fog && typeof fog.density === 'number'){
     const obscured=THREE.MathUtils.smoothstep(density,.022,.065);
     const cap = indoor ? .0045 : .010+.015*obscured;
     if (fog.density > cap) fog.density = cap;
-  }
-  if (camera.far < 460){
-    camera.far = 460;
-    camera.updateProjectionMatrix();
   }
 }

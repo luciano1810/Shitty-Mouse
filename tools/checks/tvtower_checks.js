@@ -278,6 +278,62 @@
     check(!noView.length,'entire perimeter offers panorama',noView);
     console.log('TV terrace 96 directions',hidden.length,blocked.length,open.length,noView.length);
   }
+  // 普通楼的临街层没有常驻大堂。门外快递员只登记在街面名单上。
+  function* doorwayView(){
+    const b=CITY3D.getBuilding('bld-downtown-008');
+    const {cx,cz,nx,nz}=BuildingDoors.threshold(b);
+    const hour=CityTime.hour,camera=Tide.inspectionCamera,preview=Tide.editorPreview;
+    Tide.inspectionCamera=null;Tide.editorPreview=false;
+    VisualSettings.setHour(14);
+    CITYGAME.goto(b.entrance.x,b.entrance.y);
+    check(!b.liveInterior&&CITYGAME.enterBuilding(b,0),'ordinary street-level lobby',b.id);
+    stand(cx-.65*nx,cz-.65*nz,Math.atan2(nz,nx));
+    CITYGAME.openLobbyDoor();
+    const street=WorldManager.streetActors().npcs;
+    const x=cx+1.6*nx,z=cz+1.6*nz;
+    const n=spawnNPC('courier',x-.5,z-.5,{seed:813});
+    n.ang=Math.atan2(-nz,-nx)+.35;
+    n.post={type:'queue',x:n.x,y:n.y,ang:n.ang,clock:0,duration:5};
+    n.restT=2;
+    street.push(n);
+    try{
+      for(let i=0;i<10;i++)yield;
+      yield* view('doorway_view',[cx-1.35*nx,CITYGAME.floorBaseY()+.91,cz-1.35*nz],
+        [x,CITYGAME.groundYAt(n.x,n.y)+.95,z],58);
+      const group=model(n),body=group?.getObjectByName('human:body');
+      check(G.inBuilding?.id===b.id&&CITYGAME.doorState().k===1&&!G.npcs.includes(n)&&
+        group?.visible&&body?.isSkinnedMesh&&body.visible&&(!body.geometry.lods||(body._boxFlags&2)),
+        'street rig visible through open lobby door',b.id,CITYGAME.doorState(),body?._boxFlags);
+    }finally{
+      NpcRoster.remove(street,n);
+      CITYGAME.leaveBuilding();
+      Tide.inspectionCamera=camera;Tide.editorPreview=preview;
+      VisualSettings.setHour(hour);
+    }
+  }
+  function skyline(inland){
+    const cam=R3.camera,pos=new THREE.Vector3(),matrix=new THREE.Matrix4();
+    const frustum=new THREE.Frustum().setFromProjectionMatrix(matrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+    const groups=CITYGAME.groups();
+    check(cam.far>=Math.hypot(CITY3D.COLS,CITY3D.ROWS),'city diagonal within far plane',cam.far);
+    check(groups.newBay.visible&&groups.newBay.userData.mall.visible&&WANXINLI.root.visible&&
+      JINGHU.root(JinghuSite.stadium).visible,'outdoor landmarks retained from tower');
+    let distant=0,streets=0;
+    for(const raw of CITY3D.allBuildings){
+      pos.set(raw.x0+raw.w/2,raw.height/2,raw.y0+raw.d/2);
+      if(!frustum.containsPoint(pos)||pos.distanceTo(cam.position)<480||CITYBREACH.ruined(raw.id))continue;
+      const b=CB3.buildingAt(raw.id);
+      if(b&&!b.replaced){
+        distant++;
+        const {mesh}=b.farBatch;
+        mesh.getMatrixAt(b.bodySlot,matrix);
+        check(b.lod===2&&mesh.visible&&matrix.determinant()>0&&b.crownVisible,'far building and roof',b.id);
+      }else if(CBAY.shellFor(raw.id)?.some(p=>p.mesh.userData.buildingShell&&p.mesh.visible)){
+        streets++;
+      }
+    }
+    if(inland)check(distant>0&&streets>0,'inland buildings and row houses beyond 480 m',distant,streets);
+  }
   function* edge(){
     VisualSettings.setHour(15);
     CITYGAME.enterBuilding(id,5);
@@ -289,6 +345,7 @@
     tap('KeyE');
     for(let i=0;i<18||i<135&&UI3.note();i++)yield;
     check(G.inBuilding?.roofView&&R3.camera.position.x<718,'west panorama points inland');
+    skyline(true);
     yield 'play_city_view';
     tap('KeyE');
     for(let i=0;i<10;i++)yield;
@@ -303,6 +360,7 @@
     const cam=R3.camera.position;
     check(G.inBuilding?.roofView&&cam.x>736&&cam.y>147&&Math.hypot(rat.x-x,rat.y-z)<.015*TILE,
       'look over railing from stationary player',cam.x,cam.y,rat.x/TILE,rat.y/TILE);
+    skyline(false);
     yield 'play_view';
     tap('KeyE');
     check(!G.inBuilding?.roofView,'E closes panorama');
@@ -602,6 +660,11 @@
     check(reloaded.slots[chair.roomSlot].broken&&CITYDAMAGE.destroyed(chair.wreckKey)&&
       !CONTACT3.blocked(chair.centerX*TILE,chair.centerZ*TILE,4,0,.25),'chair damage persists without stale contacts');
     CITYGAME.leaveBuilding();
+    yield* doorwayView();
+    VisualSettings.setHour(14);
+    const row=CITY3D.buildings.map(b=>CB3.buildingAt(b.id)).find(b=>
+      b?.generatedRoof&&b.district==='residential-mid'&&b.floorCount>=4);
+    if(row)yield* view('roofscape',[row.cx+16,row.height+42,row.cz+21],[row.cx,row.height-2,row.cz],58);
     yield* edge();
   }
   Tide.inspect=()=>{

@@ -1,7 +1,7 @@
 function lobbyView(group,plan,owned,release,lights,animate,activate){
   group.userData.lights=lights;
   group.userData.plan=plan;
-  const shell=plan.lift&&group.getObjectByName('ci3:lift-shell');
+  const shells=(plan.skyLifts||[plan.lift]).map(g=>g&&group.getObjectByName(g.shell||'ci3:lift-shell'));
   let disposed=false;
   return {
     group,plan,
@@ -15,7 +15,8 @@ function lobbyView(group,plan,owned,release,lights,animate,activate){
     setActive(active){
       activate?.(plan,active);
       group.visible=true;
-      if(shell)shell.visible=!active||!!plan.liftAway;
+      for(const [i,shell] of shells.entries())if(shell)
+        shell.visible=i!==(plan.lift.wing||0)||!active||!!plan.liftAway;
       for(const side of group.userData.lining||[])side.face.visible=true;
       if(group.userData.gallery)group.userData.gallery.group.visible=true;
       for(const light of lights)light.visible=true;

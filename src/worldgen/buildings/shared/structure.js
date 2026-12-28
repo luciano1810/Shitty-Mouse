@@ -3,7 +3,7 @@ function floorLayout(plan,shape){
   const {w,h:d,x0,y0:z0,level}=plan;
   const slab=new Uint8Array(w*d);
   const a=plan.atrium;
-  const cores=[plan.stairs,plan.arrivalStairs,plan.elevator].filter(Boolean);
+  const cores=[plan.stairs,plan.arrivalStairs,...(plan.skyElevators||[plan.elevator])].filter(Boolean);
   for(let z=0;z<d;z++)for(let x=0;x<w;x++){
     const i=z*w+x;
     if(level&&a&&x>=a.x&&z>=a.y&&x<a.x+a.w&&z<a.y+a.h)continue;
@@ -42,7 +42,7 @@ function buildingFrame(b){
   if(b.wanxinli)return wanxinliStructure(b);
   if(b.marina)return marinaStructure(b);
   if(b.airport)return terminalStructure(b);
-  if((b.hospital||b.tvTower||b.policeStation||b.museum)){
+  if((b.skyline||b.hospital||b.tvTower||b.policeStation||b.museum)){
     const floors=b.floors.map((_,level)=>{
       const p=FloorPlans.generate(b,level);
       return floorLayout(p,(i,j)=>p.lanes[j*p.w+i]);

@@ -42,12 +42,16 @@ function mountCity(space,scene){
   addGroup('bay',CBAY.build);
   const landmarks=city.allBuildings.filter(b=>b.production==='special');
   const shells=city.catalog.generators(landmarks,null,{
-    terminal:TIDE_TERMINAL.build,marina:TIDE_MARINA.build,newBay:NEWBAY.build,wanxinli:WANXINLI.build,tvTower:TVTOWER.build,policeStation:POLICE_STATION.build,
+    terminal:TIDE_TERMINAL.build,marina:TIDE_MARINA.build,newBay:NEWBAY.build,wanxinli:WANXINLI.build,skyline:SKYLINE3.build,tvTower:TVTOWER.build,policeStation:POLICE_STATION.build,
     hospital:HOSPITAL.east,hospitalWest:HOSPITAL.west,museum:MUSEUM.build,
     musicHall:JINGHU.music,parkingWing:JINGHU.garage,stadium:JINGHU.stadium
   });
   // 延续机场、岛屿和商场的装配顺序，保证同一种子下的陈设和人流不变。
   for(const building of landmarks){
+    if(building.skyline){
+      view.mount('skyline:'+building.id,SKYLINE3.build(building));
+      continue;
+    }
     addGroup(building.design,shells.get(building.id));
     if(building.airport){
       addGroup('airfield',TIDE_AIRFIELD.build);

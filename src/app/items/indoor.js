@@ -10,6 +10,8 @@ const TideIndoorSystems=(()=>{
   let activeLandmark = null;
 
   function programHook(p){
+    if(p.skyline&&p.program==='roof')return PROGRAM_HOOKS.observatory;
+    if(p.skyline&&p.program==='hotel')return {...PROGRAM_HOOKS.hotel,kinds:['sink']};
     if(p.hospital){
       // 不能把康复花园的花箱当作可瞬间降到 CT 室的检修口。
       if(p.program==='roof')return null;
@@ -22,7 +24,8 @@ const TideIndoorSystems=(()=>{
     const cur=CITYGAME.current();
     if(!cur||cur.plan.airport)return null;
     return {building:cur.building,level:cur.level,plan:cur.plan,
-      scope:WorldManager.layer(),baseY:CITYGAME.floorBaseY()};
+      scope:WorldManager.layer(),baseY:CITYGAME.floorBaseY(),
+      visible:cur.plan.skyline?(o,x,z)=>CONTACT3.sight(rat.x,rat.y,x*T,z*T,o,ratSightHeight(),.96):null};
   }
   // 室内家具跳跃支撑（由 TideStreetEcology.supportAt 转发调用）
   function supportAt(wx, wz, baseY, curJumpY, jumpVy) {
@@ -37,7 +40,7 @@ const TideIndoorSystems=(()=>{
       }
     }
     // 跳高相对脚下地形，碰撞盒高度相对楼板。跨演播台斜边时只结算一次高差。
-    if((ctx.plan.tvTower||ctx.plan.policeStation||ctx.plan.hospital||ctx.plan.museum)&&ctx.plan.loss?.gap(wx,wz))return null;
+    if((ctx.plan.tvTower||ctx.plan.policeStation||ctx.plan.hospital||ctx.plan.museum||ctx.plan.skyline)&&ctx.plan.loss?.gap(wx,wz))return null;
     const rise=ctx.plan.tvTower&&ctx.level===1?TVTowerPlan.stageRise(wx,wz):0;
     let best=null;
     for(const o of CITYPARTS.solidsAt(ctx.scope,wx-.14,wz-.14,wx+.14,wz+.14)){
@@ -131,6 +134,13 @@ const TideIndoorSystems=(()=>{
       }
     });
   }
+  function inReach(ctx,range){
+    const lm=activeLandmark;
+    if(!lm||lm.broken||lm.used||lm.scope!==ctx.scope||Math.hypot(lm.x-rat.x,lm.y-rat.y)>=range*T)return false;
+    if(!ctx.plan.skyline)return true;
+    const o=ctx.plan.slots[lm.slot];
+    return o&&!o.broken&&ctx.visible(o,lm.wx,lm.wz);
+  }
   function offer() {
     const ctx = currentCtx();
     if (!ctx) return null;
@@ -139,14 +149,12 @@ const TideIndoorSystems=(()=>{
       if(offer)return offer;
     }
     // 1) 优先提示本层地标精修大机关
-    if (activeLandmark && !activeLandmark.broken && !activeLandmark.used && activeLandmark.scope === ctx.scope) {
-      if (Math.hypot(activeLandmark.x - rat.x, activeLandmark.y - rat.y) < 2.3 * T) {
+    if(inReach(ctx,2.3)){
         return {
           kind: 'indoorLandmark', ref: activeLandmark, x: activeLandmark.x, y: activeLandmark.y,
           r: 2.3 * T, label: activeLandmark.label, button: 'E',
           anchor: { x: activeLandmark.wx, z: activeLandmark.wz, base: activeLandmark.baseY, r: 0.85, h: 1.1 }
         };
-      }
     }
     // 2) 业态专属家具机制
 
@@ -189,7 +197,7 @@ const TideIndoorSystems=(()=>{
       });
     }
     if(rat.dashT<=0)return;
-    if(activeLandmark&&!activeLandmark.broken&&!activeLandmark.used&&Math.hypot(activeLandmark.x-rat.x,activeLandmark.y-rat.y)<1.7*T){
+    if(inReach(ctx,1.7)){
       triggerLandmark(activeLandmark,ctx);
       return;
     }

@@ -3,7 +3,7 @@ function standardExteriors(city,details,syncOpenings){
   const state={
     chunks:new Map(),byId:new Map(),buildings:[],opaque:[],signAtlases:[],billAtlases:[],
     indoorId:null,time:0,chunkT:0,details,detailDirty:true,shadowDirty:false,
-    lastCamX:0,lastCamZ:0,lastCamY:0,lastLevel:-1,farActive:0,farDirty:false
+    lastCamX:0,lastCamZ:0,lastCamY:0,lastLevel:-1,farDirty:false
   };
   const options=facadeOptions();
   const geometry=facadeGeometry(options);
@@ -24,7 +24,7 @@ function standardExteriors(city,details,syncOpenings){
   const detail=facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fronts,roofs,galleries);
   const mid=facadeMid(state,options,geometry,materials,crowns,roofs);
   const blocks=facadeBlocks(state,mid);
-  const far=facadeFar(state,materials,geometry,features);
+  const far=facadeFar(state,materials,geometry,features,roofs);
   const shadows=facadeShadows(state,geometry);
   const levels=facadeLevels(state,options,detail,far);
   const lamps=facadeLamps(state);
@@ -49,10 +49,14 @@ function standardExteriors(city,details,syncOpenings){
     state.buildings=FacadeLayout.buildings(city);
     assignOfficeCrowns(state.buildings);
     for(const b of state.buildings){
+      // 专属建筑不在这个列表内。通用外壳中的预设高楼、展馆、中庭和楼冠也保留原样。
+      b.farCap=skylineFeature(b);
+      b.generatedRoof=!b.farCap&&!b.landmark&&!b.highrise&&!b.raw.liveInterior&&!b.raw.complex;
       b.lod=1;
       b.flickers=[];
       b.signCount=0;
     }
+    roofs.assign(state.buildings);
     state.signAtlases = makeSignAtlases(state.buildings);
     state.billAtlases = makeBillboardAtlases(state.buildings);
     state.mats = makeMaterials();

@@ -1,3 +1,6 @@
+// 1920 × 1024 米的城域对角线之外还要容纳西岸、外海和高位镜头。
+// 主镜头和海平线共用远端，独立于街面细节与阴影的距离预算。
+const CITY_FAR=2600;
 /* 渲染器、光源与天气合成。WX3 提供天气。 */
 const R3 = (function(){
   const api = {};
@@ -20,7 +23,7 @@ const R3 = (function(){
     if(prepareInstances)scene.onBeforeRender=(_renderer,_scene,eye)=>prepareInstances(eye||camera,sun);
     scene.fog = new THREE.FogExp2(initialFog, 0.020);
 
-    camera = new THREE.PerspectiveCamera(48, 1, 0.052, 320);
+    camera = new THREE.PerspectiveCamera(48, 1, 0.052, CITY_FAR);
     camera.position.set(50, 12, 60);
     camera.lookAt(50, 0, 50);
 

@@ -11,6 +11,8 @@ var paper_overlay = ColorRect.new()
 var ink_edges = MeshInstance3D.new()
 var local_shock = MeshInstance3D.new()
 var local_shock_mat = ShaderMaterial.new()
+var skyline = MeshInstance3D.new()
+var distance_fade = ShaderMaterial.new()
 var traced := false
 var last_quality = -1
 var graphics: Dictionary = {}
@@ -318,6 +320,13 @@ func _ready() -> void:
 	local_shock_mat.render_priority = -2
 	local_shock.material_override = local_shock_mat
 	camera.add_child(local_shock)
+	skyline.visible = false
+	skyline.mesh = local_shock.mesh
+	skyline.extra_cull_margin = 512.
+	skyline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	distance_fade.shader = preload("res://shaders/skyline.gdshader")
+	skyline.material_override = distance_fade
+	camera.add_child(skyline)
 	var paper_tex := _build_paper_grain_texture()
 	lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lens.material = ShaderMaterial.new()
@@ -517,6 +526,7 @@ func update_sky(horizon: Vector3, zenith: Vector3, sun_dir: Vector3, climate: Ve
 
 func portrait_mode() -> void:
 	still = true
+	skyline.visible = false
 	ink_edges.visible = false
 	local_shock.visible = false
 	env.background_mode = Environment.BG_COLOR
@@ -701,6 +711,16 @@ func present(view: Dictionary, level: int, scale: float, dt: float, playing: boo
 	env.fog_density = maxf(.0,view.density*(.54-.38*room))
 	env.fog_depth_begin = clampf(0.18 / eff_density, 6.0, 42.0)
 	env.fog_depth_end = clampf(1.55 / eff_density, 48.0, 290.0)
+	# 高处远眺让海面渐隐到天空，保留雾天和地下空间原有的能见度。
+	var altitude := smoothstep(8., 70., camera.position.y)
+	skyline.visible = (not wave.opening and not wave.ending) if wave else altitude > 0. and not view.underground
+	if skyline.visible:
+		var aerial := altitude * (1. - smoothstep(.010, .022, view.density)) if env.fog_enabled and not wave else 0.
+		env.fog_depth_end = lerpf(env.fog_depth_end, 1150., aerial)
+		distance_fade.render_priority = -3 if wave else -124
+		distance_fade.set_shader_parameter("far_plane", camera.far)
+		distance_fade.set_shader_parameter("cinematic", wave != null)
+		distance_fade.set_shader_parameter("aerial", aerial)
 	env.fog_aerial_perspective = 0.22 * day * (1.0 - room)
 	env.fog_light_energy = .69
 	apply_lights(view.lights,view.shadowCount,view.spotFalloff)
@@ -711,7 +731,7 @@ func present(view: Dictionary, level: int, scale: float, dt: float, playing: boo
 		if not cascade:
 			cascade = Cascade.new()
 			add_child(cascade)
-		cascade.present(wave,camera,graphics.get("fx",level),reduced_motion,sky_now)
+		cascade.present(wave,camera,graphics.get("fx",level),reduced_motion)
 		# The regular ground-level fog obscures whole blocks when seen
 		# from above. Retain a haze over the distant skyline.
 		var cover = smoothstep(-.15,.49,wave.age)

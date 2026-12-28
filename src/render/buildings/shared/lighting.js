@@ -58,6 +58,22 @@ function interiorLights(buildThinEnvelope,ceilingPanels){
         for(const x of cols)for(const z of rows)
           put(x-p.x0,z-p.y0,height,height+3.5,.79);
       }
+    }else if(p.skyline){
+      const h=p.ceilY-p.floorY,hotel=['gate','bay','moon'].includes(p.skyline);
+      const bridge=p.design.parts.some(t=>t.name==='bridge');
+      function light(u,v,drop,power){
+        const x=u+p.site.x-p.x0,z=v+p.site.z-p.y0;
+        if(out.some(t=>(t.x-x)**2+(t.z-z)**2<8))return;
+        const f=put(x,z,h-drop,6.2,power);
+        f.color=hotel?0xffdfb4:0xffecd5;
+        f.castPoolShadow=true;
+      }
+      if(bridge)for(const x of [-2.1,2.1])light(x,0,.62,1.1);
+      for(const m of p.design.items){
+        if(m.type==='plant'||m.type==='endTable')continue;
+        if(m.type==='core')light(m.x-m.s*1.86,m.z+m.c*1.86,.22,.94);
+        else light(m.x,m.z,.23,hotel?.96:1.06);
+      }
     }else if(p.tvTower){
       if(p.level<5){
         const r=p.level<3?7.5:7.25;

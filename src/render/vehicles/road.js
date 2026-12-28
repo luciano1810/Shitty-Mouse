@@ -4,6 +4,8 @@ const RoadModels = (() => {
   const {M4, TAU3, V3, addPart, addSeg, bake, boxG, cachedGeo, cylG, matGloss, matGlow, meshOf,
     torusG}=RIG;
   const {fleet,carHeight}=RoadFleet;
+  // 车流与停车场按同样的屏幕尺寸切换整车、外饰和远处轮廓。
+  const detailPixels=[104,40,0];
   // 车轮、饰条与车窗沿用原来的合批。未贴图的模型把表面种类写进 UV，
   // 同一块玻璃或轮圈的所有顶点都写相同的值，边界不会插值到其他材质。
   let mixedFinish;
@@ -138,7 +140,7 @@ const RoadModels = (() => {
 
   // A lowered side window exposes these parts. All fit inside the existing
   // belt and roof rings and share the trim batch, including the steering rim.
-  function cockpit(parts,w,low,high,back,front,kind){
+  function cockpit(parts,w,low,high,back,front,kind,detail=true){
     const h=high-low,d=front-back;
     const point=(x,y,z)=>new V3(x*w,low+h*y,back+d*z);
     const fit=(g,c,x,y,z,finish,rx=0)=>{
@@ -147,6 +149,16 @@ const RoadModels = (() => {
     };
     const med=kind==='ambulance',cab=kind==='taxi',coach=kind==='van';
     const textile=med?'#357878':cab?'#6d5652':coach?'#585d67':'#594f48';
+    // 中档仍开着同一扇侧窗，只保留从街上能看见的靠背、头枕和仪表台轮廓。
+    if(!detail){
+      for(const x of [-.2,.2]){
+        fit(boxG(.239*w,.445*h,.073*w),textile,x,.221,.28,'cloth',-.13);
+        fit(boxG(.153*w,.182*h,.065*w),'#343841',x,.521,.26,'cloth',-.1);
+      }
+      fit(boxG(.866*w,.052*w,.988*d),'#242a30',0,-.026*w/h,.502,'rubber');
+      fit(boxG(.777*w,.21*h,.195*d),'#414853',0,.106,.905,'plastic');
+      return;
+    }
     const seam=med?'#cbdfd4':cab?'#d9874f':'#a29581';
     const cushion=FORM3.loft('y',[[0,.133*w,.044*w],[.251*h,.129*w,.04*w],
       [.409*h,.106*w,.032*w],[.445*h,.094*w,.028*w]],12,.58);
@@ -199,8 +211,9 @@ const RoadModels = (() => {
     fit(cylG(.013*w,.015*w,.177*h,7),'#6b7276',0,.118,.584,'metal',-.14);
     fit(FORM3.bevel(.044*w,.044*w,.059*w,.015),dark,0,.214,.582,'rubber');
   }
-  function vehicle(kind,L,W,paint,detail,distant=false){
-    if(kind==='z4')return buildZ4(L,W,paint,detail);
+  function vehicle(kind,L,W,paint,level=0){
+    if(kind==='z4')return buildZ4(L,W,paint);
+    const detail=level===0,distant=level===2;
     const specialTank=kind==='fuelTruck'||kind==='concreteMixer'||kind==='waterTruck'||kind==='fireTruck';
     const container=kind==='container',truck=kind==='truck'||container||specialTank;
     const van=kind==='van'||kind==='ambulance',pickup=kind==='pickup',taxi=kind==='taxi';
@@ -224,7 +237,7 @@ const RoadModels = (() => {
     const stations=[-.496*L,-.47*L,-.427*L,0,.425*L,.465*L,.496*L];
     const cabBack=van?glassZ+L*.081:topBack;
     const cutStart=cabBack+(topFront-cabBack)*.04,cutEnd=topFront-(topFront-cabBack)*.04;
-    if(detail)stations.push(cutStart,cutEnd);
+    if(!distant)stations.push(cutStart,cutEnd);
     const arch=R*1.076;
     for(const axle of axles){
       for(let j=0;j<=8;j+=distant?4:detail?1:2)stations.push(axle+Math.cos(j*Math.PI/8)*arch);
@@ -245,17 +258,18 @@ const RoadModels = (() => {
       const haunch=truck||van?0:.014*Math.cos(t*Math.PI*3.21);
       rows.push([z,W*(.488-.057*edge*edge-haunch),Math.max(.035,(top-bottom)*.5),0,(top+bottom)*.5]);
     }
-    const shell=FORM3.loft('z',rows,distant?8:detail?16:12,.326,(i,x,y)=>{
+    const sides=distant?8:detail?16:12;
+    const shell=FORM3.loft('z',rows,sides,.326,(i,x,y)=>{
       const low=Math.max(0,-y),k=.976+.081*y-.28*low;
       // 门槛与轮拱偏冷，车肩收一道暖光。实例涂装仍由车流决定。
       return [k*(1-.09*low),k,k*(1+.07*low)];
     });
-    if(detail){
+    if(!distant){
       // 在车肩封闭截面上留出座舱脚坑，不让整片车漆横穿座椅、方向柱和中控台。
       const indices=shell.index.array,open=[];
       for(let i=0;i<indices.length;i+=3){
-        const n=indices[i],row=Math.floor(n/16),s=n%16;
-        if(row+1<rows.length&&s>=2&&s<6&&rows[row][0]>=cutStart-.001&&rows[row+1][0]<=cutEnd+.001)continue;
+        const n=indices[i],row=Math.floor(n/sides),s=n%sides;
+        if(row+1<rows.length&&s>=2&&s<sides/2-2&&rows[row][0]>=cutStart-.001&&rows[row+1][0]<=cutEnd+.001)continue;
         open.push(indices[i],indices[i+1],indices[i+2]);
       }
       shell.setIndex(open);
@@ -307,7 +321,7 @@ const RoadModels = (() => {
       cap,ring(roof,halfW*.64,topBack+.118*W,topFront-.118*W,.06*W)],0,corners,null,true);
     for(let k=0;k<4;k++){
       band(body,paint,[lower,upper],k*step,rc);
-      if(detail&&k===2){
+      if(!distant&&k===2){
         const edge=k*step+rc;
         band(glass,'#34515e',[lower,tween(.24)],edge,1,[.51,1.19]);
         band(trim,'#a9c5c9',[tween(.24),tween(.256)],edge,1);
@@ -323,13 +337,14 @@ const RoadModels = (() => {
             rear===glass?[.65,1.04,1.55]:null);
           box(trim,W*.775,roof-belt-.081*W,.041*L,'#333f4b',0,(belt+roof-.039*W)/2,glassZ+L*.047);
         }
-        cockpit(trim,W,belt,roof-.06*W,cabBack,topFront,kind);
+        cockpit(trim,W,belt,roof-.06*W,cabBack,topFront,kind,detail);
       }else band(glass,'#34515e',[lower,tween(.65),upper],k*step+rc,1,[.45,1.17,1.59]);
     }
-    if(distant){
-      trim[0].finish=SURFACE3.codes.rubber;
-      return {body,trim,glass,lightY,wheel:{axles,R,tire,track:W*.5-tire*.552}};
+    function finish(){
+      for(const part of trim)if(part.c===black)part.finish=SURFACE3.codes.rubber;
+      return {body,trim,glass,lights,tail,wheel:{axles,R,tire,track:W*.5-tire*.552},roof,lightY,glassZ};
     }
+    if(distant)return finish();
     for(const s of [-1,1]){
       const A=(x,y,z)=>new V3(x*s,y,z);
       const B=glassZ+L*(truck?-.037:van?.072:-.01);
@@ -384,7 +399,7 @@ const RoadModels = (() => {
           addPart(lights,boxG(W*.026,W*.034,L*.014),'#e89639',s*W*.407,y+.007*W,side*L*.495,0,angle);
         }
       }
-      if(truck&&!container&&!specialTank){
+      if(detail&&truck&&!container&&!specialTank){
         for(let k=0;k<6;k++)box(trim,.015,W*.814,L*.012,'#8a9499',s*.486*W,.967*W,L*(-.43+.097*k));
         box(trim,.026,W*.782,.034,'#a8a59d',s*.235*W,.98*W,-L*.482);
         // 侧防卷入防护栏 + 挡泥板
@@ -432,6 +447,8 @@ const RoadModels = (() => {
       for(const sign of [-1,1])
         addPart(trim,FORM3.bevel(W*.151,W*.028,.013*L,W*.009),steel,sign*W*.317,W*.169,L*.494);
     }
+    // 中档保留轮拱、窗柱、后视镜、格栅和原灯组。专用上装由 profile 低面数组装。
+    if(!detail)return finish();
     if(container){
       // 侧壁压筋、四角角件及对开门锁杆。箱顶、车轮和车道沿用原有净高与包络。
       const front=.117*L,rear=-.473*L,center=(front+rear)/2;
@@ -688,16 +705,15 @@ const RoadModels = (() => {
       addPart(lights,FORM3.bevel(W*.30,.084*W,.068*L,W*.02),'#ffe4a0',0,roof+.054*W,glassZ);
       for(const s of [-1,1])box(trim,.018,W*.052,L*.64,'#252a32',s*W*.486,belt*.82,-.02*L);
     }
-    for(const part of trim)if(part.c===black)part.finish=SURFACE3.codes.rubber;
-    return {body,trim,glass,lights,tail,wheel:{axles,R,tire,track:W*.5-tire*.552},roof,lightY,glassZ};
+    return finish();
   }
 
   // 车流的中远档保留各车型的轮距、窗带、货箱、罐体和应急标识。
   // 远距离不生成座舱和传动细件，灯光索引与车身一起切换。
   function profile(kind,L,W,far){
     const coupe=kind==='z4',bus=kind==='bus',paint='#ffffff',steel='#bec4c5',rubber='#27313c';
-    const v=coupe||bus?{body:[],glass:[],trim:[]}:vehicle(kind,L,W,paint,false,true);
-    const {body,glass,trim}=v,lights=[];
+    const v=coupe||bus?{body:[],glass:[],trim:[]}:vehicle(kind,L,W,paint,far?2:1);
+    const {body,glass,trim}=v,lights=v.lights?v.lights.concat(v.tail):[];
     const box=(parts,c,x,y,z,w,h,d)=>addPart(parts,boxG(w,h,d),c,x,y,z);
     const side=(set,c,x,y,z,w,h,d)=>{
       for(const s of [-1,1])box(set,c,x*s,y,z,w,h,d);
@@ -785,28 +801,25 @@ const RoadModels = (() => {
       box(trim,rubber,0,W*.564,-L*.282,W*.807,W*.048,L*.349);
       side(body,paint,W*.428,W*.57,-L*.274,.067*W,.133*W,L*.375);
     }
-    const h=bus?.528:coupe?.347*W:v.lightY;
-    side(lights,'#ffe5bd',.311*W,h,.498*L,.161*W,.059*W,.018*L);
-    side(lights,'#f34234',.321*W,h,-.493*L,.153*W,.067*W,.022*L);
+    if(far||bus||coupe){
+      const h=bus?.528:coupe?.347*W:v.lightY;
+      side(lights,'#ffe5bd',.311*W,h,.498*L,.161*W,.059*W,.018*L);
+      side(lights,'#f34234',.321*W,h,-.493*L,.153*W,.067*W,.022*L);
+    }
     if(kind==='ambulance'||kind==='fireTruck'){
       const red=kind==='fireTruck',y=(red?1.218:1.119)*W,z=(red?.342:.085)*L;
       for(const s of [-1,1])box(lights,s<0?'#ff2f24':'#338dff',s*.198*W,y,z,.298*W,.095*W,.052*L);
-    }
-    if(!far&&!bus&&!coupe){
-      box(trim,rubber,0,h-.038*W,.497*L,.41*W,.157*W,.016*L);
-      box(trim,steel,0,h-.026*W,-.5*L,.171*W,.054*W,.011*L);
-      side(trim,rubber,W*.468,h*1.336,0,.026*W,.014*W,.46*L);
     }
     for(const t of trim)if(t.c===rubber)t.finish=SURFACE3.codes.rubber;
     return {paint:bake(body),trim:bakeTrim(trim,glass),lights:bake(lights)};
   }
 
-  // 车位复用量产轿车的车身截面和轴距。中档封闭车窗，远档只保留底盘、轮胎和灯带。
+  // 车位复用量产轿车的车身截面、侧窗和轴距，轮胎直接烘焙进各档饰件。
   function lotSedan(){
     const paint=[],trim=[];
-    for(const pixels of [156,57,0]){
-      const full=pixels===156,far=!pixels;
-      const v=vehicle('sedan',2.4,1,'#ffffff',full,far);
+    for(const [level,pixels] of detailPixels.entries()){
+      const full=level===0,far=level===2;
+      const v=vehicle('sedan',2.4,1,'#ffffff',level);
       const {axles,track,tire,R}=v.wheel;
       const fittings=v.trim;
       if(far){
@@ -836,7 +849,7 @@ const RoadModels = (() => {
 
   // 停车场、街景车流共用同一份车身模板；颜色在实例或合批时写入。
   function carGeometry(kind,L=fleet[kind].len,W=fleet[kind].wid,rolling=false){
-    const v=vehicle(kind,L,W,'#ffffff',true);
+    const v=vehicle(kind,L,W,'#ffffff');
     const {axles,track,tire,R}=v.wheel;
     if(!rolling)for(const z of axles)for(const s of [-1,1])
       addPart(v.trim,parkedWheel(),'#ffffff',s*track,R,z,0,0,0,tire,R,R);
@@ -849,7 +862,7 @@ const RoadModels = (() => {
     const spec=fleet[kind]||fleet.sedan;
     const L=opts.len||spec.len,W=opts.wid||spec.wid;
     const g=new THREE.Group();
-    const v=vehicle(kind,L,W,paint,true);
+    const v=vehicle(kind,L,W,paint);
     const bodyMesh=meshOf(v.body,matGloss());
     const trimMesh=new THREE.Mesh(bakeTrim(v.trim,v.glass),vehicleFinish());
     trimMesh.castShadow=trimMesh.receiveShadow=true;
@@ -924,5 +937,5 @@ const RoadModels = (() => {
     return {side:W*.305,y:y+.006*W,nose:L*.505};
   }
 
-  return {cockpit, lotSedan, carGeometry, profile, vehicleMesh, runningGear, wheelBatch, placeWheel, writeWheels, bicycle, vehicleFinish, bakeTrim};
+  return {detailPixels, cockpit, lotSedan, carGeometry, profile, vehicleMesh, runningGear, wheelBatch, placeWheel, writeWheels, bicycle, vehicleFinish, bakeTrim};
 })();

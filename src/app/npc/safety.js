@@ -98,7 +98,12 @@ const NpcSafety=(()=>{
   }
   // 岗位、领地或任务可以再限制通行范围，不能替掉火场和缺口的过滤。
   function route(n,x,y,floor=n.floor,avoidRoad=true,excluded,budget){
-    return findPath(n.x,n.y,x,y,floor,avoidRoad,avoidCells(n,floor,excluded),budget)||[];
+    const avoid=avoidCells(n,floor,excluded);
+    if(n.skyline&&n.skyline===G.inBuilding?.building?.skyline){
+      const nav=SkylineWalk.active();
+      if(nav)return nav.route(n,x,y,avoid,budget);
+    }
+    return findPath(n.x,n.y,x,y,floor,avoidRoad,avoid,budget)||[];
   }
   return {...safety,spaceAt,heightAt,location,begin,burning,passable,unsafeGoal,avoidCells,sameLevel,touchingLevel,localFire,fireNear,route};
 })();

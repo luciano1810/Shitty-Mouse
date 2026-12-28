@@ -119,9 +119,45 @@ const StoryKit = (()=>{
   function equipmentInSight(site,name,x,y,height){
     if(!CONTACT3.ready)return true;
     const key=StoryRoutes.equipmentKey(site,name);
-    const own=CITYPARTS.dynamicSolids().find(o=>o.wreckKey===key&&!o.broken&&!o._hidden);
+    const own=CITYGAME.current()?.plan.objs.find(o=>o.skyStory&&o.wreckKey===key&&!o.broken)||
+      CITYPARTS.dynamicSolids().find(o=>o.wreckKey===key&&!o.broken&&!o._hidden);
     // 可从按钮前方探身操作，但不能隔着演播厅玻璃或墙体切播。
     return CONTACT3.sight(rat.x,rat.y,x,y,own,ratSightHeight(),height);
+  }
+  // 常设展品从预览开始就有房间槽位。任务结算也走同一条破坏、碰撞移除和损毁记录路径。
+  function breakEquipment(name){
+    const o=CITYGAME.current()?.plan.objs.find(o=>o.skyStory===name);
+    if(o&&!o.broken)CITYDAMAGE.damage(o,o.maxHp+1,false,true);
+  }
+  function audience(owner,type,line){
+    const seated=G.npcs.filter(n=>n.post?.seat?.type===type&&!n.dead&&!n.launched&&!n.burning&&n.state==='walk');
+    if(seated.length)EventNPCs.speak(seated[0],line,3,'panic');
+    for(const n of seated)npcWitness(n,owner);
+  }
+  // 先按图中的讲台、宴席和巨印落位，再避开本局已经移动的物件、来宾和楼板缺口。
+  function staffRoom(plan,owner,roles,gifts=[]){
+    const spots=[];
+    function place(q,r){
+      for(let ring=0;ring<=5;ring++)for(let j=0;j<(ring?12:1);j++){
+        const x=q.x+.35*ring*Math.cos(j*Math.PI/6),z=q.z+.35*ring*Math.sin(j*Math.PI/6);
+        const px=x*TILE,py=z*TILE;
+        if(plan.loss?.gap(Math.floor(x),Math.floor(z))||CONTACT3.blocked(px,py,r*TILE,0,r>.2?1.72:.34)||
+          G.npcs.some(n=>!n.dead&&Math.hypot(n.x-px,n.y-py)<(.38+r)*TILE)||
+          CITYGAME.current()?.plan===plan&&Math.hypot(rat.x-px,rat.y-py)<(.4+r)*TILE||
+          spots.some(s=>Math.hypot(s.x-px,s.y-py)<(.36+r)*TILE))continue;
+        const point={x:px,y:py};
+        spots.push(point);
+        return point;
+      }
+    }
+    for(const [i,role] of roles.entries()){
+      const at=place(plan.skyStoryPosts[i],.34);
+      if(at)spawnUnified(owner,{indoor:true,...role,...at});
+    }
+    for(const [kind,x,z] of gifts){
+      const at=place({x,z},.18);
+      if(at)ItemStore.gift(kind,at.x,at.y,0);
+    }
   }
   // 同一楼层只挂一次剧情。失去支撑时清理交互、模型和演员，不在其他楼层补造任务。
   function indoor(welcome,perform){
@@ -188,7 +224,7 @@ const StoryKit = (()=>{
       if(room.key!==id){
         unmount();
         room.key=id;room.site=site;
-        if(level===site.targetLevel)perform(key);
+        if(level===site.targetLevel)perform(key,CITYGAME.current().plan);
         else welcome(key,CITYGAME.current().plan);
       }
       return true;
@@ -203,6 +239,11 @@ const StoryKit = (()=>{
     const {x:cx,y:cy}=(plan.elevator||plan.stairs).approach;
     const x=(sx+cx)*.5,y=(sy+cy)*.5;
     room.owner={x,y};
+    if(plan.skyline){
+      const staff=G.npcs.filter(n=>!n.dead&&!n.launched&&!n.burning&&n.state==='walk');
+      host=staff.find(n=>n.skyGuide)||staff.find(n=>n.kind==='guard')||null;
+      if(!host)UI3.toast(line,'info',4.4);
+    }
     const guide=host===undefined?spawnUnified(room.owner,{indoor:true,baseKind:'commuter',look,name,
       ai:'pitchman',x,y,ang:Math.atan2(sy-y,sx-x),seed,idleLines:[line]}):host;
     if(guide){
@@ -221,5 +262,6 @@ const StoryKit = (()=>{
     return G.poops.some(p=>goalDrop(p)&&Math.hypot(p.x/TILE-x,p.y/TILE-z)<=radius);
   }
   return {register,reset,update,prepareRoom,prompt,activeMarker,spawnUnified,spawnStreet,clearOwner,witness:npcWitness,
-    disposeGroup:StoryProps.dispose,outdoor,indoor,lobby,equipment,equipmentIntact,equipmentInSight,goalDrop,hasPoopNear};
+    disposeGroup:StoryProps.dispose,outdoor,indoor,lobby,equipment,equipmentIntact,equipmentInSight,
+    breakEquipment,staffRoom,audience,goalDrop,hasPoopNear};
 })();

@@ -53,17 +53,16 @@ const JINGHU=(()=>{
   function broken(o,fromRat){
     if(fromRat)UI3.toast(actions[o.jinghu][1],'info',2.6);
   }
-  function update(dt,eye){
+  function update(dt){
     const here=G.inBuilding,inside=here?.id===field||here?.id===parking;
     const plan=CITYGAME.current()?.plan;
     jinghuAudience.update(plan);
     const scene=models.get(field);
     if(!scene)return;
-    const near=(x,z)=>eye.y>14||Math.abs(eye.x-x)<360&&Math.abs(eye.z-z)<360;
-    const district=!here||here.building.jinghu;
-    root(concert).visible=district&&near(773,402)&&!CITYBREACH.ruined(concert);
-    root(parking).visible=district&&near(649,465)&&!CITYBREACH.ruined(parking);
-    scene.root.visible=district&&near(613,442)&&!CITYBREACH.ruined(field);
+    // 场馆外壳独立于球场内的人群和比赛，最终按各批次的实际包围盒裁剪。
+    root(concert).visible=!CITYBREACH.ruined(concert);
+    root(parking).visible=!CITYBREACH.ruined(parking);
+    scene.root.visible=!CITYBREACH.ruined(field);
     const {parts}=scene;
     for(const [id,key] of scene.devices)parts[id].visible=!AssetDamage.destroyed(key);
     parts.control.visible=parts.score.visible;

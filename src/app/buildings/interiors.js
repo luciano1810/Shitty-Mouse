@@ -15,6 +15,14 @@ const CI3=(()=>{
   BreachTrim.furnish((root,plan,visible,supported,furnished,landing)=>{
     const owned={geos:[],texs:[],mats:[]},batch=new Batch();
     kit.ensureGeo();
+    if(plan.skyline){
+      kit.ensureMats();
+      const preview={...plan,slabs:[]};
+      if(!preview.skyLifts||!preview.flight)LANDING3.layout(preview);
+      SKYLINE3.room(root,preview,owned,true);
+      skylineCoreView(root,preview,owned,kit);
+      return ()=>kit.release(owned);
+    }
     batch.preview=true;
     buildFloor(plan,batch,null,supported);
     if(plan.planningHall){
@@ -101,6 +109,14 @@ const CI3=(()=>{
     LANDING3.walls(plan,CONTACT3.wall);
     plan.panels=new Map();
     plan.slabs=[];
+    if(plan.skyline){
+      kit.ensureGeo();
+      SKYLINE3.room(group,plan,owned);
+      skylineCoreView(group,plan,owned,kit);
+      yield;
+      group.add(yield* buildFurnitureSteps(plan,owned,null));
+      return lobbyView(group,plan,owned,kit.release,addLights(plan,group,MarinaInterior),()=>{});
+    }
     if(plan.hospital){
       HOSPITAL.bindFurniture(plan);
       hospitalPanels(plan,CONTACT3);

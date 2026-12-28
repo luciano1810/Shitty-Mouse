@@ -22,6 +22,12 @@ const Openings=(()=>{
   function shatterEntry(b){
     if(shattered.has(b.id))return;
     const {px,pz,nx,nz}=BuildingDoors.mounting(b);
+    if(b.skyline){
+      const cut=BuildingCuts.box(px,pz,0,3.02,nx?.29:3,nx?3:.29);
+      shattered.set(b.id,cut);
+      SKYLINE3.root(b.id)?.getObjectByName('entry-skyline')?.traverse(m=>aperture(m,cut));
+      return;
+    }
     const cut=BuildingCuts.box(px+nx*.14,pz+nz*.14,.043,2.275,nx?.3:1.06,nx?1.06:.3);
     shattered.set(b.id,cut);
     const model=CB3.buildingAt(b.id);
@@ -53,6 +59,7 @@ const Openings=(()=>{
 
   function wallMeshes(id,inside,glass){
     if(glass)return (glass.index!=null?TIDE_MARINA:TIDE_STRUCTURE).paneOwner(glass);
+    if(states.get(id)?.b.skyline)return SKYLINE3.walls(id);
     if(states.get(id)?.b.museum||states.get(id)?.b.policeStation){
       const walls=[];
       for(const part of (states.get(id).b.museum?MUSEUM:POLICE_STATION).walls())part.traverse(m=>{if(m.isMesh)walls.push(m);});
@@ -104,10 +111,17 @@ const Openings=(()=>{
   // 只有当前可见大堂临时切开静态门面。门洞与永久破口分开登记，关门不会补墙。
   function setPortal(b,door){
     if(portal && b?.id===portal.id)return;
+    if(portal?.skyDoor)portal.skyDoor.visible=true;
     if(portal)unpatch(portal);
     portal=null;invalidate();
     if(!b || ruined(b.id))return;
     portal={...door,door:true,openDeck:CB3.buildingAt(b.id)?.kind==='parking',id:b.id,meshes:new Set()};
+    if(b.skyline){
+      // 外壳已经有真实的三米宽门洞。近景只用同尺寸活动门替换静态门扇。
+      portal.skyDoor=SKYLINE3.root(b.id)?.getObjectByName('entry-skyline');
+      if(portal.skyDoor)portal.skyDoor.visible=false;
+      return;
+    }
     const pad=CBAY.shellFor(b.id)?.length ? .085 : .036;
     BuildingCuts.lobby.set(b.x0+pad,b.y0+pad,b.x1+1-pad,b.y1+1-pad);
     cutShell(b.id,portal);
@@ -153,6 +167,10 @@ const Openings=(()=>{
       if(level===b.streetLevel)for(const mesh of CITYGAME.groups()?.roads?.userData.gradeCover||[])
         for(const gap of floor.viewCuts||[])aperture(mesh,gap);
       if(restore)restores.push(restore);
+    }else if(b.skyline){
+      const root=SKYLINE3.root(b.id);
+      SectionView.floorCuts(root,floor,true);
+      if(cut)root?.traverse(mesh=>aperture(mesh,cut));
     }else if(b.hospital||b.tvTower||b.policeStation||b.museum){
       const venue=b.hospital?HOSPITAL.at(b.id):b.policeStation?POLICE_STATION:b.museum?MUSEUM:TVTOWER;
       // 同一层的承台、收边和地坪共享一组裁切体，避免下一次 floorCuts 清掉上一组。
@@ -221,7 +239,7 @@ const Openings=(()=>{
     }
     if(inside&&!b.marina)clearPanel(CITYGAME.current().plan,h);
     else if(!lv && CITYGAME.previewPlan()?.buildingId===b.id)clearPanel(CITYGAME.previewPlan(),h);
-    if(b.wanxinli||b.jinghu||b.hospital||b.tvTower||b.policeStation||b.museum){
+    if(b.skyline||b.wanxinli||b.jinghu||b.hospital||b.tvTower||b.policeStation||b.museum){
       for(const mesh of wallMeshes(b.id,inside))aperture(mesh,h);
     }else if(b.marina)TIDE_MARINA.broken(h);
     else if(b.airport){
@@ -235,7 +253,7 @@ const Openings=(()=>{
     const {b}=rec;
     invalidate();
     if(rec.shellCuts)BuildingCuts.release(rec.shellCuts);
-    if((b.production==='standard'||b.wanxinli||b.jinghu||b.hospital||b.tvTower||b.policeStation||b.museum)&&rec.structure)
+    if((b.production==='standard'||b.skyline||b.wanxinli||b.jinghu||b.hospital||b.tvTower||b.policeStation||b.museum)&&rec.structure)
       for(const f of rec.structure.floors)if(f.viewCuts)BuildingCuts.release(f.viewCuts);
     CityRooms.invalidate(b.id);
     if(portal?.id===b.id)setPortal(null);

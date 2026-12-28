@@ -423,6 +423,7 @@ function createCityPlan(region, deeds, lotsSource, planning, options){
   var buildingOcc = new Int16Array(COLS * ROWS);
   buildingOcc.fill(-1);
   var buildings = [];
+  const groundRoads=roads.filter(r=>!r.legacy&&!r.elevated);
   const catalog=new BuildingCatalog();
   var usedStyleSeeds = new Set();
   var entranceSet = new Set();
@@ -449,6 +450,7 @@ function createCityPlan(region, deeds, lotsSource, planning, options){
     if(id==='infill-0638')wanxinliDefinition(b,registerFloors,roads);
     else if(id===MuseumPlan.id)MuseumPlan.register(b,registerFloors);
     else if(id===HospitalPlan.id)HospitalPlan.register(b,registerFloors);
+    else if(SkylinePlan.key(id))SkylinePlan.register(b,registerFloors);
     else if(id===TVTowerPlan.id)TVTowerPlan.register(b,registerFloors);
     else if(id===PlanningHall.id)PlanningHall.register(b,registerFloors);
     else if(JinghuSite.parcels[id])JinghuSite.register(b,registerFloors);
@@ -511,6 +513,7 @@ function createCityPlan(region, deeds, lotsSource, planning, options){
     if(!options.beforePolice)special(PolicePlan.definition(makeStyle,registerFloors));
     special(HospitalPlan.westWing(lotsSource[PlanningHall.id],getBuilding(HospitalPlan.id),registerFloors));
     applyParcels(lotsSource);
+    SkylinePlan.chart(allBuildings,roads);
     if(!options.beforePolice){
       const {left,right}=PolicePlan.drive;
       for(let x=Math.floor(left);x<right;x++)for(let z=753;z<758;z++){
@@ -526,7 +529,6 @@ function createCityPlan(region, deeds, lotsSource, planning, options){
     PlanningHall.reserve(getBuilding(PlanningHall.hospital),lotsSource,ground,reserved,COLS);
   }
   // 地块调整完成后，优先沿用原地址。只有楼名的公寓沿用原外墙编号，配最近的地面道路。
-  const groundRoads=roads.filter(r=>!r.legacy&&!r.elevated);
   const homeAddresses=new Set();
   const unnumbered=[];
   for(const b of allBuildings){
@@ -556,7 +558,7 @@ function createCityPlan(region, deeds, lotsSource, planning, options){
       'infill-0419':[562,173,13,13,575,179,'E',2,'downtown']
     };
     for(const b of allBuildings){
-      const r=b.production==='special'&&!b.wanxinli&&!b.tvTower&&!b.hospital?[b.x0,b.y0,b.w,b.d,b.entrance.x,b.entrance.y,
+      const r=b.production==='special'&&!b.wanxinli&&!b.tvTower&&!b.skyline&&!b.hospital?[b.x0,b.y0,b.w,b.d,b.entrance.x,b.entrance.y,
         b.entrance.dir,b.jinghu?b.span:b.marina?27:b.newBay?3:b.museum?1:7,b.district]:setback[b.id]||records?.[b.id];
       if(!r)throw Error('Missing building parcel '+b.id);
       const [x0,y0,w,d,ex,ey,dir,span,district]=r,x1=x0+w-1,y1=y0+d-1;
@@ -571,6 +573,7 @@ function createCityPlan(region, deeds, lotsSource, planning, options){
         entrance:{x:ex,y:ey,dir,wx:(ex+.5)*TILE,wz:(ey+.5)*TILE},path:span});
       if(!b.fringe&&!b.infill)blocks.push({id:'lot-'+String(blocks.length+1).padStart(3,'0'),
         district,kind:b.kind,x0,y0,x1,y1,w,d,area:b.museum?804:w*d,zone:'lot',buildingId:b.id});
+      if(b.skyline)SkylinePlan.place(b,landforms,distanceToRoad(ex+.5,ey+.5).road?.name);
       const index=(b.infill?infill:buildings).indexOf(b);
       if(b.hospital){
         b.footprint=HospitalPlan.contour(b.hospitalWest,0);
@@ -657,6 +660,12 @@ function createCityPlan(region, deeds, lotsSource, planning, options){
           if(!MuseumPlan.inLot(x,y))continue;
           reserved[y*COLS+x]=1;
           if(!MuseumPlan.contains(0,x+.5,y+.5)){ground[y][x]='y';continue;}
+          b.groundCells.push([x,y]);
+        }
+        if(b.skyline){
+          if(!SkylinePlan.footprint(b,x+.5,y+.5)){
+            ground[y][x]='c';reserved[y*COLS+x]=1;continue;
+          }
           b.groundCells.push([x,y]);
         }
         if(b.tvTower||b.policeStation){

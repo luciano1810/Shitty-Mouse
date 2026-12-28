@@ -222,10 +222,10 @@ const TIDE_MARINA=(()=>{
       else if(!here&&gap<-.002)into(0);
     }
   }
-  function update(eye){
+  function update(eye,panorama){
     if(!root)return;
     const x=eye?.x??rat.x/TILE,z=eye?.z??rat.y/TILE;
-    root.visible=Math.hypot(x-m.axis,z-640)<430||inside();
+    root.visible=panorama||Math.hypot(x-m.axis,z-640)<430||inside();
     if(!root.visible)return;
     const live=inside()?G.inBuilding.level:loaded?.built?loaded.plan.level:-1;
     const lamps=DAY3.view?.lamps||0;

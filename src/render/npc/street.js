@@ -15,7 +15,7 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
     const torsoParts=[
       form('y',[[.812,.161,.103],[.89,.176,.114],[1.019,.158,.104],[1.21,.188,.121],
         [1.317,.204,.114],[1.372,.176,.099],[1.415,.084,.071]],10,.66),
-      cylGeo(.051,.103,9,WHITE,0,1.428,0,false)
+      form('y',[[1.382,.128,.09],[1.411,.096,.078],[1.418,.075,.068]],10,.83,0xc9c4bf)
     ];
     const thigh=form('y',[[-.5,.403,.428],[-.29,.44,.454],[.21,.515,.527],[.5,.518,.52]],8,.83);
     const legParts=[
@@ -34,6 +34,7 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
         [-.578,.039,.026,0,-.066],[-.55,.029,.027,0,-.062]],8,.86)
     ];
     const head=mergeGeos([
+      cylGeo(.052,.105,9,0xeaded7,0,1.43,0,false),
       form('y',[[1.434,.048,.068,0,-.019],[1.465,.078,.087,0,-.013],
         [1.511,.093,.096,0,-.006],[1.56,.102,.106],[1.603,.098,.098],
         [1.645,.069,.076],[1.67,.025,.039]],10,.87),
@@ -131,10 +132,10 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
     const bench=mergeGeos(rails.map(p=>paintGeo(FORM3.bevel(p.w,p.h,p.d,.009)
       .clone().translate(p.x,p.y,p.z).toNonIndexed(),p.color)));
     // 远街居民保留相同肩宽、腰线、发际线和足底。每条肢体沿用本帧姿态。
-    // 整个人只占三十多个像素时，鞋底和面部小五官已不足一个像素。
+    // 人物投影小于 25 像素才合并鞋底、五官和衣领。
     const distancePair=(body,distant)=>{
       body.computeBoundingSphere();
-      body.lods=[{geometry:body,pixels:35},{geometry:distant,pixels:0}];
+      body.lods=[{geometry:body,pixels:25},{geometry:distant,pixels:0}];
       return body;
     };
     return {
@@ -211,7 +212,7 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
     const poseLod=S.poseLod=new Uint8Array(PED_CAPACITY);
     for (let i = 0; i < partDefs.length; i++){
       const name = partDefs[i][0];
-      const mat=name==='pedHead'?skin:name==='pedLegs'?lambertVC:lambert;
+      const mat=name==='pedHead'?skin:name==='pedLegs'||name==='pedTorso'?lambertVC:lambert;
       const mesh = new THREE.InstancedMesh(partDefs[i][1], mat, partDefs[i][2]);
       mesh.name = name;
       if(mesh.geometry.lods){
@@ -297,14 +298,18 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
         y=S.city.walkHeightAt?.(x,z)||0;
         n._clWhX=x;n._clWhZ=z;n._clWhY=y;
       }
-      if(S.viewValid && !inView(x,z,1.65,y+1))continue;
+      const base=n.vehicleSeat?.y??n.eventNpc?.platformY??((n.deckY??y)+(n.prankLift||0)+(n.launched?.z||0));
+      if(S.viewValid && !inView(x,z,1.65,base+1))continue;
       if(list.length>=PED_CAPACITY)break;
       let p=S.proxies.get(n);
       if(!p){
-        const l=n.look||{};
+        const l=kind==='owners'?RIGHUMAN.ownerLook(n):n.look||{};
+        const girth=clamp(l.girth||1,.72,1.42);
         const hat=headwearOf(l);
         const acc=packOf(l)||(l.prop==='briefcase'?'briefcase':l.prop==='camera'?'camera':l.bag||l.prop==='bag'?'bag':null);
         p={active:true,id:n.seed||0,scale:l.scale||1,pose:'stand',idleSeed:n.bob||0,
+          // 肩、髋宽度与 humanBody 的关节间距一致，换档时不改变体型。
+          width:.84+.16*girth,armOff:.198*(.92+.10*girth),legOff:.092*(.94+.14*girth),
           // 角色蒙皮与实例着色都读线性值。行人配置（含奇遇）提供的是 sRGB。
           look:{shirt:RIG.colorOf(l.shirt,0x95634e),pants:RIG.colorOf(l.pants,0x394554),
             hair:RIG.colorOf(l.hair,0x382d28),skin:RIG.colorOf(l.skin,0xe1b28b),
@@ -314,7 +319,7 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
         S.proxies.set(n,p);
       }
       p.carrier=n.eventNpc?.platformY!=null?n.eventNpc.owner.roadPose:n.vehicleSeat?.vehicle?.roadPose;
-      p.x=x;p.z=z;p.y=n.vehicleSeat?.y??n.eventNpc?.platformY??(y+(n.prankLift||0)+(n.launched?.z||0));
+      p.x=x;p.z=z;p.y=base;
       p.source=n;
       p.yaw=PI/2-(n.ang||0);p.phase=n.stepPhase||0;
       p.moving=(n.walkSpeed??Math.hypot(n.vx,n.vy))>8;
@@ -511,16 +516,16 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
 
       const hipY = baseY + 0.86 * s;
       const swing = p.swing;
-      const legOff = .093 * s;
+      const legOff = p.legOff * s;
       const shY = baseY + 1.335 * s;
-      const armOff = .224 * s;
+      const armOff = p.armOff * s;
       const acc = p.look && p.look.acc;
       const takingPhoto = acc === 'camera' && !p.moving && !p.lying && !p.phone &&
         (n.activity === 'photo' || n.state === 'watch' && n.flash > 0 ||
          n === p && p.routine?.action === 'photo' && (S.simTime + p.idleSeed) % 6 < 1.5);
       const accOn = p.lying ? null : acc;
       /* 上身 */
-      setTrs(tTorso, i, p.x, baseY, p.z, p.yaw, 0, 0, s, s, s);
+      setTrs(tTorso, i, p.x, baseY, p.z, p.yaw, 0, 0, p.width*s, s, p.width*s);
       /* 头与发 */
       const hYaw = p.yaw + headYaw;
       const neckH = 1.447 * s;

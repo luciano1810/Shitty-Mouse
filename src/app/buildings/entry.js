@@ -147,16 +147,23 @@ function cityEntrance(space,lobby){
       // 贴门转身时仍跟随这副门，防止相邻两户轮流抢占入口。
       const hole=CITYBREACH.nearby(x,z);
       const keep=d.building && !CITYBREACH.ruined(d.building.id) &&
-        Math.abs(doorGap(d.opening))<1.29 && Math.abs(doorSide(d.opening))<.96;
+        Math.abs(doorGap(d.opening))<1.29 && Math.abs(doorSide(d.opening))<(d.opening.half??.96);
       const precinct=x>488&&x<520&&z>734&&z<756&&
         !CITYBREACH.ruined(PolicePlan.id)&&[PolicePlan.entry,...PolicePlan.bays].some(g=>Math.hypot(x-g.cx,z-g.cz)<15);
       if(keep)b=d.building;
       else if(precinct)b=CITY3D.getBuilding(PolicePlan.id);
       else if(hole && Math.hypot(x-hole.cx,z-hole.cz)<1.62)b=CITY3D.getBuilding(hole.id);
       else{
-        const e=CITY3D.entrancesNear(rat.x,rat.y,16*TILE)?.find(e=>e.buildingId!==TIDE_SITE.terminal.id&&!CITYBREACH.ruined(e.buildingId));
-        if(e)b=e.building||CITY3D.getBuilding(e.buildingId);
-        if(hole && (!b || Math.hypot(x-hole.cx,z-hole.cz)<Math.hypot(x-b.entrance.x-.5,z-b.entrance.y-.5)))
+        let nearest=Infinity;
+        for(const e of CITY3D.entrancesNear(rat.x,rat.y,16*TILE)||[]){
+          if(e.buildingId===TIDE_SITE.terminal.id||CITYBREACH.ruined(e.buildingId))continue;
+          const candidate=e.building||CITY3D.getBuilding(e.buildingId);
+          if(!candidate)continue;
+          const d=candidate.skyEntry?BuildingDoors.threshold(candidate):null;
+          const dist=d?Math.hypot(x-d.cx,z-d.cz):e.distance/TILE;
+          if(dist<nearest){nearest=dist;b=candidate;}
+        }
+        if(hole&&Math.hypot(x-hole.cx,z-hole.cz)<nearest)
           b=CITY3D.getBuilding(hole.id);
       }
     }
@@ -172,7 +179,7 @@ function cityEntrance(space,lobby){
     const gap=doorGap(d.opening),side=doorSide(d.opening);
     const dist=Math.hypot(gap,side);
     const reach=d.opening.half??1.07;
-    d.near=Math.abs(gap)<1.82&&Math.abs(side)<reach&&(b.policeStation||dist<1.82);
+    d.near=Math.abs(gap)<1.82&&Math.abs(side)<reach&&(b.skyline||b.policeStation||dist<1.82);
     if(!G.inBuilding && dist>5.25 && !space.view.doorRig.leafOwner.broken){
       opened.delete(b.id);d.target=0;
     }
@@ -182,14 +189,14 @@ function cityEntrance(space,lobby){
       d.target=1;opened.add(b.id);
     }
     // 讲解员往返东门时，感应器只暂时开门，不改玩家手动保持的开关状态。
-    const hall=b.tvTower&&(space.current?G:WorldManager.concourse()?.state);
+    const hall=(b.skyline||b.tvTower)&&(space.current?G:WorldManager.concourse()?.state);
     const passing=hall&&hall.npcs.some(n=>!n.dead&&(
       n.state==='walk'&&!n.shiftExit&&n.post?.points?.[n.post.index]?.entryDoorId===b.id||
-      Math.abs(doorGap(d.opening,n.x/TILE,n.y/TILE))<.54&&Math.abs(doorSide(d.opening,n.x/TILE,n.y/TILE))<.57));
+      Math.abs(doorGap(d.opening,n.x/TILE,n.y/TILE))<.54&&Math.abs(doorSide(d.opening,n.x/TILE,n.y/TILE))<(b.skyline?1.5:.57)));
     const openSpeed=space.view.doorRig.mode==='roller'?2.65:space.view.doorRig.mode==='swing1'?3.65:3.35;
     d.k=clamp(d.k+dt*(d.target||passing?openSpeed:-2.62),0,1);
     const breachRange=space.preview?.building===b?7.5:6.0;
-    const needsView=b.policeStation || b.museum || west || G.inBuilding || (b.hospital||b.tvTower||b.planningHall) && dist<12 || d.k>0 && dist<6 ||
+    const needsView=b.policeStation || b.museum || west || G.inBuilding || (b.skyline||b.hospital||b.tvTower||b.planningHall) && dist<12 || d.k>0 && dist<6 ||
       CITYBREACH.entrances(b.id).some(h=>Math.hypot(x-h.cx,z-h.cz)<breachRange);
     if(needsView)showLobby(b);
     else if(space.preview)releasePreview(d.k===0 && dist<=5.25);
@@ -268,7 +275,7 @@ function cityEntrance(space,lobby){
       const gap=doorGap(h);
       return Math.abs(doorSide(h))<(h.half??.51) && (inside?gap>.002 && gap<.9:gap<-.002 && gap>-.9);
     }
-    const h=d.k>=.43 && crossed(d.opening)?d.opening:d.breaches.find(crossed);
+    const h=d.k>=(b.skyline?.035:.43) && crossed(d.opening)?d.opening:d.breaches.find(crossed);
     if(!h)return;
     if(G.pursuit){
       const cats=G.cats.filter(c=>CITYCATS.chasing(c) &&

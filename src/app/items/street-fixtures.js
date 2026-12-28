@@ -103,7 +103,7 @@ const CITYACT=(()=>{
       rec.mounted=!!c.mounted;
       rec.form=c.form;
       rec.host=c.fixtureName?plan.objs.find(o=>o.fixtureName===c.fixtureName):null;
-      rec.resident=!!rec.host||plan.museum&&(c.type==='doorButton'||c.type==='elevatorButton');
+      rec.resident=!!rec.host||(plan.museum||plan.skyline)&&(c.type==='doorButton'||c.type==='elevatorButton');
       if(c.type==='elevatorButton')rec.target.reachRange=72;
       buildRec(rec,group,plan);
       if(rec.toppled){rec.pivot.rotation.z=rec.toppleDir*1.28;rec.pivot.position.y=.2;CONTACT3.syncFixture(rec,true);}

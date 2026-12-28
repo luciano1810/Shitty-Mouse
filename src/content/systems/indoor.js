@@ -91,6 +91,25 @@ const IndoorActivities = (() => {
   // 判断当前楼层是否属于首批 6 类精修地标建筑，生成专属 3D 机关核心
   function detectLandmark(ctx) {
     const b = ctx.building, prog = ctx.plan.program, dist = b.district || '', name = b.name || '';
+    if(b.skyline){
+      // 大堂和客房只使用图纸里的登记台、饮品台和盥洗台，不能往通道里加一座机关。
+      const p=ctx.plan;
+      function installed(o,effect,label){
+        if(!o)return null;
+        return {id:effect,label,effect,fixture:o.wreckKey,slot:o.roomSlot,wx:o.centerX,wz:o.centerZ};
+      }
+      if(ctx.level===0){
+        const desk=type=>p.objs.find(o=>o.kind==='counter'&&p.design.items[o.skyItem]?.type===type);
+        if(['bay','gate','moon'].includes(b.skyline))
+          return installed(desk('bar'),'champagne_tower','打翻大堂吧的酒杯');
+        if(dist==='downtown')return installed(desk('counter'),'ins_vault','让登记终端短路，瘫痪理赔服务器');
+      }
+      if(prog==='hotel'){
+        const o=p.objs.find(o=>o.kind==='sink'&&p.design.items[o.skyItem]?.type==='suite');
+        return installed(o,'suite_flood','拧爆客房水阀淹穿楼下吊顶');
+      }
+      return null;
+    }
     if(b.hospital){
       // 镜湖的通用展台会堵塞医院电梯。原五层的扬尘机关挂到已有柜台，不再生成第二件家具。
       if(b.hospitalWest||ctx.level>=5)return null;
