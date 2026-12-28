@@ -1,0 +1,19 @@
+# 成书与联样由源码生成。保留制图和摄影脚本、原片及旧版页键。
+/proof/*
+!/proof/sectionwork/
+/proof/sectionwork/*
+!/proof/sectionwork/*.py
+!/proof/sectionwork/manifest.json
+!/proof/sectionwork/cityplates/
+/proof/sectionwork/cityplates/*
+!/proof/sectionwork/cityplates/lenses.json
+!/proof/sectionwork/cityplates/*.png
+
+# 本机构建的制图工具和中间几何
+/新湾城制图/pressview
+/新湾城制图/skin.bin
+/新湾城制图/*.ppm
+/新湾城制图/*.jpg
+/建筑剖绘/cutprint
+/建筑剖绘/*.bin
+/建筑剖绘/*.ppm
