@@ -10,6 +10,7 @@ function sceneBuffers(gpu){
   }
   function unpack(attr,dims){
     if(!attr)return null;
+    if(dims===3&&attr._tideTriples)return attr._tideTriples();
     if(!attr.isInterleavedBufferAttribute && attr.array instanceof Float32Array && attr.itemSize===dims)return attr.array;
     const values=new Float32Array(dims*attr.count);
     for(let j=0,k=0;j<attr.count;j++){

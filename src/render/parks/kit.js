@@ -111,12 +111,68 @@ function parkKit(cityPart,plan,batch){
     }
     this.i = i + 3;
   };
+  // Adjacent corners of a face usually have exactly the same normal and RGB.
+  // Compare and store the float bits, including -0. Keep positions dense for
+  // contacts. Each stream has its own upload buffer, since both views can
+  // be present in the same native command.
+  let runs=new Uint32Array(0);
+  const normals={},colors={};
+  function uploadTriples(){
+    const {data,scratch}=this._parkRuns,n=this.count*3;
+    if(!scratch.words||scratch.words.length<n)scratch.words=new Uint32Array(n);
+    const out=scratch.words;
+    for(let k=0,j=0;k<data.length;k+=4){
+      const x=data[k],y=data[k+1],z=data[k+2],end=j+data[k+3];
+      while(j<end){out[j++]=x;out[j++]=y;out[j++]=z;}
+    }
+    return new Float32Array(out.buffer,0,n);
+  }
+  // A JS reader or a damage edit gets a permanent ordinary BufferAttribute
+  // array. All subsequent accesses (including uploads) use that same array.
+  const lazyTriples={
+    configurable:true,enumerable:true,
+    get(){
+      const array=this._tideTriples().slice();
+      this.array=array;
+      return array;
+    },
+    set(value){
+      Object.defineProperty(this,'array',{value,configurable:true,enumerable:true,writable:true});
+      this._parkRuns=this._tideTriples=null;
+    }
+  };
+  function triples(src,n,scratch){
+    if(scratch&&n>=3*8192){
+      const bits=new Uint32Array(src.buffer,src.byteOffset,n);
+      // Only pack if the result saves at least one third of this channel.
+      const limit=Math.floor(n/6)*4;
+      if(runs.length<limit)runs=new Uint32Array(limit);
+      let k=0,i=0;
+      while(i<n&&k<limit){
+        const start=i,x=bits[i],y=bits[i+1],z=bits[i+2];
+        i+=3;
+        while(i<n&&bits[i]===x&&bits[i+1]===y&&bits[i+2]===z)i+=3;
+        runs[k++]=x;runs[k++]=y;runs[k++]=z;runs[k++]=i-start;
+      }
+      if(i===n){
+        const attr=new THREE.BufferAttribute(src.subarray(0,n),3);
+        attr._parkRuns={data:runs.slice(0,k),scratch};
+        attr._tideTriples=uploadTriples;
+        Object.defineProperty(attr,'array',lazyTriples);
+        return attr;
+      }
+    }
+    return new THREE.BufferAttribute(src.slice(0,n),3);
+  }
   Buf.prototype.geo = function (reuse=false) {
     if (!this.i) return null;
     const count=this.i/3, channels=this.rgba?4:3;
     const index=MeshKit.indices(this.index.subarray(0,this.count),count);
-    const g=MeshKit.geometry({position:this.p.slice(0,this.i),normal:this.n.slice(0,this.i),
-      color:this.c.slice(0,count*channels),channels,index,box:true});
+    const g=MeshKit.geometry({position:this.p.slice(0,this.i),index,box:true});
+    const pack=reuse&&this.finish;
+    g.setAttribute('normal',triples(this.n,this.i,pack&&normals));
+    g.setAttribute('color',this.rgba?new THREE.BufferAttribute(this.c.slice(0,count*channels),4):
+      triples(this.c,this.i,pack&&colors));
     if(this.finish){
       // 混合材质的 U 已经是单字节编号，V 恒为零。原生上传时再无损展开。
       const uv=new Uint8Array(count*2);

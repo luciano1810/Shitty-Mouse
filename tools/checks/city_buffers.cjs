@@ -206,6 +206,55 @@ function checkInstances(){
   }
 }
 
+function checkParkStreams(){
+  // Keep both views live until the bridge runs. A shared scratch for color
+  // and normal would silently replace one of them during argument evaluation.
+  const test=vm.createContext({CITYPARTS:{wrap:(_,__,fn)=>fn,finish(){}},TAU:2*Math.PI});
+  for(const file of ['vendor/three.min.js','src/core/math.js','src/render/kit.js',
+    'src/render/surfaces.js','src/render/parks/kit.js','src/render/submit/buffers.js'])
+    vm.runInContext(source(file),test,{filename:file});
+  const {Buf,F32}=vm.runInContext('({Buf:parkKit(()=>{}, {}, {}).Buf,F32:Float32Array})',test);
+  const b=new Buf(false,true),n=9000;
+  b.i=n*3;b.count=3;
+  b.p=new F32(b.i);b.n=new F32(b.i);b.c=new F32(b.i);
+  b.index.set([0,1,2]);b.finish=new Uint8Array(n).fill(20);
+  for(let i=0;i<n;i++){
+    b.n.set([i%12<4?-0:0,1,0],3*i);
+    b.c.set([.1,Math.floor(i/6)/n,.8],3*i);
+  }
+  const expected=[b.n.slice(),b.c.slice()];
+  const g=b.geo(true),{normal,color}=g.attributes;
+  assert(normal._parkRuns&&color._parkRuns);
+  assert.equal(g.attributes.uv.array.BYTES_PER_ELEMENT,1);
+  assert.equal(g.attributes.uv.normalized,false);
+  // Reuse the builder on a non-repeating block before touching the first one.
+  b.i=n*3;b.count=3;
+  for(let j=0;j<b.i;j++)b.n[j]=b.c[j]=j;
+  const other=b.geo(true);
+  assert(!other.attributes.normal._parkRuns&&!other.attributes.color._parkRuns);
+  const seen=[];
+  const bytes=x=>Buffer.from(x.buffer,x.byteOffset,x.byteLength);
+  test.__bridge=(code,id,mode,p,nor,col,uv)=>{
+    assert.equal(code,1);
+    assert(bytes(nor).equals(bytes(expected[0])));
+    assert(bytes(col).equals(bytes(expected[1])));
+    assert.equal(uv.length,n*2);
+    seen.push(id);
+  };
+  const {geometry}=test.sceneBuffers({track:(_,entry)=>entry});
+  geometry(g,0,0,0,3,true);
+  assert(normal._parkRuns&&color._parkRuns);
+  const live=color.array;
+  assert.equal(live,color.array);
+  assert(bytes(live).equals(bytes(expected[1])));
+  live[7]=expected[1][7]=.875;
+  color.needsUpdate=true;
+  geometry(g,0,0,0,3,true);
+  assert.equal(seen.length,2);
+  assert(!color._parkRuns&&normal._parkRuns);
+  assert(bytes(normal.array).equals(bytes(expected[0])));
+}
+
 function checkPackedUV(){
   const bytes=vm.runInContext('Uint8Array',ctx);
   const packets=[];
@@ -279,6 +328,7 @@ checkCraters();
 checkIndex();
 checkCamera();
 checkInstances();
+checkParkStreams();
 checkPackedUV();
 checkLevelScratch();
 console.log('City buffers, crater normals, spatial index, camera and instance probes passed.');
