@@ -30,9 +30,13 @@ function sceneBuffers(gpu){
     uvScratch.set(src);
     return uvScratch.subarray(0,src.length);
   }
-  function geometry(g,mode,slot,from,len,useColor){
+  function geometry(g,mode,slot,from,len,useColor,pass=0){
     const key=bufferKey(mode,slot,useColor);
     let b=lookup(g,key);
+    // Instanced groups often share one static shape. During a single scene
+    // walk only their instance streams change. Recheck the shape on the first
+    // occurrence of every pass, on prewarm, and on every dynamic upload.
+    if(pass&&b?.pass===pass&&!b.dynamic&&b.from===from&&b.len===len)return b.id;
     // 静态几何也能被涂黑、切除、破坏或复原。下面统一比较索引和每条属性的版本，
     // 避免位置不变时吞掉第一次颜色更新或同长度的投影索引变化。
     if(!b){
@@ -41,6 +45,7 @@ function sceneBuffers(gpu){
       if(!b){b=gpu.track(1,{id:++geomSerial});dict.set(key,b);}
       if(key===0)g._tideB0=b;else if(key===1)g._tideB1=b;
     }
+    b.pass=pass;
     const a=g.attributes;
     const pos=a.position,normal=a.normal,color=useColor?a.color:null,idx=g.index,uv=a.uv;
     const pv=pos.version??pos.data?.version,cv=color?.version??color?.data?.version;

@@ -255,6 +255,29 @@ function checkParkStreams(){
   assert(bytes(normal.array).equals(bytes(expected[0])));
 }
 
+function checkSharedShapes(){
+  const packets=[];
+  ctx.__bridge=(code,id,mode,p)=>{packets.push([code,id,code===1?p[0]:mode[0]]);};
+  const {geometry}=ctx.sceneBuffers({track:(_,entry)=>entry});
+  const g=new THREE.BoxGeometry(),p=g.attributes.position;
+  const original=p.getX(0);
+  function draw(pass,n=g.index.count){return geometry(g,0,0,0,n,false,pass);}
+  const id=draw(1);
+  assert.equal(draw(1),id);
+  draw(1,6);              // A different range is always a different upload.
+  draw(1);
+  p.setX(0,3);p.needsUpdate=true;
+  draw();                 // Prewarming is not part of the previous scene walk.
+  p.setX(0,4);p.needsUpdate=true;
+  draw(2);
+  p.setX(0,5);p.needsUpdate=true;
+  draw(2);                // A dynamic stream must not hit the static cache.
+  assert.deepEqual(packets,[
+    [1,id,original],[1,id,original],[1,id,original],[1,id,3],[12,id,4],[12,id,5]
+  ]);
+  delete ctx.__bridge;
+}
+
 function checkPackedUV(){
   const bytes=vm.runInContext('Uint8Array',ctx);
   const packets=[];
@@ -329,6 +352,7 @@ checkIndex();
 checkCamera();
 checkInstances();
 checkParkStreams();
+checkSharedShapes();
 checkPackedUV();
 checkLevelScratch();
 console.log('City buffers, crater normals, spatial index, camera and instance probes passed.');

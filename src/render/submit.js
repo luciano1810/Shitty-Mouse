@@ -61,7 +61,7 @@ function sceneSubmission(world){
     const useColor=vertexPaint(g,m);
     // A visible mesh is part of this frame even on a cold camera cut. Only
     // prewarming may defer uploads, never the visible draw list.
-    const mesh=geometry(g,mode,slot,from,len,useColor);
+    const mesh=geometry(g,mode,slot,from,len,useColor,instCount?gpu.frame:0);
     const e=batch(instances,g,slot,mesh,instCount,matrices,colors,channels);
     const mat=material(m,useColor,o.renderOrder||0,!!colors,feathered(g,m,useColor),roadSurface(o,m),windowPass);
     if(o.isSkinnedMesh&&o.skeleton)skinJobs.push(o,e);
