@@ -6,6 +6,51 @@ const path=require('node:path');
 const vm=require('node:vm');
 const load=file=>fs.readFileSync(path.resolve(__dirname,'../..',file),'utf8');
 
+function checkTraffic(){
+  const trafficCells=vm.runInNewContext(load('src/sim/roads/cells.js')+'\ntrafficCells');
+  for(const side of [20,24]){
+    const grid=trafficCells(side);
+    const nearby=(x,z)=>Array.from(grid.around(x,z),group=>Array.from(group));
+    assert.deepEqual(nearby(0,0),[]);
+    for(let frame=0;frame<12;frame++){
+      grid.clear();
+      assert.deepEqual(nearby(-.1,0),[]);
+      assert.deepEqual(nearby(0,0),[]);
+      const entries=[];
+      for(let i=0;i<150;i++){
+        const x=((i*23+frame*13)%19-9)*side/3;
+        const z=((i*59+frame*11)%23-11)*side/3;
+        grid.add(x,z,i);
+        entries.push([Math.floor(x/side),Math.floor(z/side),i]);
+      }
+      for(const x of [-side,-.1,0,side,5*side])for(const z of [-side,0,.1,side,5*side]){
+        const expected=[];
+        for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){
+          const group=entries.filter(([u,v])=>u===Math.floor(x/side)+a&&v===Math.floor(z/side)+b);
+          if(group.length)expected.push(group.map(e=>e[2]));
+        }
+        assert.deepEqual(nearby(x,z),expected);
+      }
+    }
+  }
+  const state={cars:[]};
+  const populate=vm.runInNewContext(load('src/sim/vehicles/population.js')+'\ntrafficPopulation',{
+    StreetCapacity:{STREET_CARS:3,HIGHWAY_CARS:2},CityMath:{},RoadFlow:{STREET_Y:.16}
+  });
+  populate(state,{lanes:{}});
+  assert.equal(state.cars.length,5);
+  for(const [i,car] of state.cars.entries()){
+    const highway=i>=3;
+    assert.equal(car.id,i);
+    assert.equal(car.highway,highway);
+    assert.equal(car.y,highway?6:.16);
+    assert.equal(car.cruise,highway?20:8);
+    assert.equal(car.lineId,highway?undefined:null);
+    assert.equal(car.loopId,highway?null:undefined);
+    assert.equal(car._nearBodies,undefined);
+  }
+}
+
 function checkRoads(){
   const lanes=vm.runInNewContext([load('src/core/math.js'),load('src/worldgen/roads/lanes.js'),'LaneGraph'].join('\n'));
   const points=[{x:0,z:0,y:2},{x:4,z:0,y:4},{x:4,z:0,y:4},{x:4,z:.25},
@@ -128,6 +173,7 @@ function checkOutings(){
   assert.equal(first.at(-1).x,460);
 }
 
+checkTraffic();
 checkRoads();
 checkPaths();
 checkEscape();

@@ -729,18 +729,30 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     return !S.cars.some(c=>c!==car && c.active && Math.abs(c.y-p.y)<1.9 &&
       dist2(c.x,c.z,p.x,p.z)<90 && Math.abs((c.x-p.x)*p.dz-(c.z-p.z)*p.dx)<2.05);
   }
-  for (let i = 0; i < STREET_CARS; i++){
+  // 车位反复用于不同道路、任务和车型。在同一处按固定顺序建好常用字段，
+  // 避免按首次过路口、进入近景等事件的先后次序形成大量不同的对象布局。
+  // 保持原本缺省字段的 undefined 语义，尤其是高速环线与地面道路的区别。
+  for(let id=0;id<STREET_CARS+HIGHWAY_CARS;id++){
+    const highway=id>=STREET_CARS;
     S.cars.push({
-      id: i, active: false, highway: false, type: 'sedan', colorHex: 0xffffff,
-      x: 0, z: 0, y: STREET_Y, yaw: 0, speed: 0, cruise: 8, scale: 1, gap: 999,
-      lineId: null, zone: null, stuckT: 0
-    });
-  }
-  for (let i = 0; i < HIGHWAY_CARS; i++){
-    S.cars.push({
-      id: STREET_CARS + i, active: false, highway: true, type: 'sedan', colorHex: 0xffffff,
-      x: 0, z: 0, y: 6, yaw: 0, speed: 0, cruise: 20, scale: 1, gap: 999,
-      loop: null, loopId: null, stuckT: 0
+      id,active:false,highway,type:'sedan',colorHex:0xffffff,
+      x:0,z:0,y:highway?6:STREET_Y,yaw:0,speed:0,cruise:highway?20:8,scale:1,gap:999,
+      lineId:highway?undefined:null,zone:highway?undefined:null,stuckT:0,
+      loop:highway?null:undefined,loopId:highway?null:undefined,
+      bus:undefined,effect:undefined,edge:undefined,conn:undefined,next:undefined,
+      _inNode:undefined,_nodeTurn:undefined,_nodeYaw:undefined,yawRate:undefined,
+      steer:undefined,roll:undefined,dir:undefined,sign:undefined,s:undefined,mode:undefined,
+      connS:undefined,_paveX:undefined,_paveZ:undefined,_paveY:undefined,_paveSlope:undefined,
+      dkind:undefined,cls:undefined,claimAsset:undefined,length3:undefined,width3:undefined,
+      wait:undefined,grace:undefined,outOfSight:undefined,deckY:undefined,ambJob:undefined,
+      fireJob:undefined,fireLeave:undefined,_near:undefined,_d2:undefined,_stepNow:undefined,
+      _stepDt:undefined,_farDt:undefined,_fx:undefined,_fz:undefined,_yawCached:undefined,
+      _nearBodies:undefined,_nextBuf:undefined,_jWait:undefined,_claimEdge:undefined,
+      _claimDir:undefined,_claimTime:undefined,_conn:undefined,lightIndex:undefined,
+      slope:undefined,roadPose:undefined,wheelRoll:undefined,wheelLevel:undefined,
+      lightLevel:undefined,_api:undefined,_exitedHw:undefined,_exitRollAt:undefined,
+      curbHold:undefined,curbPassed:undefined,drop:undefined,_supportModel:undefined,
+      _supportScale:undefined,_supports:undefined
     });
   }
 
