@@ -8,9 +8,10 @@ const json=(dir,name)=>JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));
 function metrics(rows) {
   const ms=rows.slice().sort((a,b)=>a-b);
   assert(ms.length && ms.every(x=>Number.isFinite(x)&&x>0),'Invalid frame times');
-  const fps=values=>1000*values.length/values.reduce((a,b)=>a+b,0);
+  const average=values=>values.reduce((a,b)=>a+b,0)/values.length;
+  const fps=values=>1000/average(values);
   const percentile=p=>ms[Math.floor(ms.length*p)];
-  const mean=1000/fps(ms);
+  const mean=average(ms);
   const std=Math.sqrt(ms.reduce((s,t)=>s+(t-mean)**2,0)/ms.length);
   return {frames:ms.length,mean,fps:fps(ms),low1:fps(ms.slice(-Math.ceil(ms.length/100))),std,cv:std/mean,
     p50:percentile(.5),p95:percentile(.95),p99:percentile(.99),max:ms.at(-1),

@@ -22,6 +22,7 @@ python3 tools/build/build_desktop.py --target linux --editor --godot "$GODOT"
 "$GODOT" --headless --import --path .
 node tools/checks/city_buffers.cjs
 node tools/checks/city_motion.cjs
+node --test tools/checks/test_city_reports.cjs
 ```
 
 对照分支 `bench/city-blast` 的 `0261d88` 基于上游 `0c469b1`，增加测量工具和测试路线，并合入 `fix/hidpi-ui-minimap` 的 `d5773c0`。优化分支 `perf/city-blast` 合入了相同的两笔修复。两边使用相同的原生像素文字、小地图和结局徽章。两版各自使用与其配套的 `bin` 和 `native/desktop.cjs`。更新 Linux 和 Windows 工程后需重新运行桌面构建脚本，确保本机的 `engine/desktop.cjs` 也同步。
