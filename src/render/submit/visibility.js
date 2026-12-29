@@ -208,8 +208,20 @@ const VISIBILITY3=(()=>{
   // 碰到的每一列。不同墙可拼接遮挡，任何细缝或越过屋顶的部分都保留。
   const scale=512,half=scale*1.5,width=2*half;
   const depth=new Float64Array(4*width),bottom=new Float64Array(4*width),top=new Float64Array(4*width);
+  // 在街面上按包围盒最近点估计投影尺寸。用径向距离避免转头时来回切换，
+  // 靠近时留一段迟滞区。室内、正交相机和独立检查视图保留完整细节。
+  let projection=0;
+  function distant(box,eye,slot,ppm,height=Infinity){
+    if(!projection||camera!==eye||enclosure)return false;
+    const p=cameraPoint,{min:a,max:b}=box;
+    const scale=slot._distant?projection*.85:projection;
+    const limit=scale*Math.max(1/ppm,Math.abs(b.y-p.y)/height,Math.abs(a.y-p.y)/height);
+    const x=Math.max(0,a.x-p.x,p.x-b.x),z=Math.max(0,a.z-p.z,p.z-b.z);
+    return slot._distant=x*x+z*z>Math.max(110*110,limit*limit);
+  }
   let nearPlane=null,hasWalls=false;
-  function beginFrame(eye,view){
+  function beginFrame(eye,view,focal=0){
+    projection=focal;
     camera=eye;count=0;decks.length=0;enclosure=null;
     if(eye)cameraPoint.copy(eye.position);
     // 与城市全景模式一致。俯瞰时保留原有视锥、楼板和独立墙面测试，
@@ -315,5 +327,5 @@ const VISIBILITY3=(()=>{
     }
     return false;
   }
-  return {register,registerRoom,changed,compact,beginFrame,block,wall,slab,blockSlab,insideRoom,enclosed,covered,streetCovered};
+  return {register,registerRoom,changed,compact,beginFrame,distant,block,wall,slab,blockSlab,insideRoom,enclosed,covered,streetCovered};
 })();

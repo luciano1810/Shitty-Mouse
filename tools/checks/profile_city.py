@@ -154,6 +154,7 @@ def main():
                         help="Synchronize JS timers for screenshot comparison. Do not use for timing.")
     modes.add_argument("--trace-only", action="store_true",
                        help="Headless draw list and world-state comparison on Linux and Windows. No timing.")
+    parser.add_argument("--full-detail", action="store_true", help="Keep full street-level distant geometry.")
     parser.add_argument("--skip-pso-probes", action="store_true",
                         help="Visual checks only. Omit the synthetic loading-screen draw on memory-limited renderers.")
     parser.add_argument("--all-frames", action="store_true",
@@ -173,6 +174,8 @@ def main():
     if capture.exists() and any(capture.iterdir()):
         raise SystemExit("Use an empty directory for each capture")
     route = ["--benchmark", "--uncapped", "--blast-route" if args.blast_route else "--city-route"]
+    if args.full_detail:
+        route.append("--full-detail")
     flags = route.copy()
     if args.blast_route and args.visual_only:
         flags.append("--blast-visual")

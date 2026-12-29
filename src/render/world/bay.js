@@ -33,7 +33,7 @@ function bayScene(city,{roads,fixtures,cityPart,inMerge,railway}){
     // 所有街屋先完成本帧显隐。仅用实际提交的首层实心侧墙遮住后方街具，
     // 不让同一批次的屋顶、窗框和承重墙互相剔除。
     // bay 材质也接收道路破口。排除与破口相交的整批街墙，保留其他街区的遮挡。
-    if(!root?.parent||!root.visible||sweeping||!camera?.isPerspectiveCamera||camera.position.y>3)return;
+    if(!root?.parent||!root.visible||sweeping||(cutAt&&Tide.fullDetail)||!camera?.isPerspectiveCamera||camera.position.y>3)return;
     for(let p=root.parent;p;p=p.parent)if(!p.visible)return;
     for(const b of wallChunks){
       const {mesh,walls}=b;

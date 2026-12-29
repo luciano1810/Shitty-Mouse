@@ -48,6 +48,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     for name in ("cpu-only", "trace-only", "visual-only"):
         mode.add_argument("--" + name, action="store_true")
+    parser.add_argument("--full-detail", action="store_true", help="Keep full street-level detail on the candidate.")
     for name in ("skip-pso-probes", "split-host", "all-frames"):
         parser.add_argument("--" + name, action="store_true")
     args = parser.parse_args()
@@ -67,13 +68,13 @@ def main():
     control = revision(args.baseline)
     flags = ["--blast-route", "--timeout", str(args.timeout)]
     flags += ["--" + key.replace("_", "-") for key, value in vars(args).items()
-              if value is True and key != "compare_lod"]
+              if value is True and key not in ("compare_lod", "full_detail")]
     out.mkdir(parents=True, exist_ok=True)
     runs = {"before": [], "after": []}
     plan = [(side, f"{side}-{i+1:02d}") for i in range(args.runs)
             for side in (("before", "after") if i % 2 == 0 else ("after", "before"))]
     manifest = {"control": control, "working_tree_head": revision("HEAD"), "flags": flags, "order": plan,
-                "compare_lod": args.compare_lod}
+                "compare_lod": args.compare_lod, "candidate_full_detail": args.full_detail}
     (out / "runs.json").write_text(json.dumps(manifest, indent=2) + "\n")
     with tempfile.TemporaryDirectory(prefix="tide-control-") as folder:
         base = Path(folder)
@@ -81,7 +82,8 @@ def main():
         for side, name in plan:
             root = base if side == "before" else ROOT
             print(f"Running {name}", flush=True)
-            subprocess.run([sys.executable, "tools/checks/profile_city.py", "--capture", out / name, *flags],
+            detail = ["--full-detail"] if args.full_detail and side == "after" else []
+            subprocess.run([sys.executable, "tools/checks/profile_city.py", "--capture", out / name, *flags, *detail],
                            cwd=root, check=True)
             runs[side].append(out / name)
     summary = ["--summary-json", out / "comparison.json"]

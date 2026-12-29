@@ -611,7 +611,7 @@ func _finish_prepare() -> bool:
 	if not runtime.last_error().is_empty():
 		_fail(runtime.last_error())
 		return false
-	commands.push_front(["init"])
+	commands.push_front(["init", OS.get_cmdline_user_args().has("--full-detail")])
 	if not portrait_mode and not inspect_mode and DisplayServer.get_name() != "headless" and pso_warm_stage == 0:
 		var extra_mats: Array = []
 		if not physics_world:

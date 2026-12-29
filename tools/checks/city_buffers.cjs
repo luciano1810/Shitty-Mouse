@@ -94,7 +94,7 @@ function checkPipe(){
 const ctx=vm.createContext({});
 for(const file of ['vendor/three.min.js','src/core/math.js','src/sim/roads/damage.js','src/render/submit/lod.js',
   'src/render/roads/damage.js','src/render/visibility.js','src/worldgen/parts.js',
-  'src/render/kit.js','src/render/submit/profiles.js','src/render/submit/buffers.js']){
+  'src/render/kit.js','src/render/submit/profiles.js','src/render/submit/buffers.js','src/render/submit/visibility.js']){
   vm.runInContext(source(file),ctx,{filename:file});
 }
 const {THREE,RoadCuts:cuts,RoadRubble:rubble,PartIndex:parts,actorVisibility}=vm.runInContext(
@@ -326,6 +326,57 @@ function checkParkStreams(){
   assert(bytes(normal.array).equals(bytes(expected[0])));
 }
 
+function checkParkDistance(){
+  const vis=vm.runInContext('VISIBILITY3',ctx),eye=new THREE.PerspectiveCamera(),slot={};
+  const box=new THREE.Box3(new THREE.Vector3(120,-1,-10),new THREE.Vector3(400,4,10));
+  const far=(x,f=800,cam=eye)=>{
+    eye.position.x=120-x;
+    vis.beginFrame(eye,null,f);
+    return !!vis.distant(box,cam,slot,5,35);
+  };
+  assert(!far(150)&&far(170)&&far(150)&&!far(135)&&!far(150));
+  assert(!far(109,250)&&!far(200,1600)&&!far(300,0)&&!far(300,800,eye.clone()));
+  box.max.y=18;
+  assert(!far(300)&&far(500));
+
+  const g=new THREE.BufferGeometry();
+  // One tiny triangle, one wide panel, one long thin rail, one degenerate face.
+  g.setAttribute('position',new THREE.Float32BufferAttribute(
+    [0,0,0, .6,0,0, .5,.04,0, 0,.3,0, 2,0,0],3));
+  g.setAttribute('uv',new THREE.Uint8BufferAttribute([8,1,9,0,10,6,11,0,12,0],2));
+  for(const name of ['normal','color'])
+    g.setAttribute(name,new THREE.Float32BufferAttribute(Array.from({length:15},(_,i)=>i*.03-.12),3));
+  g.setIndex([0,1,2, 1,3,0, 0,4,2, 1,1,1]);
+  const saved=g.index.array.slice();
+  const calls=[];
+  ctx.__bridge=(op,id,mode,...data)=>{
+    assert.equal(op,1);assert.equal(mode,0);
+    calls.push(data.map(a=>ArrayBuffer.isView(a)?Array.from(a):a));
+  };
+  const {parkBuffer}=ctx.sceneBuffers({track:(_,e)=>e}),build=ctx.parkProjection();
+  const lod=parkBuffer(g,build);
+  assert.equal(lod.count,6);
+  assert.deepEqual(calls[0].slice(4),[[0,1,2,2,3,4],0,6,4,0,null,null,null]);
+  for(const [i,name] of ['position','normal','color','uv'].entries()){
+    const attr=g.attributes[name],d=attr.itemSize;
+    assert.deepEqual(calls[0][i],[1,3,0,4,2].flatMap(r=>Array.from(attr.array.slice(r*d,r*d+d))));
+  }
+  assert.deepEqual(g.index.array,saved);
+  assert(ctx.parkUnchanged(lod,g));
+  const uv=g.attributes.uv;
+  g.setAttribute('uv',uv.clone());
+  assert(!ctx.parkUnchanged(lod,g));
+  g.setAttribute('uv',uv);
+  g.attributes.color.needsUpdate=true;
+  assert(!ctx.parkUnchanged(lod,g));
+  assert.equal(parkBuffer(g,build),null);
+  const other=g.clone();
+  other.setIndex([0,1,2]);assert.equal(parkBuffer(other,build),null);
+  other.setIndex([1,3,0]);assert.equal(parkBuffer(other,build),null);
+  assert.equal(calls.length,1);
+  delete ctx.__bridge;
+}
+
 function checkSharedShapes(){
   const packets=[];
   ctx.__bridge=(code,id,mode,p)=>{packets.push([code,id,code===1?p[0]:mode[0]]);};
@@ -425,6 +476,7 @@ checkIndex();
 checkCamera();
 checkInstances();
 checkParkStreams();
+checkParkDistance();
 checkSharedShapes();
 checkPackedUV();
 checkLevelScratch();

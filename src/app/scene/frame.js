@@ -11,7 +11,7 @@ const G3 = (function(){
   let fpsAcc=0,fpsN=0,lastVisualTime=0;
   // 相机和光源矩阵均就位后再裁剪，保留画面外投进来的阴影。
   function prepareInstances(camera,sun,view){
-    VISIBILITY3.beginFrame(camera,view);
+    VISIBILITY3.beginFrame(camera,view,WX3.projection(camera));
     BAYRAIL.prepareCover(view);
     TIDE_FRAME.prepareCover(view);
     W3.prepareCover(camera);

@@ -1,7 +1,8 @@
 // 整城开局先传可见范围内的几何和贴图。走近房间时分帧预热材质与实例。
-function scenePrewarm({texture,material,warm},{geometry,batch}){
+function scenePrewarm({texture,material,warm},{geometry,batch,parkBuffer}){
   function prepare(root,focus,staged){
     const seen=new Set();
+    let compact;
     function surface(m){
       if(m&&!seen.has(m)){seen.add(m);warm(m);}
     }
@@ -55,7 +56,11 @@ function scenePrewarm({texture,material,warm},{geometry,batch}){
           const sub=g.groups[i];
           part(o,g,m[sub.materialIndex],mode,i,sub.start,sub.count);
         }
-      }else part(o,g,m,mode,0,0,g.index?.count??g.attributes.position.count);
+      }else{
+        part(o,g,m,mode,0,0,g.index?.count??g.attributes.position.count);
+        if(!staged&&o._plotBounds&&!Tide.fullDetail&&!o.castShadow&&o._parkLod===undefined)
+          o._parkLod=parkBuffer(g,compact??=parkProjection());
+      }
     }
     if(!staged){
       texture(SURFACE3.detail());

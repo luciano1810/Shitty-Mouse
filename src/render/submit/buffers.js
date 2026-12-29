@@ -1,3 +1,53 @@
+// 仅供预热使用。街面远景保留长边、轮廓和大平面，忽略短小且投影很窄的面。
+// 顶点不移动，保留原绕序、法线、逐顶点颜色和材质编号。临时数组由同步桥消费。
+function parkProjection(){
+  let map,refs,indices,p,n,c,uv;
+  return function build(g){
+    const a=g.attributes,src=a.position.array,idx=g.index.array,size=a.position.count;
+    if(!map||map.length<size){map=new Int32Array(size);refs=new Uint32Array(size);}
+    if(!indices||indices.length<idx.length)indices=new Uint32Array(idx.length);
+    map.fill(-1,0,size);
+    let used=0,count=0;
+    for(let i=0;i<idx.length;i+=3){
+      const o=3*idx[i],j=3*idx[i+1],k=3*idx[i+2];
+      const x=src[j]-src[o],y=src[j+1]-src[o+1],z=src[j+2]-src[o+2];
+      const u=src[k]-src[o],v=src[k+1]-src[o+1],w=src[k+2]-src[o+2];
+      const longest=Math.max(x*x+y*y+z*z,u*u+v*v+w*w,(x-u)**2+(y-v)**2+(z-w)**2);
+      // |AB × AC|² / 最长边² 是最短高的平方。低于 10 cm，且最长边不足 1.2 m。
+      if(longest<1.2**2&&((y*w-z*v)**2+(z*u-x*w)**2+(x*v-y*u)**2<=.1**2*longest))continue;
+      for(let h=i;h<i+3;h++){
+        const r=idx[h];
+        if(map[r]<0){map[r]=used;refs[used++]=r;}
+        indices[count++]=map[r];
+      }
+    }
+    if(!used||count>idx.length*.75)return null;
+    if(!p||p.length<3*used){
+      p=new Float32Array(3*used);n=new Float32Array(3*used);
+      c=new Float32Array(3*used);uv=new Float32Array(2*used);
+    }
+    const normals=a.normal._tideTriples?.()||a.normal.array;
+    const colors=a.color._tideTriples?.()||a.color.array,finish=a.uv.array;
+    for(let i=0;i<used;i++){
+      const r=refs[i];
+      for(let d=0;d<3;d++){
+        const to=3*i+d,from=3*r+d;
+        p[to]=src[from];n[to]=normals[from];c[to]=colors[from];
+      }
+      uv[2*i]=finish[2*r];uv[2*i+1]=finish[2*r+1];
+    }
+    return [p.subarray(0,used*3),n.subarray(0,used*3),c.subarray(0,used*3),
+      uv.subarray(0,used*2),indices.subarray(0,count)];
+  };
+}
+
+function parkUnchanged(lod,g){
+  const a=g.attributes;
+  return lod.source===g&&lod.idx===g.index&&!lod.idx.version&&
+    lod.p===a.position&&!lod.p.version&&lod.n===a.normal&&!lod.n.version&&
+    lod.c===a.color&&!lod.c.version&&lod.uv===a.uv&&!lod.uv.version;
+}
+
 // 同一个实例槽的形状、数量或属性改变后才重新上传。预热与可见帧用同一批号。
 function sceneBuffers(gpu){
   const inverse=new THREE.Matrix4(),tempMatrix=new THREE.Matrix4();
@@ -103,6 +153,18 @@ function sceneBuffers(gpu){
     return b.id;
   }
 
+  function parkBuffer(g,build){
+    const {position:p,normal:n,color:c,uv}=g.attributes,idx=g.index;
+    if(!idx||!n||c?.itemSize!==3||uv?.itemSize!==2||uv.normalized)return null;
+    const lod={source:g,idx,p,n,c,uv};
+    if(!parkUnchanged(lod,g))return null;
+    const streams=build(g);
+    if(!streams)return null;
+    lod.count=streams[4].length;
+    lod.id=++geomSerial;
+    __bridge(1,lod.id,0,...streams,0,lod.count,4,0,null,null,null);
+    return gpu.track(1,lod);
+  }
   function prefix(a,n){
     return a&&a.length>n?a.subarray(0,n):a||null;
   }
@@ -140,5 +202,5 @@ function sceneBuffers(gpu){
     __bridge(10,e.id,e.pose);
     if(src)e.poseVer=src._poseVer;
   }
-  return {batch,geometry,pose};
+  return {batch,geometry,pose,parkBuffer};
 }

@@ -105,6 +105,14 @@ const WX3=(()=>{
     return cover>96/camera.far?96/cover:0;
   }
 
+  // 像素焦距随视角、分辨率变化。离开街面时逐渐推远细节切换点。
+  function projection(eye){
+    if(Tide.fullDetail||frame.indoor||frame.cinematic||eye!==frame.camera||!eye.isPerspectiveCamera||
+       DAY3.view.underground||Graphics.level===3||Tide.rtLighting||Tide.inspectionCamera)return 0;
+    const outdoor=1-THREE.MathUtils.smoothstep(eye.position.y,5,14);
+    return outdoor>0?innerHeight*.5*eye.projectionMatrix.elements[5]/outdoor:0;
+  }
+
   function submit(env){
     if(frame.mist>0&&!env.underground)env.mist=frame.mist;
     rain.submit(env);
@@ -121,6 +129,6 @@ const WX3=(()=>{
       mood: ready ? R3.getMood() : null
     };
   }
-  const api={init,update,reset,visibility,submit,stats,setQuality,ready:()=>ready,camera:()=>frame.camera};
+  const api={init,update,reset,visibility,projection,submit,stats,setQuality,ready:()=>ready,camera:()=>frame.camera};
   return api;
 })();

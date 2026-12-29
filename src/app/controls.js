@@ -5,6 +5,7 @@ Tide.command=cmd=>{
     case 'stamp':Comedy.stamp();break;
     case 'resize':resizeViewport(a,b);break;
     case 'init':
+      Tide.fullDetail=a===true;
       if(!G3.booted)Tide.resetRound();
       warmScene(false);
       break;

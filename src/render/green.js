@@ -58,8 +58,8 @@ function parkScene(cityRef,props,roads,cityPart){
       if (!geo) continue;
       const mat = M[MAT_KEY[key] || key];
       const mesh = buildMesh(geo, mat, MAT_ORDER[key], 'cg:' + key);
-      // 花园内部的长椅、围栏也可能相隔几十米。只细分可见性测试，
-      // 有任何一段露出就提交完整原网格，保留破坏区间和绘制顺序。
+      // 花园内部的长椅、围栏也可能相隔几十米。细分可见性测试，
+      // 保留完整的破坏区间和绘制顺序。预热时可另建一份仅供远景绘制的索引。
       if(key==='solid'&&plotEnds.length>1&&geo.index.count>=12288){
         const p=geo.attributes.position.array;
         mesh._plotBounds=plotEnds.map((end,i)=>
