@@ -397,7 +397,7 @@ function railPassengers(queries){
         for(const p of c.slots)p.st=null;
       }
       for(const f of flows){
-        f.list.length=0;
+        f.list.length=0;f.hasRefusal=false;
         // 支线很长，按门口两侧的实际里程分配开局在途乘客。仍由同一批
         // 下车乘客循环补充，不在玩家接近站口时临时生成或重置。
         const n=f.start.length,door=f.path.doorAt,k=door&&Math.round(n*(1-door/f.length));
@@ -818,8 +818,10 @@ function railPassengers(queries){
               if(slots[k]){join(f.exit,slots[k],initial?(age-.87)*slots[k].speed:0,trainHalted);transferred=true;}
               slots[k]=null;c.served=t.leg;
             }
-            const first=f.list.find(q=>!q.gone && !q.leaving && !q.bailout),board=3.55+((i+2*t.leg.index)%3)*.31;
-            if(open && !trainHalted && !slots[k] && first && f.length-first.d<.01 && age>=board && (initial || t.left>4.75) &&
+            const board=3.55+((i+2*t.leg.index)%3)*.31;
+            const first=open && !trainHalted && !slots[k] && age>=board && (initial || t.left>4.75) &&
+              f.list.find(q=>!q.gone && !q.leaving && !q.bailout);
+            if(first && f.length-first.d<.01 &&
                canTransfer(first.actor,first,world(c.car,1.14*t.leg.st.orient,carFloor,sideOf(t)*1.83))){
               let refused=false;
               if(!initial && carHasPoop(c.car,t.stop,f) && !first.actor.persona?.mop){
@@ -829,6 +831,7 @@ function railPassengers(queries){
                   const chance=first.actor.persona?.oblivious?.55:.82;
                   first.refused=Math.random()<chance;
                   if(first.refused){
+                    f.hasRefusal=true;
                     first.actor.stinkUntil=Math.max(first.actor.stinkUntil||0,G.t+3.6);
                     first.actor.stinkFrom={x:c.car.position.x*40,y:c.car.position.z*40};
                     // 优先尝试改去邻近一节干净的车厢候车；若全列都有屎，干脆离开站台。
@@ -888,7 +891,12 @@ function railPassengers(queries){
           c.served=null;
           for(const p of slots)if(p)p.boardAt=null;
           const prevF=t.leg && waiting.get(t.leg)?.[i];
-          if(prevF)for(const p of prevF.list)if(p.refused)p.refused=false;
+          // A refusal belongs to one stop. Clear it on departure without
+          // rescanning the same queue on every tick between stations.
+          if(prevF?.hasRefusal){
+            for(const p of prevF.list)if(p.refused)p.refused=false;
+            prevF.hasRefusal=false;
+          }
         }
         const nearStop=!!(t.leg?.platform && t.leg.platform._near);
         const liveCar=initial || transferred || c.car.visible!==false || !!c.car.spill || slots.some(p=>p?.actor.railFall) || c.jolt!=null || (nearStop && (!!t.stop || t.eta<3));

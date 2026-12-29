@@ -98,6 +98,8 @@ function checkCraters(){
       reference.computeVertexNormals();
       const bytes=geo=>Buffer.from(geo.attributes.normal.array.buffer);
       assert(bytes(g).equals(bytes(reference)),'Crater normal mismatch in frame '+i);
+      reference.computeBoundingSphere();
+      assert(g.boundingSphere.equals(reference.boundingSphere),'Crater bounds mismatch in frame '+i);
     }
     for(let step=-70;step<=70;step++){
       const x=-5+step*.09,z=11+Math.cos(step);

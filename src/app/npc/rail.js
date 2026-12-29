@@ -219,17 +219,17 @@ function railPeople({
       // and canopy belong to another physical stop. Never display waiting
       // passengers in mid-air during the service shutdown. Riders stay on
       // the moving cars and follow their own accident state.
-      const car=!p.gone&&p.car;
+      const n=p.actor;
+      const car=!p.gone&&Passengers.riding(n);
       if(p.gone||!car&&p.st&&CITY3D.stationIndex.physical(p.st)?._ruined){
         p.visible=false;p.detail=false;
-        p.actor.railCanSee=false;
+        n.railCanSee=false;
         continue;
       }
       const dx=x-p.x,dz=z-p.z,d2=dx*dx+dz*dz;
       const localExit=p.st===near&&p.flow?.path.branch;
       p.visible=car?(!car.derailed && car.visible && d2<210*210):
         (!p.st || p.st._near || localExit) && (p.y>=-2 || localExit&&p.y>=-4.5 || market&&p.st?.id==='central-b' || (session.active?.y??1)<1) && d2<185*185 && ((session.active && d2<42*42) || d2<24*24 || CL3.inView(p.x,p.z,p.y,4.5));
-      const n=p.actor;
       if(!p.visible && !n.railFall && n.state==='walk' && !n.meeting && !n.bubble &&
          !n.alarm && !n.seesRat && !n.evidence && !(n.fear>0) && !n.attention && !n.noticeCd && !n.reactCd){
         BAYCOMMUTERS.locateActor(p);

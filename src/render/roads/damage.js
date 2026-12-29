@@ -54,19 +54,22 @@ const RoadRubble=(()=>{
     return Math.abs(s.y-t.y)<.4&&Math.hypot(s.x-t.x,s.z-t.z)<1.55*(s.r+t.r)+pitch*3;
   }
   function excavate(group){
-    const cells=new Set(),vertices=new Map(),pos=[],colors=[],idx=[],points=[];
+    const cells=new Set(),vertices=new Map(),pos=[],colors=[],idx=[];
+    // Store the overlapping cuts as consecutive runs, in their original
+    // order. Only front and sink change while the surface settles.
+    const points={ends:[0],sites:[],distances:[],lifts:[],flights:[]};
     const origin=group[0];
     function point(x,z,lift,tone,red,blue,flight=0){
-      const i=points.length;
+      const i=points.lifts.length;
       pos.push(x-origin.x,0,z-origin.z);
       colors.push(tone*red,tone,tone*blue);
-      const fields=[];
       for(const s of group){
         if(Math.abs(x-s.x)>1.45*s.r||Math.abs(z-s.z)>1.45*s.r)continue;
         const d=distance(s,x,z);
-        if(d<1.23)fields.push({s,d});
+        if(d<1.23){points.sites.push(s);points.distances.push(d);}
       }
-      points.push({fields,lift,flight});
+      points.ends.push(points.sites.length);
+      points.lifts.push(lift);points.flights.push(flight);
       return i;
     }
     function vertex(i,j){
@@ -107,7 +110,7 @@ const RoadRubble=(()=>{
           for(let j=0;j<4;j++)r+=s.r*(.94-distance(s,s.x+u*r,s.z+v*r))*.62;
         }
         const x=s.x+u*r,z=s.z+v*r,w=rim?.12+.22*rand(2):.035+.12*rand(2);
-        const h=w*(.21+rand(3)*.27),tone=.021+.065*rand(4),n=points.length;
+        const h=w*(.21+rand(3)*.27),tone=.021+.065*rand(4),n=points.lifts.length;
         const flight=rim?0:rand(5)*.44;
         for(let j=0;j<5;j++){
           const angle=a+j*2*Math.PI/5,l=w*(.5+rand(j+7)*.56);
@@ -134,7 +137,7 @@ const RoadRubble=(()=>{
   }
   // Excavation always emits indexed, non-degenerate triples with packed XYZ.
   // Match THREE.computeVertexNormals face order and round each sum to Float32.
-  function patchNormals(g){
+  function patchNormals(g,minY,maxY){
     const p=g.attributes.position.array,index=g.index.array;
     if(!g.attributes.normal)g.setAttribute('normal',new THREE.BufferAttribute(new Float32Array(p.length),3));
     const n=g.attributes.normal.array;
@@ -148,19 +151,32 @@ const RoadRubble=(()=>{
       n[b]+=x;n[b+1]+=y;n[b+2]+=z;
       n[c]+=x;n[c+1]+=y;n[c+2]+=z;
     }
+    // X and Z never move. Mirror computeBoundingSphere with the rounded
+    // height range, measuring the radius during the normalisation pass.
+    if(!g.boundingSphere)g.computeBoundingSphere();
+    const center=g.boundingSphere.center;
+    center.y=(minY+maxY)*.5;
+    let radius2=0;
     for(let i=0;i<n.length;i+=3){
       const x=n[i],y=n[i+1],z=n[i+2];
       const scale=1/(Math.sqrt(x*x+y*y+z*z)||1);
       n[i]=x*scale;n[i+1]=y*scale;n[i+2]=z*scale;
+      const dx=center.x-p[i],dy=center.y-p[i+1],dz=center.z-p[i+2];
+      radius2=Math.max(radius2,dx*dx+dy*dy+dz*dz);
     }
+    g.boundingSphere.radius=Math.sqrt(radius2);
     g.attributes.normal.needsUpdate=true;
   }
   function deform(patch){
     const g=patch.mesh.geometry,pos=g.attributes.position;
-    for(let i=0;i<patch.points.length;i++){
-      const {fields,lift,flight}=patch.points[i];
+    const {ends,sites,distances,lifts,flights}=patch.points;
+    const p=pos.array,baseY=patch.mesh.position.y;
+    let minY=Infinity,maxY=-Infinity;
+    for(let i=0,k=1;i<lifts.length;i++,k+=3){
+      const flight=flights[i];
       let y=Infinity,rise=0,hop=0;
-      for(const {s,d} of fields){
+      for(let j=ends[i];j<ends[i+1];j++){
+        const s=sites[j],d=distances[j];
         const exposure=smooth((s.front-d+.18)/.22);
         if(exposure<=0)continue;
         y=Math.min(y,profile(s,d));
@@ -168,9 +184,10 @@ const RoadRubble=(()=>{
         hop=Math.max(hop,exposure*flight*4*s.sink*(1-s.sink));
       }
       // Hide the unbroken perimeter under the original paving.
-      pos.setY(i,rise?y-patch.mesh.position.y+lift*rise+hop-.16*(1-rise):-.18);
+      p[k]=rise?y-baseY+lifts[i]*rise+hop-.16*(1-rise):-.18;
+      minY=Math.min(minY,p[k]);maxY=Math.max(maxY,p[k]);
     }
-    pos.needsUpdate=true;patchNormals(g);g.computeBoundingSphere();
+    pos.needsUpdate=true;patchNormals(g,minY,maxY);
     if(patch.group.every(s=>s.age>=.52))patch.points=null;
   }
   function discard(patch){
