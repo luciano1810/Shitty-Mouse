@@ -105,6 +105,45 @@ def trace_host(project):
     file.write_text(source)
 
 
+def split_host(project, flags, timeout):
+    """Generate the private response stream before allocating the Vulkan scene."""
+    if sys.platform not in ("linux", "win32"):
+        raise SystemExit("Split-host capture needs the portable Linux or Windows runtime")
+    spool = project / "city-playback"
+    spool.mkdir()
+    path = json.dumps(str(spool))
+    helper = Path(__file__).with_name("city_playback.cjs")
+    with check_project() as (sim, run):
+        instrument(sim, False, blast_route=True, trace_only=True)
+        shutil.copy2(helper, sim / "engine")
+        host = sim / "engine/desktop.cjs"
+        js = host.read_text()
+        hooks = [
+            ("function write(buf) {", f"const playback=require('./city_playback.cjs').record({path});\n"
+             "function write(buf) {\n  playback.write(buf);"),
+            ("if (code===11) return read(1)[0]===1;", "if (code===11) return playback.ack(read(1)[0]);"),
+            ("send(254,[result]);flush();", "send(254,[result]);flush();playback.end(cmd);"),
+        ]
+        if "function writeViews(views)" in js:
+            hooks.append(("function writeViews(views) {",
+                          "function writeViews(views) {\n  for(const v of views)playback.write(v);"))
+        for old, new in hooks:
+            if js.count(old) != 1:
+                raise SystemExit(f"Portable host hook changed: {old}")
+            js = js.replace(old, new)
+        host.write_text(js)
+        run(None, flags, capture=None, frames=None, size="1360x850", timeout=timeout,
+            markers=["[Tide] SUMMARY", "[Tide] RESULT  0 issues"])
+        result = json.loads((sim / "verification/profile/report.json").read_text())
+        if result["failures"] or result["summary"]["frames"] != 360 or result["display"] != "headless":
+            raise SystemExit("Incomplete split-host recording")
+    shutil.copy2(helper, project / "engine")
+    host = project / "engine/desktop.cjs"
+    js = host.read_text()
+    host.write_text(js[:js.index("function write(buf) {")] +
+                    f"require('./city_playback.cjs').replay({path},request,read);\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--capture", type=Path, required=True)
@@ -119,6 +158,8 @@ def main():
                         help="Visual checks only. Omit the synthetic loading-screen draw on memory-limited renderers.")
     parser.add_argument("--all-frames", action="store_true",
                         help="Save all 360 blast-route frames during a synchronized visual check.")
+    parser.add_argument("--split-host", action="store_true",
+                        help="Visual checks on Linux/Windows. Record and render in series to save RAM. Uses ~3 GiB of temp space.")
     parser.add_argument("--timeout", type=int, default=1000, help="Seconds allowed for the game process.")
     args = parser.parse_args()
     headless = args.cpu_only or args.trace_only
@@ -126,10 +167,13 @@ def main():
         parser.error("--skip-pso-probes requires --visual-only")
     if args.all_frames and not (args.visual_only and args.blast_route):
         parser.error("--all-frames requires --blast-route --visual-only")
+    if args.split_host and not (args.visual_only and args.blast_route and args.skip_pso_probes):
+        parser.error("--split-host requires --blast-route --visual-only --skip-pso-probes")
     capture = args.capture.resolve()
     if capture.exists() and any(capture.iterdir()):
         raise SystemExit("Use an empty directory for each capture")
-    flags = ["--benchmark", "--uncapped", "--blast-route" if args.blast_route else "--city-route"]
+    route = ["--benchmark", "--uncapped", "--blast-route" if args.blast_route else "--city-route"]
+    flags = route.copy()
     if args.blast_route and args.visual_only:
         flags.append("--blast-visual")
         if args.all_frames:
@@ -145,6 +189,8 @@ def main():
             main_script.write_text(source.replace(probe, "pass"))
         if args.trace_only:
             trace_host(project)
+        if args.split_host:
+            split_host(project, route, args.timeout)
         run(None, flags, capture=None if headless else capture,
             # The headless render loop can exhaust a frame cap during asynchronous world preparation.
             frames=None if headless else 12000, size="1360x850", timeout=args.timeout,
@@ -188,6 +234,8 @@ def main():
         for scene, row in zip(scenes, result["profiles"]):
             scene["device"] = result["device"]
             scene["skip_pso_probes"] = args.skip_pso_probes
+            if args.split_host:
+                scene["split_host"] = True
             scene["peak_awake_rigid"] = row["awake_rigid"]["max"]
             if args.blast_route:
                 scene["blast_frames"] = row["blast_frames"]
