@@ -102,16 +102,21 @@ const ModelProjection=(()=>{
     copy(mesh,group);
     submit(mesh,g,group);
   }
-  // 室外不投影的静态实例直接读缓存的四个分量。仍用本帧的六个平面
-  // （包括天气远面），不复用上帧可见列表。只有一档时也无需计算距离。
-  function projectRows(rows,count,bands,camera,inView){
+  // 室外静态实例直接读世界包围球，用本帧六个平面（包括天气远面）筛选。
+  // 视野外仍可能投下阴影的实例继续走原有投影测试。小批次保留全部有效行。
+  function projectRows(rows,count,bands,camera,inView,cast,visible){
     const eye=camera.position,focal=innerHeight*camera.projectionMatrix.elements[5];
     const single=bands.length===1,ortho=camera.isOrthographicCamera;
     for(let i=0,k=0;i<count;i++,k+=4){
       const r=rows[k+3];
       if(r<0)continue;
       const x=rows[k],y=rows[k+1],z=rows[k+2];
-      if(!inView(x,y,z,-r))continue;
+      if(count>4&&!inView(x,y,z,-r)){
+        if(!cast)continue;
+        bounds.center.set(x,y,z);
+        bounds.radius=r;
+        if(!visible(bounds,true))continue;
+      }
       let j=0;
       if(!single){
         const dx=x-eye.x,dy=y-eye.y,dz=z-eye.z;
@@ -142,7 +147,8 @@ const ModelProjection=(()=>{
     const pose=mesh._poseLod;
     const rows=pose?null:staticBounds(mesh);
     // Small batches still bypass per-instance culling, even with cached spheres.
-    if(rows&&mesh.count>4&&inView&&!mesh.castShadow)projectRows(rows,mesh.count,bands,camera,inView);
+    if(rows&&(mesh.count<=4||inView&&visible))
+      projectRows(rows,mesh.count,bands,camera,inView,mesh.castShadow,visible);
     else for(let i=0;i<mesh.count;i++){
       let b;
       if(pose){

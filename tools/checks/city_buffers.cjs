@@ -174,17 +174,20 @@ function checkInstances(){
   const make=()=>new THREE.InstancedMesh(shape,new THREE.MeshBasicMaterial(),6);
   const cached=make(),direct=make();
   direct.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  function sample(mesh){
+  function sample(mesh,indoor=false){
     const out=[];
     const submit=(o,g,rows=o)=>out.push([g===shape,Array.from(rows.instanceMatrix.array.subarray(0,16*rows.count))]);
-    const visible=sphere=>sphere.center.x>=0;
-    projection.draw(mesh,cam,submit,visible,x=>x>=0);
+    // The caster at x=-1 projects into the view. A wall hides the far
+    // side of the room, even for objects inside the camera frustum.
+    const visible=(sphere,cast)=>sphere.center.x>=(cast?-1:0)&&(!indoor||sphere.center.x<2);
+    projection.draw(mesh,cam,submit,visible,indoor?null:x=>x>=0);
     const main=out.length;
     projection.visibleInstances(mesh,submit,visible);
     return {out,main};
   }
-  for(const count of [4,5,1,6,4,5]){
+  for(const cast of [false,true])for(const count of [4,5,1,6,4,5]){
     for(const mesh of [cached,direct]){
+      mesh.castShadow=cast;
       mesh.count=count;
       for(let i=0;i<6;i++)mesh.setMatrixAt(i,new THREE.Matrix4().makeTranslation(i-2,0,-(i+1)*10));
       mesh.instanceMatrix.needsUpdate=true;
@@ -200,9 +203,10 @@ function checkInstances(){
       }
       const result=sample(cached);
       assert.deepEqual(result,sample(direct));
+      assert.deepEqual(sample(cached,true),sample(direct,true));
       if(!step){
         const shown=result.out.slice(0,result.main).reduce((n,[,data])=>n+data.length/16,0);
-        assert.equal(shown,count>4?count-2:count);
+        assert.equal(shown,count>4?count-(cast?1:2):count);
       }
     }
   }

@@ -34,6 +34,7 @@ function sceneSubmission(world){
   const plane=new THREE.PlaneGeometry(1,1);
   const tempMatrix=new THREE.Matrix4(),spos=new THREE.Vector3(),sscale=new THREE.Vector3(),srot=new THREE.Quaternion();
   let count=0,tri=0,nowCamera,enclosed=false;
+  const MESH=1,SPRITE=2,LIGHT=3,INSTANCED=4,SKINNED=5,POINTS=6,SEGMENTS=7,LINE=8;
   let queue=new Float32Array(20*3000);
   const scratch=new THREE.Matrix4();
   function points(o,m,a,b){
@@ -64,7 +65,7 @@ function sceneSubmission(world){
     const mesh=geometry(g,mode,slot,from,len,useColor,instCount?gpu.frame:0);
     const e=batch(instances,g,slot,mesh,instCount,matrices,colors,channels);
     const mat=material(m,useColor,o.renderOrder||0,!!colors,feathered(g,m,useColor),roadSurface(o,m),windowPass);
-    if(o.isSkinnedMesh&&o.skeleton)skinJobs.push(o,e);
+    if(o._tideKind===SKINNED&&o.skeleton)skinJobs.push(o,e);
     if(count+20>queue.length){const bigger=new Float32Array(queue.length*2);bigger.set(queue);queue=bigger;}
     let castShadow=castOverride>=0?castOverride:(o._boxFlags!==undefined?o._boxFlags&1:o.castShadow?1:0);
     if(castShadow&&!instCount&&!o._shadowOnly&&nowCamera&&o._ws){
@@ -79,7 +80,10 @@ function sceneSubmission(world){
     if(!Number.isFinite(we[0]+we[1]+we[2]+we[4]+we[5]+we[6]+we[8]+we[9]+we[10]+we[12]+we[13]+we[14]))return;
     queue[count++]=e.id;queue[count++]=mesh;queue[count++]=mat;
     queue[count++]=castShadow|(instCount?2:0)|(o._shadowOnly||o._boxFlags===5?4:0);
-    queue.set(we,count);count+=16;
+    // Matrix4.elements is a JS array. Write the sixteen numbers directly
+    // into the Float32 draw packet, in the same column-major order.
+    for(let j=0;j<16;j++)queue[count+j]=we[j];
+    count+=16;
     if(!mode){
       const tCount=len/3*(instCount||1);
       tri+=tCount;
@@ -93,11 +97,11 @@ function sceneSubmission(world){
       }
     }
   }
-  function visible(o){
+  function visible(o,kind){
     const g=o.geometry;
     if(!g?.attributes?.position)return false;
-    if(o.isInstancedMesh)return o.count>0;
-    if(o.frustumCulled===false||o.isPoints)return true;
+    if(kind===INSTANCED)return o.count>0;
+    if(o.frustumCulled===false||kind===POINTS)return true;
     if(o._tideBox||o._kitBaked){
       const mv=o._mwVer||0;
       if(!o._wbox||o._wbG!==g||o._wbV!==mv){
@@ -122,7 +126,7 @@ function sceneSubmission(world){
       }
       return o._shadowOnly?!!(o._boxFlags&1):!!o._boxFlags;
     }
-    if(o._wsStatic&&!o.isSkinnedMesh&&o._wsG===g&&o._wsV===(o._mwVer||0))return meshVisible(o,o._ws);
+    if(o._wsStatic&&kind!==SKINNED&&o._wsG===g&&o._wsV===(o._mwVer||0))return meshVisible(o,o._ws);
     if(!g.boundingSphere)g.computeBoundingSphere();
     const bs=g.boundingSphere;
     if(!bs)return true;
@@ -133,7 +137,7 @@ function sceneSubmission(world){
       ws.copy(bs).applyMatrix4(o.matrixWorld);
       o._wsG=g;o._wsV=mv;o._wsR=bs.radius;
     }
-    if(o.isSkinnedMesh&&g.lods){
+    if(kind===SKINNED&&g.lods){
       // 保守使用整个动画范围。即便人被楼板挡住，仍单独判断影子是否可见。
       ws.getBoundingBox(o._wbox??=new THREE.Box3());
       const r=frustum[30];
@@ -155,7 +159,7 @@ function sceneSubmission(world){
     if(!sphereVisible(ws,o.castShadow))return false;
     // 独立招牌等静态网格也可被街墙遮住。保留投影、偏移贴花及不测深度的叠层。
     const m=o.material;
-    return !o._wsStatic||o.castShadow||o.isSkinnedMesh||!m||Array.isArray(m)||m.depthTest===false||m.polygonOffset||
+    return !o._wsStatic||o.castShadow||o._tideKind===SKINNED||!m||Array.isArray(m)||m.depthTest===false||m.polygonOffset||
       !VISIBILITY3.streetCovered(ws.getBoundingBox(sphereBox),nowCamera);
   }
   function frustumSphere(cx,cy,cz,negR){
@@ -285,7 +289,7 @@ function sceneSubmission(world){
     }
   }
   function drawMesh(o,g,instances=o,windowPass=0){
-    const m=o.material;
+    const m=o.material,kind=o._tideKind;
     if(o.name==='coat:guard-hairs'){
       const quality=nowCamera.isOrthographicCamera?2:Tide.fur??[0,0,1,2][Graphics.level];
       if(!quality)return;
@@ -293,11 +297,11 @@ function sceneSubmission(world){
     }
     const first=g.drawRange.start||0;
     const last=Math.min(g.index?.count??g.attributes.position.count,first+g.drawRange.count);
-    const mode=o.isLineSegments?1:o.isLine?2:0;
+    const mode=kind===SEGMENTS?1:kind===LINE?2:0;
     if(last>first){
-      const n=o.isInstancedMesh?instances.count:0;
+      const n=kind===INSTANCED?instances.count:0;
       const matrices=instances.instanceMatrix?.array,colors=instances.instanceColor?.array;
-      if(o.isPoints)points(o,m,first,last);
+      if(kind===POINTS)points(o,m,first,last);
       else if(Array.isArray(m)){
         for(let i=0;i<g.groups.length;i++){
           const sub=g.groups[i],from=Math.max(first,sub.start),to=Math.min(last,sub.start+sub.count);
@@ -314,7 +318,6 @@ function sceneSubmission(world){
     if(!t)t=o._trs=new Float64Array(10);
     t[0]=p.x;t[1]=p.y;t[2]=p.z;t[3]=q._x;t[4]=q._y;t[5]=q._z;t[6]=q._w;t[7]=sc.x;t[8]=sc.y;t[9]=sc.z;
   }
-  const MESH=1,SPRITE=2,LIGHT=3;
   function submitNode(o,kind){
     if(kind===LIGHT){
       illumination.collect(o);
@@ -335,11 +338,11 @@ function sceneSubmission(world){
     }else if(o._tideSplit&&o._tideSplit.source===o.geometry&&!Array.isArray(o.material)&&
              !o.geometry.drawRange.start&&o.geometry.drawRange.count>=(o.geometry.index?.count??o.geometry.attributes.position.count)){
       cells(o);
-    }else if(visible(o)){
-      if(o.isInstancedMesh&&o.material?.transparent&&o.material.tideSurface?.window)
+    }else if(visible(o,kind)){
+      if(kind===INSTANCED&&o.material?.transparent&&o.material.tideSurface?.window)
         ModelProjection.windows(o,nowCamera,drawMesh,enclosed?sphereVisible:null);
       else if(o.geometry.lods&&!o._tideWheels)ModelProjection.draw(o,nowCamera,drawMesh,sphereVisible,enclosed?null:frustumSphere);
-      else if(enclosed&&o.isInstancedMesh&&o.count>1&&!o._tideWheels&&!o._tideTrs&&!o.geometry.lods)
+      else if(enclosed&&kind===INSTANCED&&o.count>1&&!o._tideWheels&&!o._tideTrs&&!o.geometry.lods)
         ModelProjection.visibleInstances(o,drawMesh,sphereVisible);
       else drawMesh(o,o.geometry);
     }
@@ -353,6 +356,10 @@ function sceneSubmission(world){
       if(!sphereVisible(cs,o._cullCast!==false))return;
       if(o._streetBounds&&!frameMat&&VISIBILITY3.streetCovered(o._streetBounds,nowCamera))return;
     }
+    // Three's node type is fixed. Visibility, materials, geometry, LOD and
+    // shadow flags are still checked on every visit, including after damage.
+    const kind=o._tideKind??=(o.isLight?LIGHT:o.isSprite?SPRITE:o.isInstancedMesh?INSTANCED:
+      o.isSkinnedMesh?SKINNED:o.isPoints?POINTS:o.isLineSegments?SEGMENTS:o.isLine?LINE:o.isMesh?MESH:0);
     if(force||o.matrixWorldNeedsUpdate||(update&&o.matrixAutoUpdate)){
       if(o.matrixAutoUpdate)updateTRS(o);
       if(force||o.matrixWorldNeedsUpdate){
@@ -360,14 +367,10 @@ function sceneSubmission(world){
         else o.matrixWorld.copy(o.matrix);
         o.matrixWorldNeedsUpdate=false;force=true;
         o._mwVer=(o._mwVer||0)+1;
-        if(o.isSkinnedMesh)o.bindMatrixInverse.copy(o.bindMode==='detached'?o.bindMatrix:o.matrixWorld).invert();
+        if(kind===SKINNED)o.bindMatrixInverse.copy(o.bindMode==='detached'?o.bindMatrix:o.matrixWorld).invert();
       }
     }
     if(o.lightBars)illumination.collectBars(o);
-    // Three's node type is fixed. Visibility, materials, geometry, LOD and
-    // shadow flags are still checked on every visit, including after damage.
-    const kind=o._tideKind??=(o.isLight?LIGHT:o.isSprite?SPRITE:
-      o.isMesh||o.isLine||o.isPoints?MESH:0);
     if(kind)submitNode(o,kind);
     const children=o.children;
     if(children.length&&!frameMat&&o.userData?.localT1)frameMat=o.matrixWorld;
