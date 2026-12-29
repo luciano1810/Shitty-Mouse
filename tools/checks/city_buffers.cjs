@@ -346,6 +346,51 @@ function checkStreetWalls(){
   assert(!vis.streetCovered(target,eye)); // No stale wall after damage.
 }
 
+function checkBayCover(){
+  const visible=[],layers=[];
+  let pierced=false;
+  const place=new THREE.Box3(new THREE.Vector3(51,0,-32),new THREE.Vector3(56,4,-31));
+  const wall=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial(),1);
+  const matrix=new THREE.Matrix4().makeTranslation(54,2,-31.5);
+  wall.setMatrixAt(0,matrix);
+  const it={m:matrix.elements,index:0};
+  const post=new THREE.Mesh();
+  const none=()=>{};
+  const camera=new THREE.PerspectiveCamera(),view={intersectsBox:()=>true};
+  const fake={THREE,Tide:{},DAY3:{view:{lamps:0}},tenementShells:()=>({}),waterfrontEdges:()=>({}),
+    BuildingCuts:{pierced:()=>pierced},seaCrossings:none,streetTenements:none,accessGantries:none,
+    VISIBILITY3:{covered(box){visible.push(box);return layers.length>0;},wall(box){layers.push(box);}},
+    bayParts(root,chunks){
+      root.add(wall,post);
+      chunks.push({mesh:post,bounds:place.clone()},{mesh:wall,walls:[{it,box:place}],bounds:place,staticBox:true});
+      return {luminous:new THREE.MeshBasicMaterial()};
+    }};
+  const build=vm.runInNewContext(source('src/render/world/bay.js')+'\nbayScene',fake);
+  const city=build({beacons:[]},{railway:none}),group=city.build(),scene=new THREE.Scene();
+  scene.add(group);
+  function check(expect,cut=null){
+    visible.length=0;layers.length=0;
+    city.cull(view,camera,cut);
+    assert.equal(layers.length,+expect);
+    assert(wall.visible&&visible.length===2);
+    assert.equal(post.visible,!!fake.Tide.fullDetail||!expect);
+  }
+  check(true);check(false,box=>box===place);
+  check(true,()=>false);assert.equal(wall._uncutView,camera);
+  check(false,()=>true);assert.equal(wall._uncutView,null);
+  pierced=true;check(false);pierced=false;
+  it.broken=true;check(false);it.broken=false;
+  wall.material.opacity=0;check(false);wall.material.opacity=1;
+  scene.visible=false;check(false);scene.visible=true;
+  wall.instanceMatrix.array[12]++;check(false);
+  wall.setMatrixAt(0,matrix);wall.instanceMatrix.needsUpdate=true;
+  check(true,()=>false);assert.equal(wall._uncutView,null);
+  city.update(0,{wave:1});check(false);city.update(0,{});
+  camera.position.y=4;check(false);camera.position.y=1;
+  fake.Tide.fullDetail=true;
+  check(true);check(false,()=>false);
+}
+
 function checkBeamProjection(){
   const beam=vm.runInContext(source('src/render/world/bay-parts.js')+'\nbayBeamLod',ctx);
   const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial(),36);
@@ -528,6 +573,7 @@ checkParkStreams();
 checkParkDistance();
 checkBeamProjection();
 checkStreetWalls();
+checkBayCover();
 checkSharedShapes();
 checkPackedUV();
 checkLevelScratch();
