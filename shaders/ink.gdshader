@@ -31,17 +31,17 @@ void fragment() {
 
 	vec2 c_card = vec2(z_px + z_nx, z_py + z_ny) - 2.0 * z;
 	float card_span = max(max(abs(z_px - z), abs(z_nx - z)), max(abs(z_py - z), abs(z_ny - z)));
-	vec2 c_diag = vec2(0.0);
-	if (card_span > near_z * 0.0018) {
+	// A diagonal can only increase the maximum. When the cardinal
+	// samples already saturate the silhouette, all four taps are redundant.
+	float lap_d = max(max(c_card.x, c_card.y), max(-c_card.x, -c_card.y) * 0.26);
+	if (card_span > near_z * 0.0018 && lap_d < near_z * 0.40) {
 		float z_pp = texelFetch(depths, clamp(tc_d + ivec2(1, 1), ivec2(0), d_lim), 0).r;
 		float z_nn = texelFetch(depths, clamp(tc_d - ivec2(1, 1), ivec2(0), d_lim), 0).r;
 		float z_pn = texelFetch(depths, clamp(tc_d + ivec2(1, -1), ivec2(0), d_lim), 0).r;
 		float z_np = texelFetch(depths, clamp(tc_d + ivec2(-1, 1), ivec2(0), d_lim), 0).r;
-		c_diag = (vec2(z_pp + z_nn, z_pn + z_np) - 2.0 * z) * 0.85;
+		vec2 c_diag = (vec2(z_pp + z_nn, z_pn + z_np) - 2.0 * z) * 0.85;
+		lap_d = max(lap_d, max(max(c_diag.x, c_diag.y), max(-c_diag.x, -c_diag.y) * 0.26));
 	}
-	float outer_d = max(max(c_card.x, c_card.y), max(c_diag.x, c_diag.y));
-	float inner_d = max(max(-c_card.x, -c_card.y), max(-c_diag.x, -c_diag.y)) * 0.26;
-	float lap_d = max(outer_d, inner_d);
 
 	// Below this cutoff even the strongest crease contributes less than
 	// .027 * .44 = .01188, below the final .012 alpha discard.

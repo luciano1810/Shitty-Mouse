@@ -20,9 +20,11 @@ void vertex() {
 
 float turbulence(vec2 p, float t) {
 	vec2 q = p / 64.0;
-	return 0.55 * texture(noise_field, q).r
-		+ 0.30 * texture(noise_field, q * 2.45 + vec2(0.012, -0.056) * t).r
-		+ 0.15 * texture(noise_field, q * 5.15 - vec2(0.029, 0.081) * t).r;
+	// The noise field has one level. Avoid implicit derivatives across
+	// the branch between the transparent border and the visible flame.
+	return 0.55 * textureLod(noise_field, q, 0.0).r
+		+ 0.30 * textureLod(noise_field, q * 2.45 + vec2(0.012, -0.056) * t, 0.0).r
+		+ 0.15 * textureLod(noise_field, q * 5.15 - vec2(0.029, 0.081) * t, 0.0).r;
 }
 
 vec3 incandescence(float h) {
