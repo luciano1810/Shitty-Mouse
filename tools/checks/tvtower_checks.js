@@ -328,9 +328,25 @@
       box.copy(mesh.geometry.boundingBox).applyMatrix4(matrix.fromArray(m));
       return frustum.intersectsBox(box);
     };
-    const instanceSent=(mesh,index)=>sent(mesh)||mesh._lodBands?.some(band=>
+    const instanceSent=(mesh,index)=>sent(mesh)||(mesh._windowBands||mesh._lodBands)?.some(band=>
       sent(band)&&band.index.subarray(0,band.count).includes(index));
-    let distant=0,streets=0,blocks=0,rows=0;
+    const panes=new Set(),facades=[0,0,0];
+    function inspectFacade(b){
+      facades[b.lod]++;
+      if(!b.lod)return;
+      const m=(b.lod===1?b.lod1:b.farBatch.mesh).material;
+      const variants=[...m._tideMats?.values()||[]];
+      check(m.tideSurface?.facade && !m.map && !m.emissiveMap && !m.transparent && m.depthWrite &&
+        variants.length && variants.every(v=>!(v.flags&1)&&v.prev[3]===1&&v.prev[23]>=8&&
+          v.prev[32]===0&&v.prev[33]===0),'opaque untextured facade',b.id,b.lod);
+      if(lake){
+        // Report the upper shoreline so a flagged facade can be traced from the capture.
+        const ndc=pos.clone().project(cam);
+        if(ndc.y>.72)console.log('TV shoreline',b.id,'LOD',b.lod,'at',
+          Math.round((ndc.x+1)*1360),Math.round((1-ndc.y)*850));
+      }
+    }
+    let distant=0,streets=0,blocks=0,rows=0,tiers=0;
     for(const raw of CITY3D.allBuildings){
       pos.set(raw.x0+raw.w/2,raw.height/2,raw.y0+raw.d/2);
       if(!frustum.containsPoint(pos)||CITYBREACH.ruined(raw.id))continue;
@@ -338,6 +354,7 @@
       const b=CB3.buildingAt(raw.id);
       if(b&&!b.replaced){
         blocks++;
+        inspectFacade(b);
         if(far)distant++;
         if(!far&&b.lod!==2){
           check(b.group.visible&&(b.lod===1?drawn(b.lod1):b.lod0.visible&&b.shell.visible),'local building',b.id);
@@ -346,6 +363,20 @@
         const {mesh}=b.farBatch;
         mesh.getMatrixAt(b.bodySlot,matrix);
         check(b.lod===2&&instanceSent(mesh,b.bodySlot)&&matrix.determinant()>0&&b.crownVisible,'far building and roof',b.id);
+        // 楼底和楼冠同时出现也可能漏掉中间的退台。逐段核对实际送出的
+        // 实例槽位；用原始设计矩阵判定入镜范围，避免零矩阵蒙混过关。
+        let top=matrix.elements[13]+matrix.elements[5];
+        for(const part of b.farParts||[]){
+          const expected=part.matrix.elements;
+          const onScreen=inFrame({mesh,m:expected});
+          mesh.getMatrixAt(part.slot,matrix);
+          const m=matrix.elements;
+          check(matrix.determinant()>0&&Math.abs(m[13]-top)<.001&&
+            Math.abs(m[5]-expected[5])<.001&&(!onScreen||instanceSent(mesh,part.slot)),
+            'continuous far storeys',b.id,part.slot);
+          top=m[13]+m[5];
+          if(onScreen)tiers++;
+        }
       }else{
         const shell=CBAY.shellFor(raw.id);
         if(!shell||shell.replaced||shell.ruined)continue;
@@ -353,6 +384,7 @@
         // the entire ground-floor storefront already below the viewport.
         const parts=shell.filter(p=>p.mesh.userData.buildingShell&&!p.broken&&!p.owner?.broken&&inFrame(p));
         check(parts.length&&parts.every(({mesh,index})=>{
+          if(mesh.material.tideSurface?.window)panes.add(mesh);
           mesh.getMatrixAt(index,matrix);
           return index<mesh.count&&Math.abs(matrix.determinant())>0&&instanceSent(mesh,index);
         }),'street shell submitted for parcel',raw.id);
@@ -369,7 +401,14 @@
       check(groups.works.children.some(g=>g._cullSphere&&g.children.some(drawn)),'parking and service lots submitted');
       check(groups.roads.children.some(g=>g.name.startsWith('cityroads:chunk:')&&g.children.some(drawn)),'overpass details submitted');
     }
-    console.log('TV survey',blocks,'buildings',rows,'row houses',distant+streets,'beyond 480m',ids.size,'batches');
+    for(const mesh of panes){
+      const variants=[...mesh.material._tideMats.values()];
+      const latest=Math.max(...variants.map(v=>v.last));
+      check(variants.length&&variants.every(v=>v.last!==latest||(!(v.flags&1)&&v.prev[3]===1)),
+        'opaque street glass from tower',mesh.name);
+    }
+    console.log('TV facade counts',facades[0],'near',facades[1],'mid',facades[2],'far');
+    console.log('TV survey',panes.size,'street glass batches',blocks,'buildings',rows,'row houses',distant+streets,'beyond 480m',tiers,'upper tiers',ids.size,'batches');
     if(inland)check(distant>0&&streets>0,'inland buildings and row houses beyond 480 m',distant,streets);
   }
   function* edge(panoramaOnly=false){
@@ -389,6 +428,13 @@
     check(G.inBuilding?.roofView&&R3.camera.position.x<718,'west panorama points inland');
     skyline(true);
     yield 'play_city_view';
+    if(panoramaOnly){
+      VisualSettings.setHour(22);
+      for(let i=0;i<6;i++)yield;
+      skyline(true);
+      yield 'play_city_night';
+      VisualSettings.setHour(15);
+    }
     tap('KeyE');
     for(let i=0;i<10;i++)yield;
     C3.yaw=Math.PI;C3.pitch=.19;
@@ -401,6 +447,13 @@
     yield;
     skyline(false,true);
     yield 'play_lake_view';
+    if(panoramaOnly){
+      VisualSettings.setHour(22);
+      for(let i=0;i<6;i++)yield;
+      check(DAY3.view.lamps>.99&&G.inBuilding?.roofView,'night lighting from the lake railing');
+      yield 'play_lake_night';
+      VisualSettings.setHour(15);
+    }
     C3.pitch=1.12;
     for(let i=0;i<4;i++)yield;
     skyline(false);
@@ -735,5 +788,5 @@
       errors.push(e.message+' '+String(e.stack).slice(0,570));finished=true;shot='';
     }
   };
-  Tide.readback=()=>({count,errors:errors.splice(0),shot,finished});
+  Tide.readback=()=>({count,errors:errors.splice(0),shot,finished,roofView:!!G.inBuilding?.roofView});
 })();

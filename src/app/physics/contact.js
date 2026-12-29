@@ -156,6 +156,14 @@ const CONTACT3 = (function(){
     lobbyBase=plan?.policeStation||plan?.hospital?plan.floorY:0;
     gates.clear();landings.clear();
     for(const h of openings||[]){
+      if(h.leanX!=null){
+        // 弧形门槛的法线不一定平行于格轴。门内外均取真实墙线两侧的格子。
+        for(const u of [-h.half,0,h.half])for(const v of [-.32,.32]){
+          const x=Math.floor(h.cx+h.dx*u+h.nx*v),z=Math.floor(h.cz+h.dz*u+h.nz*v);
+          (v<0?gates:landings).add(key(x,z));
+        }
+        continue;
+      }
       const low=h.half?Math.floor((h.nx?h.cz:h.cx)-h.half):0;
       const high=h.half?Math.floor((h.nx?h.cz:h.cx)+h.half):0;
       for(let i=low;i<=high;i++){
@@ -400,6 +408,17 @@ const CONTACT3 = (function(){
     if(!f && lobby && (gates.has(key(x,z)) || G.inBuilding && landings.has(key(x,z))))return false;
     const ch=cell(x,z,f);
     if(!BLOCK.has(ch))return false;
+    // 高层破口外的地图空白不再封住探出墙面的头部。完整墙体仍由墙板碰撞约束。
+    if(!f&&G.inBuilding&&activePlan?.level&&ch==='#'&&
+       (x<activePlan.x0||x>activePlan.x1||z<activePlan.y0||z>activePlan.y1)){
+      const b=G.inBuilding.building,lv=activePlan.level-(b.streetLevel||0);
+      const holes=BuildingDamage.states.get(b.id)?.holes;
+      if(holes&&lv>0)for(const h of holes.values()){
+        if(h.lv!==lv)continue;
+        if(h.facets?h.facets.some(q=>Math.hypot(x+.5-q.cx,z+.5-q.cz)<1.62):
+           x===h.x+h.nx&&z===h.z+h.nz)return false;
+      }
+    }
     // 异形建筑按落地墙段接触，街面网格只为寻路和摆放保留占地。
     if(!f&&!G.inBuilding&&ch==='#'){
       const b=CITY3D.buildingAt(x,z);

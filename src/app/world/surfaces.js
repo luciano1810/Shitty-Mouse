@@ -31,3 +31,20 @@ function playerGround(){
   if(BAYRAIL.active())return BAYRAIL.height();
   return streetGround(rat.x,rat.y,rat.bayTunnel);
 }
+
+// 主角和跟拍共用脚下的世界标高。阁楼、站台和甲板不能叠加下方街面的铺装。
+// 跳跃单独处理，镜头可以平滑跟随腾空的部分。
+function playerSceneGround(x=rat.x/TILE,z=rat.y/TILE){
+  if(TideSewer.active())return TideSewer.height();
+  if(TIDE_RUNAWAY.active())return TIDE_RUNAWAY.state().y;
+  if(G.fall)return G.fall.height;
+  if(rat.stairway)return rat.stairway.y;
+  if(G.inBuilding||G.floor){
+    const y=WorldManager.layerHeight();
+    return CITYGAME.onStairs()?y:y+CONTACT3.footing(x,z,G.floor);
+  }
+  if(rat.deck||BAYRAIL.active()||TIDE_FERRY.riding()||rat.ride?.cabin||SITE3.elevated())return playerGround();
+  const y=streetGround(x*TILE,z*TILE,rat.bayTunnel);
+  const lift=CONTACT3.footing(x,z,0);
+  return lift?Math.max(y,lift):y;
+}

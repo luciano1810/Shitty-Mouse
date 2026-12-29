@@ -119,7 +119,9 @@ function interiorWalls({mixHex,shade,ensureGeo}){
       box(u,low/2,0,w,low,depth,wall);
       box(u,(top+high)/2,0,w,top-high,depth,wall);
       box(u,.074,-lip-.013,w,Math.min(low,.147),.026,timber,'wood');
-      box(u,cy,0,w,h,.012,0x9bbcc2,'glass');
+      // 按墙板裁成单层双面玻璃。原墙体继续登记碰撞，避免玻璃盒前后面重复混合。
+      const left=Math.max(-.5,u-w/2),right=Math.min(.5,u+w/2),mid=(left+right)/2;
+      batch.plane(0x9bbcc2,right-left,h,wx+nz*mid,cy,wz-nx*mid,0,yaw,plan.opaqueWindows?'solidPane':'glass');
       for(const s of [-1,1]){
         box(u+s*(w-.049)/2,cy,-lip*.33,.049,h,lip,0x3c5154,'metal');
         box(u,cy+s*(h-.05)/2,-lip*.33,w,.051,lip,0x3c5154,'metal');
@@ -213,32 +215,12 @@ function interiorWalls({mixHex,shade,ensureGeo}){
             finish(i+.008,.052,1.49,.016,2.692,edge,'metal');
           }
         }
+        // 没有对应外窗的实墙也保留原窗台碰撞，去掉墙上的发光假街景。
         if(win){
+          batch.contactOnly=true;
           pane(u,.061,1.58,.92,.066,1.43,edge,'metal');
-          // 大气远景与沿街楼顶分层，窗口朝向和楼层决定各栋的相对高度。
-          finish(u,.108,1.58,.832,1.33,0x597b90,'emit');
-          finish(u,.115,1.289,.831,.742,0x45586a,'emit');
-          const seed=hashStr(p.buildingId+side+i);
-          for(let j=0;j<4;j++){
-            const t=u+(j-1.5)*.205;
-            const ht=.19+.062*((seed>>>(j*3))&7)-Math.min(p.level,4)*.031;
-            finish(t,.121,.919+ht*.5,.207,ht,0x263847,'emit');
-            if(ht>.24)finish(t,.132,.849+ht,.093,.024,0xd9ab78,'emit');
-          }
-          finish(u,.14,1.58,.833,1.331,0xa8c9cf,'glass');
           pane(u,.163,1.58,.036,.052,1.39,edge);
           pane(u,.127,.87,1,.185,.068,oak,'wood');
-          if(fabric){
-            const fabricColor=p.program==='hotel'?0xa5896b:0xc1b397;
-            for(const side of [-1,1]){
-              for(let k=0;k<5;k++)finish(u+side*(.29+k*.038),.183,1.598,.048,1.388,
-                shade(fabricColor,k%2?.88:1),'cloth',k%2?.64:-.64);
-            }
-          }else{
-            const n=2+(seed&3);
-            for(let j=0;j<n;j++)finish(u,.192,2.218-j*.047,.842,.041,
-              j===n-1?0x71695a:0xd4d0bd);
-          }
         }
       }
       if(runStart>=0)solidRuns.push([runStart,len]);
@@ -357,7 +339,7 @@ function interiorWalls({mixHex,shade,ensureGeo}){
         // Preserve the old contact envelope. The render shell has real
         // jambs and clear glazing instead of a blue panel over solid plaster.
         const wallCol = shade(pal.outer, 0.92 + ((x + y) % 4) * 0.02);
-        const glassCol = 0x9fc4d8;
+        const glassCol = 0x9fc4d8,finish=plan.opaqueWindows?'solidPane':'glass';
         const entranceSide = plan.entrance && plan.entrance.dir ? plan.entrance.dir : 'S';
         const side = (y === 0) ? 'N' : (y === h - 1) ? 'S' : (x === 0) ? 'W' : 'E';
         if(plan.windowRows)batch.contactOnly=lineBay(plan,batch,wx,wz,
@@ -376,7 +358,7 @@ function interiorWalls({mixHex,shade,ensureGeo}){
             panel(.07,1.39,.30,1.625,.465*s,wallCol);
             panel(.041,1.39,.113,1.625,.41*s,0x375155,'metal');
           }
-          panel(.78,1.39,.021,1.625,0,glassCol,'glass');
+          panel(.78,1.39,.021,1.625,0,glassCol,finish);
           panel(.032,1.39,.077,1.625,0,0x456465,'metal');
           for(const [py,th] of [[.92,.06],[2.32,.05]])
             panel(.94,th,.36,py,0,shade(wallCol,.78),'metal');
@@ -407,7 +389,7 @@ function interiorWalls({mixHex,shade,ensureGeo}){
         if (horizontal){
           batch.box(wallCol, 1.0, 0.72, 0.30, wx, 0.36, wz, 'rough');
           batch.box(wallCol, 1.0, 0.40, 0.30, wx, 2.75, wz, 'rough');
-          batch.add(ensureGeo().box, glassCol, 'glass', wx, 1.66, wz, 0, 0, 0, 0.98, 1.70, 0.05);
+          batch.add(ensureGeo().box, glassCol, finish, wx, 1.66, wz, 0, 0, 0, 0.98, 1.70, 0.05);
           batch.box(shade(wallCol, 0.78), 1.0, 0.06, 0.36, wx, 0.76, wz, 'metal');
           batch.box(shade(wallCol, 0.78), 1.0, 0.05, 0.36, wx, 2.56, wz, 'metal');
           if (x === bandStart) batch.box(wallCol, 0.12, 1.72, 0.32, wx - 0.46, 1.66, wz, 'rough');
@@ -415,7 +397,7 @@ function interiorWalls({mixHex,shade,ensureGeo}){
         } else {
           batch.box(wallCol, 0.30, 0.72, 1.0, wx, 0.36, wz, 'rough');
           batch.box(wallCol, 0.30, 0.40, 1.0, wx, 2.75, wz, 'rough');
-          batch.add(ensureGeo().box, glassCol, 'glass', wx, 1.66, wz, 0, 0, 0, 0.05, 1.70, 0.98);
+          batch.add(ensureGeo().box, glassCol, finish, wx, 1.66, wz, 0, 0, 0, 0.05, 1.70, 0.98);
           batch.box(shade(wallCol, 0.78), 0.36, 0.06, 1.0, wx, 0.76, wz, 'metal');
           batch.box(shade(wallCol, 0.78), 0.36, 0.05, 1.0, wx, 2.56, wz, 'metal');
           if (y === bandStart) batch.box(wallCol, 0.32, 1.72, 0.12, wx, 1.66, wz - 0.46, 'rough');

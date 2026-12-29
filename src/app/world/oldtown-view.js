@@ -21,8 +21,6 @@ const OldTownView=(()=>{
   function syncIndoorView(){
     // 老城家具只在原场景显示，窗外的街景单独管理。
     const legacy=!G.inBuilding;
-    C3.setIndoor(!legacy || (!rat.deck && !BAYRAIL.active() &&
-      Number.isFinite(W3.ceilingAt(rat.x/TILE,rat.y/TILE,G.floor))));
     const eye=R3.camera?.position;
     const ex=eye?eye.x:rat.x/TILE, ez=eye?eye.z:rat.y/TILE;
     const oldDist=Math.hypot(ex-55,ez-50);

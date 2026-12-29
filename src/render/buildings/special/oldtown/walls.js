@@ -38,11 +38,14 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
 
   function buildWallInstances(tiles,baseY,h,material,interior){
     const geo = new THREE.BoxGeometry(1, h, 1);
-    const mesh = new THREE.InstancedMesh(geo, material, tiles.length);
+    // 窗下墙沿用原编号。上沿和左右两根窗柱追加在同一批次末尾。
+    let next=tiles.length;
+    const mesh = new THREE.InstancedMesh(geo, material, next+3*tiles.reduce((n,t)=>n+!!t.window,0));
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     const m = new THREE.Matrix4();
+    const previousRow=[];
     for (let i = 0; i < tiles.length; i++){
       const t = tiles[i];
       m.makeScale(t.w,1,t.d).setPosition(t.x+.5,baseY+h/2,t.y+.5);
@@ -53,17 +56,39 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
       t.col = c.clone();
       t.mesh = mesh;
       t.slot = i;
+      // 连续墙砖在接缝处共享半格遮挡范围。隔断厚度不同或隔着门洞时不连接。
+      const west=tiles[i-1],north=previousRow[t.x];
+      previousRow[t.x]=t;
+      if(t.w===1&&west?.y===t.y&&west.x===t.x-1&&west.w===1&&west.d===t.d)t.west=west;
+      if(t.d===1&&north?.y===t.y-1&&north.d===1&&north.w===t.w)t.north=north;
+      t.cover=new THREE.Box3(
+        new THREE.Vector3(t.x+.5-t.w/2,baseY,t.y+.5-t.d/2),
+        new THREE.Vector3(t.x+.5+t.w/2,baseY+h,t.y+.5+t.d/2)
+      ).expandByScalar(-.01);
       mesh.setColorAt(i, c);
+      if(t.window){
+        const {wy,nx}=t.window,low=wy-.43,high=wy+.43;
+        function section(slot,u,y,width,height){
+          m.makeScale(nx?t.w:width,height/h,nx?width:t.d)
+            .setPosition(t.x+.5+(nx?0:u),y,t.y+.5+(nx?u:0));
+          mesh.setMatrixAt(slot,m);
+          mesh.setColorAt(slot,c);
+        }
+        t.jambs=next;
+        section(i,0,low/2,1,low);
+        section(next++,0,(high+h)/2,1,h-high);
+        for(const side of [-1,1])section(next++,side*.405,wy,.19,.86);
+      }
     }
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     return mesh;
   }
 
-  function hideWall(mesh, tiles, i){
+  function hideWall(mesh, tiles, i, slot=i){
     const m = new THREE.Matrix4().makeScale(0.0001, 0.0001, 0.0001);
     m.setPosition(tiles[i].x + 0.5, -50, tiles[i].y + 0.5);
-    mesh.setMatrixAt(i, m);
+    mesh.setMatrixAt(slot, m);
     mesh.instanceMatrix.needsUpdate = true;
   }
 
@@ -148,7 +173,7 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
     return stucco;
   }
 
-  function build(root){
+  function build(root,openings=[]){
     const wallMat=new THREE.MeshStandardMaterial({map:plaster(),color:0xcbbba8,roughness:.93});
     const houseMat=new THREE.MeshStandardMaterial({color:0xd3c7ad,roughness:.88});
     SURFACE3.apply(wallMat,'plaster');
@@ -158,6 +183,8 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
                          t.y >= HOUSE.dy && t.y <= HOUSE.dy + 17;
     const wallTiles = allWalls.filter(t => !inHouse(t));
     const houseWallTiles = allWalls.filter(t => inHouse(t));
+    const byCell=new Map(openings.map(it=>[it.y*WORLD_W+it.x,it]));
+    for(const tile of wallTiles)tile.window=byCell.get(tile.y*WORLD_W+tile.x);
     computeBlockStyles();
     applyStyles(wallTiles);
     applyStyles(houseWallTiles);
@@ -204,9 +231,27 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
       if(tile.dead||isWallChar(grid[tile.y][tile.x]))continue;
       tile.dead=true;
       hideWall(wall,tiles,i);
+      if(tile.jambs!=null)for(let j=0;j<3;j++)hideWall(wall,tiles,i,tile.jambs+j);
       if(base)hideWall(base,tiles,i);
       broken(tile);
     }
   }
-  return {isWallChar,build,loft,sync};
+  const joint=new THREE.Box3();
+  function prepareCover({tiles,wall}){
+    if(!wall.visible||!wall.parent.visible||BuildingCuts.pierced(wall))return;
+    for(const t of tiles){
+      if(t.dead||t.window)continue;
+      VISIBILITY3.wall(t.cover);
+      // 两条边分开算，不能用拐角两块砖的外包矩形填上空缺的对角格。
+      if(t.west&&!t.west.dead&&!t.west.window){
+        joint.copy(t.cover).min.x-=.5;
+        VISIBILITY3.wall(joint);
+      }
+      if(t.north&&!t.north.dead&&!t.north.window){
+        joint.copy(t.cover).min.z-=.5;
+        VISIBILITY3.wall(joint);
+      }
+    }
+  }
+  return {isWallChar,build,loft,sync,prepareCover};
 }

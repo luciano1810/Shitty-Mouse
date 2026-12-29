@@ -144,9 +144,10 @@ const Openings=(()=>{
   function clearPanel(plan,h){
     const panel=plan.panels?.get(h.x+','+h.z);
     if(panel)CITYPARTS.remove(panel,true);
-    if(h.lv===0){
+    if(h.lv===0||!plan.skyline&&plan.level&&
+        (h.x===plan.x0||h.x===plan.x1||h.z===plan.y0||h.z===plan.y1)){
       const row=plan.grid[h.z-plan.y0];
-      if(row[h.x-plan.x0]==='#'){
+      if(row?.[h.x-plan.x0]==='#'){
         row[h.x-plan.x0]='x';
         if(plan===CITYGAME.current()?.plan)MAP[0].grid[h.z][h.x]='x';
       }
@@ -235,7 +236,8 @@ const Openings=(()=>{
     }
     if(!lv&&!b.marina){
       if(!b.airport)clearTile(h.x,h.z);
-      passages.push(h);
+      if(h.facets)passages.push(...h.facets);
+      else passages.push(h);
     }
     if(inside&&!b.marina)clearPanel(CITYGAME.current().plan,h);
     else if(!lv && CITYGAME.previewPlan()?.buildingId===b.id)clearPanel(CITYGAME.previewPlan(),h);

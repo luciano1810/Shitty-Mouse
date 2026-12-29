@@ -36,9 +36,9 @@ function railCamera({session,pos,inConcourse,inVestibule,liftAt,musicWall,street
     const floor=cab?cab.level:flight&&Math.sign(s.a)!==s.first?s.other:s.level;
     const corridor=s.entry&&floor===0;
     const landing=flight||!!cab||mode==='lobby'&&(!concourse&&!corridor||Math.abs(s.a)<2&&s.b> -1.75&&s.b<8.4);
-    // 连通的步行面共用玩家的仰俯、缩放和看点，只有实体遮挡才改变构图。
-    const walk=(mode==='hall'||mode==='lobby'||mode==='platform'||stair||lift)&&!s.bench?rig.walkFrame():null;
-    let rise=0,range=walk?walk.range:2.51;
+    // 站厅、车厢、道床和检修梯沿用同一帧的俯仰、缩放和跳跃高度。
+    const walk=rig.walkFrame();
+    let rise=0,range=walk.range;
     let frame=contactFrame(),adjacent=null;
     if(corridor){
       frame??={space:hub.space,u:x,v:z,c:1,s:0};
@@ -51,7 +51,6 @@ function railCamera({session,pos,inConcourse,inVestibule,liftAt,musicWall,street
       (mode==='hall'||mode==='lobby'&&hub.accessLevels[s.level]?.id===s.st.id)&&
       StationEntry.openingView(s.st.id,x,z,fx,fz,range+.25);
     const arcade=opening?.gate;
-    const pitch=clamp(rig.pitch,.22,.87);
     const near=(a,v,low,high)=>{
       if(v>1e-4)range=Math.min(range,(high-a)/v);
       if(v<-1e-4)range=Math.min(range,(low-a)/v);
@@ -74,7 +73,7 @@ function railCamera({session,pos,inConcourse,inVestibule,liftAt,musicWall,street
           session.previousView={pos:now.clone(),q:cam.quaternion.clone(),range:dist,height:vert,time:0};
         }
         const view=session.previousView;
-        s.scenic.blend=dt>0?Math.min(1,(s.scenic.blend||0)+dt*3.2):1;
+        s.scenic.blend=Math.min(1,(s.scenic.blend||0)+dt*3.2);
         const b=s.scenic.blend,smooth=b*b*(3-2*b);
         if(smooth<1){
           const startX=x+fx*1.2,startY=s.y+.95,startZ=z+fz*1.2;
@@ -94,7 +93,6 @@ function railCamera({session,pos,inConcourse,inVestibule,liftAt,musicWall,street
       const n=fz*c-fx*d;
       const along=s.priority?nearestGate(s.along)+s.priority.x:s.along;
       const cross=s.priority?s.priority.z:s.cross;
-      range=1.65;
       near(along,fx*c+fz*d,-10.38,10.38);
       const intoDoor=!s.priority && t.open && n*sideOf(t)>0 && Math.abs(along-nearestGate(along))<.54;
       if(!intoDoor)near(cross,n,-.896,.896);
@@ -212,11 +210,10 @@ function railCamera({session,pos,inConcourse,inVestibule,liftAt,musicWall,street
         else near(s.v*s.dir,dv*s.dir,4.9,7.38);
       }
     }
-    const arm=clamp(range,landing?.055:.18,walk?walk.range:2.56);
+    const arm=clamp(range,Math.min(walk.range,landing?.055:.18),walk.range);
     const hero=HERO3.active,origin=hero.body.height*.79;
     const seatLift=frame?.lift||0;
-    let desired=walk?hero.eye+(walk.height-hero.eye)*arm/walk.range:
-      .39+clamp(Math.max(.65,arm)*Math.tan(pitch),.38,1.49);
+    let desired=hero.eye+(walk.height-hero.eye)*arm/walk.range;
     if((s.entry||cab)&&!flight){
       // 轿门过梁与通道顶板不等高，高俯角时保留门楣净空。
       const atDoor=CityMath.smooth01((2.40-Math.max(Math.abs(s.a),Math.abs(s.b)))/.86);
@@ -224,10 +221,9 @@ function railCamera({session,pos,inConcourse,inVestibule,liftAt,musicWall,street
     }
     if(mode==='train')desired=Math.min(desired,1.92-seatLift);
     // 先按未平滑的理想臂长求确定性碰撞目标，再做阻尼，避免角落/座椅上射线斜率随收近回弹抽搐。
-    let targetRange=arm,targetHeight=desired,targetAim=walk?hero.eye+(walk.aim-hero.eye)*arm/walk.range:hero.eye+.145;
+    let targetRange=arm,targetHeight=desired,targetAim=hero.eye+(walk.aim-hero.eye)*arm/walk.range;
     // 过门前后都按实际射线同时检测两侧实物。站厅是轨道坐标，通道是世界坐标。
-    const pad=s.entry||mode==='hall'&&s.st.branches?
-      clamp(cam.near*Math.tan(cam.fov*Math.PI/360)*Math.hypot(1,cam.aspect)+.014,.061,.115):.061;
+    const pad=ScreenProjection.lensRadius(cam);
     const framePad=mode==='platform'?Math.min(pad,hero.body.height*.19):pad;
     const limit=(p,d,h)=>p.space.limit(p.u,p.v,(fx*p.c+fz*p.s)*d,(fz*p.c-fx*p.s)*d,h+seatLift,origin+seatLift,framePad);
     const clip=(d,h)=>adjacent?Math.min(limit(frame,d,h),limit(adjacent,d,h)):limit(frame,d,h);
@@ -282,12 +278,21 @@ function railCamera({session,pos,inConcourse,inVestibule,liftAt,musicWall,street
         elevation=origin+(elevation-origin)*safe;
       }
     }
-    const base=flight?s.plane:s.y+(mode==='track'?rat.jumpY:0);
+    const base=flight?s.plane:s.y;
     if(landing&&!frame)elevation=Math.max(elevation,clearance);
+    // 阻尼和上坡抬升后再检验镜头近裁面。仅缩短实际视线，不改玩家的偏航或俯仰输入。
+    if(hub?._wellSpace&&(flight||lift||mode==='lobby')){
+      const f=hub.facing,da=fx*f.x+fz*f.z,db=(fz*f.x-fx*f.z)*hub.stairSide;
+      const eye=origin+Math.max(0,s.y-base);
+      const safe=hub._wellSpace.limit(s.a,s.b,da*renderRange,db*renderRange,base+elevation,base+eye,pad);
+      renderRange*=safe;
+      elevation=eye+(elevation-eye)*safe;
+      aim=eye+(aim-eye)*safe;
+    }
     now.set(x+fx*renderRange,base+elevation,z+fz*renderRange);
-    const ahead=walk?walk.ahead*renderRange/walk.range:.48;
+    const ahead=walk.ahead*renderRange/walk.range;
     cam.lookAt(x-fx*ahead,base+aim,z-fz*ahead);
-    view.pos.copy(now);view.q.copy(cam.quaternion);view.time=0;view.branch=!!s.entry;
+    view.pos.copy(now);view.q.copy(cam.quaternion);view.time=0;view.branch=!!s.entry||!!hub?._wellSpace;
   }
   return {frame};
 }

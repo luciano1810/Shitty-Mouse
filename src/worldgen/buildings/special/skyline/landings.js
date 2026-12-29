@@ -14,8 +14,9 @@ function skylineLandings(p,b,rec){
       const hole=[x-width*.5,z-depth*.5,x+width*.5,z+depth*.5];
       if(!stair||level)p.skyOpenings.push(hole);
       if(level<last)p.skyCeilingOpenings.push(hole);
-      const gx=Math.floor(hole[0])-p.x0,gy=Math.floor(hole[1])-p.y0;
-      return {gx,gy,w:Math.round(width),h:Math.round(depth),x,y:z,wx:x*TILE,wz:z*TILE,wing,
+      const x0=Math.round(hole[0]),y0=Math.round(hole[1]);
+      const gx=x0-p.x0,gy=y0-p.y0,w=Math.round(hole[2])-x0,h=Math.round(hole[3])-y0;
+      return {gx,gy,w,h,x,y:z,wx:x*TILE,wz:z*TILE,wing,
         landingX:door.x,landingZ:door.z,first:0,last,front:'S',
         approach:{gx:Math.floor(door.x)-p.x0,gy:Math.floor(door.z)-p.y0,x:door.x*TILE,y:door.z*TILE},
         shaftWidth:stair?across:along,shaftDepth:stair?along:across,

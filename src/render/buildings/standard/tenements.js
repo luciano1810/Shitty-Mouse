@@ -1,14 +1,17 @@
 // Normalised infill between two floor slabs. Each frame is a real ring
 // with an open centre, back returns, drip sill, reveal and separated sash.
-// One template serves every street house, including the other three faces.
+// The same opening dimensions drive the window mesh and all three frame LODs.
 function streetBayPanels(){
   const wall=SURFACE3.apply(new THREE.MeshStandardMaterial({vertexColors:true}),'mixedProp',true);
-  const glass=SURFACE3.apply(new THREE.MeshBasicMaterial({map:facadeWindows().makeWindowAtlas().tex}),'glass');
-  glass.userData.roomPanels=true;
+  const glass=windowGlass();
   const pane={name:'street-pane',geometry:new THREE.PlaneGeometry(1,1),material:glass};
-  const templates=[false,true].map(shop=>{
-    const width=shop?.836:.672,low=shop?.135:.277,high=shop?.783:.787;
-    const mid=(high+low)*.5-.5,h=high-low;
+  const solidPane={...pane,name:'street-pane:opaque',material:windowGlass(WINDOW_FADE,true)};
+  const templates={};
+  for(const [key,width,low,high] of [
+    ['street',.672,.277,.787],['shop',.836,.135,.783],
+    ['tall',.51,.18,.89],['strip',.916,.56,.892],['band',.916,.285,.831]
+  ]){
+    const mid=(high+low)*.5-.5,h=high-low,wide=key==='strip'||key==='band';
     const levels=[161,46,0].map((pixels,lod)=>{
       const parts=[];
       const panel=(x,y,z,w,t,d,c=0xffffff,kind='plaster')=>{
@@ -17,20 +20,35 @@ function streetBayPanels(){
       };
       const stone=0xfff4e0,iron=0x445767,rim=0xeee7da;
       if(lod===2){
-        // Distant frame keeps the aperture, without the small metal hardware.
-        const p=[],idx=[];
-        for(const [x,y] of [[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5],
-            [-width/2,low-.5],[width/2,low-.5],[width/2,high-.5],[-width/2,high-.5]])p.push(x,y,.5);
-        for(let j=0;j<4;j++){const k=(j+1)%4;idx.push(j,k,k+4,j,k+4,j+4);}
-        const g=new THREE.BufferGeometry();
-        g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setIndex(idx);g.computeVertexNormals();
-        RIG.addPart(parts,g,stone,0,0,0);parts[0].finish=SURFACE3.codes.plaster;
+        // 远景也保留凹入的暗窗套，收口接到玻璃平面，斜看不会从缝隙望穿楼板。
+        function ring(w,y0,y1,z){
+          return [-w/2,y0,z,w/2,y0,z,w/2,y1,z,-w/2,y1,z];
+        }
+        function surround(a,b,color,kind){
+          const g=new THREE.BufferGeometry(),idx=[];
+          for(let j=0;j<4;j++){const k=(j+1)%4;idx.push(j,k,k+4,j,k+4,j+4);}
+          g.setAttribute('position',new THREE.Float32BufferAttribute([...a,...b],3));
+          g.setIndex(idx);g.computeVertexNormals();
+          RIG.addPart(parts,g,color,0,0,0);
+          parts.at(-1).finish=SURFACE3.codes[kind];
+        }
+        const lip=ring(width+.042,low-.529,high-.477,.5);
+        surround(ring(1,-.5,.5,.5),lip,stone,'plaster');
+        surround(lip,ring(width,low-.5,high-.5,.128),iron,'metal');
       }else{
         panel(0,(low-1)/2,0,1,low,1);
         panel(0,high/2,0,1,1-high,1);
         for(const s of [-1,1])panel(s*(1+width)/4,mid,0,(1-width)/2,h,1);
         panel(0,low-.519,.218,width+.063,.038,1.56,stone,'stone');
-        panel(0,mid,.274,.017,h,.42,iron,'metal');
+        // 不缩小玻璃。上楣和两侧包边落在实体墙上，窗台向外多伸出一段。
+        const trim=key==='shop'||key==='tall'?iron:0xadb6b4;
+        for(const side of [-1,1])
+          panel(side*(width+.022)*.5,mid,.424,.022,h,.56,trim,'metal');
+        panel(0,high-.486,.49,width+.048,.028,key==='strip'?.97:.49,trim,'metal');
+        panel(0,low-.55,.572,width+.053,.023,.27,iron,'metal');
+        if(wide){
+          for(const s of [-1,1])panel(s*.157,mid,.274,.014,h,.42,iron,'metal');
+        }else panel(0,mid,.274,.017,h,.42,iron,'metal');
         if(!lod){
           for(const s of [-1,1]){
             panel(s*(width-.023)*.5,mid,.264,.023,h,.468,iron,'metal');
@@ -39,10 +57,24 @@ function streetBayPanels(){
           panel(0,mid+.224*h,.319,width,.013,.357,rim,'metal');
           panel(0,low-.54,.953,width+.077,.011,.134,iron,'metal');
           panel(0,.481,.551,1,.029,.193,stone,'stone');
+          if(key==='street'){
+            // 双层石窗楣，两端留短托块。
+            panel(0,high-.454,.693,width+.123,.039,.57,stone,'stone');
+            for(const s of [-1,1])panel(s*(width/2+.041),high-.493,.645,.039,.064,.36,stone,'stone');
+          }else if(key==='tall'){
+            for(const s of [-1,1])panel(s*(width/2+.043),mid,.646,.022,h+.054,.431,stone,'stone');
+            panel(0,low-.491,.781,width+.096,.018,.215,0xc89b61,'metal');
+          }else if(key==='strip'){
+            for(const s of [-1,1])panel(s*.157,high-.523,.654,.011,.045,.542,iron,'metal');
+            panel(0,high-.467,.956,width+.058,.016,.094,rim,'metal');
+          }else{
+            panel(0,high-.465,.713,width+.074,.016,.207,0xc9995e,'metal');
+          }
           // 扣座固定在中梃，不把孤立的拉手插进玻璃后方的内衬。
-          panel(-.006,mid-.051,.506,.012,.045,.067,iron,'metal');
-          panel(-.016,mid-.033,.563,.028,.009,.073,0xb78643,'metal');
-          panel(-.026,mid-.057,.605,.009,.055,.053,0xd1a860,'metal');
+          const latch=wide?-.157:0;
+          panel(latch-.006,mid-.051,.506,.012,.045,.067,iron,'metal');
+          panel(latch-.016,mid-.033,.563,.028,.009,.073,0xb78643,'metal');
+          panel(latch-.026,mid-.057,.605,.009,.055,.053,0xd1a860,'metal');
         }
       }
       const geometry=RIG.bake(parts);
@@ -50,36 +82,38 @@ function streetBayPanels(){
       return {geometry,pixels};
     });
     const geometry=levels[0].geometry;geometry.lods=levels;
-    return {geometry,name:shop?'shop-frame':'street-frame',material:wall,padding:.18,width,mid,h};
-  });
-  return {pane,templates};
+    const name=key==='shop'?'shop-frame':key==='street'?'street-frame':'street-frame:'+key;
+    templates[key]={geometry,name,material:wall,padding:.18,width,mid,h};
+  }
+  return {pane,solidPane,templates};
 }
 // 从街屋现有窗片实例取开间。进屋、重建与破坏都读取原矩阵，不能用切换楼层后
 // 隐藏外壳的零矩阵，也不能按室内米格再猜一次窗位。
-function streetWindowRows(building,plan,shell){
-  if(!shell||plan.program==='roof')return;
-  const {x0,y0,w,h,level}=plan;
-  const storey=building.height/building.floorCount,base=level*storey;
-  const rows=[[1,0],[-1,0],[0,1],[0,-1]].map(([nx,nz])=>({
-    edge:{nx,nz,mx:x0+(nx+1)*w*.5,mz:y0+(nz+1)*h*.5,len:nx?h:w},base,level,panes:[]
-  }));
-  for(const {mesh,m} of shell){
-    if(!mesh?.name.startsWith('bay:street-pane:')||m[13]<base||m[13]>=base+storey)continue;
-    const nx=Math.sign(m[8]),nz=Math.sign(m[10]);
-    const row=rows.find(({edge})=>edge.nx===nx&&edge.nz===nz);
-    if(!row)continue;
-    const pattern=CityMath.hashStr(building.id+':'+level+':'+m[12]+':'+m[14])>>>0;
-    row.panes.push({cx:m[12],cz:m[14],cy:m[13],w:Math.hypot(m[0],m[2]),h:m[5],
-      nx,nz,pattern,office:plan.program!=='apartment'&&plan.program!=='hotel'});
+function streetWindowRows(building,shell){
+  const {x0,y0,w,d,dir,floors}=building;
+  const storey=building.height/building.floorCount;
+  const rows=new Map();
+  for(const {mesh,m,col} of shell){
+    if(!mesh?.name.startsWith('bay:street-pane:'))continue;
+    const level=Math.floor(m[13]/storey),story=floors[level];
+    if(!story||story.mezzanine||story.program==='roof')continue;
+    const nx=Math.sign(m[8]),nz=Math.sign(m[10]),base=level*storey;
+    const key=level*5+nx*2+nz;
+    if(!rows.has(key))rows.set(key,{level,base,panes:[],
+      edge:{nx,nz,mx:x0+(nx+1)*w*.5,mz:y0+(nz+1)*d*.5,len:nx?d:w}});
+    const front=level===0&&dir===(nx?(nx>0?'E':'W'):(nz>0?'S':'N'));
+    const pattern=front?null:CityMath.hashStr(building.id+':'+level+':'+m[12]+':'+m[14])>>>0;
+    rows.get(key).panes.push({cx:m[12],cz:m[14],cy:m[13],w:Math.hypot(m[0],m[2]),h:m[5],
+      nx,nz,base,lit:col.r>.7,pattern,office:story.program!=='apartment'&&story.program!=='hotel'});
   }
-  return rows;
+  return [...rows.values()];
 }
 // 每种屋面组合只烘焙一次。以一米立方体为模板，长轴沿檐口，+Z 指向屋后。
 // 同一套实例随楼壳升降、拆除，格栅、叶簇、支架和玻璃分格按投影尺寸收简。
 function streetRoofModels(){
   const material=SURFACE3.apply(new THREE.MeshStandardMaterial({vertexColors:true}),'mixedProp',true);
   const unit=new THREE.BoxGeometry(1,1,1);
-  function model(name,draw,bands=[126,38,0]){
+  function model(name,draw,bands=[126,38,0],prefix='street-roof-'){
     const levels=bands.map((pixels,lod)=>{
       const parts=[];
       const part=(g,c,x,y,z,w,h,d,coat,tilt=0)=>{
@@ -93,9 +127,38 @@ function streetRoofModels(){
     });
     const geometry=levels[0].geometry;
     geometry.lods=levels;
-    return {name:'street-roof-'+name,geometry,material,padding:.18};
+    return {name:prefix+name,geometry,material,padding:.18};
   }
   const iron=0x334549,silver=0xbac5be;
+  // 屋沿折边、泛水槽与屋面拼缝合成一个实例。沿檐按比例缩放，竖向始终用米。
+  const sheet=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+  function edging(name,industrial){
+    return model(name,(lod,box,drum,part)=>{
+      const cap=industrial?0x93a4a4:0xb8b9aa;
+      for(const s of [-1,1]){
+        box(cap,0,.012,s*.492,1,.094,.016);
+        box(cap,s*.492,.012,0,.016,.094,.968);
+        if(lod===2)continue;
+        part(sheet,iron,0,.009,s*.475,.968,1,.018,'metal');
+        part(sheet,iron,s*.475,.009,0,.018,1,.932,'metal');
+      }
+      if(lod===2)return;
+      // 拼缝保持细而哑光，工业屋面的顺坡接缝只在近看时显示。
+      if(industrial&&lod)return;
+      const n=industrial?7:5;
+      for(let i=1;i<n;i++){
+        const t=(i/n-.5)*.932;
+        part(sheet,0x596869,t,.007,0,.0016,1,.932,'matte');
+      }
+      if(!industrial)for(let j=1;j<4;j++)
+        part(sheet,0x596869,0,.008,(j/4-.5)*.932,.932,1,.0016,'matte');
+      if(!lod)for(const s of [-1,1])for(let i=-2;i<=2;i++){
+        box(iron,i*.19,.061,s*.492,.003,.006,.016);
+        box(iron,s*.492,.061,i*.19,.016,.006,.003);
+      }
+    },[300,92,0],'street-trim-');
+  }
+  const coping=edging('coping',false),flashing=edging('flashing',true);
   const fan=model('cooler',(lod,box,drum)=>{
     box(0x758789,0,-.08,0,1,.84,1);
     box(silver,0,.375,0,1,.07,1);
@@ -189,13 +252,13 @@ function streetRoofModels(){
     }
     if(!lod)for(let j=-3;j<=3;j++)box(0x8a9899,j*.14,.51,0,.007,.028,.96);
   });
-  // 单坡育苗房。长边分成六格，一侧的木百叶只遮两格。
+  // 单坡玻璃房的排气窗对齐两端分格，玻璃沿屋面坡度嵌进金属框。
   const nursery=model('nursery',(lod,box)=>{
     const tilt=-Math.atan(.30),length=Math.hypot(1,.30);
-    box(0x885136,0,-.401,0,.986,.198,.984,'wood');
+    box(0x50666b,0,-.401,0,.986,.198,.984);
     box(0x538984,0,-.064,0,.954,.48,.952,'glass');
     box(0x376361,0,.18,.474,.95,.5,.047,'glass');
-    box(0x94c6b7,0,.316,0,1,.041,length,'glass',tilt);
+    box(0x658e90,0,.316,0,1,.041,length,'glass',tilt);
     for(const z of [-.492,.492])box(iron,0,.336+.30*z,z,1,.05,.04);
     if(lod===2)return;
     for(let i=-3;i<=3;i++){
@@ -205,9 +268,10 @@ function streetRoofModels(){
         box(0xe4d4b2,i*.162,h/2-.303,z,.012,h,.044);
       }
     }
-    for(let i=0;i<8;i++){
-      const z=.059+i*.055;
-      box(0xb97e42,-.324,.383+.30*z,z,.326,.028,.038,'wood',tilt);
+    const ventZ=.21,ventY=.316+.30*ventZ;
+    for(const s of [-1,1]){
+      box(iron,s*.324,ventY+.03,ventZ,.312,.023,.387,'metal',tilt);
+      box(0x466e77,s*.324,ventY+.046,ventZ,.289,.016,.352,'glass',tilt);
     }
     if(!lod)for(const s of [-1,1])for(let j=-3;j<=3;j++){
       const z=j*.13,h=.155+.3*z;
@@ -221,15 +285,17 @@ function streetRoofModels(){
   const tiles=model('tiles',(lod,box)=>{
     for(let j=1;j<36;j++)box(j%3?0x964e38:0x9f5b40,0,0,j/36-.5,1,1,.0034,'ceramic');
   },[0]);
-  return {fan,turbine,louvers,garden,solar,monitor,nursery,gable,tiles,...streetRoofKit(model)};
+  return {coping,flashing,fan,turbine,louvers,garden,solar,monitor,nursery,gable,tiles,...streetRoofKit(model)};
 }
 function streetTenements(city,kit,shells,roads,fixtures){
-  const {pane,templates}=streetBayPanels();
-  const roofModels=streetRoofModels();
+  const {pane,solidPane,templates}=streetBayPanels();
+  const litGlass=new THREE.Color(1,.86,.65),coolGlass=new THREE.Color(.29,.45,.53);
+  const roofModels=streetRoofModels(),selectFacade=facadeProfiles();
   const district=roofSpacing(city.buildings),pendingRoofs=[];
   const {pt,box,segment,solid,panel,finishSheet,mode}=kit;
   const addressPlates=[];
   const paint=['#cfb695','#bfa28b','#caa78d','#9eadac','#abc2b8','#c7b893','#d4c7af','#b29e90'];
+  const cladding=['#9aadb2','#c7b8a1','#759798','#af8066','#858fa0','#b1b8ae'];
   const marketCovers=[];
   function fitStreetRoof({r,face,ns,sign,w,d,red,dock,bb,options}){
     const b=r.b,h=b.height,seed=b.style.seed>>>0,side=seed&8?1:-1;
@@ -270,6 +336,7 @@ function streetTenements(city,kit,shells,roads,fixtures){
       }
       return;
     }
+    place(dock?'flashing':'coping',0,0,h+.32,w+.08,d+.08,1);
     // 保留原风机和水阀的位置、大小和交互高度；检修口和食物已经完成抽签。
     if(!dock){
       const [fan,tank]=r.items;
@@ -417,16 +484,21 @@ function streetTenements(city,kit,shells,roads,fixtures){
     BreachTrim.shell(b,true,shell);
     const h=b.height, x=(b.x0+b.x1+1)/2,z=(b.y0+b.y1+1)/2;
     mode.house={x,z};
+    const glazing=opaqueDowntownWindows(b)?solidPane:pane;
     const glass=b.district==='downtown'||b.district==='sail-city';
     const dock=b.kind==='warehouse',oldRim=Math.hypot(Math.max(0,b.x0-99),Math.max(0,b.y0-94))<27;
     const red=b.district==='cape-village'||(b.district==='oldtown'||oldRim)&&i%4!==1;
     const ns=b.dir==='N'||b.dir==='S',sign=b.dir==='N'||b.dir==='W'?-1:1;
     const w=(ns?b.w:b.d)-.10,d=(ns?b.d:b.w)-.10;
     const face=(u,v,y,l,t,height,c,lit=false,near=false)=>{
-      if(ns)box(x+u,y,z+v*sign,l,height,t,c,lit,near);
-      else box(x+v*sign,y,z+u,t,height,l,c,lit,near);
+      return ns?box(x+u,y,z+v*sign,l,height,t,c,lit,near):
+        box(x+v*sign,y,z+u,t,height,l,c,lit,near);
     };
-    const wall=glass?['#728899','#647e90','#8c949a','#839897'][i%4]:dock?'#809098':paint[Math.abs(i*7+Math.floor(x))%paint.length];
+    const generated=b.production==='standard'&&b.infill&&!b.fringe&&!b.marketShop&&
+      !b.landmark&&!b.liveInterior&&!b.legacy&&b.district!=='oldtown';
+    const profile=generated?selectFacade(b,red):null;
+    const wall=profile&&(dock||glass)?cladding[(b.style.seed>>>9)%cladding.length]:
+      glass?['#728899','#647e90','#8c949a','#839897'][i%4]:dock?'#809098':paint[Math.abs(i*7+Math.floor(x))%paint.length];
     const roof=red?'#a25940':glass?'#536671':dock?'#657987':'#918d80';
     // 入户凹廊按真实门洞对齐。整栋的镜头遮挡体从门楣起算，底层两翼由街面网格挡住。
     const door=(ns?b.entrance.x+.5-x:b.entrance.y+.5-z), jamb=.87;
@@ -447,7 +519,7 @@ function streetTenements(city,kit,shells,roads,fixtures){
     const fill=(u,span)=>face(u,d/2-.09,(storey-.174)/2,span,.18,storey-.174,wall);
     function bay(u,j,pitch,side,cross,bright,shop=false){
       if(pitch<=.01)return;
-      const shape=templates[shop||glass?1:0];
+      const shape=templates[shop?'shop':profile?.frame??(glass?'shop':'street')];
       const v=side*((cross?w:d)/2-.09),a=cross?v:u,c=cross?u:v;
       const X=ns?x+a:x+c*sign,Z=ns?z+c*sign:z+a;
       const nx=cross?(ns?side:0):(ns?0:sign*side);
@@ -459,11 +531,8 @@ function streetTenements(city,kit,shells,roads,fixtures){
           depth,height,color,false,false,template);
       }
       instance(0,base+span*.5,pitch,.18,span,wall,shape);
-      // 不让整格开间与八格图集周期重合。朝向和楼层参与分配。
-      const hash=CityMath.hashStr(b.id+':'+j+':'+nx+':'+nz+':'+u);
-      const cell=(shop?56:glass?(bright?40:16):bright?(hash&8?32:8):0)+(glass&&!shop&&!bright?hash&6:hash&7);
-      const tint=new THREE.Color().setRGB(bright?1:.612,bright?.919:.692,(cell+.5)/64);
-      instance(.023,base+span*(.5+shape.mid),pitch*shape.width,.01,span*shape.h,tint,pane);
+      const tint=bright?litGlass:coolGlass;
+      instance(.023,base+span*(.5+shape.mid),pitch*shape.width,.01,span*shape.h,tint,glazing);
     }
     face(door,d*.5-.09,2.44+(storey-.174-2.44)/2,2*jamb,.18,storey-.174-2.44,wall);
     for(const s of [-1,1])face(door+s*.884,d*.5-.493,1.22,.049,.986,2.44,wall);
@@ -487,8 +556,6 @@ function streetTenements(city,kit,shells,roads,fixtures){
     }
     face(0,0,h-.12,w+.13,d+.15,.21,'#616570');
     face(0,0,h+.14,w+.08,d+.08,.28,roof);
-    const generated=b.production==='standard'&&b.infill&&!b.fringe&&!b.marketShop&&
-      !b.landmark&&!b.liveInterior&&!b.legacy&&b.district!=='oldtown';
     const finish=generated?b.style.seed>>>0:0;
     const deck=dock?['#798a91','#738992','#748282','#828a8b']:
       glass?['#617882','#526469','#758884','#5a6973']:['#847a6b','#687776','#847f74','#776f63'];
@@ -524,7 +591,7 @@ function streetTenements(city,kit,shells,roads,fixtures){
             marketFront(b,x,z,ns,sign,w,d,door,face,lit,bay,fill);
             continue;
           }
-          const stripe=dock?'#d9aa50':glass?['#e8af6a','#39afaa','#c8504e','#b19ad6'][i%4]:
+          const stripe=profile?profile.accent:dock?'#d9aa50':glass?['#e8af6a','#39afaa','#c8504e','#b19ad6'][i%4]:
             ['#cb674d','#488e83','#dfb673','#d47d5f'][i%4];
           for(const [a,c] of wings){
             if(c-a<.58){if(c>a)fill((a+c)*.5,c-a);continue;}
@@ -534,7 +601,7 @@ function streetTenements(city,kit,shells,roads,fixtures){
           face(0,v,2.76,w*.99,.8,.21,stripe);
           face(0,v+.38,2.63,w*.99,.10,.115,stripe,glass,true);
         }else{
-          const panes=Math.max(2,Math.round(w/(glass?2.61:2.92))),spacing=w/panes;
+          const panes=streetBayCount(profile,w,false,glass),spacing=w/panes;
           for(let k=0;k<panes;k++){
             const bright=(lit&&(i+j+k)%4!==0)||(i*7+j+3*k)%13===1;
             bay((k-(panes-1)/2)*spacing,j,spacing,side,false,bright);
@@ -545,12 +612,21 @@ function streetTenements(city,kit,shells,roads,fixtures){
     for(const k of [-1,1])for(let j=0;j<b.floorCount;j++){
       const extent=d-.36;
       if(!j){
-        face(k*(w/2-.09),0,(storey-.174)/2,.18,extent,storey-.174,wall);
+        const side=face(k*(w/2-.09),0,(storey-.174)/2,.18,extent,storey-.174,wall);
+        if(side)side.streetWall=true;
+        if(profile){
+          // 首层侧墙用勒脚与端部石带收口，不越过前后转角。
+          face(k*w/2,0,.204,.13,extent,.33,'#526267');
+          face(k*w/2,0,.396,.16,extent,.055,profile.stone,false,true);
+          for(const s of [-1,1])
+            face(k*w/2,s*(extent*.5-.14),storey*.5+.11,.112,.28,storey-.59,profile.stone,false,true);
+        }
         continue;
       }
-      const n=Math.max(1,Math.round(extent/3.16)),width=extent/n;
+      const n=streetBayCount(profile,extent,true),width=extent/n;
       for(let r=0;r<n;r++)bay((r-(n-1)*.5)*width,j,width,k,true,(i+j*7+k+r)%5===1);
     }
+    if(profile)facadeRelief(b,profile,box);
     mode.shell=mode.house=null;
   }
   city.fringe.lots.forEach(tenement);

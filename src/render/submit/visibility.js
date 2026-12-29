@@ -204,9 +204,72 @@ const VISIBILITY3=(()=>{
       if(a*((a>0?lo:hi).x-p.x)+b*((b>0?lo:hi).y-p.y)+c*((c>0?lo:hi).z-p.z)<=0)return false;
     return true;
   }
-  function beginFrame(eye){
+  // 四个水平方向分别以横向斜率分列。墙只写完全覆盖的列，目标则检查
+  // 碰到的每一列。不同墙可拼接遮挡，任何细缝或越过屋顶的部分都保留。
+  const scale=512,half=scale*1.5,width=2*half;
+  const depth=new Float64Array(4*width),bottom=new Float64Array(4*width),top=new Float64Array(4*width);
+  let nearPlane=null,hasWalls=false;
+  function beginFrame(eye,view){
     camera=eye;count=0;decks.length=0;enclosure=null;
     if(eye)cameraPoint.copy(eye.position);
+    // 与城市全景模式一致。俯瞰时保留原有视锥、楼板和独立墙面测试，
+    // 不用街道视角的墙列分别裁切楼身、退台和楼冠。
+    nearPlane=eye?.isPerspectiveCamera&&view&&eye.position.y<=14?view.planes[5]:null;
+    hasWalls=false;
+    if(nearPlane)depth.fill(Infinity);
+  }
+  function writeWall(side,near,far,left,right,low,high){
+    if(far<=.5)return;
+    // 正面完全覆盖的列可以按前沿深度判断，斜看时露出的侧面仍用
+    // 最远深度。宽楼紧靠街角时，后沿可能比实际挡住视线的面远几十米。
+    if(near>.5&&far-near>1)writeWall(side,near,near,left,right,low,high);
+    near=Math.max(.5,near);
+    const start=Math.max(-half,Math.ceil(scale*left/(left<0?near:far)));
+    const end=Math.min(half,Math.floor(scale*right/(right>0?near:far)));
+    if(start>=end)return;
+    // 对墙体从近到远的所有深度取垂直投影的交集。记录最远深度，
+    // 即使只擦过墙角，也能保证被剔除的目标整体在墙后。
+    const lo=low/(low>0?near:far),hi=high/(high<0?near:far);
+    if(lo>=hi)return;
+    const base=side*width+half;
+    for(let i=base+start;i<base+end;i++){
+      if(depth[i]<=far)continue;
+      depth[i]=far;bottom[i]=lo;top[i]=hi;
+    }
+    hasWalls=true;
+  }
+  function wall(box,nx=0,nz=0){
+    if(!nearPlane||enclosure)return;
+    const {min:a,max:b}=box,n=nearPlane.normal,p=cameraPoint;
+    // 单面薄墙只取实际朝向镜头的一面。背面和开口均不能填入遮挡列。
+    if((nx||nz)&&((p.x-a.x)*nx+(p.z-a.z)*nz<=.1||p.y<=a.y||p.y>=b.y))return;
+    // 近裁面穿过墙时，实际可见的墙面可能只剩一角。
+    if(n.x*(n.x>0?a.x:b.x)+n.y*(n.y>0?a.y:b.y)+n.z*(n.z>0?a.z:b.z)+nearPlane.constant<.2)return;
+    const x0=a.x-p.x,x1=b.x-p.x,z0=a.z-p.z,z1=b.z-p.z,y0=a.y-p.y,y1=b.y-p.y;
+    writeWall(0,x0,x1,z0,z1,y0,y1);
+    writeWall(1,-x1,-x0,z0,z1,y0,y1);
+    writeWall(2,z0,z1,x0,x1,y0,y1);
+    writeWall(3,-z1,-z0,x0,x1,y0,y1);
+  }
+  function behindWalls(side,near,far,left,right,low,high){
+    if(near<1)return false;
+    const start=Math.floor(scale*left/(left<0?near:far));
+    const end=Math.ceil(scale*right/(right>0?near:far));
+    if(start< -half||end>half||start>=end)return false;
+    const lo=low/(low<0?near:far),hi=high/(high>0?near:far);
+    const base=side*width+half;
+    for(let i=base+start;i<base+end;i++)
+      if(near<=depth[i]||lo<=bottom[i]||hi>=top[i])return false;
+    return true;
+  }
+  function streetCovered(box,eye){
+    if(!hasWalls||camera!==eye||enclosure)return false;
+    const {min:a,max:b}=box,p=cameraPoint;
+    const x0=a.x-p.x-.05,x1=b.x-p.x+.05,z0=a.z-p.z-.05,z1=b.z-p.z+.05;
+    const low=a.y-p.y-.05,high=b.y-p.y+.05;
+    if(Math.abs(x0+x1)>Math.abs(z0+z1))
+      return x0>0?behindWalls(0,x0,x1,z0,z1,low,high):behindWalls(1,-x1,-x0,z0,z1,low,high);
+    return z0>0?behindWalls(2,z0,z1,x0,x1,low,high):behindWalls(3,-z1,-z0,x0,x1,low,high);
   }
   function plane(xAxis,sign,d,u0,u1,v0,v1){
     if(d<1||d>135||u1-u0<1||v1-v0<1)return;
@@ -223,6 +286,7 @@ const VISIBILITY3=(()=>{
   }
   function block(box){
     if(!camera||camera.isOrthographicCamera)return;
+    wall(box);
     const lo=box.min,hi=box.max,p=cameraPoint;
     const x0=lo.x-p.x,x1=hi.x-p.x,z0=lo.z-p.z,z1=hi.z-p.z,y0=lo.y-p.y,y1=hi.y-p.y;
     if(x0>0)plane(true,1,x0,z0,z1,y0,y1);
@@ -233,6 +297,7 @@ const VISIBILITY3=(()=>{
   function covered(box,eye){
     if(eye!==camera)return false;
     if(enclosure&&outsideView(box))return true;
+    if(streetCovered(box,eye))return true;
     if(!count&&!decks.length)return false;
     const lo=box.min,hi=box.max,p=cameraPoint;
     for(const s of decks)if(behindSlab(s,lo,hi,p))return true;
@@ -250,5 +315,5 @@ const VISIBILITY3=(()=>{
     }
     return false;
   }
-  return {register,registerRoom,changed,compact,beginFrame,block,slab,blockSlab,insideRoom,enclosed,covered};
+  return {register,registerRoom,changed,compact,beginFrame,block,wall,slab,blockSlab,insideRoom,enclosed,covered,streetCovered};
 })();

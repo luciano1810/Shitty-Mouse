@@ -51,46 +51,44 @@ function streetRoofKit(model){
   });
   const duct=model('duct',(lod,box,drum,part)=>{
     // 两套镜像风管，从外端立管抬升，向内折回接到大风帽。
-    const yellow=0xf2b735;
+    const casing=0x87989a;
     for(const s of [-1,1]){
       const x=s*.155;
-      box(yellow,s*.417,-.165,.184,.149,.67,.311,'matte');
+      box(casing,s*.417,-.165,.184,.149,.67,.311);
       box(silver,s*.285,.013,.184,.15,.304,.293);
-      box(yellow,x,.015,.075,.14,.318,.529,'matte');
+      box(casing,x,.015,.075,.14,.318,.529);
       drum(iron,x,.205,-.16,.182,.302,.405);
       part(RIG.cylG(.25,.5,1,lod?8:14),silver,x,.409,-.16,.282,.182,.626,'metal');
       if(lod===2)continue;
       box(iron,s*.417,-.461,.184,.166,.078,.352);
       box(iron,x,-.244,-.16,.112,.512,.25);
       drum(steel,x,.064,-.16,.221,.145,.49);
-      drum(yellow,x,.285,-.16,.198,.044,.442);
+      drum(0xb78e53,x,.285,-.16,.198,.044,.442);
       for(const u of [.25,.35])box(steel,s*u,.013,.184,.013,.328,.319);
       if(!lod)for(let j=-2;j<=2;j++)
         box(iron,s*.493,-.204+j*.067,.184,.012,.024,.24);
     }
   });
-  const lantern=model('lantern',(lod,box,drum,part)=>{
-    // 八角窗框外接圆半径为 .5，横竖窗棂依所在位置截到斜边。
-    const octagon=RIG.cylG(.5,.5,1,8);
-    const ring=(c,y,h,d,coat='metal')=>part(octagon,c,0,y,0,d,h,d,coat);
-    ring(iron,-.371,.258,1);
-    ring(0x34606b,.023,.55,.915,'glass');
-    ring(steel,.324,.103,.985);
-    ring(0x203f56,.393,.066,.886,'glass');
-    const frame=(a,w)=>{
-      const span=.974-2*(Math.SQRT2-1)*Math.abs(a);
-      box(silver,a,.427,0,w,.146,span);
-      box(silver,0,.421,a,span,.144,w);
-    };
-    frame(0,.036);
-    if(lod===2)return;
+  // 矩形采光天窗。基座与屋面相接，四周的窗台、顶框与玻璃压条对齐。
+  const lantern=model('lantern',(lod,box)=>{
+    const frame=0x52666b;
+    box(frame,0,-.362,0,1,.276,1);
+    box(0x527a84,0,.055,0,.906,.576,.906,'glass');
+    box(iron,0,.348,0,.965,.062,.965);
+    box(0x739da4,0,.408,0,.919,.062,.919,'glass');
     for(const s of [-1,1]){
-      frame(.216*s,.019);
-      for(const a of [-1,1])box(iron,.322*s,.01,.322*a,.038,.56,.038);
-      box(iron,.454*s,.01,0,.032,.56,.044);
-      box(iron,0,.01,.454*s,.044,.56,.032);
-      if(!lod)frame(.34*s,.012);
+      box(frame,s*.466,.433,0,.034,.134,.966);
+      box(frame,0,.433,s*.466,.898,.134,.034);
+      if(lod===2)continue;
+      for(const t of [-1,1])box(frame,s*.441,.05,t*.441,.052,.57,.052);
+      box(steel,0,-.218,s*.465,.964,.042,.034);
+      box(steel,s*.465,-.218,0,.034,.042,.897);
+      box(iron,0,.05,s*.456,.019,.57,.024);
+      box(iron,s*.456,.05,0,.024,.57,.019);
     }
+    box(frame,0,.462,0,.026,.056,.9);
+    box(frame,0,.462,0,.9,.056,.026);
+    if(!lod)for(const s of [-1,1])box(steel,s*.223,.446,0,.011,.024,.898);
   });
   return {cistern,awning,duct,lantern};
 }

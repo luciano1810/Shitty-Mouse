@@ -41,6 +41,17 @@ const SKYLINE3=(()=>{
       }
     }
   }
+  // 在裁切深度内的竖梃和窗板共用损伤格，独立柱、门架及室外设施保留自身碰撞。
+  function framePanel(f,panels){
+    if(f.type!=='frame'||f.round||Math.max(f.w,f.d)>1.1)return null;
+    let best=null,distance=Infinity;
+    for(const q of panels){
+      const x=f.x-q.cx,z=f.z-q.cz,u=x*q.dx+z*q.dz,v=x*q.nx+z*q.nz;
+      if(Math.abs(u)>q.half||v<-.28||v>.55||Math.abs(v)>=distance)continue;
+      best=q;distance=Math.abs(v);
+    }
+    return best;
+  }
   function build(b){
     const {site,plans,frames}=SkylinePlan.get(b),{id}=b;
     const group=new THREE.Group();
@@ -65,12 +76,14 @@ const SKYLINE3=(()=>{
     const {px,pz,nx,nz}=BuildingDoors.mounting(b);
     door.position.set(px,0,pz);door.rotation.y=Math.atan2(nx,nz);
     group.add(door);
-    for(const q of SkylinePlan.panels(b,0)){
-      const panel={get broken(){return BuildingDamage.ruined(id)||BuildingDamage.open(id,0,q.x,q.z);}};
+    const facade=SkylinePlan.panels(b,0);
+    for(const q of facade){
+      const panel={bayWall:q,get broken(){return BuildingDamage.ruined(id)||BuildingDamage.open(id,0,q.x,q.z);}};
       CONTACT3.cityPart(q.cx,q.cz,q.w,.125,0,3.04,q.yaw,false,panel);
     }
     for(const f of frames[0]){
-      const owner={get broken(){return BuildingDamage.ruined(id)||BuildingDamage.open(id,0,Math.floor(f.x),Math.floor(f.z));}};
+      const q=framePanel(f,facade);
+      const owner={bayWall:q,get broken(){return BuildingDamage.ruined(id)||!!q&&BuildingDamage.open(id,0,q.x,q.z);}};
       CONTACT3.cityPart(f.x,f.z,f.w,f.d,f.low,f.h-f.low,f.yaw,f.round,owner);
     }
     return group;
@@ -148,10 +161,15 @@ const SKYLINE3=(()=>{
     skylineShadows(group,p,owned,preview);
     if(preview)return;
     skylineChairSetup(p);
-    for(const q of p.skyPanels)CONTACT3.wall(p,q.cx,h/2,q.cz,q.w,h,.125,q.yaw,PartIndex.recordPanel(p,q.x,q.z,true));
+    for(const q of p.skyPanels){
+      const panel=PartIndex.recordPanel(p,q.x,q.z,true,BuildingDamage.open(p.buildingId,p.level,q.x,q.z));
+      CONTACT3.wall(p,q.cx,h/2,q.cz,q.w,h,.125,q.yaw,panel);
+    }
     for(const o of p.slots)if(o.fixtureName)CONTACT3.resetParts(o);
     for(const f of p.fittings){
-      if(f.slot==null)CONTACT3.bayFixture(p,f.x,f.z,f.w,f.d,f.low,f.h,f.yaw,f.round,
+      const q=framePanel(f,p.skyPanels);
+      if(q)CONTACT3.wall(p,f.x,(f.low+f.h)/2,f.z,f.w,f.h-f.low,f.d,f.yaw,p.panels.get(q.x+','+q.z));
+      else if(f.slot==null)CONTACT3.bayFixture(p,f.x,f.z,f.w,f.d,f.low,f.h,f.yaw,f.round,
         f.type==='rail'?{parapet:true}:null);
       else{
         const o=p.slots[f.slot];

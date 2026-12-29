@@ -106,7 +106,8 @@ const Pranks=(()=>{
   function skylineDevices(p,b){
     if(p.design.story&&StoryRoutes.reserved(b))return;
     const w=state.world;
-    const fixtures=type=>p.slots.filter(o=>!o.broken&&!o.seat&&p.design.items[o.skyItem]?.type===type);
+    const list=p.slots||p.objs||[];
+    const fixtures=type=>list.filter(o=>!o.broken&&!o.seat&&p.design.items[o.skyItem]?.type===type);
     const register=(key,o,label,q=px(o.centerX,o.centerZ))=>
       Object.assign(add(key,q,label,null),{table:o,skyline:true});
     const copier=fixtures('copier')[0];
@@ -131,8 +132,9 @@ const Pranks=(()=>{
     }
     // 每条跑带依附对应的低台碰撞体，宽度、方向、承载高度均来自实物。
     for(const o of fixtures('gym')){
-      for(const f of p.fittings){
-        if(f.slot!==o.roomSlot||f.d<1.5||f.h>.3)continue;
+      const slot=o.roomSlot??list.indexOf(o);
+      for(const f of p.fittings||[]){
+        if(f.slot!==slot||f.d<1.5||f.h>.3)continue;
         const belt=register('gym',o,'启动跑步机',px(f.x,f.z));
         Object.assign(belt,{a:-f.yaw-P/2,length:f.d,width:f.w,top:f.h,steps:[],phase:0,dir:-1,loads:[]});
         (w.skyBelts??=[]).push(belt);
@@ -207,7 +209,7 @@ const Pranks=(()=>{
     let best=null,d=1.34*T;
     for(const b of state.world.devices){
       if(!b.label||b.table?.broken||b.coolUse>now())continue;
-      const q=b.table&&(!b.skyline||b.key==='buffet')?
+      const q=b.table&&(!b.skyline||b.key!=='wedding')?
         step(b,Math.atan2(rat.y-b.y,rat.x-b.x),Math.min(.85*T,gap(rat,b)*.9)):b;
       const dist=gap(q,rat);
       if(dist>d||!visible(rat,q,b.table))continue;

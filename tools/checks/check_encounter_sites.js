@@ -45,7 +45,7 @@
 
   const rooms=[];
   for(const building of CITY3D.allBuildings){
-    if(!building.floors||building.production!=='standard'||building.enterable===false||StoryRoutes.reserved(building))continue;
+    if(!building.floors||(building.production!=='standard'&&!building.hospital)||building.enterable===false||StoryRoutes.reserved(building))continue;
     for(let level=0;level<building.floors.length;level++){
       const kind=indoorRoomKind({building,level});
       if(kind&&building.floors[level].enterable!==false)rooms.push({building,level,kind});

@@ -585,29 +585,13 @@ function streetModels(kit,CONTACT3,registerOverhang){
 
   STREET.vending=function(K){
     K.shadow(1.09,.82);
-    K.box(.797,.11,.554,C.metalD,0,.055,0);
-    K.box(.91,1.753,.533,C.blue,0,.951,-.064);
-    K.box(.806,1.035,.027,0x57606a,0,1.172,.204);
-    for(const sign of [-1,1])K.box(.051,1.74,.142,C.blue,sign*.429,.952,.262);
-    K.box(.857,.548,.142,C.blue,0,.366,.262);
-    K.box(.832,.129,.151,C.blue,0,1.765,.258);
-    for(let i=0;i<4;i++){
-      const y=.678+i*.242;
-      K.box(.805,.025,.119,C.metal,0,y,.276,{fin:'metal'});
-      for(let j=0;j<5;j++){
-        const x=(j-2)*.155,c=[C.red,C.gold,0x739857,0xc2a27f,0x7c9eba][(i+j)%5];
-        K.cyl(.049,.155,c,x,y+.09,.273,{fin:'gloss'});
-        K.cyl(.044,.011,C.metalL,x,y+.173,.273,{fin:'metal'});
-        K.cyl(.05,.043,C.cream,x,y+.102,.273);
-        K.box(.05,.017,.005,0xc6b692,x,y,.337);
-      }
-    }
-    K.box(.799,1.039,.008,C.glass,0,1.172,.346,{fin:'glass'});
-    K.box(.752,.023,.007,C.cold,0,1.65,.333,{fin:'emit'});
-    K.box(.512,.155,.011,C.metalD,-.087,.359,.338);
-    K.box(.46,.116,.014,0x181d21,-.087,.348,.344);
-    K.box(.141,.216,.029,C.metalD,.286,.466,.344);
-    K.box(.09,.036,.013,0x539879,.286,.517,.36,{fin:'emit'});
+    const b=K.b;
+    CONTACT3.record(b._cur||b.collider,b.ox,b.oz,.91,.67,0,1.83);
+    const model=RetailModels.kit((mat,geo,c,x,y,z,w,h,d,rx,ry,rz)=>{
+      const finish=mat==='glow'?'emit':mat==='solid'?'gloss':mat;
+      b.add(geo,c,finish,x,y*.925,z,rx,ry,rz,w,h*.925,d);
+    });
+    RetailModels.vending(model,C.blue);
     K.glow(0,1.2,.389,0x8fc8ff);
   };
 

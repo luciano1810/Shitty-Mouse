@@ -26,12 +26,16 @@ function metricFixtures(p){
     if(k<0||k>=size||seen[k])return;
     seen[k]=1;
     const x=p.x0+k%stride/5,z=p.y0+Math.floor(k/stride)/5;
-    if(p.hospital?!HospitalPlan.contains(p.hospitalWest,p.level,x,z,.24):!TVTowerPlan.contains(p.level,x,z,.24))return;
+    const inside=p.hospital?HospitalPlan.contains(p.hospitalWest,p.level,x,z,.24):
+      p.museum?MuseumPlan.contains(p.level,x,z,.24):
+      p.policeStation?PolicePlan.contains(p.level,x,z,.24):
+      TVTowerPlan.contains(p.level,x,z,.24);
+    if(!inside)return;
     if(blockers.some(b=>distanceSq(b,x,z)<.176**2))return;
     queue.push(k);
     for(const b of parts)if(b.owner!=null&&distanceSq(b,x,z)<.64**2)slots.add(b.owner);
   }
-  const a=p.hospital?p.spawn:p.elevator.approach;
+  const a=p.hospital||p.museum||p.policeStation?p.spawn:p.elevator.approach;
   visit(Math.round((a.gy+.5)*5)*stride+Math.round((a.gx+.5)*5));
   for(let i=0;i<queue.length;i++){
     const k=queue[i];
@@ -105,7 +109,7 @@ function survey(c,check,ferry){
   const inventory={interiorDoors:0,openDoorCells:0,reachableFurniture:0,residentialBuildings:0,hotelSuites:0,
     hotelBaths:0,bedrooms:0,studies:0,utilityRooms:0,kitchens:0,floorsWithBath:0,meetingRooms:0,protectedAisles:0,partitionedRooms:0,fixtures:0};
   const spaces=[],dwellings=[],ids=new Set(),extensions=[],hub=[],tower=[],gallery=[];
-  const hospital=[];
+  const hospital=[],police=[],skyline=[];
   // 连廊两侧的户型包围盒比地契宽两格，按本层真实原点出图。旧五层另存基准，不混入普通户型增幅。
   function inspectHospital(b,level,p,access){
     const {id,name,district,kind,entrance:e,hospitalWest:w}=b;
@@ -135,8 +139,50 @@ function survey(c,check,ferry){
     hospital.push({id,level,mode:p.program,footprint,after:cells});
     return {footprint,terrace:0,deckCells:0};
   }
+  function inspectPolice(b,level,p,access){
+    const {id,name,district,kind,entrance:e}=b;
+    if(!level)addresses.set(id,{id,name,x:b.x0,y:b.y0,w:b.w,h:b.d,district,kind,added:true,
+      policeStation:true,levels:[],entrance:[e.x,e.y,e.dir]});
+    const footprint=p.lanes.reduce((n,v)=>n+v,0),cells=access.count;
+    check(cells===access.total&&cells>=110&&cells>=footprint*.48,'police circulation',id,level,cells,footprint);
+    const metric=metricFixtures(p);
+    for(const [slot,o] of p.objs.entries()){
+      if(!o.fixtureName)continue;
+      inventory.fixtures++;
+      if(metric.slots.has(slot))inventory.reachableFurniture++;
+    }
+    for(const core of [p.stairs,p.elevator].filter(Boolean)){
+      shafts.add(id);
+      check(access.has(core.approach.gx,core.approach.gy),'police landing',id,level,core.name);
+      inventory.protectedAisles++;
+    }
+    const o=p.objs.map(v=>[v.kind,v.x-p.x0,v.y-p.y0,v.w,v.h,+!!v.solid,+!!v.flip]);
+    addresses.get(id).levels.push({mode:p.program,before:null,after:{w:p.w,h:p.h,s:[p.spawn.gx,p.spawn.gy],
+      g:p.grid.map(row=>row.join('')),o,free:cells}});
+    police.push({id,level,mode:p.program,footprint,after:cells});
+    return {footprint,terrace:0,deckCells:0};
+  }
+  function inspectSkyline(b,level,p,access){
+    const {id,name,district,kind,entrance:e}=b;
+    if(!level)addresses.set(id,{id,name,x:b.x0,y:b.y0,w:b.w,h:b.d,district,kind,added:false,
+      skyline:b.skyline,levels:[],entrance:[e.x,e.y,e.dir]});
+    const footprint=p.lanes.reduce((n,v)=>n+v,0),cells=access.count;
+    check(footprint>=(['roof','mechanical'].includes(p.program)?90:110)&&cells>=50,'skyline area',id,level,cells,footprint);
+    for(const core of [p.stairs,p.arrivalStairs,...p.skyElevators].filter(Boolean)){
+      shafts.add(id);
+      check(access.has(core.approach.gx,core.approach.gy),'skyline landing',id,level,core.name);
+      inventory.protectedAisles++;
+    }
+    const o=p.objs.map(v=>[v.kind,v.x-p.x0,v.y-p.y0,v.w,v.h,+!!v.solid,+!!v.flip]);
+    addresses.get(id).levels.push({mode:p.program,before:null,after:{w:p.w,h:p.h,s:[p.spawn.gx,p.spawn.gy],
+      g:p.grid.map(row=>row.join('')),o,free:cells}});
+    skyline.push({id,level,mode:p.program,footprint,after:cells});
+    return {footprint,terrace:0,deckCells:0};
+  }
   function inspect(b,level,p,access){
     if(b.hospital)return inspectHospital(b,level,p,access);
+    if(b.policeStation)return inspectPolice(b,level,p,access);
+    if(b.skyline)return inspectSkyline(b,level,p,access);
     if(b.airport)return; // T1's deck, jet bridges and cabins have separate checks.
     const id=b.id,name=id+'/'+level,ref=previous[id],mode=p.program;
     // 西关原街屋的两个地契层仍按存档逐一比对。扩出的跨街楼层和钟楼没有旧版基线。
@@ -153,7 +199,7 @@ function survey(c,check,ferry){
     const form=b.marina?c.site.marina:null;
     // 音乐厅三楼的挑空没有楼板，不能用下层池座的面积判断楼座的通行率。
     const opening=p.musicHall&&p.court?(p.court[2]-p.court[0])*(p.court[3]-p.court[1]):0;
-    const footprint=b.tvTower?p.lanes.reduce((sum,v)=>sum+v,0):
+    const footprint=b.tvTower||b.museum?p.lanes.reduce((sum,v)=>sum+v,0):
       b.stadium?b.groundCells.length:form?form.area(level):b.w*b.d-opening,originalFootprint=oldW*oldH;
     // The office plate is smaller than the surrounding terrace. Measure
     // their walkable areas separately so a large terrace cannot mask crowding.
@@ -182,7 +228,7 @@ function survey(c,check,ferry){
       if(b.kind==='house')check(footprint>=120,'house footprint',name,footprint);
     }
     const entry=addresses.get(id),objects=p.objs;
-    const metric=b.tvTower?metricFixtures(p):null;
+    const metric=b.tvTower||b.museum?metricFixtures(p):null;
     const has=kind=>objects.some(o=>o.kind===kind)||b.tvTower&&p.fittings.some(f=>f.type===kind);
     const baths=(p._featureRooms||[]).filter(r=>r.kind==='bath');
     const contains=(r,o)=>o.x>=p.x0+r.x&&o.y>=p.y0+r.y&&o.x+o.w<=p.x0+r.x+r.w&&o.y+o.h<=p.y0+r.y+r.h;
@@ -214,7 +260,9 @@ function survey(c,check,ferry){
     }
     for(const r of p.rooms||[]){
       let roomCells=0;
-      for(let y=r.y;y<r.y+r.h;y++)for(let x=r.x;x<r.x+r.w;x++)if(access.has(x,y))roomCells++;
+      const y0=Math.max(0,Math.floor(r.y)),y1=Math.min(p.h,Math.ceil(r.y+r.h));
+      const x0=Math.max(0,Math.floor(r.x)),x1=Math.min(p.w,Math.ceil(r.x+r.w));
+      for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)if(access.has(x,y))roomCells++;
       const size=r.w*r.h-(r.enSuite?16:0);
       check(roomCells>0,'inaccessible compartment',name,r.x,r.y);
       if(!r.feature){
@@ -338,12 +386,18 @@ function survey(c,check,ferry){
       levels:b.levels.map(({mode,before,after})=>[mode,before?.free??null,after.free])}));
     const prior=Object.values(previous).reduce((a,ref)=>a+ref[2].length,0);
     const oldHospital=previous[HospitalPlan.id][2].length;
-    check(hospital.length===14&&hospital.filter(s=>s.id===HospitalPlan.wing).length===4,'hospital survey',hospital.length);
+    check(hospital.length===15&&hospital.filter(s=>s.id===HospitalPlan.wing).length===5,'hospital survey',hospital.length);
+    check(police.length===4,'police survey',police.length);
+    check(skyline.length===240,'skyline survey',skyline.length);
     const replaced=previous[TVTowerPlan.id][2].length;
     check(tower.length===TVTowerPlan.heights.length,'missing tower levels',tower.length);
     check(gallery.length===PlanningHall.halls.length-previous[PlanningHall.id][2].length,'missing gallery levels',gallery.length);
-    check(books.filter(b=>!b.added).length===Object.keys(previous).length&&all.length===prior-replaced-oldHospital,'lost addresses or levels',books.length,all.length);
-    const markets=books.filter(b=>b.added&&!b.marina&&!b.hospital);
+    const removedIds=new Set([...MuseumPlan.absorbed,...PolicePlan.replaces]);
+    const removedFloors=[...removedIds].reduce((s,id)=>s+previous[id][2].length,0);
+    const oldSkyline=c.allBuildings.filter(b=>b.skyline).reduce((s,b)=>s+previous[b.id][2].length,0);
+    check(books.filter(b=>!b.added).length===Object.keys(previous).length-removedIds.size&&
+      all.length===prior-replaced-oldHospital-removedFloors-oldSkyline,'lost addresses or levels',books.length,all.length);
+    const markets=books.filter(b=>b.added&&!b.marina&&!b.hospital&&!b.policeStation);
     const shops=c.allBuildings.filter(b=>b.marketShop);
     check(markets.length===shops.length&&extensions.length===shops.reduce((n,b)=>n+b.floorCount,0),
       'missing arcade survey',markets.length,extensions.length);
@@ -357,6 +411,8 @@ function survey(c,check,ferry){
           plate:+s.footprint.toFixed(2),terrace:+s.terrace.toFixed(2),indoorFree:s.after-s.deckCells,terraceFree:s.deckCells}))},
       addedGallery:{levels:gallery.length,usable:summarize(gallery.map(s=>s.after))},
       hospital:{priorLevels:oldHospital,levels:hospital.length,usable:summarize(hospital.map(s=>s.after)),floors:hospital},
+      police:{levels:police.length,usable:summarize(police.map(s=>s.after)),floors:police},
+      skyline:{levels:skyline.length,usable:summarize(skyline.map(s=>s.after))},
       tvTower:{priorLevels:replaced,levels:tower.length,usable:summarize(tower.map(s=>s.after)),
         floors:tower.map(s=>({level:s.level,program:s.mode,area:s.footprint,free:s.after}))},
       units:'m²; collision grid, one square metre per traversable cell',ordinary:aggregate(all),
@@ -385,7 +441,7 @@ function survey(c,check,ferry){
     new (require('node:vm').Script)(source,{filename:'../preview/floor_atlas.html'});
     fs.writeFileSync(path.join(dir,'floor_atlas.html'),template.replace('/*ROOMS*/null',()=>JSON.stringify(atlas).replaceAll('<','\\u003c')));
     console.log('Ordinary rooms',JSON.stringify(stats.ordinary),'houses',stats.houseFootprints.count,'legacy',legacy.length,'new market',stats.addedMarket.buildings);
-    return {buildings:books.length,levels:all.length+extensions.length+hub.length+tower.length+gallery.length+hospital.length,legacy:legacy.length,inventory};
+    return {buildings:books.length,levels:all.length+extensions.length+hub.length+tower.length+gallery.length+hospital.length+police.length+skyline.length,legacy:legacy.length,inventory};
   }
   return {inspect,finish};
 }

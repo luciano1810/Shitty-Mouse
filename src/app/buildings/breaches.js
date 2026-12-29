@@ -13,8 +13,9 @@ const CITYBREACH=(()=>{
     // 碎片要从命中面弹回。厚墙室内侧比地块边界退进约 65 厘米。
     const offset=inside?((b.thin||h.glassTop)?-.13:-.73):.086,side=inside?-1:1;
     const u=impact?.u??0;
-    const p={x:h.cx+h.nx*offset+(h.dx??h.nz)*u,y:h.base+(impact?.y??.42),
-      z:h.cz+h.nz*offset+(h.dz??h.nx)*u,base:h.base,
+    const y=impact?.y??.42;
+    const p={x:h.cx+h.nx*offset+(h.dx??h.nz)*u+(h.leanX??0)*y,y:h.base+y,
+      z:h.cz+h.nz*offset+(h.dz??h.nx)*u+(h.leanZ??0)*y,base:h.base,
       scope:inside?b.id+':'+G.inBuilding.level:'street',dx:side*h.nx,dz:side*h.nz};
     return b.airport&&!inside?TIDE_FRAME.streetPoint(p):p;
   }

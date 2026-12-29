@@ -20,14 +20,15 @@ function facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fron
       wall: new Bucket(), metal: new Bucket(), glass: new Bucket(), neon: new Bucket(),
       sign: new Bucket(), beacon: new Bucket(), bill: new Bucket()
     };
-    const frame=facadeFrame(b,W,geometry);
+    const frame=facadeFrame(b,W,WIN,geometry);
+    W.pane=frame.pane;
     W.opening=frame.opening;
 
     if(b.raw.planningHall){
       G.ground=new Bucket();
       galleries.planningGallery(b,W,M,G,N,S);
     }else if(b.raw.complex){
-      retailGallery(b,W,M,WIN,N,S,G,rng);
+      retailGallery(b,W,M,N,S,G,rng);
     }else if (b.kind === 'parking'){
       addParkingShell(b, W, M, N, S, rng);
     } else {
@@ -56,6 +57,8 @@ function facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fron
         /* 窗格 */
         addFacadeWindows(b, WIN, W, tier, rng, M);
       }
+
+      if(b.relief)facadeRelief(b.raw,b.relief,(...args)=>geometry.boxC(W,...args),b);
 
       /* 写字楼竖向灯带 */
       addOfficeStrips(b,N);
@@ -107,13 +110,11 @@ function facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fron
     const roof = new THREE.Group();
     roof.name = 'cb3-roof:' + b.id;
     roof.matrixAutoUpdate = false;
-    const winMesh = makeMesh(WIN, state.mats.win, 'cb3-windows:' + b.id, true);
+    const windows=opaqueDowntownWindows(b.raw)?(state.mats.solidWin??=windowGlass(WINDOW_FADE,true)):state.mats.win;
+    const winMesh = makeMesh(WIN, windows, 'cb3-windows:' + b.id, true);
     if (winMesh){
       shell.add(winMesh);
-      if(b.windowRows){
-        shell.windowView={rows:b.windowRows,pane:winMesh};
-        delete b.windowRows;
-      }
+      if(frame.rows.size)shell.windowView={rows:[...frame.rows.values()],pane:winMesh,tiers:b.raw.complex?null:b.tiers};
       b.flickers=b.flickers.filter(f=>!f.steady);
       if (b.flickers.length && winMesh.geometry.attributes.color){
         winMesh.geometry.attributes.color.setUsage(THREE.DynamicDrawUsage);
@@ -145,15 +146,26 @@ function facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fron
       (state.mats.galleryGlass??=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.18,metalness:0,
         color:new THREE.Color(.135,.318,.406),emissive:new THREE.Color(0xef9863).convertSRGBToLinear(),
         emissiveIntensity:.33*DAY3.view.lamps,transparent:true,opacity:.62*(1-.23*DAY3.view.lamps),
-        side:THREE.DoubleSide,depthWrite:false,forceSinglePass:true})):state.mats.glass;
+        side:THREE.DoubleSide,depthWrite:false,forceSinglePass:true})):
+      (state.mats.railGlass??=windowGlass(null)); // 阳台栏板和中庭顶棚不遮蔽室内。
     const glassMesh = makeMesh(G, glazing, 'cb3-glass:' + b.id, true);
-    if (glassMesh) shell.add(glassMesh);
+    if (glassMesh){
+      if(b.raw.planningHall){
+        SURFACE3.apply(glazing,'glass');
+        glassMesh._facadePane=true;
+      }
+      shell.add(glassMesh);
+    }
     if(G.ground){
       const clear=state.mats.galleryEntryGlass??=new THREE.MeshStandardMaterial({
         vertexColors:true,roughness:.18,metalness:0,transparent:true,opacity:.28*(1-.23*DAY3.view.lamps),
         side:THREE.DoubleSide,forceSinglePass:true,depthWrite:false});
       const entry=makeMesh(G.ground,clear,'cb3-glass:gallery-entry:'+b.id,true);
-      if(entry){entry.userData.buildingShell=true;shell.add(entry);}
+      if(entry){
+        SURFACE3.apply(clear,'glass');
+        entry._facadePane=true;
+        entry.userData.buildingShell=true;shell.add(entry);
+      }
     }
     const metalMesh = makeMesh(M, state.mats.metal, 'cb3-metal:' + b.id, false);
     if (metalMesh) shell.add(metalMesh);

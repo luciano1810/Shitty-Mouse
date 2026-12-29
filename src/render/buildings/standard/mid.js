@@ -1,8 +1,6 @@
-function facadeMid(state,options,geometry,materials,crowns,roofs){
-  const {FACADE_COLS, FACADE_ROWS}=options;
+function facadeMid(state,geometry,materials,crowns,roofs){
   const {Bucket, boxC, buildingGeometry, cylY, makeMesh}=geometry;
   const {lod1Tint}=materials;
-  const {hashStr} = CityMath;
   const {mixHex, shade} = ColorHex;
   const {polyBBox, edgeList} = FacadeShape;
   function buildLOD1(b){
@@ -10,7 +8,7 @@ function facadeMid(state,options,geometry,materials,crowns,roofs){
     const bucket = new Bucket();
     const tint = lod1Tint(b);
     const parking=b.kind==='parking',factory=b.kind==='factory';
-    // Preserve open storeys instead of wrapping the garage in the window atlas.
+    // Leave the garage storeys open.
     if(!parking)for (const tier of b.tiers){
       const tb = polyBBox(tier.poly);
       // 只登记本次真实绘出的不透明体。停车楼不走此分支。
@@ -26,8 +24,6 @@ function facadeMid(state,options,geometry,materials,crowns,roofs){
     }
     const top = b.tiers[b.tiers.length - 1];
     const topBB = polyBBox(top.poly);
-    // Suppress window UVs on roof furniture and bands. One neutral texel
-    // region per atlas cell lets them stay in the existing facade draw.
     const cx=(topBB.x0+topBB.x1)*.5,cz=(topBB.z0+topBB.z1)*.5,Y=top.y1;
     const detail=(x,y,z,w,h,d,c,rot=0)=>boxC(bucket,x,y,z,w,h,d,c,1,rot,'plain');
     const stone=mixHex(tint,0xf5e4c2,.59),iron=0x486067;
@@ -64,7 +60,8 @@ function facadeMid(state,options,geometry,materials,crowns,roofs){
       }
     }
     const rhythm=(b.seed>>>5)%4;
-    if(b.raw.planningHall){
+    if(b.relief)facadeRelief(b.raw,b.relief,detail,b);
+    else if(b.raw.planningHall){
       PlanningArchitecture.draw(b,geometry,bucket,bucket,bucket);
     }else if(!parking&&!factory&&!b.raw.complex){
       for(const tier of b.tiers)for(const e of edgeList(tier.poly)){
@@ -89,7 +86,7 @@ function facadeMid(state,options,geometry,materials,crowns,roofs){
     }
     const cap=garden?0x223717:b.generatedRoof?roofs.deckTone(b):
       mixHex(tint,[0x849495,0x93897b,0x718588,0x887c73][b.seed%4],.76);
-    // 中档沿用外立面图集，底色亮于近景石材，单独压低屋面与设备的顶面反光。
+    // 单独压低屋面与设备的顶面反光。
     detail(cx,Y+.024,cz,topBB.w-.15,.044,topBB.d-.15,garden?cap:shade(cap,.29));
     // Reuse the same ridge pitch, atrium width and industrial equipment
     // anchors as the close roof. All of these stay in the facade bucket.
@@ -191,23 +188,11 @@ function facadeMid(state,options,geometry,materials,crowns,roofs){
         b.raw.complex ? ee.len : width, 0.16, proj, tint, 0.7, ee.rot, 'plain');
     }
 
-    // Rounded parts and borrowed roof pieces carry their own planar UVs.
-    // Sample the non-emitting border for these too, avoiding tiny window grids on pipes.
-    for(let i=flatStart;i<bucket.n;i++){
-      bucket.uv[i*2]=.008;
-      bucket.uv[i*2+1]=.997;
-    }
+    // 屋顶设备和外挑构件与外墙合批，但不参与窗格着色。
+    for(let i=flatStart;i<bucket.n;i++)bucket.uv[i*2]=-1;
     const g=buildingGeometry(bucket);
-    const strip=FacadeLayout.windowProfile(b).strip;
-    const variant=strip===3?3:strip===1?1:strip===2?2:(hashStr(b.id)>>>1)&3;
-    const mat = state.mats.lod1[b.style.facade + ':' + variant] || state.mats.lod1['concrete:0'];
-    /* 每栋偏移 UV，避免整片街区共用同一张亮窗图案 */
-    const uvAttr = g.attributes.uv;
-    const uOff = (hashStr(b.id + ':u') % FACADE_COLS) / FACADE_COLS;
-    const vOff = (hashStr(b.id + ':v') % FACADE_ROWS) / FACADE_ROWS;
-    for (let ui = 0; ui < uvAttr.count; ui++){
-      uvAttr.setXY(ui, uvAttr.getX(ui) + uOff, uvAttr.getY(ui) + vOff);
-    }
+    const {strip}=FacadeLayout.windowProfile(b);
+    const mat=state.mats.lod1[b.style.facade+':'+strip]||state.mats.lod1['concrete:0'];
     const mesh = new THREE.Mesh(g, mat);
     mesh.name = 'cb3-lod1:' + b.id;
     mesh.castShadow = false; mesh.receiveShadow = true;

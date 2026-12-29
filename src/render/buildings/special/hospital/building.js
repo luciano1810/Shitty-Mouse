@@ -76,6 +76,7 @@ function hospitalBuilding(city,buildCore){
       node.userData.buildingShell=true;
       if(!node._kitBaked)continue;
       if(node.material.name==='T1 tint'){
+        node._facadePane=true;
         const glass=node.material.clone();
         glass.tideSurface=node.material.tideSurface;
         glass.opacity=.39;

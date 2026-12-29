@@ -52,7 +52,8 @@ function skylineFinishes(k,p,fixtures){
     }
     if(m.type==='core'){
       const y=h-.12;
-      block(rail,0,1.083,y,4.975,.132,.22,'metal');
+      // 外沿与铜条齐平，内沿留在厅门外，避免随轿厢升降时横穿镜头。
+      block(rail,0,1.101,y,4.975,.096,.22,'metal');
       block(bronze,0,1.159,y-.066,4.97,.02,.027,'metal');
       block(luminous,-1.52,1.153,y-.016,1.52,.033,.028,'light');
       // The flight wall ends at u=1.66. Neither the lintel nor the directory crosses the landing.

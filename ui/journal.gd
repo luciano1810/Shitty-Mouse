@@ -282,7 +282,9 @@ func evidence_page(b: Dictionary) -> void:
 func records_page(b: Dictionary) -> void:
 	journal_pages(1)
 	var rows=[["loss","最高定损"],["chain","最大连锁"],["drop","最贵的一坨"],["longest","最长连锁"],["escape","脱身次数"],["paid","最高实赔"]]
-	ink("结案  %d    ·    完成任务  %d    ·    收集  %d / %d"%[b.history.rounds,b.history.tasks,b.history.known.size(),b.total],493,234,22,SEA,1)
+	ink("结案  %d    ·    完成任务  %d    ·    收集  %d / %d"%[b.history.rounds,b.history.tasks,b.history.known.size(),b.total],493,234,22,SEA,1,542)
+	var slam_record="连弹   本局 ×%d    纪录 ×%d"%[b.slam,b.history.best.slam.value]
+	ink(slam_record,1044,234,21,RED if "最长连弹" in b.newBest else SEA,2,346,R)
 	for i in rows.size():
 		var row=rows[i]
 		var entry=b.history.best[row[0]]

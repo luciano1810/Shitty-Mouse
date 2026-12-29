@@ -1,5 +1,5 @@
 // 路段切换只允许发生在坡脚、合流口及接缝。碰到断口立即交还坠落控制。
-function deckMotion({surface,bankLimit,gap},{tile,street,fall}){
+function deckMotion({surface,bankLimit,gap},{tile,street,streetClear=()=>true,fall}){
   function dropFromGap(r,x,z,y){
     r.deck=null;
     r.x=x*tile;r.y=z*tile;
@@ -21,8 +21,8 @@ function deckMotion({surface,bankLimit,gap},{tile,street,fall}){
         if(gap(x+dx,z+dz,p.y)){
           return dropFromGap(r,x+dx,z+dz,p.y);
         }
-        if(p.y<=bankLimit && (p.h.access || p.h.landing)){
-          // 平缓的最后几米允许从任一侧回到人行道。
+        if(p.y<=bankLimit && (p.h.access || p.h.landing) && streetClear(x+dx,z+dz)){
+          // 坡脚与挡墙、桥墩重叠时保留桥面支撑，不能把角色交到街面障碍物内部。
           r.deck=null;
           r.x=(x+dx*(n-i))*tile;r.y=(z+dz*(n-i))*tile;
           street(r,x*tile,z*tile);
@@ -32,7 +32,12 @@ function deckMotion({surface,bankLimit,gap},{tile,street,fall}){
         const along=dx*p.tx+dz*p.tz;
         const inward=Math.sign(p.lateral)*Math.abs(along)*.046;
         q=surface(x+p.tx*along+p.tz*inward,z+p.tz*along-p.tx*inward,p,dx,dz);
-        if(!q)break;
+        if(!q){
+          // 在弯道外侧或匝道末端受阻时仍允许退向车道内侧。
+          const across=dz*p.tx-dx*p.tz;
+          if(across*p.lateral<0)q=surface(x-p.tz*across,z+p.tx*across,p,dx,dz);
+          if(!q)break;
+        }
       }
       if(!q)return false;
       x=q.x;z=q.z;used=true;p=q;

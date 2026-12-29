@@ -168,13 +168,18 @@ const PrecinctFleet=(()=>{
         c.reverseRoom=c.phase==='return'&&l.mode==='drive'&&l.edge===c.home.targetEdge&&c.home.skipDir!==l.dir?
           clamp(16-(at(c.home,l.dir)-l.s),0,overrun):0;
         if(c.phase!=='search'&&!c.brakeFailed)giveWay(c,dt);
-        if(c.phase!=='search'&&ScriptedTraffic.drive(c,dt,(c.responding?13:9)*TILE)){
-          if(c.responding)c.phase='search';
-          else{
-            CL3.endTrip(c);
-            c.phase='park';
-            c.path=apron(o.vehiclePose,{x:c.x/TILE,z:c.y/TILE,yaw:c.yaw});
-            c.progress=c.path.at(-1).s;
+        if(c.phase!=='search'){
+          const arrived=ScriptedTraffic.drive(c,dt,(c.responding?13:9)*TILE);
+          const rem=l.edge===l.trip.targetEdge&&l.trip.skipDir!==l.dir?at(l.trip,l.dir)-l.s:Infinity;
+          // 单车道前车停靠搜索时会拦住中间社会车辆，后车已在目标路段近处受阻超过 2.2 秒时直接就地转入搜索。
+          if(arrived||c.responding&&!c.brakeFailed&&c.wait>=2.2&&l.mode==='drive'&&rem>0&&rem<14){
+            if(c.responding){l.speed=0;c.speed=0;c.vx=c.vy=0;c.phase='search';}
+            else{
+              CL3.endTrip(c);
+              c.phase='park';
+              c.path=apron(o.vehiclePose,{x:c.x/TILE,z:c.y/TILE,yaw:c.yaw});
+              c.progress=c.path.at(-1).s;
+            }
           }
         }
       }

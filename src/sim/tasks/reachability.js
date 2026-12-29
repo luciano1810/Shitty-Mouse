@@ -58,7 +58,8 @@ function storyConnectivity(query){
     for(const h of query.breaches(b.id)){
       const x=Math.floor(h.x),z=Math.floor(h.z);
       add(street,x,z);
-      if(h.nx||h.nz)add(street,x-h.nx,z-h.nz);
+      if(h.leanX!=null)add(street,Math.floor(h.cx-h.nx*.72),Math.floor(h.cz-h.nz*.72));
+      else if(h.nx||h.nz)add(street,x-h.nx,z-h.nz);
     }
     for(const e of query.specialEntries(b,entry,access))add(e.level,e.x,e.z);
     if(inside&&inside.level<count)add(inside.level,Math.floor(inside.x),Math.floor(inside.z));

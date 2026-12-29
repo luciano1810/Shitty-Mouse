@@ -64,14 +64,14 @@ function streetMeshKit(cityPart,catalog,curbs,signs){
     }
   }
 
-  function emit(bucket, geo, m, color, uvRect){
+  function emit(bucket, geo, m, color, uvRect, distantShape){
     const surface=bucket.solid ? solidFinish(bucket.item,color) : 0;
     CITYPARTS.mark(bucket,bucket.pos.length,bucket.item);
     MeshKit.append(bucket,geo,m,color,{mode:'multiply',surface,uvRect,
       groundY:bucket.shaded?bucket.item.gy:null});
     // 保留每个原件的姿态和涂色，远处分组实例化低边数截面。广告、站牌和玻璃始终用原图集。
-    if(bucket.instances){
-      const shape=bases().far.get(geo)||geo;
+    if(bucket.instances&&distantShape!==null){
+      const shape=distantShape||bases().far.get(geo)||geo;
       let bin=bucket.instances.get(shape);
       if(!bin)bucket.instances.set(shape,bin={poses:[],colors:[]});
       m.toArray(bin.poses,bin.poses.length);

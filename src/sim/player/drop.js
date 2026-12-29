@@ -41,6 +41,8 @@ function createDrop(force,escaping,onRail,changingFloor,overEdge,dropAt){
 }
 
 function boostInAir(runny){
+  // 急坠中空投仍能反推，重新选择落点。
+  if(rat.slam)rat.slam.diving=false;
   rat.airPoops = (rat.airPoops || 0) + 1;
   const rising = (rat.jumpVy || 0) > 0.25;
   if (rising){

@@ -64,6 +64,11 @@ function bayParts(root,chunks,cityPart){
       const mesh=new THREE.InstancedMesh(shape?.geometry||cube,shape?.material||(bin.lamp?luminous:material),bin.items.length);
       // 用每根斜梁的实际变换包围整个批次，不能按分块边界裁掉跨街或跨海构件。
       const bounds=new THREE.Box3(), corner=new THREE.Vector3();
+      let walls;
+      // 门板、百叶和屋顶模板不一定以单位立方体为界。将实际轮廓并入批次，
+      // 避免转动镜头时先裁掉伸出地块或超过一层高的构件。
+      const templateBox=shape&&bin.items[0].shell?new THREE.Box3():null;
+      if(templateBox&&!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
       for(let i=0;i<bin.items.length;i++){
         const it=bin.items[i];
         mesh.setMatrixAt(i,matrix.fromArray(it.m));
@@ -74,6 +79,12 @@ function bayParts(root,chunks,cityPart){
         const dz=(Math.abs(e[2])+Math.abs(e[6])+Math.abs(e[10]))/2;
         bounds.expandByPoint(corner.set(e[12]-dx,e[13]-dy,e[14]-dz));
         bounds.expandByPoint(corner.set(e[12]+dx,e[13]+dy,e[14]+dz));
+        if(templateBox)bounds.union(templateBox.copy(mesh.geometry.boundingBox).applyMatrix4(matrix));
+        if(it.streetWall){
+          const box=new THREE.Box3(new THREE.Vector3(e[12]-dx,e[13]-dy,e[14]-dz),
+            new THREE.Vector3(e[12]+dx,e[13]+dy,e[14]+dz)).expandByScalar(-.025);
+          (walls??=[]).push({box,it});
+        }
         if(it.owner){
           CITYPARTS.bind(it.owner,mesh.instanceMatrix,i*16,i*16+16,mesh.instanceColor);
           CITYPARTS.bounds(it.owner,e[12],e[13]-dy,e[14],dx*2,dy*2,dz*2);
@@ -88,7 +99,8 @@ function bayParts(root,chunks,cityPart){
       root.add(mesh);
       const hasHouses=bin.items.some(it=>it.shell);
       mesh.userData.buildingShell=hasHouses&&!bin.detail&&!bin.lamp;
-      chunks.push({mesh,bounds:bounds.expandByScalar(shape?.padding||.001),
+      if(mesh.material.tideSurface?.window)mesh._windowBounds=bounds;
+      chunks.push({mesh,walls,bounds:bounds.expandByScalar(shape?.padding||.001),
         sweepBounds:hasHouses?bounds.clone().expandByScalar(14):null});
     }
     if(leafy.length){

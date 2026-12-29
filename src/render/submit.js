@@ -51,14 +51,19 @@ function sceneSubmission(world){
     }
     send(o,plane,m,0,0,0,6,o.matrixWorld,ct,data.matrix,data.color,4);
   }
-  function send(o,g,m,slot,mode,from,len,world,instCount=0,matrices=null,colors=null,channels=3,castOverride=-1,instances=o){
+  function send(o,g,m,slot,mode,from,len,world,instCount=0,matrices=null,colors=null,channels=3,castOverride=-1,instances=o,windowPass=0){
     if(!m||!m.visible||m.opacity===0||len<(mode?2:3))return;
+    if(!instCount&&m.transparent&&(m.tideSurface?.window||o._facadePane)){
+      // 整幢合批按包围盒最近点判断，临界区域仍由像素距离控制，避免侧看时跳变。
+      const limit=m.tideSurface?.window?.opaque??WINDOW_FADE.opaque;
+      windowPass=o._wbox?.distanceToPoint(nowCamera.position)>=limit?2:o._facadePane?1:0;
+    }
     const useColor=vertexPaint(g,m);
     // A visible mesh is part of this frame even on a cold camera cut. Only
     // prewarming may defer uploads, never the visible draw list.
     const mesh=geometry(g,mode,slot,from,len,useColor);
     const e=batch(instances,g,slot,mesh,instCount,matrices,colors,channels);
-    const mat=material(m,useColor,o.renderOrder||0,!!colors,feathered(g,m,useColor),roadSurface(o,m));
+    const mat=material(m,useColor,o.renderOrder||0,!!colors,feathered(g,m,useColor),roadSurface(o,m),windowPass);
     if(o.isSkinnedMesh&&o.skeleton)skinJobs.push(o,e);
     if(count+20>queue.length){const bigger=new Float32Array(queue.length*2);bigger.set(queue);queue=bigger;}
     let castShadow=castOverride>=0?castOverride:(o._boxFlags!==undefined?o._boxFlags&1:o.castShadow?1:0);
@@ -110,9 +115,14 @@ function sceneSubmission(world){
         cast=cast&&pixels*o._fineHardware>.115*4;
       }
       o._boxFlags=boxFlags(o._wbox,cast,eye,r,r*r,1/Math.max(.1,frustum[28]));
+      if(o._boxFlags===2&&o._plotBounds&&!g.attributes.position.version&&o.matrixWorld.equals(identity)){
+        for(const box of o._plotBounds)
+          if(frustumBox(box)&&!VISIBILITY3.streetCovered(box,nowCamera))return true;
+        return false;
+      }
       return o._shadowOnly?!!(o._boxFlags&1):!!o._boxFlags;
     }
-    if(o._wsStatic&&!o.isSkinnedMesh&&o._wsG===g&&o._wsV===(o._mwVer||0))return sphereVisible(o._ws,o.castShadow);
+    if(o._wsStatic&&!o.isSkinnedMesh&&o._wsG===g&&o._wsV===(o._mwVer||0))return meshVisible(o,o._ws);
     if(!g.boundingSphere)g.computeBoundingSphere();
     const bs=g.boundingSphere;
     if(!bs)return true;
@@ -138,7 +148,15 @@ function sceneSubmission(world){
       return !!o._boxFlags;
     }
     if(!o.matrixAutoUpdate)o._wsStatic=true;
-    return sphereVisible(ws,o.castShadow);
+    return meshVisible(o,ws);
+  }
+  const identity=new THREE.Matrix4();
+  function meshVisible(o,ws){
+    if(!sphereVisible(ws,o.castShadow))return false;
+    // 独立招牌等静态网格也可被街墙遮住。保留投影、偏移贴花及不测深度的叠层。
+    const m=o.material;
+    return !o._wsStatic||o.castShadow||o.isSkinnedMesh||!m||Array.isArray(m)||m.depthTest===false||m.polygonOffset||
+      !VISIBILITY3.streetCovered(ws.getBoundingBox(sphereBox),nowCamera);
   }
   function frustumSphere(cx,cy,cz,negR){
     const f=frustum;
@@ -261,12 +279,12 @@ function sceneSubmission(world){
         c._boxFlags=flags;
         const casts=!!(flags&1);
         c.last=gpu.frame;c.renderOrder=o.renderOrder;c.castShadow=casts;
-        c.roadSurface=isRoad;
+        c.roadSurface=isRoad;c._facadePane=o._facadePane;
         send(c,VISIBILITY3.compact(c,g),o.material,0,0,0,c.count,o.matrixWorld,0,null,null,3,casts?1:0);
       }
     }
   }
-  function drawMesh(o,g,instances=o){
+  function drawMesh(o,g,instances=o,windowPass=0){
     const m=o.material;
     if(o.name==='coat:guard-hairs'){
       const quality=nowCamera.isOrthographicCamera?2:Tide.fur??[0,0,1,2][Graphics.level];
@@ -285,7 +303,7 @@ function sceneSubmission(world){
           const sub=g.groups[i],from=Math.max(first,sub.start),to=Math.min(last,sub.start+sub.count);
           send(o,g,m[sub.materialIndex],i,mode,from,to-from,o.matrixWorld,n,matrices,colors,3,-1,instances);
         }
-      }else send(o,g,m,0,mode,first,last-first,o.matrixWorld,n,matrices,colors,3,-1,instances);
+      }else send(o,g,m,0,mode,first,last-first,o.matrixWorld,n,matrices,colors,3,-1,instances,windowPass);
     }
   }
   // Mirror Object3D.updateMatrixWorld while submitting. Hidden subtrees pay
@@ -299,6 +317,7 @@ function sceneSubmission(world){
     if(o._cullSphere&&!o._moving&&!o._cb3Building?.collapsing&&!force&&!o.matrixWorldNeedsUpdate){
       const cs=frameMat?viewSphere.copy(o._cullSphere).applyMatrix4(frameMat):o._cullSphere;
       if(!sphereVisible(cs,o._cullCast!==false))return;
+      if(o._streetBounds&&!frameMat&&VISIBILITY3.streetCovered(o._streetBounds,nowCamera))return;
     }
     if(force||o.matrixWorldNeedsUpdate||(update&&o.matrixAutoUpdate)){
       if(o.matrixAutoUpdate){
@@ -342,7 +361,9 @@ function sceneSubmission(world){
              !o.geometry.drawRange.start&&o.geometry.drawRange.count>=(o.geometry.index?.count??o.geometry.attributes.position.count)){
       cells(o);
     }else if((o.isMesh||o.isLine||o.isPoints)&&visible(o)){
-      if(o.geometry.lods&&!o._tideWheels)ModelProjection.draw(o,nowCamera,drawMesh,sphereVisible);
+      if(o.isInstancedMesh&&o.material?.transparent&&o.material.tideSurface?.window)
+        ModelProjection.windows(o,nowCamera,drawMesh,enclosed?sphereVisible:null);
+      else if(o.geometry.lods&&!o._tideWheels)ModelProjection.draw(o,nowCamera,drawMesh,sphereVisible,enclosed?null:frustumSphere);
       else if(enclosed&&o.isInstancedMesh&&o.count>1&&!o._tideWheels&&!o._tideTrs&&!o.geometry.lods)
         ModelProjection.visibleInstances(o,drawMesh,sphereVisible);
       else drawMesh(o,o.geometry);

@@ -39,7 +39,7 @@
   cleanRun();
   G.t=20;
   const tallB=CITY3D.allBuildings.find(b=>{
-    if(b.airport || b.marina || b.infill || b.fringe || (b.floorCount||1)<7 || b.w<8 || b.d<8)return false;
+    if(b.production!=='standard' || b.airport || b.marina || b.infill || b.fringe || (b.floorCount||1)<7 || b.w<8 || b.d<8)return false;
     const cx=(b.x0+b.x1+1)/2, cz=(b.y0+b.y1+1)/2;
     return [0,1,2,3].some(k=>{
       const a=k*Math.PI/2;

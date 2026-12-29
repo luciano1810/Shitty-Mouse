@@ -37,11 +37,13 @@ const StationEntry=(function(){
       return {x,z,r,nx,nz,at:d=>({x:x+nx*d,z:z+nz*d})};
     });
   }
-  function apronY(a,b){
+  // 东湾站的入口搭在弯道人行道上。面砖与盲道一起高出路缘，井内楼层不动。
+  const apronTop=hub=>hub?.id==='bay'?.154:street;
+  function apronY(a,b,hub){
     if(a<apron.back||a>apron.front||b<apron.left||b>apron.right)return null;
     const guide=a<=4.47&&((a>=1.51&&Math.abs(b)<=.08)||Math.abs(b-2.22)<=.08||
       (Math.abs(a-1.72)<=.105&&Math.abs(b)<=.47));
-    return street+(guide?apron.strip:0);
+    return apronTop(hub)+(guide?apron.strip:0);
   }
   // 仅给入口覆盖的街格建索引。斜站和镜像站最后都按本地轴精确取样。
   function apronSampler(city){
@@ -60,7 +62,7 @@ const StationEntry=(function(){
       if(!hub||hub._entryRuined)return null;
       const {a,b}=city.entryLocal(hub,x,z);
       if(hub.branch&&(a>branchApron.front||b<branchApron.left||b>branchApron.right))return null;
-      return apronY(a,b);
+      return apronY(a,b,hub);
     };
   }
   const passage={center:2.29,edge:3.23,half:1.25};
@@ -197,7 +199,7 @@ const StationEntry=(function(){
     const j=Math.round(t),k=clamp(.5+(t-j)/.68,0,1);
     return from+(to-from)*.5*(j-.5+k*k*(3-2*k))/n;
   }
-  return {bottom,turn,outer,street,apron,apronY,apronSampler,passage,wanxinli,wanxinliGate,bayDoor,openingView,hallLocal,layout,steps,footY,
+  return {bottom,turn,outer,street,apron,apronTop,apronY,apronSampler,passage,wanxinli,wanxinliGate,bayDoor,openingView,hallLocal,layout,steps,footY,
     branchApron,jinghu,mouth,branchRows};
 })();
 if(typeof module!=='undefined')module.exports=StationEntry;

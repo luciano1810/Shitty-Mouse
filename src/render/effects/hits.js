@@ -666,7 +666,13 @@ function hitEffects(frame,kit){
       if (apiRings[i].life <= 0) apiRings.splice(i, 1);
     }
 
-    const total = Math.min(MAX_RING, list.length + apiRings.length);
+    // 预瞄圈随当前可踩的主坨移动，和命中时扩散的震圈共用实例。
+    const mark=rat.slam?.mark;
+    if(mark&&mark.grip>0&&!mark.expired){
+      const color=rat.slam.chain>=2?'#ffcf49':'#89ffce';
+      placeRing(n++,w3x(mark.x),w3z(mark.y),color,poopRadius3(mark)+.23,1);
+    }
+    const total = Math.min(MAX_RING, n + list.length + apiRings.length);
     for (let i = 0; i < list.length && n < total; i++){
       const r = list[i];
       if (!r) continue;

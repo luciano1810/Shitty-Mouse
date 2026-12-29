@@ -402,11 +402,7 @@ const ActorModels=(()=>{
     nearSpawned = 0;
     sweepActorCache();
     if (ratModel){
-      const gy=G.inBuilding?CITYGAME.floorBaseY():playerGround();
-      const lift=CONTACT3.footing(w3x(rat.x),w3z(rat.y),G.floor)||0;
-      // 轨道可能在地面以下，车厢和高架采用所在承载面的绝对高度。
-      const y = (TideSewer.active()) ? TideSewer.height() : TIDE_RUNAWAY.active() ? TIDE_RUNAWAY.state().y : G.fall ? G.fall.height : rat.stairway ? rat.stairway.y : G.inBuilding ? gy+lift : G.floor===1 ? FLOOR1_Y+lift :
-        BAYRAIL.active() ? BAYRAIL.height() : TIDE_FERRY.riding() ? TIDE_FERRY.height() : rat.deck ? rat.deck.y : lift ? Math.max(gy,lift) : gy;
+      const y=playerSceneGround();
       ratModel.group.position.set(w3x(rat.x),rat.jetLift||(y+(rat.prankLift||0)+(rat.jumpY||0)),w3z(rat.y));
       if(TIDE_FRAME.inside())TIDE_AIRPORT.seatPose(ratModel.group.position);
       ratModel.group.userData.held=Capture.active();

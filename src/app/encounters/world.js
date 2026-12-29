@@ -16,7 +16,7 @@ const WorldEncounters=Encounters.register({
     if(G3.started&&!G.over)CITY_NEWS.banner(currentTheme.title,currentTheme.desc,'info','#ffd84d');
     return currentTheme;
   }
-  const activeTheme=()=>currentTheme||CityThemes[0];
+  const activeTheme=()=>{if(G.pursuit&&G3.started)sync();return currentTheme||CityThemes[0];};
   function clearRoot(){
     while(outdoorEvts.length)removeOutdoorAt(outdoorEvts.length-1);
     despawnIndoor();

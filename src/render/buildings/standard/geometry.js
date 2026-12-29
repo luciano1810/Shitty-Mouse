@@ -1,5 +1,5 @@
 function facadeGeometry(options){
-  const {FACADE_COLS, FACADE_ROWS, TAU}=options;
+  const {TAU}=options;
   const {clamp} = CityMath;
   const {hexOf} = ColorHex;
   const {polyArea, edgeList} = FacadeShape;
@@ -152,20 +152,13 @@ function facadeGeometry(options){
       const nl = Math.hypot(nx, ny, nz) || 1;
       nx /= nl; ny /= nl; nz /= nl;
       let u0 = 0, v0 = 0, u1 = 1, v1 = 1;
-      if (uvMode === 'plain'){
-        u0=u1=.008;v0=v1=.997;
+      // 中景外墙按真实开间计数。负值标记同批次里的屋顶和非窗构件。
+      if (uvMode === 'plain' || (uvMode === 'facade' && f >= 4)){
+        u0=u1=-1;
       } else if (uvMode === 'facade'){
-        if (f >= 4){ u0 = 0.02; v0 = 0.995; u1 = 0.98; v1 = 0.999; }
-        else {
-          const width = (f < 2) ? sx : sz;
-          // 退台前后都按整层、整开间采样，避免中景窗格被转角截断。
-          // 相邻立面以整开间错开亮灯，避免在转角重复同一组窗景。
-          const offset=building.seed>>>0;
-          u0 = ([0,3,1,4][f]+offset%FACADE_COLS) / FACADE_COLS;
-          u1 = u0 + windowBays(building, width) / FACADE_COLS;
-          v0 = (Math.round((cy - hy) / FLOOR1_Y)+(offset>>>9)%FACADE_ROWS) / FACADE_ROWS;
-          v1 = v0 + Math.round(sy / FLOOR1_Y) / FACADE_ROWS;
-        }
+        u1=windowBays(building,f<2?sx:sz);
+        // 退台中心与远景实例的原点相同。灯位相位用整数，切档时不会重新选灯。
+        v0=v1=(Math.round(cx*4)*13+Math.round(cz*4)*37)&1023;
       }
       const fc3 = (f === 4 && topHex != null) ? col3(topHex, k) : c;
       bucket.quad(

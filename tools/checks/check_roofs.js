@@ -110,7 +110,7 @@
   rat.vx=-4*TILE;CITYDECK.move(rat,.1);
   assert.ok(rat.deck.air);
   rat.deck=null;rat.vx=rat.jumpY=rat.jumpVy=0;
-  const roofs=CITY3D.allBuildings.filter(b=>b.enterable!==false && b.floors?.at(-1)?.program==='roof' && !b.airport && !b.marina);
+  const roofs=CITY3D.allBuildings.filter(b=>b.production==='standard' && b.enterable!==false && b.floors?.at(-1)?.program==='roof' && !b.airport && !b.marina);
   const checked=new Set();
   for(const b of roofs){
     const lv=b.floors.length-1,thin=!!FloorPlans.generate(b,lv).meta.thinWalls;

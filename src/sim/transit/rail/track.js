@@ -1,5 +1,5 @@
 // 按站场关系解释轨道里程。两条共轨线路在端点的里程和车门方向互为相反数。
-function railRightOfWay(index,viaductGaps,now){
+function railRightOfWay(index,viaductGaps,now,section,breaches=[]){
   const {profile,footing,spread,stairY,serviceSteps,serviceU}=RailSection;
   const line=id=>index.lines.get(id);
   const nearest=(l,d)=>l.stations.reduce((a,b)=>Math.abs(a.s-d)<Math.abs(b.s-d)?a:b);
@@ -42,6 +42,15 @@ function railRightOfWay(index,viaductGaps,now){
     for(const g of viaductGaps)if(g.line.id===rail.id&&end>=g.lo&&d<=g.hi)return g;
     return null;
   }
+  // 站内仍走站台或检修梯。洞口以外，按道床实宽和该处实物栏高判断能否越出。
+  function openEdge(s){
+    const l=s.track,d=s.mileage;
+    if(!section||l.underground||d<(l.portal||0)||d<l.cut?.end||Math.abs(s.u)<=20.5)return null;
+    const y=l.at(d).y,fenced=y<section.retainingHeight;
+    const broken=breaches.some(b=>b.line===l&&b.side===lane(s.offset)&&d>=b.lo&&d<=b.hi);
+    return {top:y+(fenced?section.fenceHeight+.04:broken?0:.175),
+      width:section.bedWidth/2+(fenced?.1+HERO3.active.body.waist:0),fenced};
+  }
   function walk(s,dx,dz,airFeet=-Infinity){
     const t=s.track.at(s.mileage),du=dx*t.dx+dz*t.dz,dv=RailSection.lateralStep(t,dx,dz);
     const l=s.track;
@@ -59,7 +68,9 @@ function railRightOfWay(index,viaductGaps,now){
     // 常规边界留在护墙内。明挖段腾空且脚底越过地面栏杆后，可连续跨越墙厚。
     const cut=s.track.cut;
     const over=cut && s.mileage>s.track.portal && s.mileage<cut.end && airFeet>=cut.guard;
-    const trackEdge=over?cut.half+cut.wall:profile.trackEdge;
+    const edge=Number.isFinite(airFeet)&&openEdge(s);
+    const clear=edge&&airFeet>=edge.top;
+    const trackEdge=over?cut.half+cut.wall:clear?edge.width:profile.trackEdge;
     const flare=spread(s.track,s.mileage);
     if(flare||previousFlare){
       // Carry the transverse distance along the same eased track as the bogies.
@@ -68,7 +79,9 @@ function railRightOfWay(index,viaductGaps,now){
       const inner=st.island&&Math.abs(s.u)<20.5?3.79:Math.max(0,flare-1.06);
       s.offset=inner?side*clamp(side*off,inner,flare+trackEdge):clamp(off,-flare-trackEdge,flare+trackEdge);
       s.dir=lane(s.offset)*near.orient;s.v=s.offset*near.orient;
-      return position(s);
+      const p=position(s);
+      if(clear&&Math.abs(s.offset)>=flare+trackEdge)p.streetExit=true;
+      return p;
     }
     const outward=Math.abs(off)>trackEdge && Math.abs(off)>Math.abs(s.offset) && off*dv>0;
     if(outward && serviceU(s.u,HERO3.active.body.waist)!=null){
@@ -78,7 +91,7 @@ function railRightOfWay(index,viaductGaps,now){
     s.offset=clamp(off,-trackEdge,trackEdge);
     s.v=s.offset*near.orient;
     const p=position(s);
-    if(over && Math.abs(s.offset)>=trackEdge)p.streetExit=true;
+    if((over||clear) && Math.abs(s.offset)>=trackEdge)p.streetExit=true;
     return p;
   }
   // 望潮街共站时两线同向里程相反，按实际站台股道确定停运线路。
@@ -91,5 +104,5 @@ function railRightOfWay(index,viaductGaps,now){
     }
     return {line:s.track,lane:lane(s.offset),off:s.offset,d};
   }
-  return {position,stair,gapAt,walk,location,lane,sharedEnd,line};
+  return {position,stair,gapAt,walk,openEdge,location,lane,sharedEnd,line};
 }

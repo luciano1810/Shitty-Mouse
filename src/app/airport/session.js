@@ -99,13 +99,18 @@ const AirportSession=(()=>{
   function seatBlend(){
     return CityMath.smooth01(s?.rest?.progress||0);
   }
+  function seatHeight(y){
+    y+=Luggage.lift();
+    if(!s?.rest)return y;
+    const k=seatBlend();
+    return y+(s.rest.y-y)*k+.17*Math.sin(k*Math.PI);
+  }
   function seatPose(position){
-    position.y+=Luggage.lift();
-    if(!s.rest)return;
+    position.y=seatHeight(position.y);
+    if(!s?.rest)return;
     const k=seatBlend(),seat=s.rest;
     position.x+=(seat.x-position.x)*k;
     position.z+=(seat.z-position.z)*k;
-    position.y+=(seat.y-position.y)*k+.17*Math.sin(k*Math.PI);
   }
   function step(dt){
     if(!s)return;
@@ -187,5 +192,5 @@ const AirportSession=(()=>{
     if(kind!=='warn')sfx.click();
     return true;
   }
-  return {reset,state,read:()=>s,doors,streetLevel,point,toggle,alert,seatPose,seatHeight:()=>seatBlend()*.42+Luggage.lift(),seated:()=>s?.seated,step,fromPlatform,aperture,shatter,crossed,broken:i=>doors[i].broken,opening:lv=>doors[lv].k,preview:()=>preview,clearPreview,takePreview};
+  return {reset,state,read:()=>s,doors,streetLevel,point,toggle,alert,seatPose,seatHeight,seated:()=>s?.seated,step,fromPlatform,aperture,shatter,crossed,broken:i=>doors[i].broken,opening:lv=>doors[lv].k,preview:()=>preview,clearPreview,takePreview};
 })();

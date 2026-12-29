@@ -25,7 +25,7 @@ const VALUATION3 = (()=>{
     prankChair:[900,'办公椅漂移工伤'], prankCart:[1500,'超市购物车横冲直撞'],
     prankTreadmill:[1200,'跑步机遛猫损耗'], prankDoor:[1100,'旋转门夹人急停维修'],
     foodSodaBlast:[1200,'汽水喷泉清场费'], foodDurianGas:[2600,'榴莲毒气踩踏理赔'],
-    foodGiantPoop:[1500,'超重污物特种清运'],
+    foodGiantPoop:[1500,'超重污物特种清运'], slamHit:[800,'屁股墩波及赔偿'],
     hydrantFlood:[1800,'消防栓爆喷积水抢修'], electricShort:[3600,'电路短路与信号故障'],
     dustBlast:[4800,'粉尘爆燃现场善后'], oilFire:[3200,'油污起火清理'],
     cashRush:[2400,'钞票散落踩踏秩序费'], fireSprinkler:[5400,'消防喷淋误触发水损'],

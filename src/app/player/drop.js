@@ -51,6 +51,10 @@ function releasePile(force, escaping=false){
   G.maxCombo = Math.max(G.maxCombo, G.combo);
   const fee=bookIncident('poops',null,{source:poo});
   Comedy.emit('drop',{p:poo,escaping});
+  if(!escaping&&!airborne&&runny<1&&!overEdge&&!poo.onSupport&&!Tide.mobile&&slamSpace()!=null&&
+      Math.hypot(rat.vx,rat.vy)<30&&!UI3.note()){
+    UI3.teach('slam','试试屁股墩！原地跳起，脚下亮圈时再按空格');
+  }
   if (airborne){
     const rising=boostInAir(runny);
     if(rising)AU.tone(AU.now(),210,740,.14,'sawtooth',.055);

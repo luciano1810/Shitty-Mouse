@@ -171,12 +171,12 @@ const BusRide=(()=>{
   function camera(cam,dt){
     const s=rat.ride,{car}=s,k=car.scale;
     const yaw=C3.yaw-s.yaw,dx=Math.sin(yaw),dz=Math.cos(yaw);
-    const hero=HERO3.active,pitch=clamp(C3.pitch,-.3,1.18);
-    const pad=clamp(cam.near*Math.tan(cam.fov*Math.PI/360)*Math.hypot(1,cam.aspect)+.014,.06,.115);
+    const hero=HERO3.active,walk=C3.walkFrame();
+    const pad=ScreenProjection.lensRadius(cam);
     // 坐下后从过道一侧越肩看，避免把镜头架在自己椅背或后排乘客身上。
     const x=s.seat?Math.sign(s.lx)*.07*k:s.lx,z=s.lz;
-    const eye=s.h+hero.eye+.105,grade=Math.tan(Math.max(0,pitch));
-    let reach=C3.dist*.78*Math.cos(Math.max(0,pitch));
+    const eye=s.h+hero.eye+.105,grade=Math.tan(Math.max(0,C3.pitch));
+    let reach=walk.range;
     if(grade>0)reach=Math.min(reach,(1.48*k-pad-eye)/grade);
     if(Math.abs(dz)>.001)reach=Math.min(reach,(2.34*k-pad-Math.sign(dz)*z)/Math.abs(dz));
     if(Math.abs(dx)>.001){
@@ -194,7 +194,8 @@ const BusRide=(()=>{
     const pose=VehicleSupport.road(car);
     const px=x+dx*arm,pz=z+dz*arm,h=eye+grade*arm;
     const p=RigidSupport.point(pose,px,h,pz);
-    const aim=RigidSupport.point(pose,px-dx,h-Math.tan(pitch-.16*CityMath.smooth01(pitch/.42)),pz-dz);
+    const slope=(walk.height-walk.aim)/(walk.range+walk.ahead);
+    const aim=RigidSupport.point(pose,px-dx,h-slope,pz-dz);
     cam.position.set(p.x,p.y,p.z);
     cam.lookAt(aim.x,aim.y,aim.z);
   }

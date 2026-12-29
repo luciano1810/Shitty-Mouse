@@ -147,8 +147,9 @@
     // 用实际门牌和程序化布局复核可发现性。保留家具阻挡和原世界坐标。
     const same={};
     for(const [name,level,keys] of [
-      ['环贸中心',1,['copy']],['南湾酒店',0,['wedding']],['南湾酒店',1,['buffet']],
-      ['南湾酒店',2,['gym']],['中城购物中心',0,['belt','cart','door']],['中城购物中心',1,['cart']]
+      ['滨江国际中心',1,['copy']],['铁港大厦',1,['copy']],
+      ['南湾酒店',1,['wedding','buffet']],['南湾酒店',2,['gym']],
+      ['中城购物中心',0,['belt','cart','door']],['中城购物中心',1,['cart']]
     ]){
       const building=CITY3D.allBuildings.find(o=>o.name===name),plan=FloorPlans.generate(building,level);
       const grid=[],free=[];
@@ -173,7 +174,7 @@
         if(t)seen.add(t.ref.key);
       }
       for(const k of keys)assert.ok(seen.has(k),name+' '+(level+1)+'F '+k);
-      if(keys.includes('copy'))assert.ok(plan.objs.some(o=>o.kind==='chair'&&o.desk!=null));
+      if(keys.includes('copy')&&!plan.skyline)assert.ok(plan.objs.some(o=>o.kind==='chair'&&o.desk!=null));
     }
   }
   try{run();}

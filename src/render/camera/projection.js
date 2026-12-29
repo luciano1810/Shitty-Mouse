@@ -43,6 +43,10 @@ const ScreenProjection=(()=>{
   function height(camera,depth=1){
     return 2*Math.tan(camera.fov*Math.PI/360)*depth;
   }
+  // 以近裁面的半对角线保护画面四角，跟拍、站厅和车厢用同一余量。
+  function lensRadius(camera){
+    return clamp(height(camera,camera.near)*.5*Math.hypot(1,camera.aspect)+.014,.05,.115);
+  }
   function layer(mesh,camera,depth,scale=1){
     mesh.position.copy(camera.position);
     mesh.quaternion.copy(camera.quaternion);
@@ -50,5 +54,5 @@ const ScreenProjection=(()=>{
     const h=height(camera,depth)*scale;
     mesh.scale.set(Math.max(.1,h*camera.aspect),Math.max(.1,h),1);
   }
-  return {box,point,visible,height,layer};
+  return {box,point,visible,height,lensRadius,layer};
 })();

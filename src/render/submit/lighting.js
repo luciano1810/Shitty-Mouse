@@ -85,7 +85,16 @@ function sceneLightSubmission(world){
       if(b.frontage&&(b.frontage.ruined||b.frontage.collapsing||b.frontage.indoor||DAY3.view.lamps<.01))continue;
       if(b.legacyFloor!=null&&(b.legacyFloor!==G.floor||G.inBuilding))continue;
       const y=m[13]+b.y*m[5]+b.x*m[1]+b.z*m[9],h=y-eye.y;
-      if(h<-.5||h>b.drop+.95)continue;
+      let windowFade=1;
+      if(b.windowPane){
+        if(!DAY3.view.lamps)continue;
+        const p=b.windowPane;
+        const depth=(eye.x-p.cx)*p.nx+(eye.z-p.cz)*p.nz+(p.inset||0);
+        const side=Math.max(0,Math.abs((eye.x-p.cx)*p.nz-(eye.z-p.cz)*p.nx)-p.w*.5);
+        const rise=Math.max(0,Math.abs(eye.y-p.cy)-p.h*.5);
+        windowFade=1-THREE.MathUtils.smoothstep(Math.hypot(depth,side,rise),WINDOW_FADE.clear,WINDOW_FADE.opaque);
+        if(!windowFade)continue;
+      }else if(h<-.5||h>b.drop+.95)continue;
       const x=m[12]+b.x*m[0]+b.z*m[8]+b.y*m[4],z=m[14]+b.x*m[2]+b.z*m[10]+b.y*m[6];
       const dx=b.dx*m[0]+b.dz*m[8],dz=b.dx*m[2]+b.dz*m[10];
       const len2=dx*dx+dz*dz;
@@ -94,17 +103,29 @@ function sceneLightSubmission(world){
       const d2=(eye.x-x-t*dx)**2+(eye.z-z-t*dz)**2+h*h;
       if(d2>=22*22)continue;
       const len=Math.sqrt(len2);
-      bars.push({b,x,y,z,dx,dz,len,d2,score:d2/(1+Math.min(len,6)*.14)});
+      bars.push({b,x,y,z,dx,dz,len,d2,windowFade,score:d2/((1+Math.min(len,6)*.14)*windowFade)});
     }
   }
   function submitBars(barColors){
     const sky=DAY3.view,eye=nowCamera.position,result=[];
     bars.sort((a,b)=>a.score-b.score);
-    const cap=16,cut=bars[cap]?.score;
-    for(const {b,x,y,z,dx,dz,len,d2,score} of bars.slice(0,cap)){
+    // 最多四段近窗照明，共用原有的十六段光源预算。
+    const cap=16;
+    let available=4;
+    const selected=[];
+    for(const row of bars){
+      if(row.b.windowPane){
+        if(!available)continue;
+        available--;
+      }
+      selected.push(row);
+      if(selected.length>cap)break;
+    }
+    const cut=selected[cap]?.score;
+    for(const {b,x,y,z,dx,dz,len,d2,score,windowFade} of selected.slice(0,cap)){
       const fade=1-THREE.MathUtils.smoothstep(d2,16**2,22**2);
       const budgetFade=cut?1-THREE.MathUtils.smoothstep(score,.68*cut,cut):1;
-      const power=(b.frontage?sky.lamps:sky.interior)*b.power*fade*budgetFade;
+      const power=(b.frontage||b.windowPane?sky.lamps:sky.interior)*b.power*fade*budgetFade*windowFade;
       if(power<.001)continue;
       const rgb=tint(b.color??0xffdfb0);
       if(!Tide.rtLighting){

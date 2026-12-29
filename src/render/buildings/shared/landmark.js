@@ -35,7 +35,11 @@ function landmarkKit(label,section,p,cityPart){
   const rod=(c,a,b,r)=>k.beam(a,b,r,color(c),surface(c));
   function finish(){
     k.finish();
-    scene.traverse(o=>{if(o.isMesh&&o._kitBaked)o.userData.buildingShell=true;});
+    scene.traverse(o=>{
+      if(!o.isMesh||!o._kitBaked)return;
+      o.userData.buildingShell=true;
+      if(o.material.tideSurface?.kind==='glass')o._facadePane=true;
+    });
     return root;
   }
   function store(){k.finish();k=new Kit(scene,0,true);name='store';}

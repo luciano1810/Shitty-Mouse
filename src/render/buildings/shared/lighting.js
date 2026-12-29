@@ -139,5 +139,33 @@ function interiorLights(buildThinEnvelope,ceilingPanels){
     }
     return list;
   }
-  return {addLights,lightLayout};
+  // 从窗外看时沿用同一套吊顶灯位。只登记亮窗后方、天花仍完整的灯段。
+  // 房间卸载时灯随组释放，不在远景或进楼后另外保留灯光。
+  function windowLights(plan,group,openings){
+    const panes=openings.filter(p=>p.lit);
+    if(!panes.length||plan.planningHall)return null;
+    const warm=['apartment','hotel','restaurant'].includes(plan.program);
+    return (x,z,height,range,power,gate,owner,outdoor,dx,dz)=>{
+      const wx=plan.x0+x,wz=plan.y0+z;
+      let best=25,near=null;
+      for(const p of panes){
+        // 到长条灯最近点的距离，走廊灯的中心可能在另一端。
+        const u=p.cx-wx,v=p.cz-wz;
+        const t=CityMath.clamp((u*dx+v*dz)/(dx*dx+dz*dz),-.5,.5);
+        const a=u-t*dx,b=v-t*dz;
+        const depth=a*p.nx+b*p.nz;
+        if(depth<.1)continue;
+        const d=a*a+b*b;
+        if(d<best){best=d;near=p;}
+      }
+      if(!near)return;
+      // 解析灯的功率按米计算。短灯补足通量，让淡出区落在楼板内部。
+      const gain=Tide.rtLighting?1.55:1.55+6/Math.max(1,Math.hypot(dx,dz));
+      const bar=LIGHT3.bar(group,wx,height,wz,dx,dz,power*gain,null,owner,height+.27);
+      bar.color=warm?0xffcb8a:PROGRAMS[plan.program].light;
+      bar.windowPane=near;
+      return bar;
+    };
+  }
+  return {addLights,lightLayout,windowLights};
 }

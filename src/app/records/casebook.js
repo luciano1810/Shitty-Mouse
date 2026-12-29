@@ -8,7 +8,7 @@ function caseArchive(achievements,quests,challenges){
     const integer=v=>Number.isSafeInteger(v)&&v>=0?v:0;
     const valid=(rows,list)=>Array.isArray(rows)?[...new Set(rows.filter(id=>list.some(r=>r[0]===id)))]:[];
     const best={};
-    for(const id of ['loss','drop','chain','longest','escape','paid']){
+    for(const id of ['loss','drop','chain','longest','escape','paid','slam']){
       const v=raw?.best?.[id];
       best[id]={value:integer(v?.value),note:typeof v?.note==='string'?v.note.slice(0,54):''};
     }

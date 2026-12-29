@@ -135,6 +135,42 @@
   assert.ok(flat,'有通风机组的随机楼');
   const eye=new THREE.Vector3(flat.cx+720,4,flat.cz),matrix=new THREE.Matrix4();
   CB3.update(0,eye,{player:eye});
+  // 用同一相机对比逐实例路径和缓存路径，检查切镜头、楼栋损毁和恢复。
+  const tower=models.find(b=>b._farActive&&b.farParts?.length&&b.farBatch.mesh.count>4);
+  assert.ok(tower,'有多段退台的远楼');
+  const batch=tower.farBatch.mesh;
+  const visible=s=>clip.intersectsSphere(s);
+  const probe=new THREE.Sphere();
+  function project(fast){
+    const ids=[];
+    ModelProjection.draw(batch,cam,(mesh,g,band)=>{
+      const slots=band?Array.from(band.index.subarray(0,band.count)):Array.from({length:mesh.count},(_,i)=>i);
+      ids.push([mesh.geometry.lods.findIndex(l=>l.geometry===g),slots]);
+    },visible,fast?(x,y,z,negR)=>{
+      probe.center.set(x,y,z);probe.radius=-negR;
+      return visible(probe);
+    }:null);
+    return ids;
+  }
+  function survey(x,y,z,on){
+    cam.position.set(x,y,z);
+    cam.lookAt(tower.cx,tower.height/2,tower.cz);
+    cam.updateMatrixWorld(true);
+    clip.setFromProjectionMatrix(matrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+    const result=project(true);
+    assert.deepEqual(result,project(false),'同一帧的投影档位和槽位一致');
+    const sent=new Set(result.flatMap(r=>r[1]));
+    for(const slot of [tower.bodySlot,...tower.farParts.map(p=>p.slot)]){
+      assert.equal(sent.has(slot),on,'退台与主楼同时提交 '+slot);
+    }
+  }
+  survey(tower.cx-720,2,tower.cz,true);
+  survey(tower.cx,147,tower.cz+520,true);
+  CB3.ruin(tower.id,true);
+  survey(tower.cx,147,tower.cz+520,false);
+  CB3.ruin(tower.id,false);
+  CB3.update(0,eye,{player:eye});
+  survey(tower.cx,147,tower.cz+520,true);
   const roofActive=on=>flat.crownParts.every(({mesh,slot})=>{
     mesh.getMatrixAt(slot,matrix);
     return on?mesh.visible&&matrix.determinant()>0:matrix.determinant()===0;

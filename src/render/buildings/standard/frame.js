@@ -1,7 +1,7 @@
 // Visual sections only. The window and shop painters write their actual
 // opening spans before we fill the spaces BETWEEN them, including setbacks.
 // Coordinates along each edge start at x0,z0, regardless of winding.
-function facadeFrame(b,W,geometry){
+function facadeFrame(b,W,WIN,geometry){
   const {boxC,capPoly,facadeQuad,col3}=geometry;
   const {edgeList,polyBBox}=FacadeShape;
   const {shade}=ColorHex;
@@ -16,6 +16,21 @@ function facadeFrame(b,W,geometry){
     const id=key(e,Math.floor(y/FLOOR1_Y));
     if(!runs.has(id))runs.set(id,[]);
     runs.get(id).push({l:Math.max(0,u-w/2),r:Math.min(e.len,u+w/2),bottom:y-h/2,top:y+h/2});
+  }
+  // 窗洞、玻璃和室内衬墙共用同一条立面轴线。门洞只调用 opening。
+  const rows=new Map();
+  function pane(e,u,cy,w,h,tint,k,lit,pattern=null,office=false){
+    opening(e,u,cy,w,h);
+    const cx=e.x0+e.dx*u/e.len,cz=e.z0+e.dz*u/e.len,{nx,nz}=e;
+    const inset=.112;
+    facadeQuad(WIN,cx-nx*inset,cy,cz-nz*inset,nx,nz,w,h,null,tint,k);
+    const f=Math.floor(cy/FLOOR1_Y),level=f+(b.raw.streetLevel||0);
+    const story=b.raw.floors?.[level];
+    if(!story||story.mezzanine||story.program==='roof')return;
+    const id=key(e,f);
+    if(!rows.has(id))rows.set(id,{edge:e,inset,level,base:f*FLOOR1_Y,panes:[]});
+    const row=rows.get(id);
+    row.panes.push({cx,cy,cz,nx,nz,w,h,inset,lit,pattern,office,base:row.base});
   }
   function floor(poly,edges,y,roof,above){
     // The gallery void and vertical cores stay open through intermediate slabs.
@@ -106,6 +121,12 @@ function facadeFrame(b,W,geometry){
       const width=r-l,h=high-low,u=(l+r)*.5,cy=(low+high)*.5;
       if(width<.001||h<.001)return;
       facadeQuad(W,x(u,0),cy,z(u,0),e.nx,e.nz,width,h,null,color,pier?.94:1);
+      // 只用真实绘制的首层实墙。沿开口两端内缩，斜墙不能用外包框代替。
+      if(!f&&width>.35&&h>.45&&(!e.nx||!e.nz)){
+        const a=new THREE.Vector3(Math.fround(x(l+.03,0)),low+.03,Math.fround(z(l+.03,0)));
+        const c=new THREE.Vector3(Math.fround(x(r-.03,0)),high-.03,Math.fround(z(r-.03,0)));
+        (b.streetPanels??=[]).push({box:new THREE.Box3().setFromPoints([a,c]),nx:e.nx,nz:e.nz});
+      }
       facadeQuad(W,x(u,thickness),cy,z(u,thickness),-e.nx,-e.nz,width,h,null,0xc2af95,.51);
       if(house&&pier&&width>.82&&l>.1&&r<e.len-.1){
         const margin=.195;
@@ -161,5 +182,5 @@ function facadeFrame(b,W,geometry){
       }
     }
   }
-  return {opening,build};
+  return {opening,pane,rows,build};
 }

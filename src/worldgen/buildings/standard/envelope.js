@@ -74,7 +74,7 @@ const FacadeLayout = (() => {
   }
 
   // 每层每面都预留窗格预算。高楼不会在前两面用光 1600 格上限。
-  // 与远景图集的四条分区对应。尺寸相同的楼层共用实例批次。
+  // 中景和远景共享四种开间比例。尺寸相同的楼层共用实例批次。
   const bays={
     gallery:{pitch:2.18,strip:1},factory:{pitch:2.55,strip:2},
     curtain:{pitch:1.64,strip:1},ribbon:{pitch:1.86,strip:1},

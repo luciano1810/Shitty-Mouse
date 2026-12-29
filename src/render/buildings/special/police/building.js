@@ -88,7 +88,10 @@ function policeBuilding(city,vehicles){
     const shell=name.startsWith('skin')||['front','roof','yard','westLeaf','eastLeaf'].includes(name);
     parts[name].traverse(m=>{
       if(!m._kitBaked)return;
-      if(shell)m.userData.buildingShell=true;
+      if(shell){
+        m.userData.buildingShell=true;
+        if(m.material.tideSurface?.kind==='glass')m._facadePane=true;
+      }
       if(m.material.name==='T1 glass'||m.material.name==='T1 tint'){
         const glass=m.material.clone();
         glass.tideSurface=m.material.tideSurface;

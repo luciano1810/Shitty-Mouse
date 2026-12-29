@@ -22,5 +22,5 @@ function districtProgress(goals){
 function challengeRun(goals){
   return {done:new Set(),taskIds:new Set(),medalStart:0,medalUntil:0,longestDrop:0,mix:new Set(),tastes:new Set(),shops:new Map(),lastMall:null,airport:false,pranks:0,airborne:null,
     ride:null,hide:false,losses:0,banner:null,newBadges:[],newBest:[],completed:false,
-    district:districtProgress(goals),region:null,longest:0,anecdotes:{}};
+    district:districtProgress(goals),region:null,longest:0,slam:0,anecdotes:{}};
 }

@@ -21,7 +21,7 @@ function roadDecks({site,berth,openDoor,deckYAt,gap}){
         const a=h.points[i-1],b=h.points[i],dx=b.x-a.x,dz=b.z-a.z,len=b.s-a.s;
         if(len<1e-6)continue;
         const r=Math.max(a.w,b.w)*.5+.7;
-        const e={h,a,b,dx,dz,len,low:!!(h.access || h.landing) && Math.min(a.y,b.y)<=bankLimit};
+        const e={h,a,b,dx,dz,len,i,low:!!(h.access || h.landing) && Math.min(a.y,b.y)<=bankLimit};
         for(let iz=Math.floor((Math.min(a.z,b.z)-r)/cell);iz<=Math.floor((Math.max(a.z,b.z)+r)/cell);iz++)
           for(let ix=Math.floor((Math.min(a.x,b.x)-r)/cell);ix<=Math.floor((Math.max(a.x,b.x)+r)/cell);ix++){
             const t=ix+stride*iz;
@@ -87,12 +87,20 @@ function roadDecks({site,berth,openDoor,deckYAt,gap}){
       if(prev ? !peers.get(prev.h).has(e.h) : !e.low)continue;
       const u=x-e.a.x,v=z-e.a.z;
       const along=(u*e.dx+v*e.dz)/e.len;
-      if(along<-.12 || along>e.len+.12)continue;
+      // 相邻横断面在弯道外缘张开，按共有端点补齐扇形。真正的路端仍须交接。
+      const endGap=Math.max(-along,along-e.len,0);
+      const join=endGap>.12;
+      if(join){
+        if(prev?.h!==e.h)continue;
+        const pivot=along<0?e.a:e.b,next=e.h.points[along<0?e.i-2:e.i+1];
+        if(!next||(x-pivot.x)*(next.x-pivot.x)+(z-pivot.z)*(next.z-pivot.z)>0)continue;
+      }
       const t=Math.min(1,Math.max(0,along/e.len));
       const lateral=(v*e.dx-u*e.dz)/e.len;
       const width=(e.a.w+(e.b.w-e.a.w)*t)*.5-margin;
-      const dist=Math.abs(lateral)-width;
-      if(dist>1e-4)continue;
+      const dist=(join?Math.hypot(lateral,endGap):Math.abs(lateral))-width;
+      // 落在路肩的角色可能已经超出步行留边。只准向车道内退，不能继续靠外。
+      if(dist>1e-4&&!(prev?.h===e.h&&dist<=margin&&dist<Math.abs(prev.lateral)-width))continue;
       const y=deckHeight(e.h,x,z,e.a.y+(e.b.y-e.a.y)*t);
       if(gap(x,z,y))continue;
       const s=e.a.s+t*e.len;

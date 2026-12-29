@@ -26,6 +26,8 @@ const BuildingDamage=(()=>{
     const c=plan[shaft];
     if(!c)return null;
     const fd=BuildingDamage.floor(plan.buildingId,plan.level);
+    if(fd)for(let j=0;j<c.h;j++)for(let i=0;i<c.w;i++)
+      if(fd.gap(plan.x0+c.gx+i,plan.y0+c.gy+j))return null;
     if(plan.skyline){
       const q=c.landingPoints?.[dir]??{x:c.landingX,z:c.landingZ};
       const x=Math.floor(q.x),z=Math.floor(q.z);
@@ -44,8 +46,6 @@ const BuildingDamage=(()=>{
     let left=Math.floor(x),right=left;
     if(!dir&&Number.isInteger(x))left--;
     if(fd){
-      for(let j=0;j<c.h;j++)for(let i=0;i<c.w;i++)
-        if(fd.gap(plan.x0+c.gx+i,plan.y0+c.gy+j))return null;
       if(fd.gap(left,z))left++;
       if(fd.gap(right,z))right--;
       if(left>right)return null;
@@ -74,7 +74,9 @@ const BuildingDamage=(()=>{
     const x=Math.floor(o.x),z=Math.floor(o.z);
     return !r.b.floors.some(f=>!f.mezzanine&&open(r.b.id,f.level,x,z));
   }
-  const beside=(h,k)=>key(h.lv,h.x+h.nz*k,h.z+h.nx*k);
+  const beside=(h,k)=>h.facets
+    ?key(h.lv,h.x+Math.round(h.dx)*k,h.z+Math.round(h.dz)*k)
+    :key(h.lv,h.x+h.nz*k,h.z+h.nx*k);
   return {states,state,key,ruined,floor,missing,flightOpen,landing,aligned,open,beside,roofMissing,roofFixture};
 })();
 

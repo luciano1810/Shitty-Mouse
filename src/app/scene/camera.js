@@ -1,25 +1,26 @@
 // 相机只查询当前空间。公共碰撞网格与渡轮甲板各用自己的坐标系。
 const C3=chaseCamera({
   contacts:CONTACT3,
-  ground(x=rat.x/TILE,z=rat.y/TILE){
-    if(TideSewer.active())return TideSewer.height();
-    if(TIDE_RUNAWAY.active())return TIDE_RUNAWAY.state().y;
-    if(G.fall)return G.fall.height;
-    if(rat.stairway)return rat.stairway.y;
-    if(!G.inBuilding)return CONTACT3.playerSupport(playerGround())+(G.floor===1?FLOOR1_Y:0);
-    const y=CITYGAME.floorBaseY();
-    if(G.inBuilding.riding||G.inBuilding.id!==TIDE_SITE.terminal.id)return CONTACT3.playerSupport(y,x,z);
-    x-=TIDE_SITE.terminal.x0;z-=TIDE_SITE.terminal.y0;
-    return y+(G.inBuilding.level===1
-      ? TIDE_T1.deck(z,x)+TIDE_AIRPORT.seatHeight()
-      : TIDE_T1.arrivalsFloor(x,z)+Luggage.lift());
+  ground(x,z){
+    const y=rat.jetLift||(playerSceneGround(x,z)+(rat.prankLift||0));
+    return TIDE_FRAME.inside()?TIDE_AIRPORT.seatHeight(y):y;
+  },
+  layerHeight:WorldManager.layerHeight,
+  ceiling(){
+    if(G.inBuilding){
+      if(CITYGAME.isRiding())return CITYGAME.floorBaseY()+2.39;
+      // 梯段穿过楼板开口，交由两层的实际板面裁切。
+      if(CITYGAME.onStairs())return Infinity;
+      const plan=CITYGAME.current()?.plan;
+      return plan?.ceiling?plan.ceilY:Infinity;
+    }
+    if(G.fall||rat.deck||rat.stairway||BAYRAIL.active()||BusRide.active()||TideSewer.active()||TIDE_FERRY.riding())return Infinity;
+    return W3.ceilingAt(rat.x/TILE,rat.y/TILE,G.floor);
   },
   fraction(from,to,base,radius){
     if(TIDE_FERRY.riding())return TIDE_FERRY.cameraFraction(from,to,radius);
-    if(!CONTACT3.ready)return 1;
+    if(BusRide.active()||TideSewer.active()||!CONTACT3.ready)return 1;
     const room=G.inBuilding;
-    // 视线已随踏步和看台抬升，墙、座椅和道具的局部坐标仍从本层楼板起算。
-    if(room)base=CITYGAME.floorBaseY();
     if(room?.building?.museum&&CITYGAME.onStairs()){
       // 旋转到端墙拐角时，镜头不能从墙边绕到楼号背面。只在梯段内延续
       // 墙面，走出楼梯后展厅仍按实际墙宽避障。
@@ -84,10 +85,14 @@ const C3=chaseCamera({
         }
       }
     }
-    return CONTACT3.cameraFraction(from,to,(room||G.floor===1)?base:0,radius);
+    return CONTACT3.cameraFraction(from,to,base,radius);
   },
-  carried:()=>CITYGAME.isRiding()||BAYRAIL.active(),
-  inTrain:()=>BAYRAIL.active(),
+  carried(){
+    const mode=Tide.railState()?.mode;
+    return CITYGAME.isRiding()||mode==='lift'||mode==='train';
+  },
+  // 这些空间各自检测舱壁和设施，不再把同坐标的街具当成障碍。
+  ownSpace:()=>BAYRAIL.active()||BusRide.active()||TIDE_FERRY.riding(),
   get sewer(){return TideSewer;},
   aim:(position,look,pitch)=>TideBoard.aim(position,look,pitch),
   finish(camera,dt){
@@ -98,6 +103,7 @@ const C3=chaseCamera({
     CITYIMPACT.camera(camera,dt);
     TIDE_MARINA_GLASSHOUSE.camera(camera);
     TIDE_RUNAWAY.camera(camera);
+    TIDE_ISLES.camera(camera);
   }
 });
 

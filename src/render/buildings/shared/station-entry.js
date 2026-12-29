@@ -9,10 +9,25 @@ const StationEntryModel=(()=>{
     const levels=hub.accessLevels,ground=levels.findIndex(q=>q.id==='street');
     const {facing:f,stairSide:k}=hub;
     const at=(a,b,y)=>({...city.entryPoint(hub,a,b),y});
-    const along=(a,b,c,y,w,h,mat,lit=false)=>segment(at(a,b,y),at(a,c,y),w,h,mat,lit);
-    const across=(a,b,c,y,w,h,mat,lit=false)=>segment(at(a,c,y),at(b,c,y),w,h,mat,lit);
+    // 相机与建模共用同一批墙板、踏步和休息平台，记录绝对高度以区分上下层。
+    const lens=(a,b,d,w,y,h)=>{
+      if(!design||h<.06||Math.min(d,w)<.06)return;
+      design.well.box(a,b,d,w,y-h/2,y+h/2,false,CITYPARTS.current()||entryPanels);
+    };
+    const along=(a,b,c,y,w,h,mat,lit=false)=>{
+      lens(a,(b+c)/2,w,Math.abs(c-b),y,h);
+      return segment(at(a,b,y),at(a,c,y),w,h,mat,lit);
+    };
+    const across=(a,b,c,y,w,h,mat,lit=false)=>{
+      lens((a+b)/2,c,Math.abs(b-a),w,y,h);
+      return segment(at(a,c,y),at(b,c,y),w,h,mat,lit);
+    };
     const lamp=env.stationLights(env.root,null,hub);
-    const pier=(a,b,l,h,d,c)=>post(at(a,b,0),l,h,d,c);
+    const pier=(a,b,l,h,d,c)=>{
+      if(design&&l<.33&&h>.23&&!CITYPARTS.current())
+        return CITYPARTS.frame(entryPanels,()=>post(at(a,b,0),l,h,d,c));
+      return post(at(a,b,0),l,h,d,c);
+    };
     const low=levels[0].y,high=levels.at(-1).y+3.08;
     const lines=hub.lines.map(id=>city.stationIndex.lines.get(id));
     const accent=lines[0].color;
@@ -67,20 +82,21 @@ const StationEntryModel=(()=>{
       }
       return o;
     };
+    const design=StationExterior.enabled(city,hub)?StationExterior.entrance(env,hub,part,faces.slice(ground)):null;
     // 站口门楣、无障碍引导线和两扇真实入口。
     const buildPavilion=()=>{
     const {back,front,left,right,thickness,strip}=hub.branch?StationEntry.branchApron:StationEntry.apron;
-    const middle=(back+front)/2;
-    along(middle,left,right,street-thickness/2-.004,front-back,thickness,'#9b9c96');
+    const middle=(back+front)/2,pavingY=StationEntry.apronTop(hub);
+    along(middle,left,right,pavingY-thickness/2-.004,front-back,thickness,'#9b9c96');
     // 拼缝和边口嵌入基板，所有装饰随站口原有的破坏批次移除。
     const paving=['#abaeac','#b6b5ac','#adaea4','#b3aca1'];
     const da=(front-back)/4,db=(right-left)/7;
     for(let i=0;i<4;i++)for(let j=0;j<7;j++){
       const a=back+(i+.5)*da,b=left+j*db;
-      segment(at(a,b+.007,street-.011),at(a,b+db-.007,street-.011),da-.014,.022,
+      segment(at(a,b+.007,pavingY-.011),at(a,b+db-.007,pavingY-.011),da-.014,.022,
         paving[(i*7+j*5+i*j)%4],false,true);
     }
-    along(front-.022,left,right,street-.032,.044,.068,steel);
+    along(front-.022,left,right,pavingY-.032,.044,.068,steel);
     if(hub.branch){
       const trim=StationEntry.jinghu[hub.branch].color;
       const inside=hub.branch==='stadium';
@@ -90,6 +106,12 @@ const StationEntryModel=(()=>{
       lamp(along(2.31,left+.18,right-.18,y-.118,.32,.05,glow,true),street,1);
       entryPanel('B04  '+hub.name,inside?'站厅  ↓    观众环廊  ↑':'中央线  ·  站厅  ↓',
         at(front,.8,y-.465),f.x,f.z,4.38,.68,'#154756');
+    }else if(design){
+      // 原有照明系统继续跟踪檐下灯和顶棚的损毁状态。
+      CITYPARTS.frame(design.use('canopy'),()=>{
+        const y=hub.id==='old'?2.90:3.09;
+        lamp(along(2.83,-1.15,2.91,y,.10,.04,glow,true),street,1.06);
+      });
     }else if(!marina){
       part('stationCanopy',()=>{
         along(3.08,-2.04,3.61,3.23,2.92,.2,ivory);
@@ -118,14 +140,14 @@ const StationEntryModel=(()=>{
     }
     for(const b of [0,2.22]){
       const start=b?streetDir*.77:1.51;
-      across(start,front-.01,b,street+(strip-.003)/2,.16,strip-.003,brass);
-      for(const side of [-1,1])segment(at(start,b+side*.044,street+strip-.001),
-        at(front-.012,b+side*.044,street+strip-.001),.021,.007,'#b28134',false,true);
-      if(!b)for(const side of [-1,1])along(1.72,.08*side,.47*side,street+strip/2,.21,strip,brass);
+      across(start,front-.01,b,pavingY+(strip-.003)/2,.16,strip-.003,brass);
+      for(const side of [-1,1])segment(at(start,b+side*.044,pavingY+strip-.001),
+        at(front-.012,b+side*.044,pavingY+strip-.001),.021,.007,'#b28134',false,true);
+      if(!b)for(const side of [-1,1])along(1.72,.08*side,.47*side,pavingY+strip/2,.21,strip,brass);
       else for(const a of hub.branch?[2.18]:[2.18,3.43]){
         // 嵌入式导向箭头，避免两翼悬在窄盲道以外。
-        for(const side of [-1,1])segment(at(a+.133,b+side*.051,street+strip),
-          at(a,b,street+strip),.032,.009,graphite,false,true);
+        for(const side of [-1,1])segment(at(a+.133,b+side*.051,pavingY+strip),
+          at(a,b,pavingY+strip),.032,.009,graphite,false,true);
       }
     }
     entryPanel('直梯',marina?'R / A 站台 · 3F 餐饮':'',at(1.49,0,2.58),f.x,f.z,2,marina?.68:.53,graphite);
@@ -139,7 +161,7 @@ const StationEntryModel=(()=>{
       entryPanel((k>0?'←  ':'')+guides[j]+(k<0?'  →':''),dir>0?'上行站厅':'下行站厅',
         at(-1.467,2.23,y),f.x,f.z,1.42,.52,graphite,r.ink);
     }
-    if(!marina&&!hub.branch&&hub.id!=='central')part('stationSign',()=>{
+    if(!design&&!marina&&!hub.branch&&hub.id!=='central')part('stationSign',()=>{
       const flag=at(4.31,-2.20,0);
       post(flag,0,3.22,.127,graphite);
       lines.forEach((l,i)=>panel(l.code,'',at(4.31,-2.20,3.1-i*.74),f.x,f.z,.73,.69,l.color,'#17191b'));
@@ -235,11 +257,12 @@ const StationEntryModel=(()=>{
         panel(k*face<0?'←  楼梯':'楼梯  →','换乘  ·  出站',at(face*2.25,2.97,y+1.77),-f.z*k,f.x*k,1.66,.71,graphite);
       }
       // 地下层的梯间侧墙封至上层板底。开门侧在通道吊顶以上仍需封梁。
-      const wallH=y<0?ceiling-y:2.64;
-      if(y<0&&faces[i]&&wallH>2.9){
+      const wallH=design||y<0?ceiling-y:2.64;
+      if((design||y<0)&&faces[i]&&wallH>2.9){
         const h=hub.branch?3.025:2.9;
         if(wallH>h)along(faces[i]*1.54,1.36,bottom,y+(h+wallH)/2,.14,wallH-h,stone);
       }
+      if(design&&i===ground)design.contact(entryPanels,-1.53,(1.36+bottom)/2,.09,bottom-1.36,0,ceiling);
       if(faces[i]!==-1)along(-1.53,1.36,bottom,y+wallH/2,.09,wallH,stone);
       if(id==='west'||id==='west-g'){
         // 北口与梯井并排，保留两侧角柱和原有楼梯净宽。
@@ -268,8 +291,8 @@ const StationEntryModel=(()=>{
         -f.z*k,f.x*k,2.04,.78,graphite);
     }
     // 地下梯井的最低层没有下一跑。封实底板和转角基座，栏杆下不再直通模型外。
+    if(low<0||design)along(0,bottom,outer,low-.11,3.12,.216,stone);
     if(low<0){
-      along(0,bottom,outer,low-.11,3.12,.216,stone);
       const top=(low+levels[1].y)*.5-.12;
       along(0,turn,outer,(low+top)*.5,3.06,top-low,stone);
     }
@@ -294,7 +317,7 @@ const StationEntryModel=(()=>{
           const b=bottom+(turn-bottom)*j/n,c=bottom+(turn-bottom)*(j+1)/n;
           const h=y0+(half-y0)*(j+.5)/n;
           const fill=low<0&&!i&&dir>0,base=fill?low-.025:h-.2565;
-          along(a,fill?b:b-.007,fill?c:c+.007,(h+.0005+base)/2,1.50,h+.0005-base,j%2?'#c1bcb2':'#cbc7bb');
+          along(a,fill?b:b-.007,fill?c:c+.007,(h+.0005+base)/2,design?1.54:1.50,h+.0005-base,j%2?'#c1bcb2':'#cbc7bb');
           along(a,b,b+.048,h+.01,1.47,.022,'#e4bd79');
         }
         for(const edge of [dir*1.47,dir*.04]){
@@ -329,12 +352,28 @@ const StationEntryModel=(()=>{
       for(let i=0;i<levels.length;i++){
         const y=levels[i].y,h=(levels[i+1]?.y??high)-y;
         if(y<0)along(a,bottom,outer,y+h*.5,.14,h,stone);
-        else{
+        else if(design){
+          const o=design.use('side',Math.sign(a),i-ground);
+          const base=i===ground?0:y,top=y+h;
+          CITYPARTS.frame(o,()=>{
+            along(Math.sign(a)*1.53,bottom,outer,(base+top)/2,.082,top-base,stone);
+            along(Math.sign(a)*1.482,bottom,outer,y+.97,.023,.065,accent,true);
+            along(Math.sign(a)*1.482,bottom,outer,y+.28,.023,.49,'#898682');
+          });
+          if(i===ground)design.contact(o,Math.sign(a)*1.55,(bottom+outer)/2,.122,outer-bottom,0,top);
+        }else{
           const wall=()=>{
             along(a,bottom,outer,y+.49,.14,.98,'#b5a89c');
             along(a,bottom,outer,y+h-.31,.14,.62,ivory);
             for(let b=bottom+.63;b<outer;b+=.88)pier(a,b,y+.97,y+h-.62,.077,steel);
             along(a,bottom,outer,y+.97,.163,.098,accent,true);
+            if(i===ground && a>0){
+              // Face the street on either stair handedness. Leave the gate and tactile path clear.
+              const mid=4.68,height=y+1.39;
+              along(a+.115,mid-1,mid+1,height,.092,1.62,graphite);
+              const map=(g,w,h)=>StationDiagram.paint(g,StationDiagram.network(city.stationIndex),hub.hubId||hub.id,w,h);
+              entryPanel(map,'',at(a+.136,mid,height),f.x,f.z,1.90,1.52,graphite);
+            }
           };
           if(marina||hub.branch)wall();
           else part('stationWall',wall);
@@ -344,8 +383,16 @@ const StationEntryModel=(()=>{
     }
     if(!marina && !hub.branch && high>0){
       if(low<0)across(-1.59,1.59,outer,low*.5,.14,-low,stone);
-      part('stationWall',()=>across(-1.59,1.59,outer,high*.5,.14,high,stone));
-      part('stationCanopy',()=>along(0,1.40,outer,high,3.43,.18,ivory));
+      if(design){
+        const end=design.use('end');
+        CITYPARTS.frame(end,()=>across(-1.57,1.57,outer,high*.5,.12,high,stone));
+        design.contact(end,0,outer,3.14,.12,0,high);
+        CITYPARTS.frame(design.use('roof'),()=>along(0,1.40,outer,high-.07,3.14,.12,ivory));
+        design.draw();
+      }else{
+        part('stationWall',()=>across(-1.59,1.59,outer,high*.5,.14,high,stone));
+        part('stationCanopy',()=>along(0,1.40,outer,high,3.43,.18,ivory));
+      }
     }else{
       across(-1.59,1.59,outer,(low+high)*.5,.14,high-low,stone);
       along(0,1.40,outer,high,3.43,.18,ivory);
@@ -353,10 +400,27 @@ const StationEntryModel=(()=>{
     };
     if(!marina && captureStation)captureStation(hub._entryItems,buildPavilion);
     else buildPavilion();
-    const centre=at(0,5.61,0),yaw=Math.atan2(f.x,f.z);
-    solid(hub.shaft.x,hub.shaft.z,2.87,high,2.77,0,yaw);
-    solid(centre.x,centre.z,5.19,high,3.07,0,yaw);
-    return cabin(hub,env,ground,levels,faces);
+    if(design){
+      // 街面只围住井道两侧和后壁，正门交给实际轿门与进站逻辑。
+      for(const d of [-1,1]){
+        design.contact(entryPanels,0,d*1.36,2.7,.13,0,high);
+        design.contact(entryPanels,1.39,d*1.2075,.135,.345,0,2.5);
+      }
+      design.contact(entryPanels,-1.37,0,.112,2.76,0,high);
+    }else{
+      const centre=at(0,5.61,0),yaw=Math.atan2(f.x,f.z);
+      solid(hub.shaft.x,hub.shaft.z,2.87,high,2.77,0,yaw);
+      solid(centre.x,centre.z,5.19,high,3.07,0,yaw);
+    }
+    const cab=cabin(hub,env,ground,levels,faces);
+    if(design){
+      // 轿厢离站后层门仍然挡住井道。镜头和角色可以穿过两扇门之间已经打开的部分。
+      for(const d of [-1,1])for(let j=0;j<8;j++){
+        const gate={get broken(){return entryPanels.broken||cab.level===ground&&cab.open*.997>=(j+1)*.125-.005;}};
+        design.contact(gate,1.392,d*(j+.5)*.125,.083,.125,street,street+2.296);
+      }
+    }
+    return cab;
   }
 
   // 同一轿厢来回服务所有停层，离站呼梯时也会实际运行，门未齐平不会打开。

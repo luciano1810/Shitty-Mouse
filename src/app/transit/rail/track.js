@@ -17,7 +17,8 @@ const BAYTRACK=(function(){
   const key=(l,side)=>l.id+':'+side;
   const contacts=trainContacts();
   const {trainAt}=contacts;
-  const {position,stair,gapAt,walk,location,lane,sharedEnd,line}=railRightOfWay(CITY3D.stationIndex,viaductGaps,()=>data.clock);
+  const {position,stair,gapAt,walk,openEdge,location,lane,sharedEnd,line}=
+    railRightOfWay(CITY3D.stationIndex,viaductGaps,()=>data.clock,CITY3D.railSection,edgeBreaches);
   const display=trackDisplay(restores,gapAt);
   const {hideItem}=display;
   const {limit,chance,pileCount,drop,slideTrains}=railSkids({
@@ -236,6 +237,6 @@ const BAYTRACK=(function(){
   }
   return {build,record,recordStructure,hideItem,breachEdge,collapseSpan,collapsePier,collapseStationTrack,addStationRuin,blastAt,gapAt,
     get passageRevision(){return viaductGaps.length+stationRuins.length;},
-    get clock(){return data.clock;},position,stair,walk,drop,
+    get clock(){return data.clock;},position,stair,walk,openEdge,drop,
     update,trainAt,hold,fault,running,directions,served:directions.served,stationFault,suspend,reset,stats,trackInfo,status};
 })();

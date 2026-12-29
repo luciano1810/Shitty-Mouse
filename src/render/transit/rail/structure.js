@@ -319,7 +319,7 @@ function railwayStructure(city,kit,cityPart,drain,trackage,stations){
   city.railways.forEach(railbed);
   flush();
   const body=stationMaterial();
-  stations.build({city,root,cube,body,luminous,pt,box,segment,post,panel,solid,color,railContact,captureStation,
+  stations.build({city,root,chunks:kit.chunks,cube,body,luminous,pt,box,segment,post,panel,solid,color,railContact,captureStation,
     carFinish:stationMaterial(true)});
   flush(body);
   finishSheet();

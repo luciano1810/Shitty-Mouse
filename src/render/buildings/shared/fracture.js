@@ -21,11 +21,17 @@ const BreachTrim=(()=>{
     root.position.y=openings[0].base;
     const floor=rec.structure?.floors[level];
     const {grid,x0,y0,w}=plan;
-    const solid=(x,z)=>grid[z]?.[x]==='#';
+    // 中庭上空的不可走格是挑空，退台之外也没有本层的地板或陈设。
+    const atrium=plan.atrium;
+    const solid=(x,z)=>grid[z]?.[x]==='#'&&!(atrium&&x>=atrium.x&&x<atrium.x+atrium.w&&
+      z>=atrium.y&&z<atrium.y+atrium.h);
+    const f=level-(b.streetLevel||0);
+    const tier=shells.get(b)?.windowView?.tiers?.find(t=>f>=t.floor0&&f<t.floor1);
     // Never truncate continuous flooring at the furniture draw distance.
     // Small plans also keep their far partitions so the next room cannot
     // appear empty behind a doorway. Loss of the underlying slab wins.
-    const supported=(x,z)=>!floor?.lost(x,z)&&!floor?.cleared(x,z);
+    const supported=(x,z)=>!floor?.lost(x,z)&&!floor?.cleared(x,z)&&
+      (!tier||FacadeShape.pointInPoly(x,z,tier.poly));
     // 整层保留连续楼板与隔墙。大平层沿窗和缺口通视到下一道实墙，
     // 不把同一条室内走廊在任意距离截断。近处留出视差和家具宽度。
     const within=(x,z)=>supported(x,z)&&!floor?.gap(x,z);
@@ -62,7 +68,7 @@ const BreachTrim=(()=>{
     // 上层跨脱落时，本层仍可留住工位，但失去吊点的灯具和天花不能留在空中。
     const above=rec.structure?.floors[level+1];
     const ceiling=(x,z)=>within(x,z)&&!above?.gap(x,z)&&!above?.cleared(x,z);
-    const release=dress?.(root,plan,ceiling,within,furnished,landing);
+    const release=dress?.(root,plan,ceiling,within,furnished,landing,openings);
     root.userData.release=()=>{
       release?.();
       for(const g of partitions)g.dispose();
@@ -294,14 +300,14 @@ const BreachTrim=(()=>{
             const old=scars.get(h);
             if(!old||old.stage!==h.stage||!old.meshes.size){
               if(old)BuildingCuts.unpatch(old);
-              const mark=BuildingCuts.paneMark(wallMeshes(rec.b.id,inside,h),h);
+              const mark=BuildingCuts.paneMark(wallMeshes(rec.b.id,inside,h.facets?null:h),h);
               if(mark)scars.set(h,mark);
             }
             if(scars.get(h)?.meshes.size)active.add(h);
             continue;
           }
           glass??=glassFractures(trim.parent);
-          glass.pane(h,inside,rec.b.airport&&!inside?TerminalView.fwd:null,d<14*14);
+          for(const q of h.facets||[h])glass.pane(q,inside,rec.b.airport&&!inside?TerminalView.fwd:null,d<14*14);
           continue;
         }
         if(trim.count>=trim.instanceMatrix.count)continue;

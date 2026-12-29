@@ -41,13 +41,13 @@ function skylineLayout(p,b,rec){
       cells.get(key).add(f.slot);
     }
   }
+  const cores=[p.stairs,p.arrivalStairs,...p.skyElevators].filter(Boolean);
   for(let j=0;j<p.h;j++)for(let i=0;i<p.w;i++){
     const x=p.x0+i,z=p.y0+j,u=x+.5-site.x,v=z+.5-site.z;
     const inside=loops.some(poly=>SkylinePlan.contains(poly,u,v));
     if(inside)p.lanes[j*p.w+i]=1;
     const hits=cells.get(x+z*2048);
-    const core=design.cores.some(m=>Math.abs(m.c*(u-m.x)+m.s*(v-m.z))<m.w/2&&
-      Math.abs(m.c*(v-m.z)-m.s*(u-m.x))<m.d/2);
+    const core=cores.some(c=>i>=c.gx&&j>=c.gy&&i<c.gx+c.w&&j<c.gy+c.h);
     if(!inside||core||hits){
       const fixed=!inside||core||hits?.has(undefined)||hits?.has(null);
       p.grid[j][i]=fixed?'#':'X';

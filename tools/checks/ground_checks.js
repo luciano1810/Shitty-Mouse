@@ -16,14 +16,14 @@ Tide.checkGround=({move,frame,check,samples})=>{
   // and intersect upright lines with their planes. No renderer grid lookups.
   function patch(x,z,r){
     const faces=[],a=new THREE.Vector3(),b=a.clone(),c=a.clone(),ab=a.clone(),ac=a.clone();
-    function add(node,cap){
+    function add(node,cap,deep=false){
       if(!node)throw Error('missing walking mesh at '+[x,z]);
-      node.updateWorldMatrix(true,false);
-      for(const m of node.children){
-        if(!m.isMesh||m.isInstancedMesh||!m.visible||m.name==='site:contact-shadow')continue;
+      node.updateWorldMatrix(true,deep);
+      const collect=m=>{
+        if(!m.isMesh||m.isInstancedMesh||!m.visible||m.name==='site:contact-shadow')return;
         const geo=m.geometry,attr=geo.attributes.position,ix=geo.index?.array;
-        if(!ix)continue;
-        m.updateWorldMatrix(false,false);
+        if(!ix)return;
+        if(!deep)m.updateWorldMatrix(false,false);
         for(let i=0;i<ix.length;i+=3){
           a.fromBufferAttribute(attr,ix[i]).applyMatrix4(m.matrixWorld);
           b.fromBufferAttribute(attr,ix[i+1]).applyMatrix4(m.matrixWorld);
@@ -41,7 +41,9 @@ Tide.checkGround=({move,frame,check,samples})=>{
           });
           faces.push({x0,x1,z0,z1,edges,y:n.dot(a)/n.y,dx:n.x/n.y,dz:n.z/n.y});
         }
-      }
+      };
+      if(deep)node.traverseVisible(collect);
+      else for(const m of node.children)collect(m);
     }
     function at(u,v){
       let h=-Infinity;
@@ -211,7 +213,7 @@ Tide.checkGround=({move,frame,check,samples})=>{
     const key=g.id+' / 廊桥';
     const t=samples.jetway??={};
     const log=t[g.id]??=stat(),p=patch(r.position.x,r.position.z,1.08);
-    if(v<43.45||v>=58.33)p.add(find('白帆机场 T1 / '+room.programLabel),base+.056);
+    if(v<43.45||v>=58.33)p.add(find('白帆机场 T1 / '+room.programLabel),base+.056,true);
     if(v>40.95&&v<62.77)p.add(find(key),base+.056);
     if(Math.abs(v-50.45)<.45&&log.pier==null){
       const top=p.at(room.x0+g.x,room.y0+50.45);

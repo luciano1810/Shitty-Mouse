@@ -387,7 +387,7 @@ function parkMarkets(props,plan,kit,paving,fixtures,gardens,batch){
       const cols = [PAL.hedgeB, PAL.blueD, PAL.redB, PAL.teal, PAL.woodB];
       const awn = [[PAL.yellow, PAL.white], [PAL.red, PAL.white], [PAL.teal, PAL.white], [PAL.orange, PAL.white]];
       const kc = cols[(((batch.plot.f.seed || 0) >>> 0) % cols.length)], ac = awn[(((batch.plot.f.seed || 0) >>> 3) % awn.length)];
-      kioskAt(L/2,S/2-.16,0,kw,kd,kh,{col:kc,a:ac[0],b:ac[1]});
+      kioskAt(L/2,S/2-.16,0,kw,kd,kh,{press:true,col:kc,a:ac[0],b:ac[1]});
       return;
     }
     const n=Math.max(1,Math.min(3,Math.floor((L-.18)/2.82)));
@@ -398,7 +398,7 @@ function parkMarkets(props,plan,kit,paving,fixtures,gardens,batch){
     for (let i = 0; i < n; i++) {
       const u=(i+.5)*L/n,v=Math.min(S/2-.16,.61+kd/2);
       kioskAt(u,v,0,kw,kd,kh,{
-        col:cols[i%cols.length],a:i%2?PAL.white:batch.plot.accent,b:i%2?PAL.red:PAL.white,
+        press:true,col:cols[i%cols.length],a:i%2?PAL.white:batch.plot.accent,b:i%2?PAL.red:PAL.white,
         magazineRows:kd>=1.25&&n<=2?2:1,newspapers:S>=4
       });
     }

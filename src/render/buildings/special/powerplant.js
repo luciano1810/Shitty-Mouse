@@ -377,6 +377,7 @@ function plantModel(root,p,district,CONTACT3){
     m.cyl(0,0,0,.09,.21,red,'emit');m.finish();beacons.push(g);
   }
   k.finish(p.campus,.002,.13);
+  for(const m of campus.children)if(m.material?.name==='T1 tint')m._facadePane=true;
   // Scorched footings, broken ribs and sheared sections of the outer
   // ring remain on the actual plots after the airborne debris settles.
   const ruins=branch(root,'白帆核电站 · 废墟'),dust=new Kit(ruins,30);

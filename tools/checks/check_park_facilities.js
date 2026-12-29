@@ -32,20 +32,22 @@
     }
     if(R>=1.55){
       close(top(x+.72,z,.391)?.top,.36);
-      if(!basin||R>basin.R)basin={o,x,z,R};
+      if(!basin||R>basin.R)basin={f,o,x,z,R};
     }
   }
   assert.ok(round&&square&&basin);
-  const {o,x,z,R}=basin;
-  const from={x:x+R+.61,y:.211,z},to={x:x+R-.62,y:.211,z};
+  const {f:bf,o,x,z,R}=basin;
+  const benchOnX=(bf.h>bf.w)===(Math.min(bf.w,bf.h)/2>=R+1.24);
+  const ux=benchOnX?0:1,uz=benchOnX?1:0,approachAng=Math.atan2(-uz,-ux);
+  const from={x:x+ux*(R+.61),y:.211,z:z+uz*(R+.61)},to={x:x+ux*(R-.62),y:.211,z:z+uz*(R-.62)};
   const ray=()=>CONTACT3.cameraFraction(from,to,0,.021);
   assert.ok(ray()>.35&&ray()<.57,'lens stops at the near wall');
   for(const hero of HERO3.roster){
-    Object.assign(rat,{hero:hero.id,x:(x+R+.71)*TILE,y:z*TILE,vx:-5*TILE,ang:Math.PI});
-    CONTACT3.move(rat,-1.88*TILE,0,7);
-    close(rat.x/TILE-x,R+hero.body.front);
-    assert.ok(!CONTACT3.parkSupportAt(x+R-.11,z,0,0,0),'cannot step up from street');
-    rat.x=(x+R-.14)*TILE;rat.jumpY=.74;rat.jumpVy=-1;
+    Object.assign(rat,{hero:hero.id,x:(x+ux*(R+.71))*TILE,y:(z+uz*(R+.71))*TILE,vx:-ux*5*TILE,vy:-uz*5*TILE,ang:approachAng});
+    CONTACT3.move(rat,-ux*1.88*TILE,-uz*1.88*TILE,7);
+    close((rat.x/TILE-x)*ux+(rat.y/TILE-z)*uz,R+hero.body.front);
+    assert.ok(!CONTACT3.parkSupportAt(x+ux*(R-.11),z+uz*(R-.11),0,0,0),'cannot step up from street');
+    rat.x=(x+ux*(R-.14))*TILE;rat.y=(z+uz*(R-.14))*TILE;rat.jumpY=.74;rat.jumpVy=-1;
     for(let i=0;i<30;i++)updateJump(1/60);
     assert.ok(rat.onPlatform,hero.id+' landed on coping');
     close(rat.jumpY+WorldManager.playerBase(),.51);
@@ -56,8 +58,8 @@
   function visible(on){
     CG3.update(.04,new THREE.Vector3(x,1,z));
     assert.ok(jets.every(m=>m.visible===on));
-    assert.equal(hits(x+R-.1,z,.15).has(o),on);
-    assert.equal(top(x+R-.1,z,.56)?.platform===o,on);
+    assert.equal(hits(x+ux*(R-.1),z+uz*(R-.1),.15).has(o),on);
+    assert.equal(top(x+ux*(R-.1),z+uz*(R-.1),.56)?.platform===o,on);
     assert.equal(ray()<1,on);
   }
   visible(true);CITYPARTS.remove(o);visible(false);CITYPARTS.reset();visible(true);

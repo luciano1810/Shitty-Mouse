@@ -90,6 +90,7 @@ function worksScene(cityRef,roads,cityPart,worksite){
     g.matrixWorldAutoUpdate = false;
     if (!box.isEmpty()){
       g._cullSphere = box.getBoundingSphere(new THREE.Sphere());
+      g._streetBounds = box;
       g._cullCast = false;
     }
     root.add(g);

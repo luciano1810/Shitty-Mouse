@@ -50,7 +50,7 @@ function parkScene(cityRef,props,roads,cityPart){
   const MAT_ORDER = { mark: -2, solid: 0, metal: 0, water: 1, mesh: 2, glow: 3, add: 4 };
   const MAT_KEY = { mark: 'flat' };
 
-  function flushChunk(rec) {
+  function flushChunk(rec,plotEnds) {
     const grp = new THREE.Group();
     grp.name = 'cg:' + rec.cx + ',' + rec.cz;
     for (const key in batch.detail) {
@@ -58,6 +58,13 @@ function parkScene(cityRef,props,roads,cityPart){
       if (!geo) continue;
       const mat = M[MAT_KEY[key] || key];
       const mesh = buildMesh(geo, mat, MAT_ORDER[key], 'cg:' + key);
+      // 花园内部的长椅、围栏也可能相隔几十米。只细分可见性测试，
+      // 有任何一段露出就提交完整原网格，保留破坏区间和绘制顺序。
+      if(key==='solid'&&plotEnds.length>1&&geo.index.count>=12288){
+        const p=geo.attributes.position.array;
+        mesh._plotBounds=plotEnds.map((end,i)=>
+          new THREE.Box3().setFromArray(p.subarray(plotEnds[i-1]||0,end)));
+      }
       if(rec.forecourt&&(key==='solid'||key==='mark'))mesh.userData.farLOD=true;
       grp.add(mesh);
     }
@@ -140,15 +147,17 @@ function parkScene(cityRef,props,roads,cityPart){
       batch.paint=paintBuckets.get(key);
       if(rec.forecourt)batch.paint.forecourt=true;
       batch.detail=newBuckets();
+      const plotEnds=batch.detail.solid.sections=[];
       for(const f of rec.items){
         batch.random=CityMath.mulberry32(f.seed||1);
         batch.plot=frame(f);
         batch.plot.accent??=PAL.paveWarm;
         if(batch.plot.arcade)arcadeLot(f);
         else SPEC[f.kind](f);
+        if(batch.detail.solid.i>(plotEnds.at(-1)||0))plotEnds.push(batch.detail.solid.i);
         register(f);
       }
-      flushChunk(rec);
+      flushChunk(rec,plotEnds);
     }
     batch.detail=batch.paint=batch.plot=null;
     /* 分块地贴：按 96×96m 空间分格视锥剔除，远景仍然完整保留 */

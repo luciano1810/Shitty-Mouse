@@ -42,6 +42,7 @@ function interiorKit(CONTACT3,partFinish){
     MATS.gloss = new THREE.MeshStandardMaterial({
       vertexColors: true, roughness: .20, metalness: .22
     });
+    MATS.solidPane=windowGlass(null,true);
     MATS.glass = new THREE.MeshStandardMaterial({
       vertexColors: true, roughness: .10, metalness: .12,
       transparent: true, opacity: .34, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true
@@ -68,7 +69,7 @@ function interiorKit(CONTACT3,partFinish){
     };
   }
   Batch.prototype.add = function(geo, color, fin, x, y, z, rx, ry, rz, sx=1, sy=1, sz=1, decorative=false){
-    if(fin==='gallery')this.b.gallery??={pos:[],nor:[],uv:[],col:[]};
+    if(fin==='gallery'||fin==='solidPane')this.b[fin]??={pos:[],nor:[],uv:[],col:[]};
     if(color===C.ceramic&&(!fin||fin==='rough'||fin==='gloss'))fin='ceramic';
     if(color===C.plastic&&(!fin||fin==='rough'||fin==='gloss'))fin='plastic';
     const key = this.b[fin] ? fin : 'rough';
@@ -93,7 +94,7 @@ function interiorKit(CONTACT3,partFinish){
     // 还原原稿中浅色地面给暗色漆面的反射，避免实景的阴影色阶把青色压成纯黑。
     const paint=key==='gallery'?ColorHex.blend(color,0xede4cb,.046):color;
     MeshKit.append(b,geo,M,paint,{linear:true,mode:'paint',surface,
-      shade:key!=='emit'&&key!=='floor'&&key!=='glass'});
+      shade:key!=='emit'&&key!=='floor'&&key!=='glass'&&key!=='solidPane'});
     if(this.partition||this.collider){
       (b.cuts??=[]).push({owner:this.collider||this.partition,start,end:b.pos.length});
     }

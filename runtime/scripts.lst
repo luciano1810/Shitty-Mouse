@@ -142,6 +142,7 @@ src/render/items/furniture/storage.js
 src/render/items/furniture/passages.js
 src/render/items/furniture/household.js
 src/render/items/furniture/recipes.js
+src/render/items/retail.js
 src/render/items/street/recipes.js
 src/render/items/hinges.js
 src/sim/physics/loose-fixture.js
@@ -263,6 +264,7 @@ src/sim/roads/lanes.js
 src/sim/vehicles/skid.js
 src/sim/player/stains.js
 src/sim/player/support.js
+src/sim/player/slam.js
 src/sim/player/jump.js
 src/app/player/jump.js
 src/app/player/stains.js
@@ -404,7 +406,6 @@ src/worldgen/buildings/shared/doors.js
 src/worldgen/buildings/standard/envelope.js
 src/render/buildings/standard/options.js
 src/render/buildings/standard/geometry.js
-src/render/buildings/standard/window-atlas.js
 src/render/buildings/standard/shop-atlas.js
 src/render/buildings/standard/materials.js
 src/render/buildings/standard/planning-hall.js
@@ -418,6 +419,8 @@ src/render/buildings/standard/roof/equipment.js
 src/render/buildings/standard/roof/crowns.js
 src/render/buildings/standard/roof/terraces.js
 src/render/buildings/standard/roof/landmarks.js
+src/render/world/spacing.js
+src/render/buildings/standard/profiles.js
 src/render/buildings/standard/roof/layout.js
 src/render/buildings/standard/roof/drying.js
 src/render/buildings/standard/roof/gardens.js
@@ -631,6 +634,7 @@ src/worldgen/parks.js
 src/render/parks/kit.js
 src/render/parks/paving.js
 src/render/parks/fixtures.js
+src/render/parks/pocket.js
 src/render/parks/gardens.js
 src/render/parks/playground.js
 src/render/parks/sports.js
@@ -706,6 +710,9 @@ src/sim/roads/deck-motion.js
 src/sim/roads/damage.js
 src/app/roads/decks.js
 src/worldgen/buildings/shared/station-entry.js
+src/render/transit/rail/diagram.js
+src/render/transit/rail/station-draft.js
+src/render/transit/rail/exterior.js
 src/render/buildings/shared/station-entry.js
 src/sim/vehicles/impact.js
 src/render/vehicles/impact.js

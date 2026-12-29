@@ -23,10 +23,12 @@ const AssetDamage=(()=>{
     const hp=before-amount*(boost?1.8:1);
     if(o.family==='room')o.hp=hp;
     if(hp<=0){
+      if(o.family==='room')delete o.dent;
       if(key)remove(key);else health.delete(o);
       return null;
     }
     const dent={...hitDirection(at),x:at.x,z:at.z,y:at.y-floor};
+    if(o.family==='room')o.dent=dent;
     if(key)wounds.set(key,{hp,dent});else health.set(o,hp);
     return {hp,dent,severity:1-hp/maxHp};
   }

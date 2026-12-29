@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>潮湾地铁 · 十三座车站</title>
+<style>
+*{box-sizing:border-box}
+:root{font:15px/1.6 "PingFang SC","Microsoft YaHei",sans-serif;color:#243637;--line:#d7dbd7;--sub:#606e6a;--paper:#fafaf6;--ink:#243637;--active:#e3ebe6;--ground:#e4e9e6}
+body{margin:0;background:var(--paper);color:var(--ink)}
+body.dark{--paper:#152129;--ink:#f5f0e6;--line:#34444d;--sub:#a4b8be;--active:#293f4b;--ground:#172938;color-scheme:dark}
+button,select{font:inherit;cursor:pointer;color:inherit;background:none;border:none;padding:0}
+button{transition:background-color .12s}body.dark button{transition:none}
+button:hover,button[aria-pressed=true]{background:var(--active)}
+button:focus-visible{outline:2px solid #d17742;outline-offset:2px}
+h1,h2,p{margin:0}
+header{display:flex;align-items:center;padding:0 24px;height:68px;gap:14px;border-bottom:1px solid var(--line)}
+.logo{width:35px;height:35px;background:#125f58;border-radius:50%;display:grid;place-items:center}
+h1{font-size:18px;font-weight:630;letter-spacing:.09em}
+small,.en{font:11px ui-monospace,monospace;letter-spacing:.09em;color:var(--sub)}
+.en{border-left:1px solid var(--line);padding-left:18px}
+header nav{margin-left:auto;display:flex;gap:8px}
+header button,.tools button{padding:7px 13px;font-size:13px;font-weight:500;border-radius:6px}
+header button{border:1px solid var(--line)}
+#detail{display:grid;grid-template-columns:230px 1fr;height:calc(100dvh - 68px);min-height:570px}
+aside{border-right:1px solid var(--line);overflow:auto;padding:8px 13px 18px}
+aside h2{font-weight:500;font-size:12px;color:var(--sub);padding:14px 12px 6px;letter-spacing:.14em}
+aside button{padding:10px 11px;text-align:left;width:100%;border-radius:5px;display:flex;align-items:center;gap:9px}
+aside b{font-weight:550;font-size:14px}
+aside small{margin-left:auto;font-size:11px;letter-spacing:0}
+aside i{width:4px;height:16px;border-radius:3px}
+main{display:flex;flex-direction:column;min-width:0}
+#viewport{flex:1;position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,var(--paper),var(--ground))}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;position:absolute;inset:0}
+canvas:active{cursor:grabbing}
+.tools{position:absolute;top:18px;left:20px;display:flex;gap:2px;background:var(--paper);border:1px solid var(--line);padding:4px;border-radius:10px;align-items:center}
+#hint,#coords{position:absolute;bottom:15px;color:var(--sub);font-size:12px;pointer-events:none;background:color-mix(in srgb,var(--paper) 76%,transparent);padding:3px 7px;border-radius:4px}
+#coords{left:18px}#hint{right:18px}
+article{padding:20px clamp(22px,3vw,54px) 24px;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(180px,1fr) 2fr;gap:13px 35px;align-items:center}
+article h2{font-size:clamp(25px,2vw,36px);letter-spacing:.04em;font-weight:610}
+article p{max-width:48em;text-wrap:pretty}
+#meta{font-size:13px;color:var(--sub)}
+#palette{display:flex;align-items:center;flex-wrap:wrap;gap:4px;font-size:12px;color:var(--sub);margin-top:9px}
+#palette i{height:12px;width:20px;border-radius:2px}
+#palette span{margin-left:6px}
+#mobile{display:none}
+#gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(354px,100%),1fr));gap:26px 22px;padding:24px}
+#gallery button{min-width:0;text-align:left}
+#gallery img{display:block;width:100%;background:radial-gradient(ellipse at 50% 38%,var(--paper),var(--ground));aspect-ratio:1.68;object-fit:contain}
+#gallery b{display:inline-block;font-weight:600;padding:10px 11px 1px;font-size:16px}
+#gallery span{color:var(--sub);font-size:13px}
+#gallery small{float:right;margin:16px 10px 0 0}
+[hidden]{display:none!important}
+@media(min-width:1200px){
+  #gallery{grid-template-columns:repeat(20,minmax(0,1fr));gap:18px 14px}
+  #gallery button{grid-column:span 5}
+  #gallery button:nth-child(n+9){grid-column:span 4}
+  #gallery button:nth-child(n+9) small{display:none}
+}
+@media(max-width:890px){
+  header{padding:0 12px;gap:8px;height:58px}
+  header button{padding:6px 9px}
+  header nav{gap:5px}
+  .logo{width:29px;height:29px}
+  h1{font-size:16px}.en,aside,#hint{display:none}
+  #detail{grid-template-columns:1fr;min-height:565px;height:calc(100dvh - 58px)}
+  #mobile{display:block;width:100%;padding:10px 16px;border-bottom:1px solid var(--line);border-radius:0;font-size:16px}
+  .tools{top:10px;left:10px}
+  article{display:block;padding:14px 18px 18px}
+  article h2{font-size:22px}article p{font-size:14px;margin-top:5px}
+  #coords{font-size:11px;bottom:5px;left:10px}
+  #gallery{padding:12px;gap:12px}
+}
+@media(max-width:430px){.logo{display:none}h1{font-size:15px;letter-spacing:0}header button,.tools button{font-size:12px;padding:7px 8px}}
+dialog{background:var(--paper);color:inherit;border:0;border-radius:10px;padding:10px;max-width:98vw}
+dialog::backdrop{background:#10212caa}
+dialog img{display:block;width:min(1200px,94vw,105dvh);height:auto}
+dialog form{display:flex;justify-content:space-between;align-items:center;padding:0 4px 9px 9px}
+dialog button{padding:4px 14px;border-radius:6px;background:var(--active)}
+@media(max-width:430px){.tools{left:7px}.tools button{padding:7px 6px}}
+</style>
+<header>
+  <span class="logo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f9f7ec" stroke-width="2.6"><path d="M4 17V6l8 8 8-8v11M6 20h12"/></svg></span>
+  <h1>潮湾地铁</h1><span class="en">TIDE BAY　 /　 STATION STUDIES　 01 — 13</span>
+  <nav><button id="overview">全部车站</button><button id="night">夜景</button><button id="save">导出 GLB</button></nav>
+</header>
+<div id="detail">
+  <aside aria-label="站点"></aside>
+  <main>
+    <select id="mobile" aria-label="选择车站"></select>
+    <section id="viewport">
+      <canvas aria-label="可旋转车站模型"></canvas>
+      <div class="tools"><button data-view="model">站房</button><button data-view="street">站口近景</button><button data-view="map">原址</button><button id="diagram">线路图</button><button id="reset">复位</button></div>
+      <span id="coords"></span><span id="hint">拖动旋转　滚轮缩放　右键平移</span>
+    </section>
+    <article>
+      <div><div id="meta"></div><h2></h2></div>
+      <div><p id="copy"></p><div id="palette"></div></div>
+    </article>
+  </main>
+</div>
+<div id="gallery" hidden></div>
+<dialog aria-label="地铁线路图"><form method="dialog"><b></b><button>关闭</button></form><img alt="潮湾地铁线路图"></dialog>
+<script>/*MODELS*/</script>
+</html>

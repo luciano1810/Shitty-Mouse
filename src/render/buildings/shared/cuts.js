@@ -9,6 +9,15 @@ const BuildingCuts=(()=>{
     if(w>.01)panes.set(owner,{mesh,x:m[12],y:m[13]+m[5]*.5,z:m[14],tx:m[0]/w,tz:m[2]/w,w});
   }
   function paneMark(owner,h){
+    if(h.facets){
+      // 地标幕墙顶点已烘到世界坐标。裂纹与同一块玻璃的倾斜方向一致。
+      const {u,y}=h.impact;
+      const mark={box:true,stage:h.stage,
+        center:new THREE.Vector4(h.cx+h.dx*u+h.leanX*y,h.base+y,h.cz+h.dz*u+h.leanZ*y,-14-h.stage),
+        extents:new THREE.Vector4(h.dx,h.dz,-h.half-u,h.half-u)};
+      for(const mesh of owner)aperture(mesh,mark);
+      return mark;
+    }
     const p=panes.get(owner);
     if(!p||owner.broken)return null;
     const {x,y,z,tx,tz,w,mesh}=p;
@@ -63,11 +72,17 @@ const BuildingCuts=(()=>{
   function data(mask){
     if(mask.data)return mask.data;
     let count=mask.cuts.size;
-    for(const cut of mask.cuts)if(cut.box)count++;
+    for(const cut of mask.cuts)if(cut.facets)count+=2*cut.facets.length-1;else if(cut.box)count++;
     const values=new Float32Array(count*4);
     let i=0;
     for(const cut of mask.cuts){
-      if(cut.scar){
+      if(cut.facets){
+        // 每段两条记录，依次为底边中心、朝向、半宽、开口高度和每米水平偏移。
+        for(const q of cut.facets){
+          values[i++]=q.cx;values[i++]=q.base;values[i++]=q.cz;values[i++]=16+q.yaw;
+          values[i++]=q.half;values[i++]=q.glassTop;values[i++]=q.leanX;values[i++]=q.leanZ;
+        }
+      }else if(cut.scar){
         // Negative tags below -2 are purely shading. Never open a passage.
         values[i++]=cut.x;values[i++]=cut.y;values[i++]=cut.z;
         values[i++]=-(cut.localAxis!=null?7+cut.localAxis*2:cut.alongZ?5:3)-cut.radius;

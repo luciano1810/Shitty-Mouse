@@ -67,7 +67,7 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
     if(a<1.26 || a>(called||hub.id==='central'?apronEdge(hub):3.28) || b< -1.34 || b>3.04)return called;
     if(!called && (a>2.28 && r.vx*hub.facing.x+r.vy*hub.facing.z>=0))return false;
     if(G.inBuilding&&!CITYGAME.leaveBuilding({walk:true}))return false;
-    session.active={mode:'lobby',st:hub.branch?hubs.get(hub.hubId):hub,a,b,level:cab.ground,y:StationEntry.apronY(a,b)??StationEntry.street,dir:0,u:0,v:0};
+    session.active={mode:'lobby',st:hub.branch?hubs.get(hub.hubId):hub,a,b,level:cab.ground,y:StationEntry.apronY(a,b,hub)??StationEntry.street,dir:0,u:0,v:0};
     if(hub.branch){
       session.active.entry=hub;
       rememberLanding();
@@ -478,6 +478,12 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
         if(toStadium(s,p.x,p.z))return;
         a=1.655;
       }
+      // 交接帧仍在站内坐标，使用和街面同一组柱脚、墙角、坐凳及其破坏状态。
+      if(street&&hub._frontSpace&&a>1.1){
+        const angle=(rat.ang-Math.atan2(f.z,f.x))*hub.stairSide;
+        const q=hub._frontSpace.clip(a,b,angle);
+        a=q.x;b=q.z;
+      }
       if(street&&hub.id==='central'){
         // The exit used to drop the centre inside a post or the return
         // wall before the indoor collision solver had taken the body back.
@@ -559,7 +565,7 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
       if(b<=bottom)reachLevel(s,first?s.level:s.other);
     }
     if(s.level===cab.ground&&s.mode==='lobby'){
-      const apron=StationEntry.apronY(a,b);
+      const apron=StationEntry.apronY(a,b,hub);
       const edge=StationEntry.apron.front;
       s.y=apron??(hub.id==='central'&&a>edge ?
         StationEntry.street-.092*clamp((a-edge)/(apronEdge(hub)-edge),0,1):StationEntry.street);

@@ -1,7 +1,7 @@
 function parkGardens(cityRef,roads,plan,kit,paving,fixtures,batch){
   const {GRID, WX, WZ, Y_PATH, buildingSide, capH, fits, freeRect, roomFor, stationWalk}=plan;
   const {C, PAL, blob, box, cone, glowDisc, mix, quad, ringFlat, shade, top, tri}=kit;
-  const {bx, bxC, cylL, dirtBase, discL, grassBase, lineL, paintPath, pavingBase, topL, tread}=paving;
+  const {bx, bxC, cylL, dirtBase, discL, grassBase, lineL, pavingBase, topL, tread}=paving;
   const {barrelAt, bedAt, flowerBox, benchAt, bikeAt, binAt, fenceSeg, flowersAt, hedgeSeg, kioskAt, lampAt,
     parkLampAt, shedAt, shrubAt, treeAt, cropAt}=fixtures;
   const sprinklerSites=new Set(PlotSurface.sprinklerSites(cityRef));
@@ -309,12 +309,37 @@ function parkGardens(cityRef,roads,plan,kit,paving,fixtures,batch){
         [30.17,19.54],[30.45,9.46],[40.58,10.18],[45.46,7.2]])lampAt(x,z,4.28);
     for(const [x,z] of [[7.03,5.51],[11.48,19.83],[40.45,8.98],[30.32,16.1]])binAt(x,z);
   }
+  const designs=gardenDesigns(cityRef.fillers);
+  // 压边和篦条分别跟随各自下方的实体损毁。
+  const pitRim=CITYPARTS.wrap('park','fixture',(u,v)=>{
+    bxC(u,v,1.68,1.68,0,.1,C(PAL.curb));
+    if(batch.plot.arcade)return;
+    for(const k of [-1,1]){
+      const a=u+k*.72,b=v+k*.72;
+      topL(a-.037,v-.76,a+.037,v+.76,.104,C('#cab28b'));
+      topL(u-.68,b-.037,u+.68,b+.037,.104,C('#cab28b'));
+    }
+  });
+  const pitCover=CITYPARTS.wrap('park','fixture',(u,v)=>{
+    bxC(u,v,1.34,1.34,.1,.035,C(PAL.soilC));
+    if(batch.plot.arcade)return;
+    for(const k of [-1,1])for(let j=-2;j<=2;j++){
+      const t=v+j*.24,x=u+k*.41;
+      topL(x-.205,t-.059,x+.205,t+.059,.139,C(PAL.metalD));
+    }
+  });
   function specPlaza(arcadeCounter) {
     if(batch.plot.f.forecourt){stadiumSquare(arcadeCounter);return;}
     if(batch.plot.f.northWalk){northWalkPaving();return;}
+    const design=designs.get(batch.plot.f);
+    if(!batch.plot.arcade&&design!=='square'){
+      streetPlaza(design,plan,kit,paving,fixtures,batch);
+      return;
+    }
     const L = batch.plot.L, S = batch.plot.S;
     const accent = mix(C(PAL.paveWarm), C(batch.plot.accent), 0.28);
     pavingBase(PAL.paveA, PAL.paveB, { border: S >= 3 });
+    if(!batch.plot.arcade)plazaPavers(plan,kit,paving,batch,'#817b70');
     /* 两条暖色铺装带，让广场从俯瞰有方向感 */
     if (L >= 6 && S >= 5) {
       topL(0.8, S / 2 - 0.55, L - 0.8, S / 2 + 0.55, Y_PATH, accent);
@@ -352,8 +377,8 @@ function parkGardens(cityRef,roads,plan,kit,paving,fixtures,batch){
     for (let i = 0; i < pits.length; i++) {
       const u = pits[i][0], v = pits[i][1];
       if(!fits(u,v,1.68,1.68,.135)||!treeAt(u,v,1.05,i%3===2?1:0))continue;
-      bxC(u, v, 1.68, 1.68, 0, 0.1, C(PAL.curb));
-      bxC(u, v, 1.34, 1.34, 0.1, 0.035, C(PAL.soilC));
+      pitRim(u,v);
+      pitCover(u,v);
     }
     /* 坐凳（面向中心） */
     if(hasKiosk)kioskAt(L-2.2,S-1.65,Math.PI,2.6,1.6,2.5,
@@ -639,77 +664,7 @@ function parkGardens(cityRef,roads,plan,kit,paving,fixtures,batch){
     }
   }
 
-  function specPocketPark() {
-    const L = batch.plot.L, S = batch.plot.S;
-    grassBase(PAL.grassA);
-    const inset = 1.0;
-    const lo = inset, hi = S - inset;
-    /* 折线小径：不进直穿，摆 4–5 折 */
-    const n = L > 9 ? 5 : 4;
-    const pts = [];
-    for (let i = 0; i < n; i++) {
-      const t = i / (n - 1);
-      const u = 0.55 + t * (L - 1.1);
-      const v = Math.max(0.8, Math.min(S - 0.8, (lo + hi) / 2 + Math.sin(t * Math.PI * 1.9 + 0.7) * (hi - lo) * 0.34));
-      pts.push([u, v]);
-    }
-    pts[0][1]=pts[n-1][1]=S*.5;
-    paintPath(pts,Math.min(1.55,S*.45),C(batch.plot.shore?PAL.paveWarm:PAL.gravel),Y_PATH);
-    /* 铺装小节点 */
-    const node = pts[Math.floor(n / 2)];
-    discL(node[0], node[1], 1.35, Y_PATH + 0.004, C(PAL.paveB), null, 14);
-    if(batch.plot.entry?.side){
-      const u=batch.plot.entry.u,v=batch.plot.entry.v<0 ? .18 : S-.18;
-      paintPath([[u,v],[node[0],node[1]]],1.94,C(PAL.gravel),Y_PATH+.002);
-    }
-    /* 树：避开小径 */
-    const placed = [];
-    const trees = Math.max(2, Math.min(6, Math.round(L * S / 42)));
-    for (let i = 0; i < trees * 4 && placed.length < trees; i++) {
-      const u = 1.0 + batch.random() * (L - 2.0), v = 1.0 + batch.random() * (S - 2.0);
-      let ok = true;
-      for (let k = 0; k < pts.length - 1 && ok; k++) {
-        if (distSeg(u, v, pts[k], pts[k + 1]) < 1.15) ok = false;
-      }
-      for (let k = 0; k < placed.length && ok; k++) {
-        if (Math.hypot(u - placed[k][0], v - placed[k][1]) < 2.1) ok = false;
-      }
-      if (!ok) continue;
-      placed.push([u, v]);
-      treeAt(u, v, 0.85 + batch.random() * 0.35, batch.random() > 0.72 ? 3 : (batch.random() > 0.8 ? 1 : 0));
-    }
-    /* 灌木丛 */
-    const shrubs = Math.max(2, Math.round(L * S / 34));
-    for (let i = 0; i < shrubs; i++) {
-      const u = 1.1 + batch.random() * (L - 2.2), v = 1.1 + batch.random() * (S - 2.2);
-      let ok = true;
-      for (let k = 0; k < pts.length - 1 && ok; k++) if (distSeg(u, v, pts[k], pts[k + 1]) < 0.9) ok = false;
-      if (ok) shrubAt(u, v, 0.8 + batch.random() * 0.4, batch.random() > 0.5 ? PAL.hedgeB : PAL.leafC);
-    }
-    /* 长椅面向节点 */
-    if (S >= 3.6) {
-      benchAt(node[0], Math.min(S - 1.0, node[1] + 1.55), Math.PI);
-      if (L >= 11) benchAt(pts[1][0], Math.max(1.0, pts[1][1] - 1.3), 0);
-    } else if (L >= 5) {
-      benchAt(L / 2, S - 0.9, Math.PI);
-    }
-    /* 园灯 + 矮栏 */
-    parkLampAt(Math.min(L - 1.0, node[0] + 1.7), Math.max(1.0, node[1] - 0.9));
-    if (L >= 10) parkLampAt(2.0, S - 1.2);
-    if (!batch.plot.f.northQuay && L >= 5 && S >= 3.4) {
-      perimeter('fence',.85,{side:3,other:1,w:1.85});
-    }
-    /* 入口碎石小广场 */
-    if (L >= 6) discL(1.2, pts[0][1], 0.95, Y_PATH + 0.006, C(PAL.paveC), null, 12);
-  }
-  function distSeg(px, pz, a, b) {
-    const dx = b[0] - a[0], dz = b[1] - a[1];
-    const l2 = dx * dx + dz * dz;
-    if (l2 < 1e-6) return Math.hypot(px - a[0], pz - a[1]);
-    let t = ((px - a[0]) * dx + (pz - a[1]) * dz) / l2;
-    t = Math.max(0, Math.min(1, t));
-    return Math.hypot(px - (a[0] + dx * t), pz - (a[1] + dz * t));
-  }
+  const specPocketPark=parkPocketGardens(designs,plan,kit,paving,fixtures,batch,perimeter);
 
   function specCommunityGarden() {
     const L = batch.plot.L, S = batch.plot.S;

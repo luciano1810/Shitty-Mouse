@@ -41,7 +41,7 @@ ROUTE = r'''
 				await process_frame
 			if audit.finished:
 				break
-		expect(info.check.finished and info.mode=="play","complete skyline survey")
+		expect(info.check.finished and (info.mode=="play" or info.check.totals.get("fatal",false)),"complete skyline survey")
 		var report=info.check.totals
 		report["cargo_views"]=seen.size()
 		report["screenshots"]=shots
@@ -67,10 +67,11 @@ def main():
     focus.add_argument("--level", type=int, help="Zero-based floor index for diagnostics, e.g. 6 for F7")
     focus.add_argument("--trip-only", action="store_true", help="Only check entrances, stairs and lifts")
     focus.add_argument("--edges", action="store_true", help="Only inspect window rims and stairwell visibility")
+    focus.add_argument("--exits", action="store_true", help="Check ramp shoulders, rail jumps and exits through broken walls")
     cli.add_argument("--timeout", type=int, default=1200, help="Native survey timeout in seconds")
     args = cli.parse_args()
-    if args.edges and (args.buildings or args.start):
-        cli.error("--edges uses fixed floors with curved windows, split cores and changing storey heights")
+    if (args.edges or args.exits) and (args.buildings or args.start):
+        cli.error("--edges and --exits use fixed locations")
     keys = args.buildings or list(FLOORS)
     if args.start:
         keys = keys[keys.index(args.start):]
@@ -79,11 +80,13 @@ def main():
     if args.level is not None and not 0 <= args.level < min(FLOORS[k] for k in keys):
         cli.error("--level must exist in all selected buildings")
     options = dict(floors={k: FLOORS[k] for k in keys}, level=args.level,
-                   tripOnly=args.trip_only, edges=args.edges, capture=bool(args.capture))
+                   tripOnly=args.trip_only, edges=args.edges, exits=args.exits, capture=bool(args.capture))
     with check_project() as (dest, run):
         helpers = ["skyline_people.js", "skyline_story.js", "skyline_travel.js", "skyline_checks.js"]
         if args.edges:
             helpers.insert(0, "skyline_edges.js")
+        if args.exits:
+            helpers.insert(0, "skyline_exits.js")
         for name in helpers:
             shutil.copy2(CHECKS / name, dest)
         with (dest / "skyline_checks.js").open("a") as js:

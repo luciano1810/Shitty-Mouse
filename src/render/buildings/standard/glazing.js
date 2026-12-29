@@ -1,20 +1,15 @@
-function facadeGlazing(state,options,geometry){
-  const {TAU, WIN_DARK, WIN_LIT_COOL, WIN_LIT_WARM, WIN_RIBBON_DARK, WIN_RIBBON_LIT}=options;
+function facadeGlazing(options,geometry){
+  const {TAU}=options;
   const {boxC, col3, facadeQuad}=geometry;
   const {shade} = ColorHex;
   const {edgeList} = FacadeShape;
   const {windowBays} = FacadeLayout;
-  const {rngFor, pick} = FacadeSeed;
+  const {rngFor} = FacadeSeed;
   function isCoolBuilding(b){
     if (b.isHotel) return false;
     if (b.kind === 'office' || b.kind === 'tower') return (b.seed & 3) === 0;
     if (b.districtKind === 'downtown') return (b.seed & 1) === 0;
     return false;
-  }
-
-  function addOneWindow(bucket, cx, cy, cz, nx, nz, w, h, cell, tintHex, tintK){
-    const uv = state.win.uv(cell);
-    facadeQuad(bucket, cx, cy, cz, nx, nz, w, h, null, tintHex, tintK, uv.u0, uv.v0, uv.u1, uv.v1);
   }
 
   // 阳台和落地窗取同一开间。东西向立面也按边方向量距，退台后重新排布。
@@ -24,33 +19,11 @@ function facadeGlazing(state,options,geometry){
     return bay % 3 === 1 || (bays < 2 && bay === 0);
   }
 
-  // 复用正式图纸的家具和隔墙。相邻开间优先落入对应的房间类型，
-  // 无视线或没有图纸的楼层仍沿用原种子，不预生成整栋楼。
-  const themes={sofa:0,armchair:0,tv:0,diningtable:1,table:1,fridge:1,stove:1,
-    desk:2,workstation:2,bookshelf:2,bed:3,doublebed:3,wardrobe:3};
-  const rooms={bedroom:3,guest:3,study:2,kitchen:1,dining:1,living:0};
+  // 同一间房的窗帘、灯光沿用图纸上的房间编号。
+  const rooms=new Set(['bedroom','guest','study','kitchen','dining','living']);
   function roomAt(plan,x,z){
     const u=x-plan.x0,v=z-plan.y0;
-    return plan._featureRooms?.find(r=>rooms[r.kind]!=null&&u>=r.x&&v>=r.y&&u<r.x+r.w&&v<r.y+r.h);
-  }
-  function windowTheme(plan,x,z,room){
-    // 同一间卧室可能有书架，书房也可能有沙发，先认房型，再按可见家具细分开放区域。
-    if(room&&room.kind!=='living')return rooms[room.kind];
-    let nearest=36,theme;
-    for(const o of plan.objs){
-      const type=themes[o.kind];
-      if(type==null)continue;
-      const dx=o.x+o.w*.5-x,dz=o.y+o.h*.5-z,d=dx*dx+dz*dz;
-      if(d>=nearest)continue;
-      const steps=Math.ceil(Math.sqrt(d)*2);
-      let blocked=false;
-      for(let j=1;j<steps;j++){
-        const u=Math.floor(x+dx*j/steps)-plan.x0,v=Math.floor(z+dz*j/steps)-plan.y0;
-        if(plan.grid[v]?.[u]==='#'){blocked=true;break;}
-      }
-      if(!blocked){nearest=d;theme=type;}
-    }
-    return theme??rooms[room?.kind];
+    return plan._featureRooms?.find(r=>rooms.has(r.kind)&&u>=r.x&&v>=r.y&&u<r.x+r.w&&v<r.y+r.h);
   }
   function addFacadeWindows(b, bucket, wallBucket, tier, rng, metalBucket){
     const glass = b.style.facade === 'glass', metal = b.style.facade === 'metal';
@@ -95,7 +68,6 @@ function facadeGlazing(state,options,geometry){
         }
       }
       const darkTrim = shade(b.style.base, 0.54);
-      const below=[];
       for (let f = first; f < tier.floor1; f++){
         const y = f * FLOOR1_Y;
         if (f > 0){
@@ -107,14 +79,9 @@ function facadeGlazing(state,options,geometry){
         const level=f+(b.raw.streetLevel||0);
         const plan=b.cat==='residential'&&!ribbon&&b.raw.floors?.[level]&&b.raw.floors[level].program!=='roof' ?
           FloorPlans.generate(b.raw,level):null;
-        // 记录外窗的实际洞口。近看时同层所有窗借用同一套室内实例。
-        const row=(b.cat==='residential'||b.cat==='office'||b.isHotel)&&b.raw.floors?.[level]&&
-          !b.raw.floors[level].mezzanine&&b.raw.floors[level].program!=='roof'?
-          {edge:e,level,base:y,panes:[]}:null;
         const litFlags = Array.from({length:bays}, () => rng() < b.litRatio);
         if (bays > 1 && litFlags.every(v => v === litFlags[0]))
           litFlags[Math.floor(rng() * bays)] = !litFlags[0];
-        let lastCell=-1;
         for (let i = 0; i < bays; i++){
           const u = 0.18 + step * (i + 0.5);
           // 住宅门牌和信箱、公共建筑门柱各自留实墙，避免窗框穿门。
@@ -125,39 +92,19 @@ function facadeGlazing(state,options,geometry){
           const depth=plan?.meta.thinWalls ? .32 : 1.15;
           const wx=x(u)-e.nx*depth,wz=z(u)-e.nz*depth;
           const room=plan&&roomAt(plan,wx,wz);
-          const theme=plan?windowTheme(plan,wx,wz,room):undefined;
           // 以楼层及房间定位，转角两边和多个开间的主灯共用开关。
           const key=room&&CityMath.hashStr(plan.seed+':room:'+room.x+':'+room.y);
           const lit=room?(key>>>0)/4294967296<b.litRatio:litFlags[i];
           const useCool=cool&&rng()<.55;
           const business=b.cat==='office'||industrial;
-          const cells=business?(lit?WIN_RIBBON_LIT:WIN_RIBBON_DARK):lit ? (useCool ? (ribbon ? WIN_RIBBON_LIT : WIN_LIT_COOL) : WIN_LIT_WARM) :
-            (ribbon ? WIN_RIBBON_DARK : WIN_DARK);
           const tint = lit ? (useCool ? 0xe8f6ff : 0xffe8c8) : (glass ? 0x9fb4c4 : 0xb0b6b2);
           const k = lit ? 0.96 + rng() * 0.06 : 0.55 + rng() * 0.18;
 
-          // One pane defines the aperture for both parallax layers.
-          wallBucket.opening(e,u,wy,w,h);
           const start = bucket.n;
-          // 沿用每个开间一次抽样，避免后续楼层和屋面设备随窗景变化。
-          let cell=pick(rng,cells);
-          const offset=cells.indexOf(cell);
-          let best=Infinity;
-          for(let j=0;j<cells.length;j++){
-            const candidate=cells[(offset+j)%cells.length],layout=windowLayout(candidate);
-            const cost=(theme!=null&&theme!==layout?16:0)+(candidate===lastCell?5:0)+
-              (candidate===below[i]?4:0)+(lastCell>=0&&layout===windowLayout(lastCell)?2:0);
-            if(cost<best){best=cost;cell=candidate;}
-            if(!cost)break;
-          }
-          below[i]=lastCell=cell;
-          if(row){
-            if(!row.panes.length)(b.windowRows??=[]).push(row);
-            row.panes.push({cx:x(u),cz:z(u),cy:wy,w,h,lit,base:y,nx:e.nx,nz:e.nz,office:business,
-              pattern:(key??CityMath.hashStr(b.seed+':'+f+':'+i+':'+e.rot))>>>0});
-          }
-          addOneWindow(bucket, x(u) - e.nx * 0.112, wy, z(u) - e.nz * 0.112,
-            e.nx, e.nz, w, h, cell, tint, k);
+          // 保留每扇窗的一次随机抽样，后续楼层和屋顶设备的种子顺序不变。
+          rng();
+          const pattern=(key??CityMath.hashStr(b.seed+':'+f+':'+i+':'+e.rot))>>>0;
+          wallBucket.pane(e,u,wy,w,h,tint,k,lit,pattern,business);
           // 保持闪烁和后续屋顶配件的种子序列。住宅灯光由房间统一控制。
           if (litFlags[i]){
             if (!b.flickers.length && b.floorCount > 1 && rng() < 0.045){

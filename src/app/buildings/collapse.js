@@ -12,7 +12,18 @@ function buildingCollapse({point,domino}){
       WRECK3.scatter({...at,y:1.1},'stone',16,1.65);
       WRECK3.scar(at,'stone');
     }
-    RoadDamage.blast(at,Math.min(4.6,r),1.78);
+    let roadAt=at;
+    if(!CITY3D.bridgeAt(at.x,at.z)&&!CR3.carriageAt(at.x,at.z)&&MAP[0].grid[Math.floor(at.z)]?.[Math.floor(at.x)]!=='='){
+      const ux=Math.cos(dir),uz=Math.sin(dir),span=Math.min(2.1,r*.8);
+      for(const s of [1,-1,2,-2]){
+        if(Math.abs(s)>span)continue;
+        const px=at.x+ux*s,pz=at.z+uz*s;
+        if(CR3.carriageAt(px,pz)||MAP[0].grid[Math.floor(pz)]?.[Math.floor(px)]==='='){
+          roadAt={...at,x:px,z:pz};break;
+        }
+      }
+    }
+    RoadDamage.blast(roadAt,Math.min(4.6,r),1.78);
     const deck=CITYDECK.below(at.x,at.z,Math.max(height,12));
     if(deck&&deck.y>=2.2&&deck.y<=height+1.5)
       RoadDamage.blast({...at,y:deck.y+.4,base:deck.y},4.6,1.85);

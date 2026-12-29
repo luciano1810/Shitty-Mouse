@@ -85,6 +85,8 @@ function buildStationPlatforms(env,serviceInfo){
         st._parts.push(rec.o);
       }
     }
+    const design=collapsible&&StationExterior.enabled(city,hub);
+    const windows=new Map(),rims=[];
     const useHallBearings=collapsible && (st.atGrade || st._bearings.length<2);
     const stPanel=(...args)=>{
       if(collapsible && !parts.current())parts.frame(shellPanels,()=>panel(...args));
@@ -163,7 +165,7 @@ function buildStationPlatforms(env,serviceInfo){
           // The elevated concourse is already enclosed by the glazed saddle.
           if(st.underground)baySlab(st,hallSpan,i,j,8.25,4.2,.25,'#deddd4');
         }
-        else if(hub!==marina?.hub)hallSpan(i-.03,j+.03,-capCut*.5,4.2,16.65-capCut,.25,dark);
+        else if(hub!==marina?.hub)hallSpan(i-.03,j+.03,-capCut*.5,4.2,(design?15.5:16.65)-capCut,.25,dark);
         for(const side of [-1,1]){
           hallSpan(i-.015,j+.015,Math.min(side*7.8,hallEdge-.18),4.06,.22,.35,teal);
           hallSpan(i-.02,j+.02,Math.min(side*7.94,hallEdge-.04),4.13,.055,.066,mint,true);
@@ -189,7 +191,8 @@ function buildStationPlatforms(env,serviceInfo){
             hallSpan(a,b,parapet,1.11,.14,.09,ivory);
             hallSpan(a,b,parapet-side*.08,.29,.078,.12,rail.color,true);
           };
-          if(collapsible)stPart('stationWall',drawRim);
+          if(design)rims.push({a,b,side,o:stPart('stationWall',drawRim)});
+          else if(collapsible)stPart('stationWall',drawRim);
           else drawRim();
         };
         if(exits&&side===-1&&i<exits.music.hi&&j>exits.music.lo){
@@ -254,12 +257,13 @@ function buildStationPlatforms(env,serviceInfo){
           const segEnd=Math.min(half,seg+6);
           stPart('stationWall',()=>{
             railContact(span(seg,segEnd,sg*wall,.22,wallWidth,.98,'#8a9d9d'));
+            if(design)return;
             span(seg,segEnd,sg*7.79,2.43,.12,1.18,'#645c55');
             span(seg,segEnd,sg*7.83,3.14,.25,.11,rail.color,true);
             for(let j=seg;j<=segEnd;j+=2)span(j-.045,j+.045,sg*7.8,2.24,.17,3.48,ivory);
           });
         }
-        stPart('stationSign',()=>{
+        if(!design)stPart('stationSign',()=>{
           panel(st.name,stationCode(st),level(0,sg*7.93,2.07),p0.dz,-p0.dx,5,1.54,teal);
         });
       }
@@ -512,7 +516,10 @@ function buildStationPlatforms(env,serviceInfo){
           }
         };
         if(collapsible){
-          if(!sharedWall)stPart('stationWall',drawOuter);
+          if(!sharedWall){
+            const o=stPart('stationWall',drawOuter);
+            if(design)windows.set(side+','+(chunk+half)/4,o);
+          }
           stPart('stationCanopy',drawCanopy);
         }else{
           drawOuter();drawCanopy();
@@ -729,6 +736,7 @@ function buildStationPlatforms(env,serviceInfo){
     };
     if(collapsible && captureStation)captureStation(st._shellItems,buildStationBody);
     else buildStationBody();
+    if(design)StationExterior.platform(env,hub,st,stPart,pendingPiers.get(st.id)||[],windows,rims);
     // 先装配动态屏和控制柜各自的拆装回调，再绑定同一张维修工单。
     for(const o of st._parts)if(o.stationEquipment){
       const before=o.beforeBreak;

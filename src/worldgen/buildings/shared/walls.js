@@ -84,7 +84,7 @@ function wallLayout({corner,closest,hasPane}){
     return info;
   }
   function edge(b,x,z,lv){
-    if(b.skyline)return SkylinePlan.nearest(b,lv,Math.floor(x)+.5,Math.floor(z)+.5);
+    if(b.skyline)return SkylinePlan.breach(b,lv,Math.floor(x),Math.floor(z));
     if(b.hospital)return HospitalPlan.nearest(b.hospitalWest,lv,Math.floor(x)+.5,Math.floor(z)+.5);
     if(b.tvTower||b.policeStation||b.museum)return (b.policeStation?PolicePlan:b.museum?MuseumPlan:TVTowerPlan).nearest(lv,Math.floor(x)+.5,Math.floor(z)+.5);
     if(b.stadium)return stadiumEdge(b,Math.floor(x)+.5,Math.floor(z)+.5,lv);

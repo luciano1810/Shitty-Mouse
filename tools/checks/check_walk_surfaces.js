@@ -25,6 +25,14 @@
     G.npcs=[];G.owners=[];G.cats=[];
     return CITYGAME.current().plan;
   }
+  // 高楼的梯厅可旋转 90°，门前站位、移动方向和相机边界都按轿厢坐标检查。
+  function faceLift(g,offset){
+    const p=LANDING3.world(g,g.x,g.front+offset);
+    stand(p.x,p.z);
+    C3.yaw=LANDING3.worldYaw(g,0);
+    rat.ang=-Math.PI/2-C3.yaw;
+  }
+  const inLift=g=>LANDING3.local(g,rat.x/TILE,rat.y/TILE);
   // 井口由建筑外壳、楼板和镜头遮挡共用。全市各尺寸的井道都要容纳整个轿厢。
   for(const b of CITY3D.allBuildings){
     const elevator=b.core?.elevator;
@@ -39,8 +47,8 @@
     const {building,level,plan,built}=CITYGAME.current(),g=plan.lift;
     const lo=plan.floorY+(level?-.3:.04);
     const hi=building.floors[level+1]?.y??plan.floorY+2.45;
-    const inside=new THREE.Box3(new THREE.Vector3(g.left-.001,lo,g.rear-.001),
-      new THREE.Vector3(g.right+.001,hi-.01,g.door+.001));
+    const a=LANDING3.world(g,g.left-.001,g.rear-.001),b=LANDING3.world(g,g.right+.001,g.door+.001);
+    const inside=new THREE.Box3().setFromPoints([new THREE.Vector3(a.x,lo,a.z),new THREE.Vector3(b.x,hi-.01,b.z)]);
     const bounds=new THREE.Box3(),tri=new THREE.Triangle();
     const label=building.id+' 第 '+(level+1)+' 层';
     function checkMesh(mesh,matrix){
@@ -74,8 +82,8 @@
     CITY3D.allBuildings.find(b=>b.wanxinli).id];
   for(const id of sites){
     const {lift:g}=enter(id,0);
-    stand(g.x,g.front+.55);
-    assert.ok(CITYGAME.useLift());
+    faceLift(g,.55);
+    assert.ok(CITYGAME.useLift(),id+' 呼梯');
     for(let i=0;i<120;i++)CITYGAME.updateVertical(1/30);
     clearShaft();
     stand(g.x,g.z);
@@ -89,7 +97,7 @@
       if(CITYGAME.liftState().phase!=='move')continue;
       moving++;
       const c=C3.camera.position,y=CITYGAME.floorBaseY();
-      assert.ok(c.x>g.left&&c.x<g.right&&c.z>g.rear&&c.z<g.door&&c.y>y&&c.y<y+2.392,
+      assert.ok(LANDING3.inCab(g,c.x,c.z,g.door)&&c.y>y&&c.y<y+2.392,
         id+' 旋转镜头越过轿壁 '+JSON.stringify(c));
       assert.ok(rig.indicator.parent===hall&&Math.abs(rig.group.position.y-y)<1e-5,id+' 厅外显示牌与轿厢分离');
     }
@@ -100,8 +108,8 @@
   }
   for(const id of ['bld-downtown-001','bld-downtown-010']){
     const {lift:g}=enter(id,0);
-    stand(g.x,g.front+.66);
-    assert.ok(CITYGAME.useLift());
+    faceLift(g,.66);
+    assert.ok(CITYGAME.useLift(),id+' 进门前呼梯');
     frames(90);
     assert.equal(CITYGAME.liftState().open,1);
     const q=C3.camera.quaternion.clone();
@@ -119,22 +127,22 @@
     assert.ok(CITYGAME.enterFloor(1));
     for(let i=0;i<40&&CITYGAME.liftState().phase==='close';i++)tick();
     assert.equal(CITYGAME.liftState().phase,'move');
-    const x=rat.x,h=CITYGAME.floorBaseY();
+    const {x}=inLift(g),h=CITYGAME.floorBaseY();
     frames(3,'KeyD');frames(4);
-    assert.ok(rat.x>x+.2*TILE&&CITYGAME.floorBaseY()>h,id+' 上升时可以横移');
+    assert.ok(inLift(g).x>x+.2&&CITYGAME.floorBaseY()>h,id+' 上升时可以横移');
     frames(3,'KeyA');frames(4);
-    close(rat.x,x,'原路横移');
+    close(inLift(g).x*TILE,x*TILE,'原路横移');
     frames(1,'Space');frames(15,'KeyS');
-    assert.ok(rat.jumpY>0&&rat.y/TILE>g.z&&rat.y/TILE<g.door,id+' 起跳前进受关门阻挡');
+    assert.ok(rat.jumpY>0&&inLift(g).z>g.z&&inLift(g).z<g.door,id+' 起跳前进受关门阻挡');
     assert.equal(CITYGAME.liftState().phase,'move');
     frames(72);
     assert.ok(G.inBuilding.level===1&&!CITYGAME.isRiding());
     frames(9,'KeyS');
-    assert.ok(rat.y/TILE>g.front+.35,id+' 开门后可走出');
-    stand(g.x,g.front-.52);
+    assert.ok(inLift(g).z>g.front+.35,id+' 开门后可走出');
+    faceLift(g,-.52);
     assert.ok(CITYGAME.enterFloor(0));
     frames(12,'KeyS');
-    assert.ok(!CITYGAME.isRiding()&&G.inBuilding.level===1&&rat.y/TILE>g.front,
+    assert.ok(!CITYGAME.isRiding()&&G.inBuilding.level===1&&inLift(g).z>g.front,
       id+' 关门前走出应留在原层');
     CITYGAME.leaveBuilding();
   }

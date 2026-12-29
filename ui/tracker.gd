@@ -424,6 +424,14 @@ func interaction(h: Dictionary) -> void:
 		box(row,HUD,8,border,1.5,true)
 		center(msg,row,pt,tone,2)
 		foot-=74.
+	# 反弹窗口很短，序章台词和交互提示出现时也要看得见按键。
+	if h.get("slamHint") and not h["catch"]:
+		var hint=control_hint(h.slamHint)
+		var width=tw(hint,19,2)+40.
+		var chip=Rect2(mid-width*.5,foot-21.,width,42.)
+		box(chip,HUD,7,MINT,1.5)
+		center(hint,chip,19,MINT,2)
+		foot-=52.
 	if h["catch"]:
 		var bar=Rect2(mid-265,hud_size.y*.68,530,118)
 		box(bar,Color("#48231EF8"),5,TEXT,2,true)

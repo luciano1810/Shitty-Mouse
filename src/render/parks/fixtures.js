@@ -1,6 +1,6 @@
 function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batch){
   const {WX, WZ, apronCircle, apronHit, fits, roomFor}=plan;
-  const {C, PAL, blob, box, cone, cyl, flatQuad, glowDisc, hash2, mix, quad, shade, tri}=kit;
+  const {C, PAL, blob, box, cone, cyl, disc, flatQuad, glowDisc, hash2, mix, quad, shade, tri}=kit;
   const {bxC, cylL, pick, rotBoxL}=paving;
   function marketService(u,v,theta,w,d,reach,stock){
     const owner=CITYPARTS.current();
@@ -60,6 +60,7 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
         block.union(box);
       }
       mesh._cullSphere=block.expandByScalar(1).getBoundingSphere(new THREE.Sphere());
+      mesh._streetBounds=block;
       mesh._cullCast=false;
       group.add(mesh);
     }
@@ -141,6 +142,30 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     const tip=[x+c,y+lift,z+s],ridge=[x+.46*c,y+.48*lift+r*.094,z+.46*s];
     quad(B,[x,y,z],left,tip,ridge,color);
     quad(B,[x,y,z],ridge,tip,right,shade(color,.73));
+  }
+  // 宿根花带只绘制叶片和花穗，不在步行面上注册新的障碍。
+  function flowerDrift(u,v,count,phase,bloom){
+    for(let j=0;j<count;j++){
+      const t=j*.43,offset=.13*Math.sin(phase+2*j);
+      const x=WX(u+t,v+offset),z=WZ(u+t,v+offset);
+      if(apronCircle(x,z,.32))continue;
+      const fine=batch.fine(x,z),B=batch.detail.solid;
+      const a=phase+j*2.4,h=.21+.09*hash2(x,z);
+      const leaves=C(j%3?PAL.leafB:PAL.leafWarm);
+      for(let k=0;k<5;k++){
+        const angle=a+k*TAU/5;
+        leaf(B,x,.025,z,angle,.32,h*(k%2?.57:.89),k%2?C(PAL.hedge):leaves);
+        if(k%2)leaf(fine,x,.035,z,angle+.64,.18,h*1.05,leaves);
+      }
+      for(let k=0;k<2;k++){
+        const b=a+k*Math.PI,dx=x+.115*Math.cos(b),dz=z+.115*Math.sin(b),y=h+.024-k*.038;
+        tri(B,[x-.024,.034,z],[dx,y,dz],[x+.024,.034,z],C(PAL.leafC));
+        const petal=k&&j%2?C('#ffe4b6'):bloom;
+        const at=t=>[dx+.091*Math.cos(t),y,dz+.091*Math.sin(t)];
+        for(let l=0;l<5;l++)tri(B,[dx,y+.062,dz],at(b-l*TAU/5),at(b-(l+1)*TAU/5),petal);
+        disc(fine,dx,dz,.031,y+.063,C(PAL.yellow),5);
+      }
+    }
   }
   function flowerBox(u0,v0,u1,v1,base,h,du,dv,n){
     const x=WX(u0,v0),z=WZ(u0,v0),w=WX(u1,v1)-x,d=WZ(u1,v1)-z;
@@ -613,6 +638,15 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
       rotBoxL(...P(a,c),width,depth,y,height,theta,color,buf);
     const edge=C('#253940'),white=C('#f3e5c6'),brass=C('#d7aa61');
     const face=d/2,depth=Math.min(.33,d*.32),inset=face-depth,lintel=h-.52;
+    const {point,pad,wire}=kit.model(u,v,theta),hand=batch.plot.t?-1:1;
+    // 地块的长短轴可能互换。只翻转纸面横轴，文字和图案始终正读。
+    function print(x,y,z,width,height,hex,angle=0,disc=false){
+      const c=Math.cos(angle),s=Math.sin(angle),color=C(hex);
+      const at=(a,b)=>point(hand*(x+(a*width*c-b*height*s)*.5),y+(a*width*s+b*height*c)*.5,z);
+      if(!disc)return quad(solid,at(-1,-1),at(1,-1),at(1,1),at(-1,1),color);
+      const rim=i=>at(Math.cos(i*TAU/10),Math.sin(i*TAU/10));
+      for(let i=1;i<9;i++)tri(solid,rim(0),rim(i),rim(i+1),color);
+    }
     fit(0,-depth*.5,w,d-depth,0,h,body);
     fit(0,face-depth*.5,w,depth,0,.84,body);
     fit(0,face-depth*.5,w,depth,lintel,h-lintel,body);
@@ -625,9 +659,19 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
       fit(s*(w*.5+.014),0,.014,d*.62,1.121,.726,C('#50737b'));
       fit(s*(w*.5+.031),0,.023,.036,1.111,.748,white);
       fit(s*(w*.5+.026),0,.055,d*.734,1.03,.057,brass);
+      fit(s*(w*.5+.032),0,.024,d*.65,1.625,.029,white);
+      for(let i=0;i<4;i++)fit(s*(w*.5+.026),0,.009,d*.608,1.684+i*.044,.018,C('#97b2af'));
+      fit(s*(w*.5+.009),0,.031,d*.71,.329,.52,edge);
+      fit(s*(w*.5+.029),0,.019,d*.67,.352,.472,body);
+      for(let j=0;j<5;j++)fit(s*(w*.5+.046),0,.035,d*.457,.47+.046*j,.021,edge);
+      // 雨棚两侧铰接撑杆、报架竖框和台面托架
+      const x=s*w*.436;
+      wire(brass,.015,[[x,lintel-.042,face],[x,h-.223,face+.462],[x,h-.098,face]],7);
+      wire(edge,.017,[[x,.577,face],[x,.79,face+.102],[x,.79,face]],6);
+      if(opt.magazineRows)
+        fit(s*w*.363,face+.122,.03,.034,.856,.12+.4*opt.magazineRows,brass);
       fit(s*w*.312,-face-.012,.036,.032,.165,h-.201,shade(body,.52));
     }
-    fit(0,face+.027,w*.88,.19,.803,.054,C(PAL.woodL));
     fit(0,face+.014,w*.87,.048,.748,.054,edge);
     fit(0,face+.016,w*.75,.042,lintel-.036,.064,brass);
     fit(0,face+.009,w*.82,.024,.25,.424,shade(body,.67));
@@ -658,18 +702,27 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     fit(0,rear,door+.161,.12,2.044,.052,white);
     fit(0,inset+.009,w*.73,.028,.84,lintel-.84,edge);
     fit(0,inset+.036,w*.671,.027,lintel-.116,.068,C(opt.cool?PAL.glowCool:PAL.glowWarm),lamp);
-    const papers=[PAL.redB,PAL.yellow,PAL.teal,PAL.orange,PAL.blueD,PAL.white];
-    for(const y of [.87,1.324]){
+    for(let r=0;r<2;r++){
+      const y=.87+r*.454,z=inset+depth*.43;
       fit(0,inset+depth*.33,w*.7,depth*.6,y,.042,C(PAL.woodL));
       for(let j=0;j<5;j++){
-        const a=w*(j-2)*.131,t=.265+.038*((j+Math.floor(y*2))%3);
-        fit(a,inset+depth*.41,w*.116,.056,y+.042,t,C(papers[j+(y>1?1:0)]));
-        fit(a,inset+depth*.41+.031,w*.094,.009,y+t-.027,.039,white);
-        if(j%2)fit(a,inset+depth*.41+.031,w*.072,.009,y+.111,.072,edge);
-        else for(const line of [.117,.148,.18])
-          fit(a,inset+depth*.41+.031,w*(line===.18?.06:.09),.009,y+line,.012,edge);
+        // 外架已有三本杂志的层，内架只在两处空隙补刊。
+        if(r<(opt.magazineRows||0)&&j%2===0)continue;
+        const x=w*(j-2)*.131,t=.285+.029*((j+r)%3);
+        fit(x,z,w*.116,.067,y+.042,t,white);
+        RetailModels.cover(print,[0,2,1,4,5,3,0,5,2,4][j+r*5],hand*x,y+.042+t/2,z+.035,w*.116,t);
+        fit(x,inset+depth*.638,w*.055,.007,y+.009,.024,white);
       }
+      for(const s of [-1,1])fit(s*w*.337,inset+depth*.63,.014,.024,y+.04,.071,brass);
       fit(0,inset+depth*.64,w*.7,.022,y+.092,.021,brass);
+    }
+    // 木柜台上的捆报与黄铜压条
+    pad(C(PAL.woodL),0,.826,face+.029,w*.89,.062,.201,.012,false);
+    fit(0,face+.133,w*.878,.012,.802,.018,brass);
+    if(!opt.magazineRows){
+      for(let i=0;i<5;i++)
+        fit(-w*.25+.004*(i%2),face+.049,.293,.159,.858+.014*i,.014,i%2?white:C('#c2b397'));
+      fit(-w*.25,face+.049,.021,.168,.858,.074,C('#895332'));
     }
     if(opt.magazineRows){
       // 陈列、灯晕和接触盒都随这一座亭子回收。曾经画在亭外的单色杂志改用同一排托架。
@@ -680,10 +733,8 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
         for(let i=-1;i<=1;i++){
           const a=i*w*.28;
           rotBoxL(...P(a,face+.08),.2,.04,y,.26,theta,white,proxy);
-          fit(a,face+.081,.192,.036,y,.258,C(papers[j*3+i+1]));
-          fit(a,face+.101,.154,.006,y+.197,.036,white);
-          fit(a-.031,face+.101,.091,.006,y+.071,.094,edge);
-          for(let k=0;k<3;k++)fit(a+.054,face+.101,.041,.006,y+.086+.031*k,.011,white);
+          fit(a,face+.081,.192,.036,y,.258,white);
+          RetailModels.cover(print,j*3+i+1,hand*a,y+.129,face+.101,.192,.258);
         }
       }
       if(opt.newspapers){
@@ -702,25 +753,34 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     /* 条纹雨棚：由亭身向外下斜 */
     const A = C(opt.a || PAL.red), B = C(opt.b || PAL.white);
     const y0=h-.07,y1=h-.20;
-    const n = Math.max(3, Math.round(w / 0.36));
-    for (let i = 0; i < n; i++) {
-      const a0 = -w / 2 + i * w / n, a1 = a0 + w / n;
-      const p0 = P(a0, d / 2 - 0.02), p1 = P(a1, d / 2 - 0.02);
-      const q0 = P(a0, d / 2 + 0.52), q1 = P(a1, d / 2 + 0.52);
-      const X0 = WX(p0[0], p0[1]), Z0 = WZ(p0[0], p0[1]);
-      const X1 = WX(p1[0], p1[1]), Z1 = WZ(p1[0], p1[1]);
-      const X2 = WX(q1[0], q1[1]), Z2 = WZ(q1[0], q1[1]);
-      const X3 = WX(q0[0], q0[1]), Z3 = WZ(q0[0], q0[1]);
-      quad(batch.detail.solid, [X0, y0, Z0], [X1, y0, Z1], [X2, y1, Z2], [X3, y1, Z3], i % 2 ? A : B);
-      quad(batch.detail.solid, [X3, y1, Z3], [X2, y1, Z2], [X2, y1 - 0.18, Z2], [X3, y1 - 0.18, Z3],
-        i % 2 ? shade(A, 0.9) : shade(B, 0.9));
+    const n=Math.max(5,2*Math.round(w/.49)+1);
+    wire(edge,.021,[[-w/2,y1-.018,face+.496],[w/2,y1-.018,face+.496]],8);
+    for(let i=0;i<n;i++){
+      const left=w*(i/n-.5),right=left+w/n,c=i%2?B:A;
+      const top=x=>point(x,y0,face-.02),lip=x=>point(x,y1,face+.52);
+      quad(solid,top(left),top(right),lip(right),lip(left),c);
+      // 分片缝制的波浪下摆
+      const hem=(j,dy)=>point(left+(right-left)*j/6,y1-.097-.074*Math.sin(j*Math.PI/6)+dy,face+.521);
+      for(let j=0;j<6;j++){
+        const a=left+(right-left)*j/6,b=left+(right-left)*(j+1)/6;
+        quad(solid,lip(a),lip(b),hem(j+1,.012),hem(j,.012),shade(c,.94));
+        quad(solid,hem(j,.012),hem(j+1,.012),hem(j+1,0),hem(j,0),white);
+      }
     }
-    /* 招牌：立在雨棚上方的发光横条 */
     for(const s of [-1,1])fit(s*w*.283,face+.293,.039,.042,h-.17,.378,edge);
-    const sf = P(0, d / 2 + 0.3);
-    rotBoxL(sf[0], sf[1], w * 0.72, 0.1, h + 0.18, 0.3, theta, C(PAL.paveD));
-    rotBoxL(sf[0], sf[1], w * 0.56, 0.14, h + 0.23, 0.2, theta,
-      C(opt.sign || PAL.glowWarm), batch.detail.glow);
+    const sf=P(0,face+.3);
+    rotBoxL(...sf,w*.72,.1,h+.18,.3,theta,edge,proxy);
+    pad(edge,0,h+.33,face+.3,w*.72,.3,.106,.021,false);
+    fit(0,face+.355,w*.683,.021,h+.206,.248,brass);
+    fit(0,face+.369,w*.657,.016,h+.222,.216,body);
+    if(opt.press){
+      const size=Math.min(.156,w*.112);
+      RetailModels.word(print,'NEWS',0,h+.33,face+.38,size,0xffedbc);
+      for(const s of [-1,1]){
+        fit(s*w*.265,face+.381,w*.08,.01,h+.317,.026,C(PAL.glowWarm),lamp);
+        print(s*w*.265,h+.368,face+.383,.034,.034,0xffcb6d,0,true);
+      }
+    }else fit(0,face+.38,w*.56,.012,h+.254,.15,C(opt.sign||PAL.glowWarm),lamp);
     return true;
   }
 
@@ -955,6 +1015,7 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
   vRing=CITYPARTS.wrap('park','ring',vRing);
   treeAt=CITYPARTS.wrap('park','tree',treeAt);
   shrubAt=CITYPARTS.wrap('park','shrub',shrubAt);
+  flowerDrift=CITYPARTS.wrap('park','flowers',flowerDrift);
   flowersAt=CITYPARTS.wrap('park','flowers',flowersAt);
   flowerBox=CITYPARTS.wrap('park','fixture',flowerBox);
   benchAt=CITYPARTS.wrap('park','bench',benchAt);
@@ -976,7 +1037,7 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
   barrelAt=CITYPARTS.wrap('park','barrel',barrelAt);
   crateAt=CITYPARTS.wrap('park','crate',crateAt);
   bikeAt=CITYPARTS.wrap('park','bike',bikeAt);
-  return {barrelAt, bedAt, flowerBox, finishCrowns, benchAt, bikeAt, binAt, cafeTableAt, chainFence, crateAt, fenceSeg, flowersAt,
+  return {barrelAt, bedAt, flowerBox, finishCrowns, benchAt, bikeAt, binAt, cafeTableAt, chainFence, crateAt, fenceSeg, flowerDrift, flowersAt,
     hedgeSeg, kioskAt, lampAt, lightPoles, marketService, parkLampAt, shedAt, shrubAt, stallAt,
     treeAt, umbrellaAt, vRing, cropAt};
 }

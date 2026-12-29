@@ -1,6 +1,6 @@
 // 只在真正开始冲刺时扣体力、记录来源。键盘持续奔跑复用同一次起步。
 function beginDash(direction,input,record){
-  if (rat.spray || rat.dashCd > 0 || rat.dashT > 0) return;
+  if (rat.slam?.diving || rat.spray || rat.dashCd > 0 || rat.dashT > 0) return;
   const dashCost=G.evt?.freeDash ? 0 : CFG.dashCost;
   if (rat.stamina < dashCost) return;
   let dx = 0, dy = 0;
@@ -27,6 +27,10 @@ function playerVelocity(m,dt,tryDash){
   // 按住 Shift 配合 WASD 持续奔跑。起跑时保留一次短冲的撞击和闪避，
   // 持续奔跑不重复发动，也不会在松开方向键后继续往前冲。
   const sprinting = !!(m.run && (dx || dy));
+  if(rat.slam?.diving){
+    rat.vx=rat.vy=0;
+    return;
+  }
   if (sprinting && !rat.sprinting && !rat.spray) tryDash(m);
   if (!sprinting && rat.sprinting) rat.dashT = 0;
   rat.sprinting = sprinting;

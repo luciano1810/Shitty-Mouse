@@ -7,12 +7,12 @@ const CI3=(()=>{
   const {buildAtrium,mallFountain}=interiorAtrium(kit,CONTACT3);
   const {buildLanding,buildStairs}=interiorStairs(kit);
   const {buildLiftShaft,buildElevatorRig}=interiorElevator(kit);
-  const {addLights,lightLayout}=interiorLights(buildThinEnvelope,ceilingPanels);
+  const {addLights,lightLayout,windowLights}=interiorLights(buildThinEnvelope,ceilingPanels);
   const {buildFurnitureSteps}=roomFurniture(kit,OldFixtures,CONTACT3,roomProps(kit));
 
   // A breached street facade has no mounted room. Keep the same floor
   // finishes and instance transforms, with a small cut around the opening.
-  BreachTrim.furnish((root,plan,visible,supported,furnished,landing)=>{
+  BreachTrim.furnish((root,plan,visible,supported,furnished,landing,openings)=>{
     const owned={geos:[],texs:[],mats:[]},batch=new Batch();
     kit.ensureGeo();
     if(plan.skyline){
@@ -34,7 +34,7 @@ const CI3=(()=>{
       buildLiftShaft(plan,batch);
       buildLanding(plan.lift,batch);
     }
-    if(plan.ceiling)ceilingPanels(plan,batch,null,visible);
+    if(plan.ceiling)ceilingPanels(plan,batch,windowLights(plan,root,openings),visible);
     root.add(finishBatch(batch,'wreck:finishes',owned));
     const steps=buildFurnitureSteps(plan,owned,null,furnished);
     let item;
@@ -185,12 +185,11 @@ const CI3=(()=>{
     }else{
       // 街侧的店面和停车楼已有自己的围护，室内墙不应填死窗洞或开敞车位。
       // 各面只拆分绘制批次，碰撞、承载和损毁仍登记在原图纸。
-      const envelope=building.production==='standard'&&!building.complex?CB3.buildingAt(building.id):null;
-      if(envelope&&(envelope.cat==='residential'||envelope.cat==='office'||envelope.isHotel)){
-        if(!envelope.lod0Built)CB3.rooftop(building.id);
-        plan.windowRows=envelope.shell?.windowView?.rows.filter(row=>row.level===plan.level);
-      }else if(!envelope&&plan.meta.thinWalls&&!plan.atrium){
-        plan.windowRows=streetWindowRows(building,plan,CBAY.shellFor(building.id));
+      if(building.production==='standard'){
+        plan.opaqueWindows=opaqueDowntownWindows(building);
+        const shell=CBAY.shellFor(building.id);
+        plan.windowRows=shell?streetWindowRows(building,shell).filter(row=>row.level===plan.level):
+          CB3.windowRows(building.id,plan.level);
       }
       const sides=new Map();
       const separate=plan.level===(building.streetLevel||0)&&

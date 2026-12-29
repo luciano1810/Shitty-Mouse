@@ -97,14 +97,21 @@ const SkylinePlan=(()=>{
       for(let j=0;j<part.loop.length;j++){
         const [a,c]=part.loop[j],[u,v]=part.loop[(j+1)%part.loop.length];
         const dx=u-a,dz=v-c,len=Math.hypot(dx,dz);
-        const nx=Math.abs(dx)>Math.abs(dz)?0:Math.sign(dz),nz=nx?0:-Math.sign(dx);
+        if(len<.0001)continue;
+        const nx=dz/len,nz=-dx/len;
+        const [ax,az]=part.head[j],[bx,bz]=part.head[(j+1)%part.head.length];
+        const {y:base,height}=b.floors[level];
         for(const [l,r] of spans.find(t=>t.edge===j)?.intervals||[[0,1]]){
           const count=Math.ceil(len*(r-l)/.96);
           for(let i=0;i<count;i++){
             const t=l+(i+.5)*(r-l)/count,cx=X+a+dx*t,cz=Z+c+dz*t;
-            const x=Math.floor(cx-.32*nx),z=Math.floor(cz-.32*nz);
-            out.push({id:b.id,lv:level,x,z,nx,nz,cx,cz,base:b.floors[level].y,
-              w:len*(r-l)/count+.004,yaw:-Math.atan2(dz,dx)});
+            // 保留原损伤格号。实际开口和碎边沿墙段切线，随上沿旋转、收分。
+            const x=Math.floor(cx-(Math.abs(dx)<=Math.abs(dz)?.32*Math.sign(dz):0));
+            const z=Math.floor(cz+(Math.abs(dx)>Math.abs(dz)?.32*Math.sign(dx):0));
+            const half=len*(r-l)/count/2;
+            out.push({id:b.id,lv:level,x,z,nx,nz,cx,cz,base,half,dx:dx/len,dz:dz/len,
+              leanX:(X+ax+(bx-ax)*t-cx)/height,leanZ:(Z+az+(bz-az)*t-cz)/height,
+              glassTop:height-.24,w:half*2+.004,yaw:-Math.atan2(dz,dx)});
           }
         }
       }
@@ -118,6 +125,12 @@ const SkylinePlan=(()=>{
       if(t<d){d=t;best=o;}
     }
     return {...best};
+  }
+  function breach(b,level,x,z){
+    // 同一碰撞格可能有多个短弧段。命中整格时每段都要切开。
+    const all=panels(b,level);
+    const q=all.find(t=>t.x===x&&t.z===z)||nearest(b,level,x+.5,z+.5);
+    return {...q,facets:all.filter(t=>t.x===q.x&&t.z===q.z)};
   }
   function footprint(b,x,z){
     const {site,plans}=cache.get(b);
@@ -164,6 +177,6 @@ const SkylinePlan=(()=>{
     }
     site.chart={plots,streets};
   }
-  return {register,key,place,contains,chart,finishY,openings,panels,nearest,layout,footprint,get:b=>cache.get(b)};
+  return {register,key,place,contains,chart,finishY,openings,panels,nearest,breach,layout,footprint,get:b=>cache.get(b)};
 })();
 if(typeof module!=='undefined')module.exports=SkylinePlan;

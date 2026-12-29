@@ -24,7 +24,7 @@ const TIDE_FRAME = (() => {
     const [x,z]=spawn();
     CITYGAME.goto(x-.5,z-.5);
     rat.ang=yaw;
-    C3.yaw=-Math.PI/2-yaw;C3.pitch=.25;C3.snap();
+    C3.controllerCenter(rat.ang);C3.snap();
   }
 
   return {...TerminalFrame, ...TerminalView, transfer, street, prepareCover, start};

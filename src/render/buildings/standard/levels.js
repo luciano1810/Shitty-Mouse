@@ -106,7 +106,12 @@ function facadeLevels(state,options,detail,far){
     }
     state.opaque.length=0;
     for(const b of state.buildings){
-      if(b.lod===1&&b.opaqueTier&&b._dist<155&&b.group.visible)state.opaque.push(b);
+      // 各档只登记当前确实存在的墙。远处街区之间也可相互遮挡。
+      if(b._farActive){
+        if(b.farCover&&camY<=14)state.opaque.push(b);
+      }else if(b.group.visible&&(b.lod===1?b.opaqueTier:b.lod===0&&b.streetPanels)){
+        state.opaque.push(b);
+      }
     }
     flushSkyline();
     state.chunkT = state.time;

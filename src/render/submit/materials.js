@@ -20,8 +20,10 @@ function surfaceUpload(gpu,world){
     }
     return a.id;
   }
-  function material(m,vertex,order,extra,feather,road){
-    const key=order*16+(road?8:0)+(vertex?1:0)+(extra?2:0)+(feather?4:0);
+  function material(m,vertex,order,extra,feather,road,windowPass=0){
+    // 同一源材质可以同时出现在近窗、远窗和普通玻璃上。各通道独立缓存原生材质。
+    const opaque=windowPass===2;
+    const key=order*64+windowPass*16+(road?8:0)+(vertex?1:0)+(extra?2:0)+(feather?4:0);
     let entry=key===0?m._tideM0:key===1?m._tideM1:m._tideMats?.get(key);
     if(entry?.last===gpu.frame)return entry.id;
     if(!entry){
@@ -57,7 +59,7 @@ function surfaceUpload(gpu,world){
     // Use the spare emission slot for the shared four-channel detail atlas.
     // Atlas and emission are mutually exclusive, floor codes stay unfiltered.
     const detail=((type>0&&type<=13)||type===24||type===23||type===21||type===20||
-      type===26||type===27||type===28)&&!m.emissiveMap&&!core?.packed;
+      type===26||type===27||type===28)&&!m.emissiveMap&&!core?.packed&&!core?.facade;
     const map=m.map||un.uMap?.value,tex=texture(map),floor=texture(core?.plan?.tex);
     const emit=texture(type===19?m.normalMap:detail?SURFACE3.detail():core?.packed||m.emissiveMap);
     const c=m.color||un.uColor?.value||white,glow=m.emissive||black;
@@ -97,11 +99,24 @@ function surfaceUpload(gpu,world){
       u[22]=m.drift||0;
       u[24]=m.flow||0;
     }
-    if(m.farFacade){u[22]=m.farFacade.pitch;u[23]=m.farFacade.strip;}
+    if(core?.facade){
+      // 中景直接使用几何中的开间坐标，远景按实例宽度和标准节距求开间。
+      u[13]=1/FLOOR1_Y;
+      u[22]=core.facade.pitch;
+      u[23]=8+core.facade.strip;
+    }
     if(core?.gutter)u[23]=1;
     if(core?.puddle)u[23]=2;
     if(core?.wear&&!map)u[23]=5;
-    if(map?.roomAtlas)u[23]=m.userData.roomPanels?4:3;
+    if(core?.window){
+      u[23]=3;
+      u[24]=core.window.clear;u[25]=core.window.opaque;
+    }
+    if(windowPass===1){
+      // 地标保留各自的玻璃颜色、粗糙度和夜间灯光，仅渐变透明度。
+      u[23]=4;u[24]=WINDOW_FADE.clear;u[25]=WINDOW_FADE.opaque;
+    }
+    if(opaque)u[3]=1;
     const maskData=mask?BuildingCuts.data(mask):null;
     const maskN=maskData?maskData.length/4:0;
     const maskActive=maskN>0;
@@ -111,7 +126,7 @@ function surfaceUpload(gpu,world){
     u[38]=+(m.side===THREE.BackSide);u[39]=m.polygonOffset?Math.min(.002,-(m.polygonOffsetFactor||0)*.00021):0;
     const cut=(road||type===19)&&!maskActive&&world.roads.count>0;
     if(cut){u[28]=-9999;u[35]=world.roads.count*2;}
-    const flags=(m.transparent||u[3]<.999||m.blending===THREE.AdditiveBlending?1:0)|
+    const flags=(!opaque&&(m.transparent||u[3]<.999||m.blending===THREE.AdditiveBlending)?1:0)|
       (m.blending===THREE.AdditiveBlending?2:0)|(m.side!==THREE.FrontSide?4:0)|(m.depthTest===false?8:0)|
       (maskActive||cut?16:0);
     let send=entry.flags!==flags;

@@ -70,7 +70,8 @@ function fixtureModels({capture,captureModel,fixture,releaseFixture,record}){
       vertexColors: true, transparent: true, opacity: 0.42, depthWrite: false,
       side: THREE.DoubleSide
     });
-    SURFACE3.group(MAT,{solid:'plaster',glass:'glass'},true);
+    MAT.retail = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.56,metalness:.14});
+    SURFACE3.group(MAT,{solid:'plaster',glass:'glass',retail:'mixedProp'},true);
     MAT.glow = new THREE.MeshBasicMaterial({
       vertexColors: true, transparent: true, opacity: 0.96, depthWrite: false,
       blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide
@@ -79,7 +80,7 @@ function fixtureModels({capture,captureModel,fixture,releaseFixture,record}){
   }
   function kitMesh(kit, mat, name){
     if (!kit || kit.empty()) return null;
-    const geo=MeshKit.geometry({position:kit.p,normal:kit.n,color:kit.c});
+    const geo=MeshKit.geometry({position:kit.p,normal:kit.n,color:kit.c,uv:kit.uv});
     const m = new THREE.Mesh(geo, mat);
     m.name = name || '';
     m.matrixAutoUpdate = false;
@@ -137,28 +138,30 @@ function fixtureModels({capture,captureModel,fixture,releaseFixture,record}){
 
   function newParts(){ return { solid: new Kit(), glow: new Kit(), glass: new Kit() }; }
 
-  function buildVending(rec, P){
-    const v = rec.variant.tint, glass = P.glass, s = P.solid, g = P.glow;
-    s.box(0.96, 1.86, 0.68, 0, 0.95, 0, C.body);
-    s.box(0.99, 0.10, 0.71, 0, 1.90, 0, C.ink);
-    s.box(0.86, 0.06, 0.04, 0, 0.04, 0.34, C.ink);
-    glass.box(0.68, 0.98, 0.04, -0.08, 1.20, 0.355, C.glass);
-    s.box(0.70, 0.05, 0.06, -0.08, 0.68, 0.36, C.metal);
-    for (let r = 0; r < 3; r++){
-      for (let c = 0; c < 3; c++){
-        s.cyl(0.045, 0.13, -0.28 + c * 0.20, 0.92 + r * 0.24, 0.30, r === 1 ? C.cream : v);
-      }
-    }
-    g.box(0.74, 0.20, 0.035, -0.08, 1.70, 0.365, v);
-    g.box(0.12, 0.10, 0.02, 0.36, 1.22, 0.36, C.green);
-    s.box(0.12, 0.30, 0.05, 0.36, 0.98, 0.35, C.ink);
-    s.box(0.30, 0.15, 0.06, 0.30, 0.45, 0.35, C.ink);
-    s.box(0.06, 0.55, 0.06, 0.30, 0.30, 0.34, C.metal);
-    g.box(0.24, 0.04, 0.02, 0.30, 0.55, 0.39, v);
-    // 取物口
-    s.box(0.34, 0.18, 0.06, -0.16, 0.30, 0.35, 0x0b1014);
-    addPool(P.group, v, 2.1, 0.02);
-    return { pool: v };
+  // 烤漆、铝件、印刷层共用一次实体提交。细小装饰不单独生成碰撞体。
+  function retailKit(P,sx=1,sy=1,sz=1){
+    P.solid.uv=[];
+    const scale=new THREE.Matrix4().makeScale(sx,sy,sz);
+    return RetailModels.kit((mat,geo,color,x,y,z,w,h,d,rx,ry,rz)=>{
+      const k=mat==='glass'?P.glass:mat==='glow'?P.glow:P.solid;
+      const finish=mat==='solid'?(geo.type==='PlaneGeometry'?'matte':'gloss'):mat;
+      _q.setFromEuler(_e.set(rx,ry,rz,'YXZ'));
+      _m4.compose(_v.set(x,y,z),_q,_s.set(w,h,d));
+      _m4.premultiply(scale);
+      MeshKit.append({pos:k.p,nor:k.n,col:k.c,uv:k.uv},geo,_m4,color,
+        {linear:THREE.ColorManagement.legacyMode,surface:SURFACE3.codes[finish]});
+    });
+  }
+
+  function buildVending(rec,P){
+    const indoor=rec.type==='vendingIndoor',v=rec.variant.tint;
+    const w=indoor?.80:.96,h=indoor?1.70:1.95,d=indoor?.58:.68;
+    record(P.solid,0,0,w,d,0,h);
+    record(P.solid,0,d/2,w*.90,.07,.18,h-.1);
+    const paint={snack:0xab3629,umbrella:0x604880}[rec.variant.key]||0x13678c;
+    RetailModels.vending(retailKit(P,w/.90,h/1.98,d/.66),paint,rec.variant.key);
+    addPool(P.group,v,indoor?1.9:2.1,.02);
+    return {pool:v};
   }
 
   function buildFoodStall(rec, P){
@@ -356,24 +359,89 @@ function fixtureModels({capture,captureModel,fixture,releaseFixture,record}){
     return { pool: C.warm };
   }
 
-  function buildATM(rec, P){
-    const s = P.solid, g = P.glow, glass = P.glass;
-    s.box(0.86, 1.78, 0.68, 0, 0.92, 0, 0x22323c);
-    s.box(0.92, 0.10, 0.74, 0, 1.84, 0, C.ink);
-    s.box(0.90, 0.30, 0.04, 0, 1.62, 0.35, 0x2f4652);
-    g.box(0.50, 0.18, 0.02, 0, 1.62, 0.38, C.cyan);
-    glass.box(0.56, 0.26, 0.02, 0, 1.62, 0.375, C.glass);
-    s.box(0.46, 0.28, 0.05, 0, 1.22, 0.35, 0x182228);
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++){
-      s.box(0.07, 0.05, 0.02, -0.12 + c * 0.12, 1.14 + r * 0.09, 0.38, 0x5a6a70);
+  function buildATM(rec,P){
+    const {box,cyl,print,light}=retailKit(P);
+    const navy=0x173346,edge=0x0c202e,alloy=0x96b1bd,mint=0x50ecc1,trim=0x128882;
+    record(P.solid,0,0,.86,.68,0,1.82);
+    record(P.solid,0,.35,.82,.16,.65,1.09);
+    record(P.solid,0,0,.92,.74,1.76,1.89);
+    // 上半部退进机身，左右折边和檐口围出屏幕遮光罩。
+    box(0,.06,0,.824,.12,.62,edge,'metal');
+    box(0,.539,-.006,.86,.938,.668,navy);
+    box(0,1.367,-.065,.86,.812,.55,navy);
+    box(0,1.367,.216,.752,.612,.045,alloy,'metal');
+    box(0,1.847,0,.92,.086,.74,edge);
+    box(0,1.722,.291,.883,.168,.165,trim);
+    RetailModels.word(print,'ATM',0,1.723,.377,.115,0xf7ffef);
+    for(const s of [-1,1]){
+      box(.396*s,1.35,.262,.071,.674,.202,navy);
+      box(.396*s,1.35,.364,.024,.627,.011,alloy,'metal');
+      light(s*.292,1.723,.377,.143,.015,mint);
+      box(s*.43,1.721,-.031,.012,.162,.586,trim);
+      box(s*.431,.595,-.072,.011,.714,.444,edge);
+      box(s*.437,.595,-.072,.01,.683,.409,navy);
+      for(let j=0;j<6;j++)box(s*.445,.727+.027*j,-.072,.009,.012,.31,edge);
     }
-    s.box(0.34, 0.05, 0.03, -0.12, 1.10, 0.39, C.green);
-    s.box(0.44, 0.05, 0.10, 0, 0.72, 0.38, 0x10181c);
-    g.box(0.36, 0.03, 0.02, 0, 0.72, 0.40, C.green);
-    s.box(0.10, 0.10, 0.04, 0.30, 0.42, 0.36, C.metal);
-    g.box(0.06, 0.40, 0.02, 0.42, 1.30, 0.34, C.amber);
-    addPool(P.group, C.cyan, 2.2, 0.02);
-    return { pool: C.cyan };
+    light(0,1.612,.259,.622,.019,0xdff9e4);
+    box(-.072,1.35,.251,.528,.398,.057,edge);
+    print(-.072,1.35,.282,.408,.318,0x085979);
+    print(-.072,1.463,.284,.408,.092,0x107e95);
+    print(-.231,1.463,.286,.049,.034,0xe9faff);
+    print(-.231,1.47,.288,.049,.008,edge);
+    print(-.121,1.471,.286,.128,.013,0xe9faff);
+    print(-.14,1.446,.286,.09,.008,mint);
+    print(.081,1.463,.286,.036,.036,mint,0,true);
+    for(const s of [-1,1])for(let j=0;j<3;j++){
+      const y=1.384-j*.078;
+      box(-.072+s*.235,y,.287,.036,.038,.018,alloy,'metal');
+      print(-.072+s*.114,y,.284,.148,.054,0x1797ac);
+      print(-.072+s*.129,y,.286,.085-j*.018,.012,0xd5f4f3);
+      for(const t of [-1,1])print(-.072+s*.071,y+t*.005,.286,.017,.006,mint,s*t*.78);
+    }
+    print(-.072,1.35,.29,.41,.32,0x316a82,0,false,0,'glass');
+    // 凭条口、银行卡导向槽和读卡指示灯
+    for(const y of [1.472,1.263]){
+      box(.272,y,.253,.153,.096,.045,navy);
+      box(.272,y,.281,.132,.057,.023,y>1.4?alloy:trim);
+      print(.272,y,.295,.111,.016,edge);
+      light(.272,y+.052,.277,.091,.009,mint);
+    }
+    box(.272,1.441,.312,.088,.005,.055,C.paper,'solid',.59);
+    // 斜面键盘。按键沿同一个斜面排布，左右有遮挡板。
+    const a=.36,cs=Math.cos(a),sn=Math.sin(a);
+    box(0,1.013,.327,.793,.079,.249,edge,'metal',a);
+    for(const s of [-1,1])box(s*.181,1.092,.333,.023,.132,.209,navy,'solid',a);
+    const digits=['abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc','abcdefg','abcdfg'];
+    const segments={a:[0,1],b:[1,.5],c:[1,-.5],d:[0,-1],e:[-1,-.5],f:[-1,.5],g:[0,0]};
+    for(let j=0;j<4;j++)for(let k=0;k<4;k++){
+      const t=(j-1.5)*.05,x=(k-1.5)*.076;
+      const c=k<3?0xbecdd1:[0xec493a,0xf7ba43,alloy,0x42c581][j];
+      box(x,1.013+.049*cs-t*sn,.327+.049*sn+t*cs,.059,.021,.038,c,'metal',a);
+      const digit=k===3?null:j<3?j*3+k+1:k===1?0:null;
+      if(digit==null)continue;
+      for(const segment of digits[digit]){
+        const [dx,dy]=segments[segment],z=t-dy*.011;
+        print(x+dx*.007,1.013+.061*cs-z*sn,.327+.061*sn+z*cs,
+          dx?.0035:.016,dx?.012:.0035,edge,0,false,0,'solid',a-Math.PI/2);
+      }
+    }
+    // 保险柜门、铰链、出钞挡板与锁芯
+    box(0,.522,.33,.77,.766,.029,edge);
+    box(0,.521,.347,.73,.72,.019,0x28495b,'metal');
+    for(const y of [.286,.764])cyl(-.363,y,.363,.019,.109,alloy);
+    box(0,.726,.373,.542,.167,.048,edge);
+    box(0,.733,.402,.467,.087,.019,0x061117);
+    box(0,.683,.411,.484,.022,.064,alloy,'metal');
+    light(0,.798,.399,.362,.013,mint);
+    cyl(.274,.424,.363,.045,.025,alloy,Math.PI/2);
+    print(.274,.424,.378,.011,.042,edge);
+    box(-.196,.336,.36,.195,.095,.009,alloy,'metal');
+    for(let j=0;j<3;j++)print(-.196,.313+.022*j,.367,j===2?.109:.157,.009,edge);
+    box(0,.91,-.346,.724,1.462,.025,edge,'metal');
+    box(0,.91,-.361,.683,1.42,.016,0x365262,'metal');
+    for(let j=0;j<7;j++)box(0,1.216+j*.034,-.372,.44,.015,.008,edge);
+    addPool(P.group,C.cyan,2.2,.02);
+    return {pool:C.cyan};
   }
 
   function buildPiano(rec, P){
@@ -401,23 +469,72 @@ function fixtureModels({capture,captureModel,fixture,releaseFixture,record}){
     return { pool: C.warm };
   }
 
-  function buildNewsstand(rec, P){
-    const s = P.solid, g = P.glow;
-    s.box(1.90, 1.90, 0.86, 0, 0.98, 0, 0x2b302f);
-    s.box(1.96, 0.10, 0.92, 0, 1.98, 0, 0x1a1f1f);
-    for (let i = 0; i < 4; i++) s.box(0.42, 0.06, 0.30, -0.66 + i * 0.44, 1.84, 0.50, i % 2 ? C.cream : 0xd9742a, 0, 0, 0.08);
-    for (let r = 0; r < 3; r++){
-      for (let c = 0; c < 4; c++){
-        s.box(0.34, 0.34, 0.04, -0.66 + c * 0.44, 0.60 + r * 0.38, 0.45, 0x3c4744);
-        s.plane(0.26, 0.28, -0.66 + c * 0.44, 0.60 + r * 0.38, 0.475, (r + c) % 3 === 0 ? 0xe8dfc8 : 0xc8b48a);
-      }
+  function buildNewsstand(rec,P){
+    const {box,cyl,print,light}=retailKit(P);
+    const body=0x285456,dark=0x15343c,oak=0xa15e32,brass=0xe3ae58,cream=0xffedc7;
+    record(P.solid,0,0,1.9,.86,0,1.93);
+    record(P.solid,0,.456,1.78,.112,.36,1.6);
+    record(P.solid,0,.491,1.91,.315,1.76,1.94);
+    record(P.solid,0,0,1.96,.92,1.93,2.07);
+    box(0,.074,0,1.901,.148,.857,dark,'metal');
+    box(0,1,-.113,1.89,1.821,.634,body);
+    box(0,.266,.312,1.889,.346,.236,body);
+    box(0,1.753,.313,1.891,.372,.234,body);
+    box(0,1.011,.216,1.753,1.21,.032,dark,'wood');
+    for(const s of [-1,1]){
+      box(s*.892,1.009,.318,.114,1.77,.242,body);
+      box(s*.9,1.007,.445,.025,1.667,.018,brass,'metal');
+      box(s*.946,1.066,-.022,.025,1.238,.633,dark);
+      box(s*.96,1.066,-.022,.018,1.172,.581,oak,'wood');
+      // 侧面的橱窗海报
+      const side=(x,y,z,w,h,c,r,disc)=>print(s*(.971+z),y,-.022-s*x,w,h,c,r,disc,s*Math.PI/2);
+      RetailModels.cover(side,s<0?2:1,0,1.066,0,.524,.791);
+      for(const y of [.596,1.532])box(s*.971,y,-.022,.023,.034,.577,brass,'metal');
+      for(const z of [-.403,.407])box(s*.941,.997,z,.036,1.8,.047,dark,'metal');
+      box(s*.436,.997,-.441,.832,1.654,.031,dark);
+      box(s*.436,.997,-.464,.773,1.593,.021,body);
+      box(s*.436,1.277,-.48,.631,.682,.013,0x193344);
+      box(s*.436,1.277,-.493,.032,.682,.018,brass);
+      box(s*.109,.826,-.491,.047,.151,.034,brass,'metal');
+      box(s*.429,.253,.436,.811,.188,.021,dark);
+      box(s*.429,.253,.451,.768,.149,.013,body);
+      box(s*.429,.282,.469,.147,.021,.029,brass,'metal');
     }
-    g.box(1.30, 0.16, 0.03, 0, 1.52, 0.46, C.amber);
-    g.box(0.10, 0.42, 0.02, -0.90, 1.20, 0.45, C.warm);
-    s.box(1.96, 0.06, 0.10, 0, 2.06, 0.48, 0x1a1f1f);
-    for (let i = 0; i < 6; i++) g.sphere(0.035, -0.78 + i * 0.31, 2.02, 0.51, 0xffce8a);
-    addPool(P.group, C.amber, 3.0, 0.02);
-    return { pool: C.amber };
+    // 三层阶梯陈列架。前沿有挡杆，下层是整摞对折的日报。
+    for(let r=0;r<3;r++){
+      const y=.411+.399*r,z=.421-.048*r;
+      box(0,y,z-.046,1.714,.042,.228,oak,'wood');
+      box(0,y,z+.071,1.717,.025,.018,brass,'metal');
+      for(let i=0;i<4;i++){
+        const x=(i-1.5)*.408,id=[[0,4,2,0],[3,2,5,4],[1,0,3,2]][r][i];
+        const h=.313+.014*((i+2*r)%3),w=.291+.016*((r+i)%2);
+        box(x,y+.021+h/2,z-.046,w,h,.091,C.paper);
+        if(!r)for(let k=0;k<3;k++)box(x,y+.019+h/2,z-.081+k*.027,w+.008,h-.027,.004,0xbdaa86);
+        RetailModels.cover(print,id,x,y+.021+h/2,z+.002,w,h);
+      }
+      cyl(0,y+.079,z+.046,.009,1.652,brass,0,Math.PI/2);
+      for(const s of [-1,1])box(s*.817,y+.055,z+.045,.022,.082,.027,brass,'metal');
+    }
+    // 灯泡装在檐底，招牌与条纹布篷分别占一层。
+    box(0,1.989,.018,1.962,.158,.987,dark,'metal');
+    box(0,2.069,.019,1.989,.036,1.015,brass,'metal');
+    box(0,1.995,.524,1.775,.139,.04,body);
+    RetailModels.word(print,'NEWS',0,1.994,.549,.107,cream);
+    for(const s of [-1,1])light(s*.535,1.994,.549,.437,.013,brass);
+    for(let i=0;i<9;i++){
+      const x=(i-4)*.208,c=i%2?cream:0xd7642d;
+      box(x,1.857,.512,.208,.039,.323,c,'solid',.32);
+      box(x,1.775,.659,.208,.078,.024,c);
+      print(x,1.738,.672,.207,.071,c,0,true);
+    }
+    for(let i=0;i<6;i++){
+      const x=(i-2.5)*.298;
+      cyl(x,1.744,.478,.018,.257,dark);
+      cyl(x,1.608,.478,.034,.032,brass);
+      P.glow.sphere(.031,x,1.575,.478,C.warm);
+    }
+    addPool(P.group,C.amber,3,.02);
+    return {pool:C.amber};
   }
 
   function buildManhole(rec, P){
@@ -702,20 +819,6 @@ function fixtureModels({capture,captureModel,fixture,releaseFixture,record}){
     addPool(P.group, 0x7fd6ff, 1.6, 0.02);
     return { pool: 0x7fd6ff };
   }
-  function buildVendingIndoor(rec, P){
-    const v = rec.variant.tint, s = P.solid, g = P.glow, glass = P.glass;
-    s.box(0.80, 1.62, 0.58, 0, 0.83, 0, 0x22323c);
-    s.box(0.84, 0.08, 0.62, 0, 1.66, 0, C.ink);
-    glass.box(0.56, 0.80, 0.03, -0.06, 1.06, 0.305, C.glass);
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++)
-      s.cyl(0.04, 0.11, -0.22 + c * 0.16, 0.84 + r * 0.21, 0.27, r === 1 ? C.cream : v);
-    g.box(0.62, 0.16, 0.03, -0.06, 1.50, 0.31, v);
-    s.box(0.10, 0.24, 0.04, 0.30, 1.10, 0.30, 0x101a20);
-    g.box(0.05, 0.05, 0.02, 0.30, 1.18, 0.33, C.green);
-    s.box(0.28, 0.14, 0.04, 0.24, 0.34, 0.29, 0x0b1014);
-    addPool(P.group, v, 1.9, 0.02);
-    return { pool: v };
-  }
 
   function buildActivity(rec,P){
     if(rec.form==='gallery')return PlanningFit.device(rec,P);
@@ -898,7 +1001,7 @@ function fixtureModels({capture,captureModel,fixture,releaseFixture,record}){
     coffeeCounter: buildCoffeeCounter, newsRack: buildNewsRack, powerBank: buildPowerBank,
     doorButton: buildDoorButton, fireCabinet: buildFireCabinet, elevatorButton: buildElevatorButton,
     plantPot: buildPlantPot, deskBell: buildDeskBell, drawerUnit: buildDrawerUnit,
-    waterDispenser: buildWaterDispenser, vendingIndoor: buildVendingIndoor
+    waterDispenser: buildWaterDispenser, vendingIndoor: buildVending
   };
   function buildRec(rec,parent,plan){
     rec.gone=false;
@@ -913,7 +1016,7 @@ function fixtureModels({capture,captureModel,fixture,releaseFixture,record}){
     const P = { solid: parts.solid, glow: parts.glow, glass: parts.glass, group: group, pivot: pivot, rec: rec };
     if(!rec.resident)BUILDERS[rec.type](rec,P);
     if (parts.solid && !parts.solid.empty()){
-      const m = kitMesh(parts.solid, MAT.solid, 'solid');
+      const m = kitMesh(parts.solid, parts.solid.uv?MAT.retail:MAT.solid, 'solid');
       if (m) pivot.add(m);
     }
     if (parts.glass && !parts.glass.empty()){

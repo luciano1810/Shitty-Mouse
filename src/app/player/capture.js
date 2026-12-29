@@ -36,6 +36,7 @@ const Capture=(()=>{
     usePouch();
     /* 只有一条命：这里不再预先扣命。命在「没挣脱」的那一刻才归零，
        挣脱成功就还是 1 条命。 */
+    rat.slam=null;
     G.combo = 0; G.comboT = 0;
     rat.vx = 0; rat.vy = 0; rat.dashT = 0;
     PlayInput.cancelCharge();
@@ -64,7 +65,6 @@ const Capture=(()=>{
     catchSeq = {
       t: 0, dur: 2.0, by: by, ref: ref || null,
       from: { x: rat.x, y: rat.y },
-      zoom0: C3.getSettings().dist,
       window: 0.90,               // 反抗窗口（秒）
       lift: 0, failed: false
     };
@@ -217,21 +217,12 @@ const Capture=(()=>{
       }
       s.lift = lift;
       g.position.set(px, g.position.y + lift, pz);
-      /* 镜头跟随点也移过去，否则推到 2.35 格时老鼠会偏出画面中心 */
-      C3.setTargetOffset((px - w3x(rat.x)) * env, (pz - w3z(rat.y)) * env);
+      // 抓取点已在世界坐标里，抬起的高度也要跟随。推近不改存档。
+      const mix=s.t<s.window+.25?clamp((s.t-.08)/.35,0,1):0;
+      C3.setCapture((px-w3x(rat.x))*env,(pz-w3z(rat.y))*env,lift,mix);
       g.rotation.z = Math.sin(s.t * 27) * 0.14 * env;
       g.rotation.x = (s.by==='owner' || s.by==='police' ? .18 : s.by==='dog' ? 0 : .10) * env + Math.sin(s.t * 33) * .04 * env;
       if(s.hand)ActorModels.player.fitTail?.(CONTACT3.fitTail);
-    }
-
-    /* 镜头：先推近看清是谁，挣脱或判死后退回去 */
-    const zoomOut = s.window + 0.25;
-    if (s.t > 0.08 && s.t < zoomOut){
-      const k = Math.min(1, (s.t - 0.08) / 0.35);
-      const near = Math.min(s.zoom0 * 0.76, 1.75);
-      C3.setZoom(s.zoom0 - (s.zoom0 - near) * k);
-    } else if (s.t >= zoomOut){
-      C3.setZoom(s.zoom0);
     }
 
     if (s.failed && s.t >= s.window + 0.55){ endCatch(s); return; }
@@ -241,8 +232,7 @@ const Capture=(()=>{
     catchSeq = null;
     const g = ActorModels.player?.group;
     if (g){ g.userData.held=false; g.rotation.x = 0; g.rotation.z = 0; }
-    C3.setTargetOffset(0, 0);
-    C3.setZoom(s.zoom0);
+    C3.setCapture();
     hud();
     if (G.lives <= 0 && !G.over){
       gameOver(s.by);
@@ -258,6 +248,7 @@ const Capture=(()=>{
   api.catchOwner = o => beginCatch('owner',o);
   api.catchPursuer = u => PURSUIT.eligible(u) && G.pursuit.units.includes(u) && beginCatch(u.role,u);
   api.reset=()=>{
+    C3.setCapture();
     Tide.struggle=null;
     catchSeq=null;
     releaseLift=0;
@@ -269,6 +260,31 @@ const Capture=(()=>{
   api.rebel=tryRebel;
   api.active=()=>!!catchSeq;
   api.update=updateCatch;
+  // 抓取近景中只隐藏真正挡住主角的堆叠物。下一帧由 syncWorld 恢复可见性。
+  const sight=new THREE.Raycaster(),hits=[];
+  function checkSolid(o){
+    if(o.isMesh&&!hits.length)o.raycast(sight,hits);
+  }
+  api.clearView=camera=>{
+    if(!catchSeq)return;
+    const {ray}=sight;
+    ray.origin.copy(camera.position);
+    ray.direction.copy(ActorModels.ratGroup().position);
+    ray.direction.y+=HERO3.active.body.height*.5;
+    ray.direction.sub(ray.origin);
+    sight.far=ray.direction.length();
+    ray.direction.normalize();
+    for(const piles of [tracked.poops,tracked.railPoops]){
+      for(const {group} of piles.values()){
+        if(!group.visible||ray.distanceSqToPoint(group.position)>1)continue;
+        group.updateMatrixWorld();
+        hits.length=0;
+        group.traverseVisible(checkSolid);
+        if(hits.length)group.visible=false;
+      }
+    }
+    hits.length=0;
+  };
   api.landing=(dt,group)=>{
     if(releaseLift<=0)return;
     if(!G3.paused)releaseLift=Math.max(0,releaseLift-3.5*dt);

@@ -2,10 +2,8 @@
 let displayDt=.016;
 function advanceGame(dt){
   displayDt = Math.min(0.05, dt);
-  if (!G3.started || G3.paused){
-    if (G3.booted) C3.update(displayDt);
-    return;
-  }
+  // 暂停重绘也由 renderFrame 统一更新一次镜头。
+  if (!G3.started || G3.paused)return;
   if (G.over){ if (I3.busy()) I3.cancel(); return; }
   VisualSettings.advance(dt);
   update(dt);

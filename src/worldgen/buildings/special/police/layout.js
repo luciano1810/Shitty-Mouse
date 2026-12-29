@@ -6,6 +6,12 @@ function policeLayout(p,b,rec){
     directoryLabels:b.floors.map(f=>f.label),ceilY:p.floorY+rec.height,surfaceY:0,kit:rec.theme,
     fittings:[],seats:{},shopDevices:[],activities:[],reservedContacts:[],lanes:new Uint8Array(p.w*p.h)});
   RoomLayout.openRoom(p,b);
+  if(!level){
+    const gx=Math.floor(PolicePlan.entry.cx)-p.x0,gy=Math.floor(PolicePlan.entry.cz-1)-p.y0;
+    Object.assign(p.entrance,{insideX:gx,insideY:gy});
+    p.exit=RoomLayout.roomPoint(p,gx,gy,{x:PolicePlan.entry.cx,y:PolicePlan.entry.cz-1,
+      wx:PolicePlan.entry.cx*TILE,wz:(PolicePlan.entry.cz-1)*TILE,side:'S'});
+  }
   for(const [q,[x,z,w,h]] of [[p.stairs,PolicePlan.stairs],[p.elevator,PolicePlan.lift]]){
     Object.assign(q,{x:cx+x,y:cz+z,wx:(cx+x)*TILE,wz:(cz+z)*TILE,shaftWidth:w,shaftDepth:h});
   }

@@ -44,7 +44,8 @@ function streetFixtureSites(city,roads,below,items,catalog,curbs){
         for(let x=Math.max(0,sx-12);x<=Math.min(COLS-1,sx+12);x++){
           const p=city.entryLocal(st,x+.5,z+.5);
           if(p.a>-2.66&&p.a<5.69&&p.b>-2.49&&p.b<3.99 ||
-             Math.abs(p.a)<2.53&&p.b>=3.99&&p.b<9.36)entranceMask[idx(x,z)]=1;
+             // 侧翼图板前保留读图位置，木座前留出横向通路。
+             p.a>-2.53&&p.a<3.74&&p.b>=3.99&&p.b<9.36)entranceMask[idx(x,z)]=1;
         }
       }
     }

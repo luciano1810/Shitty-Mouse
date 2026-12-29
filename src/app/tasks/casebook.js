@@ -140,6 +140,7 @@ const Casebook=(()=>{
       case 'hole':if(run.hide)complete('old');break;
       case 'find':if(value.buildingId===G.inBuilding?.id)mall(1);break;
       case 'seated':Assignments.tick('seat');if(run.airport)complete('airport');break;
+      case 'slam':run.slam=Math.max(run.slam,value);break;
       case 'mischief':run.pranks=value;break;
       case 'airborne':run.airborne=value;run.pranks=0;break;
       case 'crash':
@@ -210,6 +211,7 @@ const Casebook=(()=>{
     best('drop','最贵的一坨',r.bestDrop?.total||0,r.bestDrop?.where);
     best('chain','最大连锁',r.best?.total||0,r.best?.where);
     best('longest','最长连锁',run.longest>1?run.longest:0,who);
+    best('slam','最长连弹',run.slam,who);
     best('escape','脱身次数',G.pursuit.escapes,who);
     save();
   }
@@ -245,7 +247,7 @@ const Casebook=(()=>{
       sailNorth:(goals?.sailNorthBalloon?'气球 ✓ ':'气球 ')+(goals?.sailNorthTrick?'船长 ✓ ':'船长 ')+(goals?.sailNorthEvent?'奇遇 ✓':'奇遇'),
       sailCity:(goals?.sailCityWind?'狂风 ✓ ':'狂风 ')+(goals?.sailCityTrick?'花钟 ✓ ':'花钟 ')+(goals?.sailCityEvent?'奇遇 ✓':'奇遇'),
       site:'操作机械',rail:run?.ride?.cat?'换站脱身':'带猫上车',airport:run?.airport?'去就座':'推行李车'};
-    return {...a,food:flavors(),history:b,total:QUESTS.length,catalog:QUESTS.map(([id,group,name,steps,,reward])=>
+    return {...a,slam:current?.slam||0,food:flavors(),history:b,total:QUESTS.length,catalog:QUESTS.map(([id,group,name,steps,,reward])=>
         [group,name,steps.map(s=>s[2]).join(' → '),reward,b.known.includes(id)]),
       region:run?.region||'',newBadges:current?.newBadges.map(id=>achievements.byId.get(id).name)||[],newBest:current?.newBest||[],
       challenges:challenges.map(([id,name,hint])=>[id,name,hint,run?.done.has(id)||false,b.districts.includes(id),status[id]]),

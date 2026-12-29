@@ -16,6 +16,7 @@ function glassFractures(parent){
     if(batch.count>=batch.instanceMatrix.count)return;
     const {cx,cz,nx,nz,base,glassTop:top}=h;
     const dx=h.dx??nz,dz=h.dz??nx,half=(h.w??1)*.5-.024;
+    const {leanX=0,leanZ=0}=h;
     const side=inside?-1:1;
     const seed=Math.floor(cx*713+cz*1291+h.lv*1753);
     const sample=i=>hash(seed,i);
@@ -25,9 +26,9 @@ function glassFractures(parent){
       const det=(bu-u)*(cy-y)-(cu-u)*(by-y);
       if(Math.abs(det)<.000001)return;
       matrix.set(
-        dx*(bu-u), dx*(cu-u), nx, cx+u*dx+offset*nx,
+        dx*(bu-u)+leanX*(by-y), dx*(cu-u)+leanX*(cy-y), nx, cx+u*dx+offset*nx+leanX*y,
         by-y,      cy-y,      0,  base+y,
-        dz*(bu-u), dz*(cu-u), nz, cz+u*dz+offset*nz,
+        dz*(bu-u)+leanZ*(by-y), dz*(cu-u)+leanZ*(cy-y), nz, cz+u*dz+offset*nz+leanZ*y,
         0,         0,         0,  1
       );
       if(frame)matrix.premultiply(frame);
@@ -37,7 +38,7 @@ function glassFractures(parent){
     // 从框边向内的断口留出整扇通路。近处才画断面反光。
     const count=Math.ceil(half*6);
     for(const k of [-1,1]){
-      const y=k>0?.069:top-.012;
+      const y=h.leanX!=null?(k>0?0:top+.033):(k>0?.069:top-.012);
       for(let i=0;i<count;i++){
         const a=half*(i*2/count-1),b=a+2*half/count;
         const q=sample(13+i+k*29);

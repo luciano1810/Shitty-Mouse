@@ -38,12 +38,6 @@ function facadeLamps(state){
       mats.galleryGlass.opacity=.62*(1-.23*lamps);
     }
     if(mats.galleryEntryGlass)mats.galleryEntryGlass.opacity=.28*(1-.23*lamps);
-    if (state.lastLamps == null || Math.abs(lamps - state.lastLamps) > 5e-4){
-      state.lastLamps = lamps;
-      mats.win.color.setRGB(.32+.85*lamps,.58+.53*lamps,.84+.16*lamps);
-      for(const k in mats.lod1)mats.lod1[k].emissiveIntensity=(k.startsWith('glass')?.86:.73)*(.04+.96*lamps);
-      for(const batch of state.farBatches)batch.mesh.material.emissiveIntensity=.77*(.04+.96*lamps);
-    }
     const pulse = (.51+.73*lamps) * (1+Math.sin(state.time*2.1)*.065);
     state.mats.neon.color.setRGB(pulse, pulse * 0.97, pulse * 0.94);
     const bp = 0.35 + (Math.sin(state.time * 3.7) > 0.45 ? 0.65 : 0.08);

@@ -1,12 +1,10 @@
-function facadeFronts(state,options,geometry,panels,entries,facilities){
-  const {WIN_LIT_WARM, WIN_LOBBY_COOL, WIN_LOBBY_WARM, WIN_RIBBON_LIT, WIN_SHOP}=options;
+function facadeFronts(geometry,panels,entries,facilities){
   const {boxC, col3, cylBetween, facadeQuad}=geometry;
   const {addAwning, addSignPanel, addSignSlotPanel}=panels;
   const {addEntry}=entries;
   const {addIndustrialDocks}=facilities;
   const {clamp} = CityMath;
   const {mixHex, warmWhite} = ColorHex;
-  const {pick} = FacadeSeed;
   /* 侧挂竖招：双面发光灯箱，垂直于立面，沿街可见 */
   function addBladeSign(b, W, M, N, S, e, tOffset, yBase, h){
     if (!b.vsignSlot || !b.signSlot || h < 1.25) return false;
@@ -44,15 +42,15 @@ function facadeFronts(state,options,geometry,panels,entries,facilities){
     } else if (a.house){
       addHouseFront(b, W, M, N, S, e);
     } else if (a.shop || a.lobby){
-      addGlazedFront(b, W, M, WIN, N, S, e, rng);
+      addGlazedFront(b, W, M, N, S, e, rng);
     }
   }
 
   // 两侧橱窗从门框向墙角分别排，避免用半栋楼的固定宽度挤出重复窗。
-  // 双层大堂分别采样上下玻璃，消除把货架、人物拉伸到六米高的现象。
-  function addGlazedFront(b, W, M, WIN, N, S, e, rng){
+  // 双层大堂逐层登记窗洞，门楣和两侧橱窗共用真实楼层。
+  function addGlazedFront(b, W, M, N, S, e, rng){
     const a = b.front, shop = a.shop;
-    const cells = shop ? WIN_SHOP : b.isHotel ? WIN_LOBBY_WARM : WIN_LOBBY_COOL;
+    const pane=(u,y,w,h,k)=>W.pane(e,a.left+u,y,w,h,b.style.lit,k*(.97+.06*rng()),true);
     const px = (u, d) => a.x + e.dx * u / e.len + e.nx * d;
     const pz = (u, d) => a.z + e.dz * u / e.len + e.nz * d;
     const two = b.lobbyH === 2;
@@ -69,16 +67,8 @@ function facadeFronts(state,options,geometry,panels,entries,facilities){
       const step = span / n, w = step - 0.095, center = side * (start + span / 2);
       for (let i = 0; i < n; i++){
         const u = side * (start + (i + 0.5) * step), post = u + side * step * 0.5;
-        W.opening(e,a.left+u,mid,w,h);
-        if(two)W.opening(e,a.left+u,4.74,w,2.75);
-        const uv = state.win.uv(pick(rng, cells));
-        facadeQuad(WIN, px(u, -.105), mid, pz(u, -.105), e.nx, e.nz, w, h,
-          null, b.style.lit, 0.94, uv.u0, uv.v0, uv.u1, uv.v1);
-        if (two){
-          const upper = state.win.uv(pick(rng, b.isHotel ? WIN_LIT_WARM : WIN_RIBBON_LIT));
-          facadeQuad(WIN, px(u, -.105), 4.74, pz(u, -.105), e.nx, e.nz, w, 2.75,
-            null, b.style.lit, 0.79, upper.u0, upper.v0, upper.u1, upper.v1);
-        }
+        pane(u,mid,w,h,.94);
+        if(two)pane(u,4.74,w,2.75,.79);
         const postH = two ? 6.12 - base : h + 0.1;
         boxC(M, px(post, 0.08), base + postH * 0.5, pz(post, 0.08),
           0.078, postH, 0.13, b.style.trim, 0.62, e.rot);
@@ -111,11 +101,7 @@ function facadeFronts(state,options,geometry,panels,entries,facilities){
       }
     }
     if (two){
-      W.opening(e,a.left,4.81,2.07,2.59);
-      // 跨门的上亮窗，下沿与门框、上沿与大堂横梁对齐。
-      const upper = state.win.uv(pick(rng, cells));
-      facadeQuad(WIN, px(0, -.105), 4.81, pz(0, -.105), e.nx, e.nz,
-        2.07, 2.59, null, b.style.lit, 0.86, upper.u0, upper.v0, upper.u1, upper.v1);
+      pane(0,4.81,2.07,2.59,.86);
       boxC(M, e.mx + e.nx * 0.08, FLOOR1_Y, e.mz + e.nz * 0.08,
         e.len - 0.26, 0.17, 0.2, b.style.trim, 0.72, e.rot);
     }

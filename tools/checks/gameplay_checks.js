@@ -1453,6 +1453,7 @@
     if(tracked)fly();
     const result={errors,count:seen.length,recovery:accidents.recoveryPhase(),cart_id:cart?.id||0,hero:rat.hero,loss:G.pursuit?.loss||0,gut:rat.gut,
       drops:G.total,spray:!!rat.spray,cd:rat.cd,
+      slam:rat.slam?.chain||0,aim:!!rat.slam?.mark,jumpVy:rat.jumpVy,
       quest:G.quest?.id||'',hide:G.inHole,entries:G.holeSaves,caught:!!Capture.state(),escapes:G.pursuit?.escapes||0,work:Response3.stats(),
       correct:!G.pursuit||correctLedger(),pouch:rat.pouch||0,
       stage:TIDE_RUNAWAY.state()?.stage||'',airY:TIDE_RUNAWAY.state()?.pose?.height||0,

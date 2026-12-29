@@ -7,22 +7,21 @@ function standardExteriors(city,details,syncOpenings){
   };
   const options=facadeOptions();
   const geometry=facadeGeometry(options);
-  const windows=facadeWindows();
   const lettering=facadeLettering();
-  const materials=facadeMaterials(state,options);
-  const glazing=facadeGlazing(state,options,geometry);
+  const materials=facadeMaterials(state);
+  const glazing=facadeGlazing(options,geometry);
   const panels=facadePanels(geometry);
   const entries=facadeEntries(state,geometry,panels);
   const facilities=facadeFacilities(geometry,glazing);
-  const fronts=facadeFronts(state,options,geometry,panels,entries,facilities);
+  const fronts=facadeFronts(geometry,panels,entries,facilities);
   const equipment=facadeEquipment(geometry);
   const crowns=facadeCrowns(geometry,panels,equipment);
   const terraces=facadeTerraces(options,geometry,equipment);
   const features=facadeFeatures(options,geometry,panels,equipment);
   const roofs=facadeRoofs(geometry,equipment,crowns,terraces,features);
-  const galleries=facadeGalleries(state,options,geometry,panels,fronts);
+  const galleries=facadeGalleries(geometry,panels,fronts);
   const detail=facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fronts,roofs,galleries);
-  const mid=facadeMid(state,options,geometry,materials,crowns,roofs);
+  const mid=facadeMid(state,geometry,materials,crowns,roofs);
   const blocks=facadeBlocks(state,mid);
   const far=facadeFar(state,materials,geometry,features,roofs);
   const shadows=facadeShadows(state,geometry);
@@ -30,7 +29,6 @@ function standardExteriors(city,details,syncOpenings){
   const lamps=facadeLamps(state);
   const selection=facadeSelection(state,detail,far,levels,lamps);
   const {CHUNK}=options;
-  const {makeWindowAtlas}=windows;
   const {makeBillboardAtlases, makeSignAtlases}=lettering;
   const {makeMaterials}=materials;
   const {buildLOD0}=detail;
@@ -45,13 +43,16 @@ function standardExteriors(city,details,syncOpenings){
     state.root.matrixAutoUpdate = false;
     state.root.updateMatrix();
 
-    state.win = makeWindowAtlas();
     state.buildings=FacadeLayout.buildings(city);
     assignOfficeCrowns(state.buildings);
+    const selectFacade=facadeProfiles();
     for(const b of state.buildings){
       // 专属建筑不在这个列表内。通用外壳中的预设高楼、展馆、中庭和楼冠也保留原样。
       b.farCap=skylineFeature(b);
       b.generatedRoof=!b.farCap&&!b.landmark&&!b.highrise&&!b.raw.liveInterior&&!b.raw.complex;
+      if(b.generatedRoof&&b.tiers.length===1&&b.kind!=='parking'&&b.kind!=='factory'&&
+        b.style.roof!=='saw'&&!b.raw.planningHall&&!b.raw.legacy&&!b.raw.marketShop)
+        b.relief=selectFacade(b.raw);
       b.lod=1;
       b.flickers=[];
       b.signCount=0;
@@ -124,12 +125,34 @@ function standardExteriors(city,details,syncOpenings){
     if(!state.root?.visible)return;
     for(let p=state.root.parent;p;p=p.parent)if(!p.visible)return;
     for(const b of state.opaque){
-      if(b.lod!==1||b.indoor||b.collapsing||b.ruined||b.replaced||!b.group.visible||
-        !b.lod1.visible||!b.chunk.visible||BuildingCuts.pierced(b.lod1))continue;
+      if(b.indoor||b.collapsing||b.ruined||b.replaced)continue;
+      if(b._farActive){
+        const mesh=b.farBatch.mesh;
+        if(b.farCover&&mesh.visible&&!BuildingCuts.pierced(mesh))
+          VISIBILITY3.wall(b.farCover);
+        continue;
+      }
+      if(!b.group.visible||!b.chunk.visible)continue;
+      if(b.lod===0){
+        const m=b.frameWall;
+        if(!b.streetPanels||!m?.visible||!b.lod0.visible||!b.shell.visible||!m.material.visible||
+          m.material.transparent||m.geometry.attributes.position.version||BuildingCuts.pierced(m))continue;
+        for(const panel of b.streetPanels)VISIBILITY3.wall(panel.box,panel.nx,panel.nz);
+        continue;
+      }
+      if(b.lod!==1||!b.lod1.visible||BuildingCuts.pierced(b.lod1))continue;
+      // 大批次横跨画面边界时，边界外的墙也能证实整块都被挡住。
       if(view.intersectsBox(b.opaqueTier))VISIBILITY3.block(b.opaqueTier);
+      else VISIBILITY3.wall(b.opaqueTier);
     }
   }
   return {build,update,setIndoor,falling,prepareCover,prepareShadows,prewarm,buildingAt,ruin,setReplaced,
+    windowRows(id,level){
+      const b=buildingAt(id);
+      if(!b||b.replaced||b.ruined||b.kind==='parking'||b.raw.planningHall)return;
+      if(!b.lod0Built){buildLOD0(b);state.detailDirty=true;}
+      return b.shell.windowView?.rows.filter(row=>row.level===level);
+    },
     rooftop(id){
       const b=buildingAt(id);
       if(!b || b.replaced || b.ruined || b.raw.complex)return null;

@@ -232,6 +232,16 @@ func check_spray():
 	expect(info.check.drops==5 and info.check.cd>0 and info.check.cd<=.12,"tap near cooldown end")
 	tick([down,up],13)
 	expect(info.check.drops==6,"buffered tap fires once")
+	var jump=[["key","Space",true],["key","Space",false]]
+	tick([["inspect","sprayStart",95],down,up],3)
+	tick(jump,14)
+	expect(info.check.aim and info.check.jumpVy>0,"jump identifies the fresh pile below")
+	await sample("slam_aim")
+	tick(jump,10)
+	expect(info.check.slam==1 and info.check.jumpVy>0 and info.check.drops==7,"slam rebounds without another drop")
+	await sample("slam_bounce")
+	tick([],65)
+	expect(info.check.slam==0 and info.check.correct,"landing ends the streak and balances the ledger")
 	tick([["inspect","caught",.01]],5)
 	tick([["rebel"]])
 	expect(not info.check.caught and info.check.escapes==1 and info.check.gut==0,"last fraction permits escape")
@@ -456,6 +466,42 @@ func check_tower_map():
 	await sample("tower_map_restored")
 	expect(chart.venue_hits.any(tower_hit),"restore tower after clearing ruins")
 
+# Keep the real simulation, UI and renderer ticking between camera stops.
+# Measure wall time between draws, excluding camera cuts and PNG readback.
+func measure_tower_view(label: String):
+	var viewport=root.get_viewport_rid()
+	var previous_step=frame_time
+	frame_time=1./60.
+	var elapsed=[]
+	var gpu=[]
+	var calls=[]
+	var primitives=[]
+	var total=0.
+	var last=Time.get_ticks_usec()
+	for i in 100:
+		tick()
+		if halted:
+			return
+		await RenderingServer.frame_post_draw
+		var now=Time.get_ticks_usec()
+		if i>=20:
+			var ms=(now-last)*.001
+			total+=ms
+			elapsed.append(ms)
+			gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(viewport))
+			calls.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+			primitives.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+		last=now
+	frame_time=previous_step
+	expect(info.check.roofView and info.check.shot==label,"panorama held during "+label)
+	for series in [elapsed,gpu,calls,primitives]:
+		series.sort()
+	var mid=elapsed.size() >> 1
+	print("[TOWER PERF] ",label," ",JSON.stringify({
+		"frames":elapsed.size(),"fps":1000.*elapsed.size()/total,"median_ms":elapsed[mid],
+		"p95_ms":elapsed[ceili(.95*elapsed.size())-1],"gpu_ms":gpu[mid],
+		"draws":calls[mid],"primitives":primitives[mid]}))
+
 func run_checks():
 	var args=OS.get_cmdline_user_args()
 	if args.size() and not args[0].begins_with("--") and DisplayServer.get_name()!="headless":
@@ -597,6 +643,8 @@ func run_checks():
 		var panorama_only = args.has("--panorama")
 		if panorama_only and capture:
 			root.content_scale_factor=2.
+			if args.has("--tower-profile"):
+				RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
 		tick([["start","home"]],5)
 		overlay.visible=false
 		var props = {}
@@ -625,6 +673,9 @@ func run_checks():
 			if info.check.shot:
 				print("[TVTOWER] ",info.check.shot," @ ",info.time)
 				if capture and info.check.shot in ["play_city_view","play_lake_view","play_lake_down","play_view"]:
+					if args.has("--tower-profile"):
+						overlay.visible=true
+						await measure_tower_view(info.check.shot)
 					var stats=runtime.metrics()
 					print("[TVTOWER] ",root.size," scale ",root.scaling_3d_scale,", MSAA ",root.msaa_3d,
 						", submitted ",stats.submitted,", drawn instances ",stats.drawn_instances)

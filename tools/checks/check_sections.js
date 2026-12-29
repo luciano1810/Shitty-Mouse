@@ -261,18 +261,34 @@
   rat.x=(at.x+h.nx)*TILE;rat.y=(at.z+h.nz)*TILE;
   assert.ok(!CITYDAMAGE.damage(pane,1,false,true,at));
   after(.01);
-  const shards=R3.scene.getObjectByName('wreck:glass-edges'),glassMatrix=new THREE.Matrix4();
-  const count=shards.count;
-  assert.ok(count>0);
-  shards.getMatrixAt(0,glassMatrix);
-  const origin=new THREE.Vector3().setFromMatrixPosition(glassMatrix);
-  assert.ok(origin.distanceTo(new THREE.Vector3(at.x,at.y,at.z))<.05);
+  // 完整玻璃的裂纹由局部裁切缓冲绘制，只有击穿后才创建边缘碎片实例。
+  function paneCrack(){
+    let found;
+    R3.scene.traverse(m=>{
+      const mask=m.material?.tidePortal;
+      if(!mask||!m._facadePane)return;
+      for(const cut of mask.cuts){
+        if(!cut.stage)continue;
+        m.updateWorldMatrix(true,false);
+        const origin=new THREE.Vector3().copy(cut.center).applyMatrix4(m.matrixWorld);
+        if(origin.distanceTo(new THREE.Vector3(at.x,at.y,at.z))>=.05)continue;
+        const data=BuildingCuts.data(mask);
+        assert.ok(data.some((v,i)=>i%4===3&&v===-14-cut.stage),'裂纹级别已写入玻璃材质');
+        found={cut,origin};
+      }
+    });
+    assert.ok(found,'命中处应有幕墙裂纹');
+    return found;
+  }
+  const firstCrack=paneCrack();
   CITYDAMAGE.damage(pane,2,false,true,{...at,y:1.64});after(.01);
-  assert.ok(shards.count>count);
-  shards.getMatrixAt(0,glassMatrix);
-  assert.ok(origin.equals(new THREE.Vector3().setFromMatrixPosition(glassMatrix)));
+  const nextCrack=paneCrack();
+  assert.ok(nextCrack.cut.stage>firstCrack.cut.stage);
+  assert.ok(firstCrack.origin.equals(nextCrack.origin),'裂纹从首次命中点扩展');
   assert.ok(CITYDAMAGE.damage(pane,99,false,true,at));after(.01);
-  assert.ok(shards.count>0);
+  assert.equal(nextCrack.cut.meshes.size,0,'破窗后移除完整窗片的裂纹');
+  const shards=R3.scene.getObjectByName('wreck:glass-edges'),glassMatrix=new THREE.Matrix4();
+  assert.ok(shards?.count>0);
   for(let i=0;i<shards.count;i++){
     shards.getMatrixAt(i,glassMatrix);
     for(const v of [[0,0,0],[1,0,0],[0,1,0]]){

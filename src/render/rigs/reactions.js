@@ -39,6 +39,12 @@ const ComedyArt = (() => {
     }
     if(react.stop>0){T.pry+=.22*react.stop;T.tARY+=1.1*react.stop;}
     if(now<s.java){T.tARY+=.48*Math.sin(now*37);T.eLRX+=.27*Math.sin(now*26);}
+    if(rat.slam?.diving){
+      T.bsx+=.2;T.bsz+=.16;T.bsy-=.2;T.prx-=.32;
+      T.flRX=T.frRX=-1.1;T.eLRX=T.eRRX=.93;T.tARX+=.62;
+      T.startled=.85;
+      return;
+    }
     if(force>0){
       T.bsy-=force*.145;T.bsx+=force*.11;
       T.tARX+=.35*force;

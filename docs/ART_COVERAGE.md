@@ -124,7 +124,7 @@
 
 |资产和生成路径|本轮证据|尚缺|
 |---|---|---|
-|普通楼 [楼层和开间](../src/render/buildings/standard/frame.js)、[房间图集](../src/render/buildings/standard/window-atlas.js)、[隔墙](../src/render/buildings/standard/walls.js)|[街区住宅和老宅裂痕](art-review/field-damage.jpg) 中 house 组含斜视、破口、近中远、雨夜和室内。房间图集上的物件按前后层做视差，破口使用真实楼层平面，[墙角连锁损毁](art-review/corner-loss.jpg)沿断边装配保留房间。|所有户型和退台的开间独立性，梯井与顶层交界，大空间陈设。|
+|普通楼 [楼层和开间](../src/render/buildings/standard/frame.js)、[玻璃与室内](../src/render/buildings/shared/views.js)、[隔墙](../src/render/buildings/standard/walls.js)|[街区住宅和老宅裂痕](art-review/field-damage.jpg) 中 house 组含斜视、破口、近中远、雨夜和室内。近窗可见真实房间，中远景只画外立面和灯色，破口使用真实楼层平面，[墙角连锁损毁](art-review/corner-loss.jpg)沿断边装配保留房间。|所有户型和退台的开间独立性，梯井与顶层交界，大空间陈设。|
 |沿街及边缘地块 [tenements](../src/render/buildings/standard/tenements.js)、[分块实例](../src/render/world/bay-parts.js)|[街屋和店面](art-review/field-street.jpg) 中 infill-0015 与 arcade-118。实体墙板、前后侧窗、过梁和窗台，市场专属棚架和门牌。|转角连排、多层变形、屋面落差及不同朝向灯光。|
 |老宅受击 [scene](../src/render/buildings/special/oldtown/scene.js)、[裂痕与断面](../src/render/buildings/shared/fracture.js)、[原生特效](../runtime/effects.gd)|[受击与破坏](art-review/field-repairs.jpg) 中 impact 组为直接撞墙，wall 组为爆炸，street 组为住宅开孔。|非墙体小道具的投影、阁楼、弧形幕墙及修复后复位。|
 |[公园设施](../src/render/parks/fixtures.js)、[后院](../src/render/parks/gardens.js)、[分档](../src/render/green.js)|[绿篱、自行车与花箱](art-review/field-park.jpg) · [衣物和新湾城](art-review/field-linen.jpg) · [院落设备](art-review/field-yard.jpg)。花箱沿土面生长，近处增加叶簇、轮辐和车篮，晾衣按绳线垂度分衣片。|连续修剪、转角、密集自行车架与整排设施同步损坏。|

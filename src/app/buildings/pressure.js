@@ -26,7 +26,7 @@ function facadePressure(hit,scheduleCollapse){
       return n;
     }
     const h=nearestPanel(b,x,z,lv),targets=[];
-    const normal=h.nx?x-h.cx:z-h.cz;
+    const normal=b.skyline?(x-h.cx)*h.nx+(z-h.cz)*h.nz:h.nx?x-h.cx:z-h.cz;
     let n=0;
     if(profile===pressure[2]&&isSmallBuilding(b)&&Math.abs(normal)<=r+1.1){
       adjacent(b,h,1,(tx,tz)=>{
@@ -40,7 +40,7 @@ function facadePressure(hit,scheduleCollapse){
     adjacent(b,h,span,(tx,tz)=>{
       if(open(b.id,lv,tx,tz))return;
       if(indoor&&!CITYGAME.current()?.plan.panels?.get(tx+','+tz)?.outer)return;
-      const along=Math.abs(h.nx?z-tz-.5:x-tx-.5);
+      const along=b.skyline?Math.abs((x-tx-.5)*h.dx+(z-tz-.5)*h.dz):Math.abs(h.nx?z-tz-.5:x-tx-.5);
       const d=Math.hypot(normal,Math.max(0,along-.5));
       const reachPad=thermal ? .55 : .55+(Math.random()-.35)*.55;
       if(d<=r+reachPad)targets.push({tx,tz,along:along+(thermal?0:(Math.random()-.5)*.45),d});

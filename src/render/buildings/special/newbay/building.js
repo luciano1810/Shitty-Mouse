@@ -523,6 +523,7 @@ function newBayBuilding({layout,nearestPanel,cityPart,actions,jobs,fixtureAnim})
     const finishes=new Map();
     for(const m of [...near,...upper.children,...decor.children,...basement.children,...shopRows.flatMap(r=>[...r.group.children,...r.front.children]),...facade.children,...silhouette.children])if(m._kitBaked){
       const base=m.material;
+      if(m.parent===facade&&base.tideSurface?.kind==='glass')m._facadePane=true;
       if(!finishes.has(base)){
         const mat=base.clone();mat.side=T.DoubleSide;mat.tideSurface=base.tideSurface;
         if(m.name==='T1 / tint')mat.opacity=.377;

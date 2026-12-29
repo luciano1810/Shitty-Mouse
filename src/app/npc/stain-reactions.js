@@ -146,9 +146,11 @@ function poopLandedAtFeet(p, skip){
   }
 }
 
-function hitByDrop(poo){
-  return splashActors(poo,PATROL3.policeList(),(actor,p)=>{
+function hitByDrop(poo,wave){
+  const police=wave&&wave.at.scope!=='street'?[]:PATROL3.policeList();
+  return splashActors(poo,police,(actor,p)=>{
     Evidence.attach(actor,p);
     Mischief.beginSlide(actor,p);
-  });
+    if(wave)Comedy.slip(actor,p);
+  },wave&&{radius:wave.radius,level:n=>NpcSafety.sameLevel(n,wave.at,.55)});
 }

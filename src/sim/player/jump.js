@@ -1,14 +1,17 @@
 // 车顶、家具、摊位共用脚下支撑。换层和离地必须一起清除支撑物与乘车状态。
 function playerSupport(support=null){
+  rat.slam=null;
   rat.onCar=!!support;
   rat.onPlatform=!!support?.platform;
   rat.ride=support?.moving?support:null;
   rat.carTopY=support?.top??0;
 }
 
-function jumpMotion({canRatJump,queryCarSupport,inSewerPipe,takeoff,land,rumble,dropFloor}){
+function jumpMotion({slam,canRatJump,queryCarSupport,inSewerPipe,takeoff,land,rumble,dropFloor}){
+  const groundTolerance=.025;
   function tryJump(){
     if (!canRatJump()) return false;
+    if(slam.dive())return true;
     rat.jumpBuf = 0.14;
     return true;
   }
@@ -46,8 +49,9 @@ function jumpMotion({canRatJump,queryCarSupport,inSewerPipe,takeoff,land,rumble,
     }
     const preSup = queryCarSupport(rat.jumpY || 0, rat.jumpVy || 0);
     const floorY = preSup ? preSup.top : 0;
-    const grounded = (rat.jumpY || 0) <= floorY + 0.025 && !(rat.jumpVy > 0.05);
+    const grounded = (rat.jumpY || 0) <= floorY + groundTolerance && !(rat.jumpVy > 0.05);
     if (grounded){
+      rat.slam=null;
       if (preSup){
         rat.jumpY = preSup.top;
         rat.jumpVy = 0;
@@ -80,6 +84,7 @@ function jumpMotion({canRatJump,queryCarSupport,inSewerPipe,takeoff,land,rumble,
           rat.vy *= 1.12;
         }
         burst(rat.x, rat.y, 5, '#dfd4be', 95);
+        slam.takeoff();
         takeoff();
       }
     }
@@ -115,17 +120,20 @@ function jumpMotion({canRatJump,queryCarSupport,inSewerPipe,takeoff,land,rumble,
       }
       const postSup = rat.jumpVy <= 0.8 ? queryCarSupport(Math.max(prevJumpY, rat.jumpY), rat.jumpVy) : null;
       const landY = postSup ? postSup.top : 0;
-      if (rat.jumpY <= landY){
+      // 急坠进入接地容差就结算，否则下一帧会先清掉本次飞行。
+      if (rat.jumpY <= landY + (rat.slam?.diving ? groundTolerance : 0)){
         if((G.inBuilding||G.floor)&&!postSup&&dropFloor())return;
         const impactV = -rat.jumpVy;
         rat.jumpY = landY;
         rat.jumpVy = 0;
         rat.glideT = 0;
         rat.airPoops = 0;
+        const flight=rat.slam;
         playerSupport(postSup);
         rat.landSquash = clamp(impactV / 6.2, 0.32, 1.0);
         burst(rat.x, rat.y, rat.hero === 'capybara' ? 11 : 5, '#d6c8b0', 110);
         land(postSup);
+        if(!postSup)slam.land(flight);
         if (rat.hero === 'capybara' && impactV > 3.6){
           G.shake = Math.max(G.shake || 0, 0.35);
           G.shakeT = Math.max(G.shakeT || 0, 0.09);

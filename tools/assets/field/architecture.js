@@ -1,4 +1,7 @@
 // views homeview-stack homeview-corner homeview-morning homeview-tilt homeview-sunset-night homeview-glass-rain homeview-sill homeview-inside homeview-exit homeview-break=43 homeview-back=20
+// views cityglass-solid cityglass-oldtown cityglass-inside
+// views homeview-fade2-night homeview-fade6-night homeview-fade10-night homeview-stack-night cityglass-solid-night
+// views homeview-fade14 homeview-fade10 homeview-fade8 homeview-fade6 homeview-fade4 homeview-fade2
 // views highcuts-full highcuts-left=38 highcuts-center=12 highcuts-right=16 highcuts-alley=15 highcuts-dusk-night highcuts-storm-rain
 // views roofline-first roofline-second=25 roofline-third=32 roofline-return=44 roofline-pad roofline-padmid=24 roofline-padfar=28 roofline-hotel-night roofline-hotelmid-night=20 roofline-hotelfar-night=25
 // views roofline-step roofline-stepmid=28 roofline-stepfar=24 roofline-rod roofline-rodmid=20 roofline-rodfar=24
@@ -14,6 +17,45 @@
     for(let n=0;n<7;n++)if(CITYBREACH.hit(b,x,z,9,false,true,level))return true;
     return false;
   }
+  routes.cityglass=angle=>{
+    const city=CITY3D.allBuildings.filter(b=>b.production==='standard'&&b.district==='downtown'&&
+      !b.landmark&&!b.liveInterior&&!b.complex&&b.kind!=='parking');
+    const solid=city.filter(opaqueDowntownWindows);
+    note('downtown',{eligible:city.length,solid:solid.length,street:solid.filter(b=>b.infill).length});
+    if(angle==='oldtown'){
+      const mesh=R3.scene.getObjectByName('w3:windows');
+      const m=new THREE.Matrix4();
+      mesh.getMatrixAt(Math.floor(mesh.count/2),m);
+      const e=m.elements,x=e[12],y=e[13],z=e[14],nx=e[8],nz=e[10];
+      CITYGAME.goto(x+nx,z+nz);
+      look([x+nx*1.29,y+.09,z+nz*1.29],[x,y-.04,z],48);
+      note('old town',{count:mesh.count,x,z});
+      return;
+    }
+    const b=observed=solid.map(b=>CB3.buildingAt(b.id)).find(b=>b&&!b.replaced&&b.floorCount>2);
+    CB3.windowRows(b.id,0);
+    const {pane,rows}=b.shell.windowView;
+    const row=rows.find(r=>r.level>0),a=row.panes[Math.floor(row.panes.length/2)];
+    const {cx,cy,cz,nx,nz}=a;
+    if(angle==='inside'){
+      check(CITYGAME.enterBuilding(b.id,row.level),'downtown entry');
+      look([cx-2*nx,cy,cz-2*nz],[cx,cy,cz],62);
+      report=()=>{
+        let count=0;
+        R3.scene.traverseVisible(m=>{if(m.name.endsWith(':solidPane')&&!m.material.transparent)count++;});
+        check(count>0,'missing opaque lining');
+        note('inside',{id:b.id,level:row.level,count});
+      };
+      return;
+    }
+    CITYGAME.goto(cx+nx*2,cz+nz*2);
+    look([cx+nx*2,cy,cz+nz*2],[cx,cy,cz],62);
+    report=()=>{
+      const room=R3.scene.getObjectByName('wreck:room:'+b.id+':'+row.level);
+      check(!room&&!pane.material.transparent&&pane.material.depthWrite,'opaque room');
+      note('solid',{id:b.id,room:!!room,level:row.level});
+    };
+  };
   routes.homeview=angle=>{
     if(!resident){
       const b=CB3.buildingAt('bld-residential-west-083');
@@ -45,6 +87,26 @@
     rat.inv=60;
     observed=b;
     const {cx,cy,cz}=a;
+    // 保持窗片在画面上的大小不变，只改变镜头到玻璃的距离。
+    if(angle.startsWith('fade')){
+      const meters=Number(angle.slice(4));
+      look([cx+row.inset-meters,cy,cz],[cx+row.inset,cy,cz],Math.atan(1.12/meters)*360/Math.PI);
+      report=()=>{
+        const room=R3.scene.getObjectByName('wreck:room:'+b.id+':'+row.level);
+        const entries=[...b.shell.windowView.pane.material._tideMats.values()];
+        const passes=entries.map(e=>[e.flags&1,e.last]);
+        const fixtures=room?.lightBars?.filter(l=>l.windowPane)||[];
+        const active=(Tide.lighting.bars||[]).filter(([x,y,z])=>fixtures.some(l=>
+          Math.abs(l.x-x)+Math.abs(l.y+row.base-y)+Math.abs(l.z-z)<.01));
+        note('window fade',{meters,room:!!room,passes,lit:a.lit,fixtures:fixtures.length,
+          lights:active.map(l=>l[3]),lamps:Tide.lighting.lamps});
+        if(!Tide.lighting.lamps||meters>=WINDOW_FADE.opaque)check(!active.length,'stray preview light');
+        if(Tide.lighting.lamps&&meters<=6&&a.lit)check(active.length>0&&active.length<=4,'night ceiling lights');
+        if(meters!==WINDOW_FADE.opaque)check(entries.some(e=>(e.flags&1)===(meters<WINDOW_FADE.opaque?1:0)),'missing window material');
+        if(meters<=WINDOW_FADE.opaque)check(room?.getObjectByName('ci3:furniture-group'),'late window room');
+      };
+      return;
+    }
     const [d,t,e]=({stack:[9,1.85,1.1],corner:[6.4,-6.3,.61],morning:[2.26,.25,0],
       tilt:[1.54,-.71,-.16],glass:[3.68,1.5,.25],sill:[.81,.08,-.09],sunset:[2.11,.36,.04],
       exit:[2.26,.25,0],openings:[2.68,.14,.02],late:[1.97,-.14,0],clear:[2.86,-.57,.11],break:[3.9,1.2,.19],back:[9.1,-3.5,1.8]})[angle];

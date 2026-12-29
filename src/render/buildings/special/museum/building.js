@@ -65,6 +65,7 @@ function museumBuilding(){
       // 曲面和叶片为双面薄壳，材质副本只在本馆内共用。
       const m=mesh.material;
       const keyGlass=m.name==='T1 tint'&&(key==='roof'||key==='wall1'||key==='wall4');
+      if(m.name==='T1 tint'&&key!=='roof')mesh._facadePane=true;
       const batch=keyGlass?'roofGlass':m;
       if(!sided.has(batch)){
         const copy=m.clone();

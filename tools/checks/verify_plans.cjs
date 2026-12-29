@@ -41,6 +41,7 @@ function walk(p){
     }
   }
   reach(p.spawn.gx,p.spawn.gy);
+  if(p.skyline&&p.skyElevators?.[1])reach(p.skyElevators[1].approach.gx,p.skyElevators[1].approach.gy);
   // A separate team entrance must reach its whole suite without joining the public floor.
   if(p.stadium&&(p.level===p.streetLevel||p.teamRooms)){
     const {squadDoor:d,squadFlight:f}=JinghuForm;
@@ -181,7 +182,7 @@ const production={standard:0,special:0};
 const used=new Set(),paths=new Map(),addresses=new Set();
 for(const b of c.allBuildings){
   const {id}=b, key=(x,y)=>x+4096*y;
-  const design=b.museum?'museum':b.hospital?(b.hospitalWest?'hospitalWest':'hospital'):b.policeStation?'policeStation':b.tvTower?'tvTower':b.stadium?'stadium':b.jinghuParking?'parkingWing':b.musicHall?'musicHall':b.airport?'terminal':b.wanxinli?'wanxinli':b.newBay?'newBay':b.marina?'marina':undefined;
+  const design=b.skyline?'skyline':b.museum?'museum':b.hospital?(b.hospitalWest?'hospitalWest':'hospital'):b.policeStation?'policeStation':b.tvTower?'tvTower':b.stadium?'stadium':b.jinghuParking?'parkingWing':b.musicHall?'musicHall':b.airport?'terminal':b.wanxinli?'wanxinli':b.newBay?'newBay':b.marina?'marina':undefined;
   check(c.getBuilding(id)===b&&b.production===(design?'special':'standard')&&b.design===design,
     'building production',id,b.production,b.design);
   production[b.production]++;
@@ -249,6 +250,12 @@ for(const b of c.allBuildings){
       check(p.museum&&p.floorY===MuseumPlan.heights[lv]&&b.name===MuseumPlan.name,'museum identity',name);
       check(p.arrivalFlight.axis===-1&&p.flight.axis===1&&p.lift.face===-1,'museum cores',name);
       check(p.activities.every(d=>actions.has(d.theme)&&p.objs.some(o=>o.fixtureName===d.fixtureName)),'museum actions',name);
+    }else if(b.policeStation){
+      check(p.policeStation&&p.floorY===PolicePlan.heights[lv]&&b.floorCount===4,'police identity',name);
+    }else if(b.skyline){
+      check(p.skyline===b.skyline&&p.floorY===b.floors[lv].y,'skyline identity',name);
+      check(p.activities.every(d=>actions.has(d.theme)&&p.objs.some(o=>o.fixtureName===d.fixtureName)&&
+        Number.isFinite(d.cx+d.cy)),'skyline activities',name);
     }else if(b.tvTower){
       check(b.id==='bld-downtown-010'&&b.height===199&&b.floorCount===6&&p.tvTower,'tv tower identity',name);
       check(p.floorY===[.13,5.4,11.4,137,141.5,146][lv],'tv tower level',name,p.floorY);
@@ -381,6 +388,24 @@ for(const b of c.allBuildings){
         check(Math.abs(k.x-HospitalPlan.cx-x)<.001&&Math.abs(k.y-HospitalPlan.cz-z)<.001,
           'hospital shaft alignment',name,q);
         check(a.has(k.approach.gx,k.approach.gy),'hospital landing',name,q);
+        city.landings++;shaft.add(id+'/'+q);
+      }
+    }else if(b.policeStation){
+      for(const [q,[x,z]] of [['stairs',PolicePlan.stairs],['elevator',PolicePlan.lift]]){
+        const k=p[q];
+        check(k&&Math.abs(k.x-PolicePlan.cx-x)<.001&&Math.abs(k.y-PolicePlan.cz-z)<.001,
+          'police shaft alignment',name,q);
+        if(!k)continue;
+        const span=Array.from({length:k.w},(_,i)=>a.has(k.gx+i,k.gy+k.h));
+        check(span.every(Boolean),'police landing',name,q,span);
+        city.landings++;shaft.add(id+'/'+q);
+      }
+    }else if(b.skyline){
+      check(p.skyElevators.length===p.design.cores.length,'skyline lift count',name);
+      for(const [q,k] of [['stairs',p.stairs],['arrivalStairs',p.arrivalStairs],
+        ...p.skyElevators.map((e,i)=>['elevator'+i,e])]){
+        if(!k)continue;
+        check(a.has(k.approach.gx,k.approach.gy),'skyline landing',name,q,k.approach);
         city.landings++;shaft.add(id+'/'+q);
       }
     }else if(b.floorCount>1){
@@ -544,12 +569,15 @@ for(const f of marketLots.filter(f=>f.marketCourt)){
 check(exchange.floors.length===5&&exchange.officeLevels===2&&exchange.shops===27&&exchange.gates.length===7,
   'marina programme',exchange.floors.length,exchange.shops,exchange.gates.length);
 check(city.newBay?.floors===7&&city.newBay.services===26&&city.newBay.shops===18,'new bay programme',city.newBay);
-check(city.buildings===deeds.length+deeds.fringe.length+3+marketShops.length+1,'lost buildings',city.buildings,deeds.length);
+check(city.buildings===deeds.length+deeds.fringe.length+3+marketShops.length+1+1-MuseumPlan.absorbed.length-PolicePlan.replaces.length,'lost buildings',city.buildings,deeds.length);
 const stadium=c.getBuilding(JinghuSite.stadium);
 check(stadium.streetLevel===1&&stadium.floors.map(f=>f.label).join(',')==='B1,1F,2F,3F,4F','stadium floor order');
 const hospitalExtra=10+5-deeds.find(row=>row[0]===HospitalPlan.id)[9];
 const galleryExtra=PlanningHall.halls.length-deeds.find(row=>row[0]===PlanningHall.id)[9];
-check(city.floors===3658+city.market.levels+5+7+4+2-14+6+stadium.streetLevel+galleryExtra+hospitalExtra,'lost levels',city.floors);
+const skylineExtra=c.allBuildings.filter(b=>b.skyline).reduce((s,b)=>s+b.floorCount-deeds.find(row=>row[0]===b.id)[9],0);
+const replacedFloors=[...MuseumPlan.absorbed,...PolicePlan.replaces].reduce((s,id)=>s+deeds.find(row=>row[0]===id)[9],0);
+const policeFloors=c.getBuilding(PolicePlan.id).floorCount;
+check(city.floors===3658+city.market.levels+5+7+4+2-14+6+stadium.streetLevel+galleryExtra+hospitalExtra+skylineExtra+policeFloors-replacedFloors,'lost levels',city.floors);
 for(const h of c.stations){
   const building=c.getBuilding(h.buildingId);
   const owner=({west:'infill-0638',central:'xinwancheng',marina:'marina-tod',airport:TIDE_SITE.terminal.id})[h.id];
@@ -1011,7 +1039,7 @@ check(sizes.length===2,'missing loops',sizes.length);
 city.activities={buildings:equipped.size,floors:activityFloors,devices:activityCount,themes};
 console.log('Activity coverage',JSON.stringify(city.activities));
 city.production=production;
-check(production.special===12&&production.standard===1147,'building inventory',production);
+check(production.special===21&&production.standard===1138,'building inventory',production);
 check(equipped.size===production.standard,'building activity coverage',equipped.size);
 city.fitted=shaft.size;city.percentage=+(100*city.reachable/city.usable).toFixed(4);
 fs.mkdirSync(path.dirname(reportPath),{recursive:true});

@@ -65,6 +65,9 @@ function parkKit(cityPart,plan,batch){
   }
   // 只在同一面或同一件放样模型内共享顶点，损毁区间仍以物主为界。
   Buf.prototype.faces = function (vertices,indices,swap=false) {
+    // 每次 faces 的索引只引用本次新增的顶点。分界放在完整面组之间，
+    // 保证不会有一片三角形跨过两个包围盒之间的空隙。
+    if(this.sections&&this.i-(this.sections.at(-1)||0)>=3*768)this.sections.push(this.i);
     if(this.count+indices.length>this.index.length){
       const next=new Uint32Array(Math.max(this.index.length*2,this.count+indices.length));
       next.set(this.index);this.index=next;

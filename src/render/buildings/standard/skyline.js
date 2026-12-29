@@ -1,116 +1,11 @@
 function facadeFar(state,materials,geometry,features,roofs){
   const {lod1Tint}=materials;
   const {mixHex, shade} = ColorHex;
-  const {rngFor} = FacadeSeed;
   const hidden=new THREE.Matrix4().makeScale(0,0,0),transform=new THREE.Matrix4();
-  function makeFarFacadeTexture(){
-    const W = 1024, H = 512, cols = 32, rows = 10;
-    const canvas = inkCanvas(W,H);
-    const g = canvas.getContext('2d');
-    const em = inkCanvas(W,H);
-    const e = em.getContext('2d');
-    e.fillStyle = '#000'; e.fillRect(0, 0, W, H);
-
-    const rnd = rngFor(0x5a7f13);
-    const cw = W / cols, ch = H / rows;
-    const wg = g.createLinearGradient(0, 0, 0, H);
-    wg.addColorStop(0, '#c2bcb0');
-    wg.addColorStop(1, '#928d84');
-    g.fillStyle = wg; g.fillRect(0, 0, W, H);
-
-    for (let row = 0; row < rows; row++){
-      const litFlags = [];
-      for (let col = 0; col < cols; col++) litFlags.push(rnd() < 0.56);
-      if (litFlags.every(Boolean)) litFlags[(rnd() * cols) | 0] = false;
-      if (litFlags.every(v => !v)) litFlags[(rnd() * cols) | 0] = true;
-      for (let col = 0; col < cols; col++){
-        const x = col * cw, y = row * ch;
-        // Four bays per strip. Keep both the paint and emission on the same grid.
-        const style=(col>>2)&3,alt=col>=16;
-        const mx=alt?[5,3,5,3][style]:style===0?7:style===1?1:style===2?3:col%2?5:9;
-        const my=(alt?[8,9,12,11]:[11,6,15,9])[style];
-        const ww = cw - mx * 2, hh = ch - my * 2;
-        const lit = litFlags[col]&&(style!==2||row%3!==2);
-        if(alt||style===1||style===2){
-          g.fillStyle=alt?['#cbb49a','#708b91','#8b8f83','#b58c70'][style]:style===1?'#637b87':'#a4846c';
-          g.fillRect(x,y,cw,ch);
-        }
-        const warm = rnd() < 0.72;
-        g.fillStyle = 'rgba(43,54,55,.86)';
-        g.fillRect(x + mx - 2.5, y + my - 2.5, ww + 5, hh + 5);
-        const gg = g.createLinearGradient(0, y + my, 0, y + my + hh);
-        gg.addColorStop(0, '#74989e');
-        gg.addColorStop(1, '#253a46');
-        g.fillStyle = gg; g.fillRect(x + mx, y + my, ww, hh);
-        if (lit){
-          const ix = x + mx + ww * 0.16, iy = y + my + hh * 0.15;
-          const iw = ww * 0.68, ih = hh * 0.68;
-          const lg = g.createLinearGradient(0, iy, 0, iy + ih);
-          lg.addColorStop(0, warm ? '#ffe0a6' : '#dff5ff');
-          lg.addColorStop(0.55, warm ? '#db9b52' : '#96c6dc');
-          lg.addColorStop(1, warm ? '#83481e' : '#4a7a96');
-          g.save();g.globalAlpha=.52;g.fillStyle=lg;g.fillRect(ix,iy,iw,ih);g.restore();
-          const eg = e.createLinearGradient(0, iy, 0, iy + ih);
-          eg.addColorStop(0, warm ? '#ffd18a' : '#d8f2ff');
-          eg.addColorStop(0.55, warm ? '#e29848' : '#98cce4');
-          eg.addColorStop(1, warm ? '#98531e' : '#4a80a0');
-          e.fillStyle = eg; e.fillRect(ix, iy, iw, ih);
-        }
-        shadeFacadeBay(g,e,x+mx,y+my,ww,hh,0x8227+col*977+row*7109,lit,
-          style===0||style===2,style!==0,style===1||style===2);
-        const shutter=(row*11+col*7)%5;
-        if(alt){
-          // 连廊、错层遮阳、工业高窗和有托座的花台，不改变档间开间的中心线。
-          g.fillStyle=['#efe2bd','#41585e','#536259','#684d44'][style];
-          if(style===0||style===3){
-            const h=style===0?6:9;
-            g.fillRect(x+2,y+my+hh-h,cw-4,h);
-            g.fillStyle=style===0?'#436466':'#566c45';
-            for(let j=0;j<4;j++)g.fillRect(x+4+j*6,y+my+hh-h-2,4,4);
-            e.fillStyle='#000';e.fillRect(x,y+my+hh-h,cw,h+1);
-          }else{
-            g.fillRect(x,y+my-5,cw,4);
-            if(style===1&&col%2===0)g.fillRect(x,y+my,4,hh);
-            if(style===2)for(let j=1;j<4;j++)g.fillRect(x+mx+ww*j/4,y+my,1.5,hh);
-          }
-        }else if(style===0&&shutter!==1){
-          g.fillStyle=shutter===0?'#557879':'#446f6d';
-          for(const u of [x+1,x+cw-5])g.fillRect(u,y+my,4,hh);
-        }
-        g.fillStyle=style===1?'#a6c2bf':'#d9ceb5';
-        g.fillRect(x+Math.max(0,mx-3),y+my+hh+1,Math.min(cw,ww+6),2.4);
-        if(!alt&&style===3&&col%2){
-          g.fillStyle='#475755';g.fillRect(x+1,y+ch-14,cw-2,6);
-          g.fillStyle='#b5744f';g.fillRect(x,y+ch-9,cw,4);
-        }
-      }
-      g.fillStyle = 'rgba(14,18,22,.42)'; g.fillRect(0, row * ch, W, 2.5);
-      g.fillStyle = 'rgba(232,228,218,.14)'; g.fillRect(0, row * ch + 2.5, W, 1);
-    }
-
-    const map = new THREE.CanvasTexture(canvas);
-    map.encoding = THREE.sRGBEncoding;
-    map.wrapS = map.wrapT = THREE.RepeatWrapping;
-    map.minFilter = THREE.LinearMipmapLinearFilter;
-    map.magFilter = THREE.LinearFilter;
-    map.anisotropy = 4;
-    map.repeat.set(1 / (cols * 2.2), 1 / (rows * FLOOR1_Y));
-    map._releaseCanvas = true;
-
-    const emissive = new THREE.CanvasTexture(em);
-    emissive.encoding = THREE.sRGBEncoding;
-    emissive.wrapS = emissive.wrapT = THREE.RepeatWrapping;
-    emissive.minFilter = THREE.LinearMipmapLinearFilter;
-    emissive.magFilter = THREE.LinearFilter;
-    emissive.anisotropy = 4;
-    emissive.repeat.set(1 / (cols * 2.2), 1 / (rows * FLOOR1_Y));
-    emissive._releaseCanvas = true;
-    return { map, emissive };
-  }
-
   // 普通楼的远景只保留从高处仍能分辨的轮廓和色块。所有楼共用按形状分组的实例。
   function ordinaryRoof(b,bb,y,cx,cz,place){
     const box=(...args)=>place('block','wall',...args);
+    if(b.relief)facadeRelief(b.raw,b.relief,box,b);
     if(b.kind==='parking'){
       geometry.parkingPortal(b,2,box);
       for(let f=0;f<=b.floorCount;f++){
@@ -350,23 +245,19 @@ function facadeFar(state,materials,geometry,features,roofs){
     geo.setAttribute('color',new THREE.BufferAttribute(tones,3));
     geo.computeBoundingSphere();
     // Let ModelProjection drop zeroed and off-camera slots. Small silhouettes
-    // retain the same atlas and roof trim without four sub-pixel parapet boxes.
+    // retain the same window spacing and roof trim without four sub-pixel parapet boxes.
     const block=new THREE.BoxGeometry(1,1,1).translate(0,.5,0).toNonIndexed();
     block.setAttribute('color',new THREE.BufferAttribute(tones.slice(0,block.attributes.position.count*3),3));
     geo.lods=[{pixels:124,geometry:geo},{pixels:0,geometry:block}];
-    const farTex = makeFarFacadeTexture();
-    const lamps = DAY3.view.lamps;
     const wallOptions = {
       color: 0xb8babb,
-      map: farTex.map,
-      emissiveMap: farTex.emissive,
-      emissive: 0xffe3bf,
-      emissiveIntensity: 0.77 * (0.04 + 0.96 * lamps),
+      emissive: 0xffffff,
+      emissiveIntensity: .86,
       roughness: 0.76,
       metalness: 0.08,
       vertexColors: true
     };
-    // 楼身和退台共享同一开间规格、颜色图与亮灯图。冠顶仍按楼栋索引更新。
+    // 楼身和退台共享同一开间规格和整格灯色。冠顶仍按楼栋索引更新。
     const ornaments=new Map(),profiles=new Map();
     for(const b of state.buildings){
       const profile=FacadeLayout.windowProfile(b);
@@ -389,18 +280,18 @@ function facadeFar(state,materials,geometry,features,roofs){
     state.farBatches=[...profiles.values()];
     for(const [profile,batch] of profiles){
       const mat=new THREE.MeshStandardMaterial(wallOptions);
-      mat.farFacade=profile;
       SURFACE3.apply(mat,'plaster');
+      mat.tideSurface.facade=profile;
       const body=batch.mesh=new THREE.InstancedMesh(geo,mat,batch.slots);
       body.name='cb3-far-bodies:'+profile.pitch;
-      body.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      // 楼身与入口只在切档或损毁时改写。下方 needsUpdate 同步刷新投影缓存。
       body.frustumCulled=false;
       body.castShadow=body.receiveShadow=body.visible=false;
       body.userData.farLOD=true;
       state.root.add(body);
     }
 
-    // 中远景共用入口的原材质和投影分档，门板不再乘上墙体色或采样窗图集。
+    // 中远景共用入口的原材质和投影分档，门板不再乘上墙体色。
     const doors=new Map();
     for(const b of state.buildings){
       if(!b.entranceEdge)continue;
@@ -413,7 +304,6 @@ function facadeFar(state,materials,geometry,features,roofs){
       mesh.name='cb3-'+source.name;
       mesh.frustumCulled=false;
       mesh.receiveShadow=true;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       for(const [slot,b] of lots.entries()){
         const {px,pz,nx,nz}=BuildingDoors.mounting(b.raw);
         const matrix=new THREE.Matrix4().makeRotationY(Math.atan2(nx,nz)).setPosition(px,0,pz);
@@ -474,6 +364,11 @@ function facadeFar(state,materials,geometry,features,roofs){
         transform.makeScale(w,b.height,d).setPosition(b.x0+.4+w/2,0,b.z0+.4+d/2);
       }else{
         transform.makeScale(b.w,b.farParts?b.tiers[0].y1:b.height,b.d).setPosition(b.cx,0,b.cz);
+        // 两档远景都含有这块实心楼身。只用首段，不把退台、挑檐或停车楼算入。
+        if(!b.farCover&&b.kind!=='parking'){
+          b.farCover=new THREE.Box3(new THREE.Vector3(-.5,0,-.5),new THREE.Vector3(.5,1,.5))
+            .applyMatrix4(transform).expandByScalar(-.07);
+        }
       }
       batch.mesh.setMatrixAt(b.bodySlot,transform);
     }else batch.mesh.setMatrixAt(b.bodySlot,hidden);

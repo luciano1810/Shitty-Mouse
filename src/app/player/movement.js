@@ -25,7 +25,8 @@ function moveRat(dt){
   const m = sprayInput(dt,PlayInput.movement(dt));
   const view=G.inBuilding?.roofView;
   if(view&&(rat.jumpBuf||rat.jumpY||rat.dashT||Math.hypot(rat.x-view.x,rat.y-view.y)>.12*TILE))ROOFS3.stopView();
-  if(Burrow.rest(m,dt)){stopSpray();recoverMouse(dt,0);return;}
+  if(Burrow.rest(m,dt)){rat.slam=null;stopSpray();recoverMouse(dt,0);return;}
+  if(rat.slam&&rat.slam.scope!==slamSpace())rat.slam=null;
   playerVelocity(m,dt,tryDash);
   if(G.inBuilding?.building.museum)MUSEUM.steer(dt);
   const stepPX = rat.x, stepPY = rat.y;
@@ -77,5 +78,6 @@ function moveRat(dt){
     dribble();
   }
   Burrow.step(m,sp,dt);
+  Slam.aim();
   if(!G.inHole&&groundMove)checkPlayerSlip(Stains.contact,samePoopSurface);
 }

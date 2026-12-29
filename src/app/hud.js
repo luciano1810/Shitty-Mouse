@@ -40,6 +40,13 @@ const HUD=(()=>{
     const title=warning(p,now);
     if(title!==fields.notice?.[0])fields.notice=title?[title,'']:null;
   }
+  function slamHint(){
+    const s=rat.slam;
+    if(!s||s.diving||Tide.mobile||rat.charging)return '';
+    if(s.mark?.grip>0)return s.chain===2?'空格 · 第三弹回满体力':'空格 · 屁股墩反弹';
+    if(s.chain>0)return '连弹 ×'+s.chain+(s.chain<3?' · 三连回满体力':' · 找下一摊继续弹');
+    return '';
+  }
   function snapshot(ui,p,catcher,paused){
     const news=CITY_NEWS.snapshot(),urgent=G.killfeed.at(-1);
     const rail=Tide.railState();
@@ -67,6 +74,7 @@ const HUD=(()=>{
       ...fields,
       flash:urgent&&G.t-urgent.t<3.6?[urgent.text,urgent.sub]:null,
       news,focus:Tide.focus,
+      slamHint:show&&!paused?slamHint():'',
       prompt:inSewer ? '' : (Tide.prompt || StoryKit.prompt()),
       catch:catcher,struggle:catcher?Tide.struggle:null,pulse:Tide.pulse?.until>Tide.time?Tide.pulse.kind:'',
       player:[rat.x/TILE,rat.y/TILE,rat.ang,C3.yaw],floor:G.floor,

@@ -263,6 +263,10 @@
     PlayInput.clear();G.evt=null;G.evtNext=999;
     VisualSettings.setHour(12.5);
     const buildings=CITY3D.allBuildings.filter(b=>b.skyline);
+    if(options.exits){
+      yield* checkSkylineExits(buildings,check,options.capture?view:null,totals,value=>{status=value;});
+      return;
+    }
     if(options.edges){
       for(const [key,level] of [['galaxy',3],['galaxy',4],['gate',18],['exchange',27]]){
         status=key+' F'+(level+1)+' window and stair edges';yield;

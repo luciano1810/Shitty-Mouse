@@ -23,6 +23,7 @@ function oldTownScene({kit,fx},partition,building,doorState){
     t.dark = nd;
     _wc.copy(t.col).multiplyScalar(nd);
     t.mesh.setColorAt(t.slot, _wc);
+    if(t.jambs!=null)for(let j=0;j<3;j++)t.mesh.setColorAt(t.jambs+j,_wc);
     if (t.mesh.instanceColor) t.mesh.instanceColor.needsUpdate = true;
   }
 
@@ -141,9 +142,10 @@ function oldTownScene({kit,fx},partition,building,doorState){
     ground=floors.build();
     root.add(ground);
     weather.buildWet(root);
-    groundWalls=walls.build(root);
+    const openings=windows.layout();
+    groundWalls=walls.build(root,openings);
     const {street}=groundWalls;
-    const openings=windows.build(street.group);
+    windows.build(street.group,openings);
     const gaps=roofs.build(root);
     street.group.add(facades.build(street.tiles,openings,roofs));
     roofs.buildRoofAccess();
@@ -164,7 +166,6 @@ function oldTownScene({kit,fx},partition,building,doorState){
   function sync(dt){
     syncDoors();
     weather.update(dt,ground);
-    windows.light();
     facades.update();
     if(lastSyncT>=0&&G.t-lastSyncT<.18)return;
     if(!groundWalls)return;
@@ -194,7 +195,15 @@ function oldTownScene({kit,fx},partition,building,doorState){
   function setVisible(v){
     root.visible=v;
   }
-  return {build,sync,blast,strike,setVisible,invalidateWalls(){lastSyncT=-1;},
+  function prepareCover(camera){
+    if(!groundWalls||!root.visible||!root.parent||!camera.isPerspectiveCamera)return;
+    const {x,y,z}=camera.position;
+    if(x< -64||x>WORLD_W+64||z< -64||z>WORLD_H+64||y>24)return;
+    walls.prepareCover(groundWalls.street);
+    walls.prepareCover(groundWalls.house);
+    walls.prepareCover(upperWalls);
+  }
+  return {build,sync,blast,strike,setVisible,prepareCover,invalidateWalls(){lastSyncT=-1;},
     wallHeight:WALL_H,puddleAt:weather.puddleAt,nearWindows:windows.nearWindows,
     slabs:roofs.slabs,oldRoofs:roofs.oldRoofs,ceilingAt:roofs.ceilingAt,roofAt:roofs.roofAt,
     removeFloor:roofs.removeFloor,syncFixtures:roofs.syncFixtures,clearBayFixtures};

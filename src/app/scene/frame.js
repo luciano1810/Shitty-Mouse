@@ -11,11 +11,12 @@ const G3 = (function(){
   let fpsAcc=0,fpsN=0,lastVisualTime=0;
   // 相机和光源矩阵均就位后再裁剪，保留画面外投进来的阴影。
   function prepareInstances(camera,sun,view){
-    VISIBILITY3.beginFrame(camera);
-    CB3.prepareCover(view);
+    VISIBILITY3.beginFrame(camera,view);
     BAYRAIL.prepareCover(view);
     TIDE_FRAME.prepareCover(view);
-    CBAY.cull(view,camera);
+    W3.prepareCover(camera);
+    CB3.prepareCover(view);
+    CBAY.cull(view,camera,RoadDamage.count>0);
     CP3.cull(view,camera);
     CR3.cull(view,camera);
     BAYRAIL.renderCrowd(view);
@@ -84,7 +85,6 @@ const G3 = (function(){
     TideSpeech.reset();
     /* 重开时把被抓演出与镜头偏移一起清掉，避免停在半路 */
     Capture.reset();
-    C3.setTargetOffset(0, 0);
     ActorModels.clearModels();
 
     // 本局的家具布局可能改变。用现有碰撞网格确认出生点。
@@ -127,11 +127,10 @@ const G3 = (function(){
     BAYRAIL.update(dt,{paused:G.paused,player:{x:rat.x/TILE,z:rat.y/TILE}});
     profile?.mark('r.bayrail');
     CITYGAME.updateTraffic(dt);
-    C3.update(dt);
-    TIDE_ISLES.camera(R3.camera);
-    const base=TideSewer.active()?TideSewer.height():BAYRAIL.active()?BAYRAIL.height():
-      G.fall?G.fall.height:G.floor===1?FLOOR1_Y:
-      G.inBuilding?CITYGAME.floorBaseY():CITYGAME.ratGroundY();
+    // 抓取点要等追兵和主角的模型同步后才确定。其余帧先更新镜头供角色裁剪。
+    const held=Capture.active();
+    if(!held)C3.update(dt);
+    const base=playerSceneGround();
     R3.setFocus(rat.x,rat.y,base);
     // 仅重绘时两组视觉效果仍沿用一帧的步长，镜头和模拟保留零步长。
     const effectDt=dt||1/60;
@@ -150,7 +149,10 @@ const G3 = (function(){
 
     /* 被抓演出：必须在 syncWorld / I3 之后，位移与姿态是叠在
        本帧正确位置上的，不会被同步逻辑覆盖掉 */
-    if(Capture.active()&&!api.paused)Capture.update(dt);
+    if(held){
+      Capture.update(dt);
+      C3.update(dt);
+    }
     if(ratModel.group.visible&&!Capture.active()){
       if(TIDE_RUNAWAY.active())TIDE_RUNAWAY.hero(ratModel.group);
       else if(TIDE_FERRY.riding()){
@@ -193,6 +195,7 @@ const G3 = (function(){
     C3.finishFrame();
     // 在 Three.js 渲染前同步逆矩阵，投影使用本帧最终的镜头姿态。
     C3.camera.updateMatrixWorld();
+    if(held)Capture.clearView(C3.camera);
     FocusView.update();
     profile?.mark('r.pointer');
     const playing=api.started&&!api.paused&&!G.over;

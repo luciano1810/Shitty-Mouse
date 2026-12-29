@@ -1,12 +1,10 @@
-function facadeGalleries(state,options,geometry,panels,fronts){
-  const {WIN_DARK, WIN_LOBBY_WARM, WIN_SHOP}=options;
+function facadeGalleries(geometry,panels,fronts){
   const {boxC, facadeQuad, ringY}=geometry;
   const {addSignBoard}=panels;
   const {addBladeSign}=fronts;
   const {hashStr} = CityMath;
   const {polyBBox, edgeList} = FacadeShape;
   const {windowBays} = FacadeLayout;
-  const {pick} = FacadeSeed;
   function addParkingShell(b, W, M, N, S, rng){
     const bb = polyBBox(b.poly);
     const floors = b.floorCount;
@@ -78,7 +76,7 @@ function facadeGalleries(state,options,geometry,panels,fronts){
 
   // 综合体的外壳与中庭共用真实层高。沿街橱窗夹着内退门厅，门上跨两层的
   // 黄铜雨棚、通高格栅和顶部天窗沿用建筑合批材质，远处仍能认出主入口。
-  function retailGallery(b,W,M,WIN,N,S,G,rng){
+  function retailGallery(b,W,M,N,S,G,rng){
     const edge=b.entranceEdge;
     const palettes=[[0x214745,0xcfaa6c,0x9ed7bb],[0x342a2c,0xddad7a,0xf28e73],
       [0x213344,0xc9ab79,0x75bcdb],[0x472936,0xe9b572,0xe5a9a2]];
@@ -88,16 +86,12 @@ function facadeGalleries(state,options,geometry,panels,fronts){
       const L=e.len,entry=e===edge,door=entry?(b.entranceT-.5)*L:0;
       const x=(u,r)=>e.mx+e.dx/L*u+e.nx*r,z=(u,r)=>e.mz+e.dz/L*u+e.nz*r;
       const bar=(B,u,r,y,w,d,h,c,k=1)=>boxC(B,x(u,r),y,z(u,r),w,h,d,c,k,e.rot);
-      const windowBay=(u,r,y,w,h,cell,lit)=>{
-        const uv=state.win.uv(cell);
-        W.opening(e,L/2+u,y,w,h);
-        facadeQuad(WIN,x(u,r-.13),y,z(u,r-.13),e.nx,e.nz,w,h,null,lit,1,uv.u0,uv.v0,uv.u1,uv.v1);
-      };
+      const windowBay=(u,y,w,h,tint,lit)=>W.pane(e,L/2+u,y,w,h,tint,.94+.06*rng(),lit);
       for(const [a,c] of entry?[[-L/2,door-.98],[door+.98,L/2]]:[[-L/2,L/2]]){
         const len=c-a,n=Math.max(1,Math.round(len/2.36));
         for(let j=0;j<n;j++){
           const u=a+len*(j+.5)/n;
-          windowBay(u,.018,1.41,len/n-.123,2.42,pick(rng,WIN_SHOP),0xffdaa0);
+          windowBay(u,1.41,len/n-.123,2.42,0xffdaa0,true);
           bar(M,u+len/n*.5,.07,1.35,.094,.17,2.7,gold);
           bar(W,u,.03,.18,len/n,.16,.23,0x46423f);
           bar(N,u,.092,2.57,len/n-.18,.092,.045,0xffdea4);
@@ -127,8 +121,7 @@ function facadeGalleries(state,options,geometry,panels,fronts){
         const fin=j===b.floorCount-1;
         for(let k=0;k<spans;k++){
           const u=L*((k+.5)/spans-.5),lit=(k+j+b.seed)%5!==0;
-          windowBay(u,.033,y+1.41,L/spans-.11,2.37,
-            pick(rng,lit?(j===1?WIN_SHOP:WIN_LOBBY_WARM):WIN_DARK),lit?0xffd4a6:0x798fa2);
+          windowBay(u,y+1.41,L/spans-.11,2.37,lit?0xffd4a6:0x798fa2,lit);
           bar(M,u+L/spans/2,.103,y+1.53,.068,.19,3.12,gold,.93);
           bar(M,u,.07,y+1.78,L/spans-.05,.098,.062,base);
         }

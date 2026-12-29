@@ -220,7 +220,11 @@ const TIDE_KIT=(()=>{
       if(this.structure&&mesh.castShadow)ProfileLevels.attach(geometry,list);
       if(kind==='glass'||kind==='tint')for(const part of list){
         const owner=part.owner;
-        if(owner?.family==='curtain'||owner?.pane)BuildingCuts.bindPane(owner,mesh,part.m);
+        if(owner?.family==='curtain'||owner?.pane){
+          mesh._facadePane=true;
+          BuildingCuts.bindPane(owner,mesh,part.m);
+        }
+        if(owner?.type==='glass'&&['station','marina','city'].includes(owner.family))mesh._facadePane=true;
       }
       if(slender){
         let width=0;

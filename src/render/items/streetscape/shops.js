@@ -74,27 +74,26 @@ function fixtureShops(kit){
     B.pool(0, 0, 1.0, [1.0, 0.80, 0.48]);
   };
 
+  const paintColors=new Map();
   BUILDERS.vendingMachine = function (B, it){
-    const P = it.pal;
-    const body = itR(it, 1) > 0.55 ? [0.55, 0.10, 0.12] : [0.10, 0.22, 0.38];
-    B.box('solid', 0, 0.08, 0, 0.86, 0.16, 0.62, P.metal2, 0, 0, 0);
-    B.box('solid', 0, 1.04, 0, 0.90, 1.88, 0.66, body, 0, 0, 0);
-    /* 背面检修板：避免从背面看是一整块纯色盒子 */
-    B.box('metal', 0, 1.06, -0.338, 0.72, 1.58, 0.02, [0.20, 0.21, 0.22], 0, 0, 0);
-    for (let i = 0; i < 6; i++){
-      B.box('solid', 0, 0.42 + i * 0.20, -0.352, 0.46, 0.035, 0.012, [0.10, 0.10, 0.10], 0, 0, 0);
-    }
-    B.box('solid', 0, 1.86, -0.352, 0.34, 0.10, 0.015, [0.84, 0.84, 0.76], 0, 0, 0);
-    B.box('glass', 0, 1.20, 0.338, 0.64, 1.14, 0.02, [0.62, 0.80, 0.84], 0, 0, 0);
-    for (let r = 0; r < 3; r++){
-      const cc = r === 0 ? [0.90, 0.78, 0.25] : r === 1 ? [0.85, 0.28, 0.24] : [0.22, 0.65, 0.42];
-      for (let i = 0; i < 4; i++) B.box('solid', -0.24 + i * 0.16, 1.56 - r * 0.30, 0.348, 0.10, 0.18, 0.02, cc, 0, 0, 0);
-    }
-    B.box('glow', 0, 1.94, 0.34, 0.68, 0.05, 0.02, [0.70, 0.95, 1.0], 0, 0, 0);
-    B.box('solid', 0.35, 0.76, 0.345, 0.12, 0.36, 0.02, [0.10, 0.11, 0.12], 0, 0, 0);
-    B.box('solid', 0, 0.38, 0.345, 0.30, 0.14, 0.02, [0.06, 0.06, 0.07], 0, 0, 0);
-    B.bulb(0, 1.90, 0.40, [0.72, 0.94, 1.0], itPhase(it, 3), 0.08);
-    B.pool(0, 0, 1.2, [0.60, 0.86, 1.0]);
+    const paint=itR(it,1)>.55?0xa72628:0x18518d;
+    B.boxContact(0,.08,0,.86,.16,.62);
+    B.boxContact(0,1.04,0,.90,1.88,.66);
+    B.boxContact(0,1.2,.338,.64,1.14,.02);
+    B.boxContact(0,1.06,-.338,.72,1.58,.02);
+    // 远景只实例化大块柜板。瓶罐、封签和按钮在近景随整机一起损毁。
+    const model=RetailModels.kit((mat,geo,c,x,y,z,w,h,d,rx,ry,rz)=>{
+      const far=w>.05&&h>.05&&d>.04&&d<1?bases().box:null;
+      if(!paintColors.has(c)){
+        const color=new THREE.Color(c);
+        if(THREE.ColorManagement.legacyMode)color.convertSRGBToLinear();
+        paintColors.set(c,color.toArray());
+      }
+      emit(B.bucket(mat),geo,B.localM(x,y,z,w,h,d,ry,rx,rz),paintColors.get(c),null,far);
+    });
+    RetailModels.vending(model,paint);
+    B.bulb(.328,1.437,.368,[.72,.94,1],itPhase(it,3),.008);
+    B.pool(0,0,1.2,[.60,.86,1]);
   };
 
   BUILDERS.billboard = function (B, it){

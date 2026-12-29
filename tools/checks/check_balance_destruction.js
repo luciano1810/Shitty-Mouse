@@ -243,7 +243,7 @@
   // =========================================================================
   cleanRun();
   G.t=30;
-  const bigB=CITY3D.allBuildings.find(b=>!b.airport && !b.marina && !b.infill && !b.fringe && (b.floorCount||1)>=8 && b.w>=8 && b.d>=8);
+  const bigB=CITY3D.allBuildings.find(b=>b.production==='standard' && !b.airport && !b.marina && !b.infill && !b.fringe && (b.floorCount||1)>=8 && b.w>=8 && b.d>=8);
   const smallB=CITY3D.allBuildings.find(b=>!b.airport && !b.marina && b.infill && b.w>=4 && b.d>=4);
   assert.ok(bigB && smallB,'应找到现代大房子和老街屋小房子');
 

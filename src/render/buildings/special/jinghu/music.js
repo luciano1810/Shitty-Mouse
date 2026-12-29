@@ -188,7 +188,10 @@ const MusicHall=(()=>{
       });
     }
     k.finish();
-    root.traverse(o=>{if(o.isMesh)o.userData.buildingShell=true;});
+    root.traverse(o=>{
+      if(o.isMesh)o.userData.buildingShell=true;
+      if(o.material?.name==='T1 tint')o._facadePane=true;
+    });
     return root;
   }
 

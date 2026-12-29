@@ -30,7 +30,44 @@ function queryCarSupport(curY, vy, x=rat.x, y=rat.y){
   return sup;
 }
 
+// 只在普通步行层结算震圈，轨道、桥梁和载具保留自己的着陆规则。
+function slamSpace(){
+  if(rat.deck||rat.stairway||rat.bayTunnel||rat.siteY>.31||rat.pushed||rat.carFling||
+     rat.spray||rat.jetLift||G.fall||G.inHole||onPassage()||BAYRAIL.active()||
+     TideSewer.active()||TIDE_FERRY.riding()||BusRide.active()||Capture.active())return null;
+  return WorldManager.layer();
+}
+const Slam=groundSlam({
+  space:slamSpace,
+  contact:(p,actor,pad)=>Stains.contact(p,actor,pad),
+  support:()=>queryCarSupport(rat.jumpY,0),
+  impact(p,chain,radius){
+    const at=WorldManager.playerSurface();
+    if(rat.hero!=='capybara')TideDynamics.rumble(rat,at.base);
+    addNoise(p?18:10,rat.x,rat.y,at);
+    if(!p){
+      ring(rat.x,rat.y,'#e4cda8',5,radius,.21);
+      return;
+    }
+    Casebook.event('slam',chain);
+    const hits=hitByDrop(p,{radius,at});
+    const fee=hits?bookIncident('slamHit',null,{source:p,at:{...at,x:p.x/TILE,z:p.y/TILE}}):'';
+    const color=chain>=3?'#ffcf49':'#89ffce';
+    const label=chain===3?'三连弹！体力全满':chain>1?'连弹 ×'+chain:
+      p.type==='soda'&&!p.popped?'汽水跳！':'屁股墩！';
+    popText(p.x,p.y-28,label+(hits?' 震翻 '+hits+' 个 '+fee:''),color,24);
+    ring(p.x,p.y,color,9,radius,.34);
+    ring(p.x,p.y,POO[p.type].light,6,radius*.72,.25);
+    burst(p.x,p.y,24,POO[p.type].light,260);
+    G.hitStop=Math.max(G.hitStop,.046);
+    G.shake=Math.max(G.shake,.46);G.shakeT=Math.max(G.shakeT,.12);
+    AU.emit('splat',{x:p.x,y:p.y});
+    sfx.chain(Math.min(8,chain+2));
+  }
+});
+
 const {tryJump,syncCarSupportAfterMove,updateJump}=jumpMotion({
+  slam:Slam,
   canRatJump,queryCarSupport,
   dropFloor:()=>StructuralFalls.player(),
   inSewerPipe:()=>TideSewer.atPipe(),

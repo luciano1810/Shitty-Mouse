@@ -159,6 +159,7 @@ const BAYRAIL = (function(){
   }
   function build(env){
     env.stationLights=stationLights;
+    env.localSpace=CONTACT3.localSpace;
     session.env=env;
     BAYTRACK.build(env,trains);
     session.marina=TIDE_MARINA_STATION.build(env,hubs.get('marina'));

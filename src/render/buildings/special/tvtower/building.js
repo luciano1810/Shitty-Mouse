@@ -75,6 +75,7 @@ function tvTowerBuilding(city){
   const windows=[];
   for(const group of [parts.base,parts.pod])for(const m of group.children){
     if(m.material?.name!=='T1 tint')continue;
+    m._facadePane=true;
     const glass=m.material.clone();
     glass.tideSurface=m.material.tideSurface;
     glass.emissive.setHex(0xffbc74);

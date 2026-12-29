@@ -262,13 +262,23 @@ function stationWalk({
           session.active=null;session.previousView=null;session.nearPerson=null;session.reentry=session.time+.18;
           return true;
         }
+        // 地面引道的实体围栏高于普通跳跃。只在贴栏向外起跳时借力翻越一次。
+        if(!(rat.jumpY>0))s.vault=false;
+        if(!s.vault&&rat.jumpVy>0&&Math.abs(s.offset)>=trackEdge-.45){
+          const edge=BAYTRACK.openEdge(s);
+          if(edge?.fenced&&s.offset*RailSection.lateralStep(s.track.at(s.mileage),dx,dz)>0){
+            s.vault=true;
+            const rise=Math.max(0,edge.top+.46-s.y-rat.jumpY);
+            rat.jumpVy=Math.max(rat.jumpVy,Math.sqrt(2*16.2*rise));
+          }
+        }
         const feet=s.y+rat.jumpY;
         const tp=BAYTRACK.walk(s,dx,dz,rat.jumpY>0?feet:undefined);
         if(rat.jumpY>0)rat.jumpY=Math.max(0,feet-tp.y);
         place(tp);
         if(fallThroughGap(s,tp))return true;
         if(tp.streetExit){
-          session.active=null;session.nearPerson=null;
+          session.active=null;session.nearPerson=null;session.previousView=null;session.reentry=session.time+.18;
           rat.jumpY=Math.max(0,feet-playerGround());
           return true;
         }
