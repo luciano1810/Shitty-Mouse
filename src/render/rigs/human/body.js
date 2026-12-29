@@ -1,3 +1,20 @@
+// 只有局部形状固定的部件可以进这里。各人的颜色、尺寸和动作在烘焙及骨骼阶段施加。
+// 每次仍创建独立的 BufferGeometry，保留对象标识与随机数顺序。烘焙只读模板属性。
+const humanPartShapes=new Map();
+function humanPart(key,build){
+  const cached=humanPartShapes.get(key);
+  if(!cached){
+    const shape=build();
+    humanPartShapes.set(key,shape);
+    return shape;
+  }
+  const g=new THREE.BufferGeometry();
+  g.setIndex(cached.index);
+  for(const name in cached.attributes)g.setAttribute(name,cached.attributes[name]);
+  g._rings=cached._rings;
+  return g;
+}
+
 // 组装人体各关节和可见部件，返回动作需要的引用。
 function humanBody(look,owner,seed,seedOff){
   const {
@@ -69,8 +86,11 @@ function humanBody(look,owner,seed,seedOff){
   // 共用同一圈顶点做布褶。阴影烘入褶谷，避免在腿部再套相交的圆柱。
   function garment(rows,sides,power,amount,phase){
     // Normals depend on the folds written below, not the input rings.
-    const g=loft('y',rows,sides,power,()=>[1,1,1],true);
-    const {position:p,color:c}=g.attributes;
+    const g=loft('y',rows,sides,power,null,true);
+    const p=g.attributes.position;
+    // The cap rings stay white. The folds below overwrite the side walls.
+    const c=new THREE.BufferAttribute(new Float32Array(p.count*3).fill(1),3);
+    g.setAttribute('color',c);
     for(let i=0;i<rows.length;i++){
       const [h,rx,rz]=rows[i];
       for(let j=0;j<sides;j++){
@@ -105,7 +125,8 @@ function humanBody(look,owner,seed,seedOff){
     const shinRows=[[-.39,.043,.051,0,.009],[-.348,.05,.058,0,.014],[-.329,.046,.054,0,.016],
       [-.31,.044,.052,0,.015],[-.23,.048,.056,0,.019],[-.154,.055,.065,0,.019],
       [-.091,.057,.062,0,.01],[-.027,.053,.058],[.018,.054,.063]];
-    addPart(shin,shorts?loft('y',shinRows,12):garment(shinRows,12,.88,.034,d.ph),
+    addPart(shin,humanPart(shorts?'shin':d.ph?'pant-r':'pant-l',
+      ()=>shorts?loft('y',shinRows,12):garment(shinRows,12,.88,.034,d.ph)),
       shorts?skin:pants,0,0,0,0,0,0,legW,1,legW);
     // 膝关节球帽：屈膝走跑时过渡圆滑，不断裂
     addPart(shin,sphG(1,10,7),shorts?skin:pants,0,.002,.004,0,0,0,.061*legW,.064,.067*legW);
@@ -121,16 +142,16 @@ function humanBody(look,owner,seed,seedOff){
       [.165,.045,.021,0,-.408],[.176,.024,.012,0,-.409]];
     const ankle=new THREE.Group(),foot=[];
     ankle.position.y=-.37;knee.add(ankle);
-    addPart(foot,loft('z',shoeRows,10,.73,(i,x,y)=>{
+    addPart(foot,humanPart('shoe',()=>loft('z',shoeRows,10,.73,(i,x,y)=>{
       const k=.89+.18*y+.13*(i===1||i===5)-.21*(i===2);
       return [k,k,k];
-    }),shoe,0,.37,0,0,0,0,legW,1,1);
+    })),shoe,0,.37,0,0,0,0,legW,1,1);
     const sport=shorts||topKind==='hoodie'||topKind==='jersey';
-    addPart(foot,loft('z',shoeRows.map(([z,x])=>[z,x+.003,.012,0,-.442+Math.max(0,z-.1)*.16]),10,.49,
+    addPart(foot,humanPart('sole',()=>loft('z',shoeRows.map(([z,x])=>[z,x+.003,.012,0,-.442+Math.max(0,z-.1)*.16]),10,.49,
       (i,x,y)=>{
         const k=y<-.1?.24:y>.3?.72:1;
         return [k,k,k];
-      }),sport?'#c5bdb0':'#332b28',0,.37,0,0,0,0,legW,1,1);
+      })),sport?'#c5bdb0':'#332b28',0,.37,0,0,0,0,legW,1,1);
     for(let i=0;i<3;i++){
       const z=.026+i*.018,y=.027-i*.009;
       for(const s of [-1,1])addPart(foot,FORM3.tube([new V3(s*.028*legW,y-.005,z),
@@ -204,12 +225,12 @@ function humanBody(look,owner,seed,seedOff){
     panel(color,edges,lift);
     panel(color,edges.map(([y,a,b])=>[y,-b,-a]),lift);
   };
-  addPart(torso,loft('y',[[.518,.078,.070],[.566,.058,.059],[.603,.051,.053,0,-.006],
+  addPart(torso,humanPart('neck',()=>loft('y',[[.518,.078,.070],[.566,.058,.059],[.603,.051,.053,0,-.006],
     [.634,.056,.058,0,-.011],[.680,.060,.056,0,-.009]],12,1,(i,x,y)=>{
       const k=.78+.16*Math.abs(x)-.12*(i===0);
       return [k,k,k];
-    }),skin);
-  addPart(torso,loft('y',[[.526,.104,.084],[.558,.078,.074],[.570,.067,.066]],12),
+    })),skin);
+  addPart(torso,humanPart('collar',()=>loft('y',[[.526,.104,.084],[.558,.078,.074],[.570,.067,.066]],12)),
     shadeHex(shirt,.76),0,0,.003);
 
   /* ---- 12 类上衣的辨识特征 ---- */
@@ -437,8 +458,8 @@ function humanBody(look,owner,seed,seedOff){
     }
     eyes.push({s,pupil,brow});
   }
-  addPart(head,loft('y',[[.087,.012,.011,0,-.103],[.093,.015,.014,0,-.109],
-    [.104,.012,.013,0,-.11],[.125,.008,.009,0,-.101],[.143,.006,.008,0,-.098]],10),
+  addPart(head,humanPart('nose',()=>loft('y',[[.087,.012,.011,0,-.103],[.093,.015,.014,0,-.109],
+    [.104,.012,.013,0,-.11],[.125,.008,.009,0,-.101],[.143,.006,.008,0,-.098]],10)),
     shadeHex(skin,.96),0,.1*(1-noseLength),0,0,0,0,noseWidth,noseLength,1);
   for(const s of [-1,1]){
     addPart(head,sphG(1,8,5),shadeHex(skin,.89),s*.011*noseWidth,.1-.008*noseLength,.111,0,s*.23,0,.008,.006,.007);
@@ -458,7 +479,7 @@ function humanBody(look,owner,seed,seedOff){
     ],14,.89,(i,x,y,j)=>{
       const k=.92+.09*Math.sin(j*3.2+i*.35)+.046*i;
       return [k,k,k];
-    });
+    },true);
     const p=g.attributes.position;
     for(let i=0;i<p.count;i++){
       const y=p.getY(i),forward=p.getZ(i)/.11,side=p.getX(i)/.11;
@@ -471,7 +492,7 @@ function humanBody(look,owner,seed,seedOff){
     return g;
   }
   /* ---- 头发：12 种发型（旧值 short/bun/long/bald/cap/hat 仍然兼容） ---- */
-  if(!hatK&&style!=='bald'&&style!=='mohawk')addPart(head,scalp(style==='buzz'),hair);
+  if(!hatK&&style!=='bald'&&style!=='mohawk')addPart(head,humanPart(style==='buzz'?'buzz':'scalp',()=>scalp(style==='buzz')),hair);
   if(hatK){
     tuckedHair(head,style,hair,hood||!!pack,seedOff);
   }else if(style==='bald'){
@@ -682,19 +703,19 @@ function humanBody(look,owner,seed,seedOff){
     pivot.position.set(s * 0.198 * (0.92 + 0.10 * GW), 0.502, 0);
     const parts = [];
     const edge=shortSleeve?-.172:-.27;
-    addPart(parts,loft('y',[[edge,.047,.05],[edge+.024,.046,.049],[-.116,.052,.058],
+    addPart(parts,humanPart((shortSleeve?'short':'long')+s,()=>loft('y',[[edge,.047,.05],[edge+.024,.046,.049],[-.116,.052,.058],
       [-.055,.058,.066],[-.009,.062,.067,-s*.006],[.026,.054,.060,-s*.014],[.048,.032,.038,-s*.022]],
-      12,.87),shirt,0,0,0,0,0,0,armW,1,armW);
+      12,.87)),shirt,0,0,0,0,0,0,armW,1,armW);
     // 三角肌圆润肩帽：与躯干肩窝自然互嵌，摆臂/举手都不断开
     addPart(parts,sphG(1,10,8),shirt,-s*.014,.004,0,0,0,0,.066*armW,.060,.068*armW);
-    if(shortSleeve)addPart(parts,loft('y',[[-.28,.044,.046],[-.226,.043,.046],[-.156,.045,.044]],10),
+    if(shortSleeve)addPart(parts,humanPart('upper-arm',()=>loft('y',[[-.28,.044,.046],[-.226,.043,.046],[-.156,.045,.044]],10)),
       skin,0,0,0,0,0,0,armW,1,armW);
     const forearm=[],elbow=new THREE.Group(),sleeve=shortSleeve?skin:shadeHex(shirt,.965);
     elbow.position.y=-.266;pivot.add(elbow);
-    addPart(forearm,loft('y',[
+    addPart(forearm,humanPart('forearm',()=>loft('y',[
       [-.251,.032,.034,0,-.057],[-.184,.034,.037,0,-.049],[-.103,.04,.045,0,-.026],
       [-.035,.044,.047,0,-.007],[0,.045,.046],[.022,.038,.039],[.041,.011,.016]
-    ],10),sleeve,0,0,0,0,0,0,armW,1,armW);
+    ],10)),sleeve,0,0,0,0,0,0,armW,1,armW);
     // 肘关节圆帽：大幅屈肘（举手机/搬箱/奔跑）时不露缺口
     addPart(forearm,sphG(1,8,6),sleeve,0,.002,-.004,0,0,0,.047*armW,.048,.048*armW);
     if(shortSleeve)addPart(parts,cylG(.049*armW,.05*armW,.018,12),shadeHex(shirt,.88),0,edge+.005,0);
@@ -702,11 +723,11 @@ function humanBody(look,owner,seed,seedOff){
       addPart(forearm,cylG(.039*armW,.04*armW,.033,12),topKind==='suit'?'#f0ece0':shadeHex(shirt,.78),
         0,-.235,.055,-.13,0,0);
     }
-    addPart(forearm,loft('y',[[-.312,.031,.017,0,-.071],[-.287,.039,.024,0,-.068],
-      [-.262,.035,.026,0,-.065],[-.232,.030,.030,0,-.054]],10,.8),handColor);
-    if(look.gloves)addPart(forearm,loft('y',[[-.254,.034,.036,0,-.058],
+    addPart(forearm,humanPart('palm',()=>loft('y',[[-.312,.031,.017,0,-.071],[-.287,.039,.024,0,-.068],
+      [-.262,.035,.026,0,-.065],[-.232,.030,.030,0,-.054]],10,.8)),handColor);
+    if(look.gloves)addPart(forearm,humanPart('glove',()=>loft('y',[[-.254,.034,.036,0,-.058],
       [-.215,.038,.041,0,-.054],[-.186,.039,.042,0,-.049],
-      [-.182,.04,.044,0,-.048]],12),handColor);
+      [-.182,.04,.044,0,-.048]],12)),handColor);
     if(s<0)fingerSet(forearm,-.30,.07,s);
     bodyParts.push({ joint: pivot, parts });
     bodyParts.push({ joint: elbow, parts: forearm });
@@ -723,9 +744,9 @@ function humanBody(look,owner,seed,seedOff){
   function fingerSet(parts,y,z,side){
     for(let i=-1.5;i<=1.5;i++){
       const x=i*.0162,len=.049-.007*Math.abs(i);
-      addPart(parts,FORM3.tube([new V3(x,y,z),new V3(x,y-len*.58,z+.004),
+      addPart(parts,humanPart((side<0?'left':'right')+i,()=>FORM3.tube([new V3(x,y,z),new V3(x,y-len*.58,z+.004),
         new V3(x*1.04,y-len,z+.013),new V3(x,y-len-.004,z+.016)],
-        [.009,.008,.007,.003],6),handColor);
+        [.009,.008,.007,.003],6)),handColor);
     }
     addPart(parts,sphG(1,8,5),shadeHex(handColor,.97),-side*.031,y+.003,z+.022,-.72,0,side*.18,.011,.025,.013);
   }
