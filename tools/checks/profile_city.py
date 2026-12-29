@@ -8,7 +8,7 @@ import sys
 from host import ROOT, check_project
 
 
-def instrument(project, visual_only, blast_route=False):
+def instrument(project, visual_only, blast_route=False, trace_only=False):
     # Only the staging copy gets a fixed random stream and object lifetime counters.
     def patch(name, *changes):
         file = project / name
@@ -31,7 +31,7 @@ Math.random=()=>((routeSeed=(Math.imul(1664525,routeSeed)+1013904223)>>>0)/42949
 Date.now=()=>1798032000000;
 var routeCounts={built:0,reused:0,discarded:0,cells:0,refreshed:0};
 var window="""))
-    if visual_only:
+    if visual_only or trace_only:
         # Wall-clock sound cooldowns and upload budgets can change the number of
         # random draws. Keep the JS clock fixed within a frame for pixel comparison.
         patch("src/core/platform.js", ("var performance={now:()=>__bridge(0)};",
@@ -49,13 +49,31 @@ var window="""))
             if "performance.now()" not in source:
                 raise SystemExit(f"City route clock hook changed in {name}")
             script.write_text(source.replace("performance.now()", "(1+Tide.time*1000)"))
-    if visual_only or blast_route:
+    if visual_only or trace_only or blast_route:
         # Reusing a room eliminates model UUID allocations. Keep those draws out
         # of the gameplay stream for the same reason as replay.cjs --game-rng.
         three = project / "vendor/three.min.js"
         three.write_text("""let modelSeed=73591;
 const modelRandom=()=>((modelSeed=(Math.imul(1664525,modelSeed)+1013904223)>>>0)/4294967296);
 """ + three.read_text().replace("Math.random", "modelRandom"))
+    if visual_only and blast_route:
+        # Godot's shader TIME includes the asynchronous loading screen. Two
+        # machines can enter the route on different ticks even at --fixed-fps.
+        # Align the phase of the heat lens and TV animation, leaving the
+        # production shaders and all samples of their effects intact.
+        patch("project.godot", ("[shader_globals]", """[shader_globals]
+
+tide_route_time={
+"type": "float",
+"value": 0.0
+}"""))
+        patch("runtime/verify.gd", ("func before_frame() -> void:", """func before_frame() -> void:
+	RenderingServer.global_shader_parameter_set("tide_route_time", elapsed/60.0)"""))
+        for name, anchor in (("shaders/surface.txt", "global uniform float tide_bar_count;"),
+                             ("shaders/lens.gdshader", "uniform float speed;")):
+            patch(name, (anchor, anchor + "\nglobal uniform float tide_route_time;"))
+            shader = project / name
+            shader.write_text(shader.read_text().replace("TIME", "tide_route_time"))
     patch("src/app/world/rooms.js",
           ("entry.built.dispose();", "routeCounts.discarded++;entry.built.dispose();"),
           ("room.built.dispose();", "routeCounts.discarded++;room.built.dispose();"),
@@ -97,9 +115,13 @@ def main():
                         help="Synchronize JS timers for screenshot comparison. Do not use for timing.")
     modes.add_argument("--trace-only", action="store_true",
                        help="Headless draw list and world-state comparison on Linux and Windows. No timing.")
+    parser.add_argument("--skip-pso-probes", action="store_true",
+                        help="Visual checks only. Omit the synthetic loading-screen draw on memory-limited renderers.")
     parser.add_argument("--timeout", type=int, default=1000, help="Seconds allowed for the game process.")
     args = parser.parse_args()
     headless = args.cpu_only or args.trace_only
+    if args.skip_pso_probes and not args.visual_only:
+        parser.error("--skip-pso-probes requires --visual-only")
     capture = args.capture.resolve()
     if capture.exists() and any(capture.iterdir()):
         raise SystemExit("Use an empty directory for each capture")
@@ -107,7 +129,14 @@ def main():
     if args.blast_route and args.visual_only:
         flags.append("--blast-visual")
     with check_project() as (project, run):
-        instrument(project, args.visual_only or args.trace_only, args.blast_route)
+        instrument(project, args.visual_only, args.blast_route, args.trace_only)
+        if args.skip_pso_probes:
+            main_script = project / "runtime/main.gd"
+            source = main_script.read_text()
+            probe = 'commands.append(["prewarm_pso"])'
+            if source.count(probe) != 1:
+                raise SystemExit("Loading probe hook changed")
+            main_script.write_text(source.replace(probe, "pass"))
         if args.trace_only:
             trace_host(project)
         run(None, flags, capture=None if headless else capture,
@@ -150,6 +179,7 @@ def main():
         scenes = [{key: row[key] for key in fields} for row in result["profiles"]]
         for scene, row in zip(scenes, result["profiles"]):
             scene["device"] = result["device"]
+            scene["skip_pso_probes"] = args.skip_pso_probes
             scene["peak_awake_rigid"] = row["awake_rigid"]["max"]
             if args.blast_route:
                 scene["blast_frames"] = row["blast_frames"]
