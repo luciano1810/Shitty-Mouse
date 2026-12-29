@@ -30,6 +30,7 @@ function shaderPipelines(texture){
   })();
   let warmGeoReady=false;
   const warmPlanes=new Float32Array(31);
+  warmPlanes[30]=4; // Include the entire grid in native MultiMesh shadow tests.
   // Submit a tiny 1-frame draw batch behind the opaque loading/title UI so Metal/Vulkan
   // compiles every MTLRenderPipelineState (static, instanced, skinned, lines, shadow, depth)
   // before the player enters the house.
@@ -136,13 +137,21 @@ function shaderPipelines(texture){
       items.push([instId++,G_STRIP,lineProbe.mid,0]);
     }
     const q=new Float32Array(items.length*20);
+    // The warmup camera looks down -Z with a 60° vertical FOV. Centre
+    // the complete grid (including the last cutout and line variants).
+    // At z = -2.2 we have 2.54 units of height. Leave a small border
+    // around each triangle so a depth write cannot cover another probe.
+    const aspect=Math.min(2,Math.max(1,innerWidth)/Math.max(1,innerHeight));
+    const cols=Math.ceil(Math.sqrt(items.length*aspect));
+    const rows=Math.ceil(items.length/cols);
+    const pitch=Math.min(.13,2.4/rows,2.4*aspect/cols);
+    const scale=pitch/.13;
     for(let i=0;i<items.length;i++){
       const o=i*20,it=items[i];
       q[o]=it[0];q[o+1]=it[1];q[o+2]=it[2];q[o+3]=it[3];
-      q[o+4]=1;q[o+9]=1;q[o+14]=1;q[o+19]=1;
-      // Place directly in front of the warmup camera (at origin looking -Z) inside shadow cascade 0.
-      q[o+16]=((i%9)-4)*.05;
-      q[o+17]=(Math.floor(i/9)-4)*.04;
+      q[o+4]=q[o+9]=q[o+14]=scale;q[o+19]=1;
+      q[o+16]=(i%cols-(cols-1)*.5)*pitch;
+      q[o+17]=(Math.floor(i/cols)-(rows-1)*.5)*pitch;
       q[o+18]=-2.2;
     }
     __bridge(5,q,q.length,warmPlanes);

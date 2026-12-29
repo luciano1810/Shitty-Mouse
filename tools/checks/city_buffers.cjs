@@ -6,6 +6,35 @@ const vm=require('node:vm');
 const path=require('node:path');
 const source=name=>fs.readFileSync(path.resolve(__dirname,'../..',name),'utf8');
 
+function checkWarmViews(){
+  const script=source('src/render/submit/pipelines.js');
+  const shapes=new Map();
+  let batch;
+  const context={SURFACE3:{detail:()=>0},__bridge(code,...args){
+    if(code===1)shapes.set(args[0],args[2]);
+    if(code===5)batch=args;
+  }};
+  const warm=vm.runInNewContext(script+'\nshaderPipelines(()=>{})',context);
+  for(const [innerWidth,innerHeight] of [[1360,850],[1920,1080],[1024,768],[900,900],[900,1600],[3440,1440],[5120,1080]]){
+    Object.assign(context,{innerWidth,innerHeight});
+    warm(true);
+    const [q,length,planes]=batch;
+    assert.equal(q.length,length);
+    assert.ok(length>340*20);
+    for(let i=0;i<length;i+=20){
+      const pos=shapes.get(q[i+1]);
+      for(let j=0;j<pos.length;j+=3){
+        const x=q[i+16]+q[i+4]*pos[j],y=q[i+17]+q[i+9]*pos[j+1],z=q[i+18]+q[i+14]*pos[j+2];
+        const half=-z*Math.tan(Math.PI/6);
+        assert.ok(Math.abs(y)<half&&Math.abs(x)<half*innerWidth/innerHeight,'offscreen warmup probe '+i/20);
+        if((q[i+3]&3)===3)assert.ok(Math.hypot(x,y,z)<planes[30],'outside shadow range');
+      }
+    }
+    warm(false);
+    assert.equal(batch[1],0);
+  }
+}
+
 function checkPipe(){
   const chunks=[];
   let calls=0;
@@ -380,6 +409,7 @@ function checkLevelScratch(){
   assert.equal(small.lods[2].geometry.attributes.position.getX(far.index.getX(0)),7);
 }
 
+checkWarmViews();
 checkPipe();
 checkRings();
 checkCraters();
