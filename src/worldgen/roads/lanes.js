@@ -141,13 +141,24 @@ const LaneGraph = (() => {
   }
 
   // 普通道路在折点保留驶入方向，高架取驶出方向。闭环多一个末段，终点是第一个采样点。
-  function sampleLine(pts,cum,s,out,loop){
+  function segmentAt(cum,s,loop){
     let i=0,end=cum.length-1;
+    if(loop?.segments){
+      // The bucket only supplies a lower bound. Preserve exact breakpoints,
+      // including several short or zero-length segments within one bucket.
+      i=loop.segments[Math.floor(s/4)]||0;
+      while(i+1<end&&cum[i+1]<=s)i++;
+      return i;
+    }
     while(i+1<end){
       const middle=(i+end)>>1;
       if(loop?cum[middle]<=s:cum[middle]<s)i=middle;
       else end=middle;
     }
+    return i;
+  }
+  function sampleLine(pts,cum,s,out,loop){
+    const i=segmentAt(cum,s,loop);
     const a=pts[i],b=pts[i+1]??pts[0];
     if(loop)out.seg=i;
     const seg = cum[i + 1] - cum[i] || 1;
@@ -728,6 +739,11 @@ const LaneGraph = (() => {
       // 高架的采样线在路网生成后固定。每帧的前视、轴距和车心共用同一段方向。
       const headings=[];
       const {cum,total}=cumLine(pts,!line.open,headings);
+      const segments=new Uint32Array(Math.floor(total/4)+1);
+      for(let j=0,i=0;j<segments.length;j++){
+        while(i+2<cum.length&&cum[i+1]<=j*4)i++;
+        segments[j]=i;
+      }
       let curbS=null;
       if(curb){
         let nearest=Infinity;
@@ -738,7 +754,7 @@ const LaneGraph = (() => {
       }
       const gates=arrivals?.gates;
       if(gates)for(const gate of gates)gate.s=cum[gate.index];
-      return {id:line.id,name:line.name,pts,cum,total,headings,open:!!line.open,
+      return {id:line.id,name:line.name,pts,cum,total,headings,segments,open:!!line.open,
         airport:!!curb,local:!!(line.open||line.access?.length),curbS,curb,gates};
     });
   }
@@ -746,6 +762,10 @@ const LaneGraph = (() => {
     const d=loop.open?clamp(s,0,loop.total):wrap(s,loop.total);
     return sampleLine(loop.pts,loop.cum,d,out,loop);
   }
+  function highwayHeading(loop,s){
+    const d=loop.open?clamp(s,0,loop.total):wrap(s,loop.total);
+    return loop.headings[segmentAt(loop.cum,d,loop)];
+  }
 
-  return {ROAD_CLASS_INFO, cumLine, buildHighwayLoops, buildPolyNetwork, buildWalkPaths, highwayAt, laneOf, lanePos, polyAt, projectOnLine};
+  return {ROAD_CLASS_INFO, cumLine, buildHighwayLoops, buildPolyNetwork, buildWalkPaths, highwayAt, highwayHeading, laneOf, lanePos, polyAt, projectOnLine};
 })();

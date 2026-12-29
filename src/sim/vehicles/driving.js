@@ -1,6 +1,6 @@
 function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,riding,inView,onStreet,marinaX,travel}) {
   const {angleDiff,angleLerp,clamp,dist,dist2,lerp,wrap} = CityMath;
-  const {ROAD_CLASS_INFO, highwayAt, laneOf, lanePos, polyAt} = lanes;
+  const {ROAD_CLASS_INFO, highwayAt, highwayHeading, laneOf, lanePos, polyAt} = lanes;
   const {PHASE_DENSITY,STREET_Y,edgeY,laneClearance,normDensityKind,bodyDepth} = RoadFlow;
   const {streetNeighbor,rightOfWay,airportStop,releaseNode,hasExitedNode,claimNode,exitLaneClear,canEnterNode,
          turnSpeed,vehicleGap,hazardAheadOnLane,signalGreenPoly} = intersections;
@@ -833,11 +833,13 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       }
     }
     {
-      const p = highwayAt(loop, s, _pA), q = highwayAt(loop, s + 14, _pB);
+      const needHeight=loop.airport||loop.open;
+      const p=needHeight?highwayAt(loop,s,_pA):highwayHeading(loop,s);
+      const q=needHeight?highwayAt(loop,s+14,_pB):highwayHeading(loop,s+14);
       const dot = p.dx * q.dx + p.dz * q.dz;
       // 高速车整体大幅提速，只在急弯或落地接驳段减速
       if (dot < .92) target = Math.min(target, dot < .75 ? 19 : 29);
-      if ((loop.airport || loop.open) && Math.min(p.y, q.y) < 2.7) target = Math.min(target, 12);
+      if (needHeight && Math.min(p.y, q.y) < 2.7) target = Math.min(target, 12);
     }
     if (S.hazards && S.hazards.length && (car.y || 0) < 2.0){
       const fx = car._fx !== undefined ? car._fx : Math.sin(car.yaw);

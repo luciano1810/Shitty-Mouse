@@ -211,6 +211,10 @@ function intersections(S,{lanes,state,gapGrid}){
       const d2 = dx * dx + dz * dz;
       if (d2 > 19 * 19) continue;
       if (!car.highway && d2 < 14*14) car._nearBodies.push(o);
+      const fwd = dx * fx + dz * fz;
+      const sameStream = !car.highway && !o.highway && o.mode === 'drive' && car.mode === 'drive' && o.edge === car.edge && o.dir === car.dir;
+      const minFwd = sameStream ? 0.05 : Math.min(-0.15, -((o.length3 || 3.8) * 0.16));
+      if (fwd <= minFwd || fwd > 17) continue;
       const a = o.yaw - car.yaw;
       const cosA = Math.cos(a);
       const groundAirport = (car.loop?.airport || o.loop?.airport) && (car.y || 0) < 1.8 && (o.y || 0) < 1.8;
@@ -234,10 +238,6 @@ function intersections(S,{lanes,state,gapGrid}){
           }
         }
       }
-      const fwd = dx * fx + dz * fz;
-      const sameStream = !car.highway && !o.highway && o.mode === 'drive' && car.mode === 'drive' && o.edge === car.edge && o.dir === car.dir;
-      const minFwd = sameStream ? 0.05 : Math.min(-0.15, -((o.length3 || 3.8) * 0.16));
-      if (fwd <= minFwd || fwd > 17) continue;
       const lat = Math.abs(dx * -fz + dz * fx);
       const s = Math.abs(Math.sin(a)), c = Math.abs(cosA);
       const oHalfLat = 0.5 * (c * o.width3 + s * o.length3);

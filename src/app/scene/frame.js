@@ -127,6 +127,7 @@ const G3 = (function(){
     BAYRAIL.update(dt,{paused:G.paused,player:{x:rat.x/TILE,z:rat.y/TILE}});
     profile?.mark('r.bayrail');
     CITYGAME.updateTraffic(dt);
+    profile?.mark('r.traffic');
     // 抓取点要等追兵和主角的模型同步后才确定。其余帧先更新镜头供角色裁剪。
     const held=Capture.active();
     if(!held)C3.update(dt);
@@ -135,6 +136,7 @@ const G3 = (function(){
     // 仅重绘时两组视觉效果仍沿用一帧的步长，镜头和模拟保留零步长。
     const effectDt=dt||1/60;
     locateLight();
+    profile?.mark('r.camera_light');
     WX3.update(effectDt,{rat,floor:G.floor,baseY:base,weather:G.weather,flash:G.flash,
       fxQuality:FX3.quality,cabin:BusRide.shelter(),cinematic:!!TIDE_DISTRICT.show()});
     profile?.mark('r.wx3');

@@ -19,17 +19,25 @@ function pedestrianEscape({safety,npcPassable,npcSteer,npcEndMeeting}){
       let best=-Infinity;
       n.escapeFree=0;
       for(const a of [0,.52,-.52,1.05,-1.05,1.57,-1.57,2.2,-2.2,Math.PI]){
-        const angle=away+a,dx=Math.cos(angle),dy=Math.sin(angle);
+        const angle=away+a;
+        const forward=34*Math.cos(a),turn=13*Math.cos(angle-n.ang);
+        const side=stalled?44*Math.abs(Math.sin(a))+(Math.sign(a)===prefSide?14:0):0;
+        // Compare the best possible score in the original arithmetic order.
+        // Room can reach 144, fire can only reduce it and ties keep the first ray.
+        if(144+forward+turn+side<=best)continue;
+        const dx=Math.cos(angle),dy=Math.sin(angle);
         let room=0,firePen=0;
         for(let t=12;t<=144;t+=12){
           const x=n.x+dx*t,y=n.y+dy*t;
           if((onRoad||n.fleeGoal)?isBlockedAt(x,y,11):!npcPassable(x,y))break;
-          if(!firePen&&safety.fireNear(n,x,y,76))firePen=170;
+          if(!firePen&&safety.fireNear(n,x,y,76)){
+            firePen=170;
+            if(144+forward+turn-firePen+side<=best)break;
+          }
           room=t;
         }
         if(!room)continue;
-        let score=room+34*Math.cos(a)+13*Math.cos(angle-n.ang)-firePen;
-        if(stalled)score+=44*Math.abs(Math.sin(a))+(Math.sign(a)===prefSide?14:0);
+        const score=room+forward+turn-firePen+side;
         if(score>best){best=score;n.escapeAngle=angle;n.escapeFree=room;}
       }
     }
