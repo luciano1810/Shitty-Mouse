@@ -95,6 +95,11 @@ struct Batch {
     AABB local,full_bounds,aabb_cover,shadow_aabb;
     std::vector<float> source;
     std::vector<int> slots,shadow_slots;
+    // Repeated large static batches store two vectors per instance.
+    // A negative extent marks an inactive (zero scale) LOD slot.
+    struct Bounds {Vector3 center,half;};
+    std::vector<Bounds> boxes;
+    float box_transform[16]={};
     PackedFloat32Array values,shadow_values;
 };
 struct Item {
@@ -706,6 +711,34 @@ public:
         if(cast&&!in_sh)res.split=true; // O(1) disable shadow casting beyond shadow range
         return res;
     }
+    // Slots in both lists are ascending. A guard-band upload is reusable
+    // if all strictly visible slots are already in it. Once we have found
+    // one such slot, only a missing slot can affect that decision.
+    struct Coverage {
+        const std::vector<int> &slots;
+        bool covered;
+        bool any=false;
+        size_t cursor=0;
+        template<class Test>
+        void include(int i,Test strict){
+            if(!covered)return;
+            while(cursor<slots.size()&&slots[cursor]<i)cursor++;
+            const bool present=cursor<slots.size()&&slots[cursor]==i;
+            if((!present||!any)&&strict()){
+                any=true;
+                covered=present;
+            }
+        }
+    };
+    static bool instance_bounds(const float *p,const Vector3 &center,const Vector3 &half,
+                                Vector3 &c,Vector3 &h){
+        if(!p[0]&&!p[1]&&!p[2]&&!p[4]&&!p[5]&&!p[6]&&!p[8]&&!p[9]&&!p[10])return false;
+        for(int j=0;j<3;j++,p+=4){
+            const Vector3 row(p[0],p[1],p[2]);
+            c[j]=row.dot(center)+p[3];h[j]=row.abs().dot(half);
+        }
+        return true;
+    }
     PackResult pack(Batch &b,const Surface &mesh,const float *matrix,int bits){
         PackResult res;
         const int n=int(b.source.size()/16);
@@ -726,63 +759,58 @@ public:
         bool has_any=false, has_sh=false;
         slots.clear();
         shadow_slots_tmp.clear();
-        const bool can_reuse=filter&&!b.changed&&!need_full&&b.visible>0;
-        bool covered=can_reuse;
-        int any_must=0;
-        size_t cur=0;
+        // Uploads invalidate bounds_valid. Changed local mesh bounds are
+        // covered by need_full. Only cache batches reused across frames.
+        const bool cache=filter&&!need_full&&!b.changed;
+        Coverage main{b.slots,cache&&b.visible>0};
+        Coverage shadow{b.shadow_slots,split_shadow&&!b.shadow_changed&&!need_full&&b.shadow_visible>0};
         const size_t old_n=b.slots.size();
-        const bool can_reuse_sh=split_shadow&&!b.shadow_changed&&!need_full&&b.shadow_visible>0;
-        bool sh_covered=can_reuse_sh;
-        int sh_must=0;
-        size_t sh_cur=0;
-        const size_t sh_old_n=b.shadow_slots.size();
+        auto extend_shadow=[&](const Vector3 &c,const Vector3 &h){
+            if(!has_sh){sh_bounds=AABB(c-h,h*2.f);has_sh=true;}
+            else{sh_bounds.expand_to(c-h);sh_bounds.expand_to(c+h);}
+        };
         const bool main_cast=cast&&!split_shadow;
-        if(filter&&!need_full&&!b.changed&&b.bounds_valid){
+        if(cache){
             const Vector3 fwc=world.xform(b.full_bounds.get_center());
             const Vector3 fwh=absolute.xform(b.full_bounds.size*.5f);
             const bool f_vis=view.visible(fwc,fwh,main_cast,14.f);
             const bool f_sh=split_shadow&&view.in_shadow(fwc,fwh,6.f);
             if(!f_vis&&!f_sh){culled+=n;return res;}
         }
+        if(!cache)b.boxes.clear();
+        const bool reuse=cache&&b.boxes.size()==size_t(n)&&!memcmp(matrix,b.box_transform,sizeof(b.box_transform));
+        if(cache&&!reuse){
+            memcpy(b.box_transform,matrix,sizeof(b.box_transform));
+            b.boxes.resize(n);
+        }
         const bool need_main_pack=filter||b.changed||need_full||b.visible<0;
         for(int i=0;i<n;i++){
-            const auto *p=b.source.data()+16*i;
-            // Inactive LOD slots collapse to zero scale at the origin.
-            if(!p[0]&&!p[1]&&!p[2]&&!p[4]&&!p[5]&&!p[6]&&!p[8]&&!p[9]&&!p[10])continue;
-            Vector3 c,h;
-            for(int j=0;j<3;j++,p+=4){
-                const Vector3 row(p[0],p[1],p[2]);
-                c[j]=row.dot(center)+p[3];h[j]=row.abs().dot(half);
+            Vector3 c,h,wc,wh;
+            if(reuse){
+                const auto &box=b.boxes[i];
+                if(box.half.x<0)continue;
+                wc=box.center;wh=box.half;
+            }else{
+                if(!instance_bounds(b.source.data()+16*i,center,half,c,h)){
+                    if(cache)b.boxes[i].half.x=-1;
+                    continue;
+                }
+                if(need_full){
+                    if(!has_any){full=AABB(c-h,h*2.f);has_any=true;}
+                    else{full.expand_to(c-h);full.expand_to(c+h);}
+                }
+                if(filter){wc=world.xform(c);wh=absolute.xform(h);}
+                if(cache)b.boxes[i]={wc,wh};
             }
-            if(need_full){
-                if(!has_any){full=AABB(c-h,h*2.f);has_any=true;}
-                else{full.expand_to(c-h);full.expand_to(c+h);}
-            }
-            Vector3 wc,wh;
-            const bool need_world=filter||split_shadow;
-            if(need_world){wc=world.xform(c);wh=absolute.xform(h);}
             if(split_shadow&&view.in_shadow(wc,wh,6.f)){
                 shadow_slots_tmp.push_back(i);
-                if(!has_sh){sh_bounds=AABB(c-h,h*2.f);has_sh=true;}
-                else{sh_bounds.expand_to(c-h);sh_bounds.expand_to(c+h);}
-                if(view.in_shadow(wc,wh,0.f)){
-                    sh_must++;
-                    if(sh_covered){
-                        while(sh_cur<sh_old_n&&b.shadow_slots[sh_cur]<i)sh_cur++;
-                        if(sh_cur>=sh_old_n||b.shadow_slots[sh_cur]!=i)sh_covered=false;
-                    }
-                }
+                if(!cache)extend_shadow(c,h);
+                shadow.include(i,[&]{return view.in_shadow(wc,wh);});
             }
             if(filter){
                 if(!view.visible(wc,wh,main_cast,14.f))continue;
                 slots.push_back(i);
-                if(view.visible(wc,wh,main_cast,0.f)){
-                    any_must++;
-                    if(covered){
-                        while(cur<old_n&&b.slots[cur]<i)cur++;
-                        if(cur>=old_n||b.slots[cur]!=i)covered=false;
-                    }
-                }
+                main.include(i,[&]{return view.visible(wc,wh,main_cast);});
             }else if(need_main_pack){
                 slots.push_back(i);
             }
@@ -798,10 +826,10 @@ public:
         }
         // Pack shadow-only MultiMesh when split_shadow is active.
         if(split_shadow){
-            if(!sh_must&&shadow_slots_tmp.empty()){
+            if(shadow_slots_tmp.empty()){
                 res.shadow_vis=false;
-            }else if(can_reuse_sh&&sh_covered&&sh_old_n<=shadow_slots_tmp.size()+32){
-                res.shadow_vis=sh_must>0;
+            }else if(shadow.covered&&shadow.slots.size()<=shadow_slots_tmp.size()+32){
+                res.shadow_vis=shadow.any;
             }else{
                 const int sh_used=int(shadow_slots_tmp.size());
                 if(!sh_used){
@@ -829,6 +857,11 @@ public:
                         else for(int i=0;i<sh_used;i++)memcpy(sout+i*16,b.source.data()+b.shadow_slots[i]*16,16*sizeof(float));
                         b.shadow_mm->set_buffer(b.shadow_values);
                         if(b.shadow_visible!=sh_used){b.shadow_mm->set_visible_instance_count(sh_used);b.shadow_visible=sh_used;}
+                        // A stable shadow buffer needs no new local bounds.
+                        if(cache)for(int j:b.shadow_slots){
+                            Vector3 c,h;
+                            if(instance_bounds(b.source.data()+16*j,center,half,c,h))extend_shadow(c,h);
+                        }
                         if(has_sh&&(!b.shadow_aabb_valid||!b.shadow_aabb.encloses(sh_bounds))){
                             b.shadow_aabb=sh_bounds.grow(8.f);
                             b.shadow_aabb_valid=true;
@@ -845,15 +878,15 @@ public:
             res.main_vis=b.visible>0;
             return res;
         }
-        if(filter&&!any_must&&slots.empty()){
+        if(filter&&slots.empty()){
             culled+=n;
             res.main_vis=false;
             return res;
         }
         // If every strictly-visible instance is already resident in the previous
         // 14m guard-band SSBO, skip memcpy & Vulkan set_buffer() completely!
-        if(can_reuse&&covered&&old_n<=slots.size()+64){
-            if(!any_must){culled+=n;res.main_vis=false;return res;}
+        if(main.covered&&old_n<=slots.size()+64){
+            if(!main.any){culled+=n;res.main_vis=false;return res;}
             drawn+=int(old_n);culled+=n-int(old_n);
             res.main_vis=true;
             return res;
