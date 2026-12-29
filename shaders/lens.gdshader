@@ -16,18 +16,23 @@ void fragment(){
     if (heat.w > 0.001) {
         vec2 d = uv - heat.xy;
         float k = (1.0 - smoothstep(0.01, max(0.03, heat.z), length(d))) * heat.w;
-        uv.x += 0.003 * k * sin(uv.y * 275.0 + TIME * 16.0) + 0.001 * k * sin(uv.y * 127.0 + TIME * 23.0);
-        uv.y += 0.0016 * k * sin(uv.x * 170.0 - TIME * 19.0);
+        if (k > 0.0) {
+            uv.x += 0.003 * k * sin(uv.y * 275.0 + TIME * 16.0) + 0.001 * k * sin(uv.y * 127.0 + TIME * 23.0);
+            uv.y += 0.0016 * k * sin(uv.x * 170.0 - TIME * 19.0);
+        }
     }
     vec3 c = texture(scene_tex, uv).rgb;
     // Fade all four corners out near the actual horizon.
     vec2 v = SCREEN_UV - vec2(0.5);
-    float aspect = SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x;
-    vec3 ray = vec3(v * vec2(aspect, -1.0) * (2.0 * half_height), -1.0);
-    float horizon_distance = abs(dot(normalize(ray), camera_up));
-    float edge = smoothstep(0.30, 0.51, abs(v.x)) * smoothstep(0.0, 0.25, abs(v.y));
-    edge *= smoothstep(0.15, 0.35, horizon_distance);
-    if (edge > 0.0 && (speed > 0.002 || dot(drift, drift) > 0.0)) {
+    float edge = 0.0;
+    if (abs(v.x) > 0.30 && (speed > 0.002 || dot(drift, drift) > 0.0)) {
+        float aspect = SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x;
+        vec3 ray = vec3(v * vec2(aspect, -1.0) * (2.0 * half_height), -1.0);
+        float horizon_distance = abs(dot(normalize(ray), camera_up));
+        edge = smoothstep(0.30, 0.51, abs(v.x)) * smoothstep(0.0, 0.25, abs(v.y));
+        edge *= smoothstep(0.15, 0.35, horizon_distance);
+    }
+    if (edge > 0.0) {
         vec2 drag = drift * vec2(SCREEN_PIXEL_SIZE.x / SCREEN_PIXEL_SIZE.y, 1.0);
         drag -= v * speed * 0.009;
         // Limit combined sprint and turn streaks to eight pixels.

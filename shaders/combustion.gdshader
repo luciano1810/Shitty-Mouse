@@ -38,7 +38,17 @@ void fragment() {
 	float r = length(p);
 	vec3 col;
 	float a;
-	if (state.x < 0.5) {
+	// Turbulence is a convex mix of three normalized samples. Even at
+	// maximum displacement these parts of the quads have exactly zero alpha.
+	// Keep the blend and depth state, including the near-camera fade.
+	bool clear_ring = state.x < 0.5 && t >= 0.0 && t <= 1.0 && (r < 0.45 || r > 1.07);
+	bool clear_core = state.x >= 0.5 && state.x < 1.5 && r > 1.18;
+	bool clear_soot = state.x >= 2.5 && state.x < 3.5 && r > 1.20;
+	bool clear_dust = state.x > 4.5 && r > 1.27;
+	if (-VERTEX.z <= 0.14 || clear_ring || clear_core || clear_soot || clear_dust) {
+		col = vec3(0.0);
+		a = 0.0;
+	} else if (state.x < 0.5) {
 		// Two sharp pressure fronts give way to a broken, dusty wake.
 		float n = turbulence(p * 12.0 + seed, t);
 		float d = r + (n - 0.5) * (0.025 + 0.1 * t);

@@ -83,6 +83,7 @@ float fast_grain(vec2 p, bool has_detail) {
 vec3 linearize(vec3 c) {
     return c*(c*(c*.305306011+.682171111)+.012522878);
 }
+#ifndef TIDE_NO_OCEAN
 // Family 19 uses the city's distance-to-land raster instead of an albedo tile.
 // The light sampler holds linear RG gradients and two filtered wave bands.
 // warning = patch (-1 flat only, 0 coast/horizon, 1 moving grid), hull Y,
@@ -131,6 +132,7 @@ vec2 bow_front(vec2 track) {
     float reach = smoothstep(0.,3.6,fan)*(1.-smoothstep(8.,64.,fan));
     return vec2(abs(track.y)-2.4-.288*fan,reach);
 }
+#endif
 
 void vertex() {
     local_pos=VERTEX;
@@ -145,6 +147,7 @@ void vertex() {
         float bays=clamp(floor((width-.36)/warning.z+.5),1.,16.);
         local_pos=vec3(bays,seed,mod(dot(centre,vec2(13.,37.)),1024.));
     }
+#ifndef TIDE_NO_OCEAN
     if (SURFACE_CODE == 19. && UV.x>1.5) {
         // Nearshore run-up. Only a narrow ribbon through the sloping beach
         // carries this channel. Its ends meet fixed water and dry terrain.
@@ -173,6 +176,7 @@ void vertex() {
         VERTEX.y += lift;
         wpos.y += lift;
     }
+#endif
 
     wnormal=MODEL_NORMAL_MATRIX*NORMAL;
     POSITION=PROJECTION_MATRIX*MODELVIEW_MATRIX*vec4(VERTEX,1.);
@@ -210,6 +214,7 @@ float bar_light(vec3 pos, vec3 n, int index) {
     // At each end the closest point is on the cap, not the infinite axis.
     vec2 incident=across+axis.xy*(along-clamp(along,-axis.z,axis.z));
     float distance2=dot(incident,incident);
+    if(distance2>=36.)return 0.; // smoothstep in fade has reached 1
     float cosine=max(0.,n.y*h+dot(incident,n.xz))*inversesqrt(max(.81,h*h)+distance2);
     float louvre=h*h/(h*h+1.42*distance2);
     float fade=(1.-smoothstep(20.25,36.,distance2))*(1.-smoothstep(axis.w-.33,axis.w,h));
@@ -376,6 +381,7 @@ void fragment() {
             float depth=dot(offset,vec2(tangent.y,-tangent.x));
             if(depth<-.28 || depth>.55)continue;
             float u=dot(offset,tangent);
+            if(abs(u)>pane.x+.033)continue; // chip is at most .032
             float chip=.008+.024*grain(vec2(u,p.y)*39.+a.xz);
             if(abs(u)<pane.x+chip && p.y<pane.y+chip)discard;
             continue;
@@ -386,6 +392,7 @@ void fragment() {
             vec3 extents=span.xyz;
             j++;
             vec3 p=wpos-a.xyz;
+            if(abs(p.y)-extents.y>=.3)continue; // XZ rotation cannot change this component
             float turn=a.w-6.;
             float ct=cos(turn),sn=sin(turn);
             p.xz=vec2(ct*p.x-sn*p.z,sn*p.x+ct*p.z);
@@ -423,7 +430,9 @@ void fragment() {
             if(street_eye && abs(a.w)<1.875)continue;
             float inset=street_eye?.235:0.;
             if(wpos.y<3.12 && wpos.y>.002 && all(greaterThan(wpos.xz,lobby_area.xy+inset)) && all(lessThan(wpos.xz,lobby_area.zw-inset)))discard;
-        }else if(depth<1.18){
+        }else if(depth<1.18 && across<1.8 && d.y<2.4){
+            // Outside this box the distance to the core is at least 1.3.
+            // Even with .11 padding and maximal .295 jag, edge_d exceeds .88.
             float u=a.w>0.?wpos.z-a.z:wpos.x-a.x;
             float v=wpos.y-a.y;
             float brick=(hash21(vec2(floor(wpos.y*5.5),floor(u*2.8)+floor(a.x+a.z)))-.5)*.19;

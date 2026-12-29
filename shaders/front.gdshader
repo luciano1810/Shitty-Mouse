@@ -14,15 +14,14 @@ uniform float strength = 1.0;
 void vertex() {
 	POSITION = vec4(VERTEX.xy,1.,1.);
 }
-void fragment() {
-	float depth = textureLod(depth_buffer, SCREEN_UV, 0.).r;
-	#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-		depth = 2.*depth-1.;
-	#endif
-	vec4 p = INV_PROJECTION_MATRIX*vec4(SCREEN_UV*2.-1.,depth,1.);
-	vec3 point = (INV_VIEW_MATRIX*vec4(p.xyz / p.w,1.)).xyz - center;
+vec3 shock_color(vec4 p, vec3 point) {
 	float s = max(.18, scale);
 	float r = length(point.xz);
+	// Local flashes extend at most 17*s. Beyond this bound all three
+	// pressure bands are also zero, and the city-wide mix is still off.
+	if (scale < .9 && radius >= 0. && radius < 153. && r > radius + 18.*s) {
+		return vec3(0.);
+	}
 	float d = r - radius;
 	float city = smoothstep(154.,219.,radius);
 	float env = (1. - smoothstep(254.,307.,length(p.xyz/p.w))) * (1.-smoothstep(305.,320.,-p.z/p.w));
@@ -45,6 +44,16 @@ void fragment() {
 		float falloff = 1. - smoothstep(1.2*s, 17.*s, length(point));
 		glow *= env * falloff * .34;
 	}
-	ALBEDO = (mix(original,incident,city)+vec3(2.64,1.51,.56)*glow)*strength;
+	return (mix(original,incident,city)+vec3(2.64,1.51,.56)*glow)*strength;
+}
+
+void fragment() {
+	float depth = textureLod(depth_buffer, SCREEN_UV, 0.).r;
+	#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		depth = 2.*depth-1.;
+	#endif
+	vec4 p = INV_PROJECTION_MATRIX*vec4(SCREEN_UV*2.-1.,depth,1.);
+	vec3 point = (INV_VIEW_MATRIX*vec4(p.xyz / p.w,1.)).xyz - center;
+	ALBEDO = shock_color(p, point);
 	ALPHA = 1.;
 }
