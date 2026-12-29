@@ -37,6 +37,8 @@ python3 tools/checks/profile_city_pair.py --baseline bench/city-blast --trace-on
 python3 tools/checks/profile_city_pair.py --baseline bench/city-blast --visual-only --all-frames --capture verification/pixels
 ```
 
+配对计时通过工作量校验后会生成 `comparison.json`。其中 `runs` 保留每轮成绩和加载时间，`all` 汇总全部帧，`blast` 汇总每次指定爆炸开始的 30 帧。两组的 `speedup` 都按大于 1 表示改善来计算。吞吐量和 1% low 用优化版除以对照版，P99、标准差和变异系数用对照版除以优化版。离散度为零时相应倍数记为 `null`。`rate_unit` 会区分实际帧率与无窗口模拟步数。
+
 也可以分别在两版的根目录运行测试，再从其中一个工程比较输出。下例假定两个工程同级，结果写入同一父目录下的 `verification`。每次使用空目录，交替运行两版，保持同一台机器、显示设备和驱动，不要同时运行其他负载。
 
 ```sh
@@ -50,7 +52,7 @@ node tools/checks/compare_city.cjs ../verification/before ../verification/after
 比较工具按帧汇总多轮原始时间，也会单独输出每次指定爆炸开始的 30 帧。示例中每版各有两轮。
 
 ```sh
-node tools/checks/compare_city.cjs ../verification/a1 ../verification/a2 -- ../verification/b1 ../verification/b2
+node tools/checks/compare_city.cjs --summary-json ../verification/comparison.json ../verification/a1 ../verification/a2 -- ../verification/b1 ../verification/b2
 ```
 
 计时文件是 `report.json`。总吞吐量等于帧数除以总耗时。1% low 用最慢的 1% 帧的平均耗时取倒数，帧数向上取整。P99 用排序后下标为 `floor(0.99 × 帧数)` 的帧耗。稳定性同时看 1% low、P99、帧耗标准差、变异系数（标准差除以均值）和峰值。一次 360 帧测试的 1% low 只覆盖 4 帧，建议在同一设备重复测试。工具会拒绝帧数、爆炸事件或逐帧提交三角形数、刚体数、活动刚体数、静态部件数不同的城市穿行测试。
@@ -99,6 +101,7 @@ node tools/checks/compare_city.cjs ../verification/full-a ../verification/full-b
 - **首次进入街区**　公园的大块静态几何在加载城市时和天际线一起上传。镜头转向时可直接使用，代价是加载阶段传输更多数据，较早占用显存。重复法线和顶点色按原始 32 位值连续存储，修改时才展开。材质编号以无符号字节保存，提交前恢复为原来的浮点值。
 - **日常帧**　复用可见性、投影和模型装配的临时缓冲，减少静态几何的重复检查。保留逐帧相机、骨骼、阴影、材质和破坏更新。车辆沿用原先的更新频率，寻路复用同一次搜索中的障碍查询结果。
 - **人车密集区**　车位按固定顺序初始化属性，邻车查询复用相邻网格的引用。每帧仍按原顺序更新各个网格的车辆和行人。行人的固定部件在烘焙时共享只读模板，各角色的最终顶点、骨骼、材质、尺寸和随机序列独立。
+- **轨道交通**　地铁乘客在创建时就按相同顺序初始化站台、乘车和换乘相关字段。活动、上下车和姿态更新沿用原有时序。
 - **爆炸帧**　按坑沿变化更新道路材质，用保守边界过滤与破口无关的像素。重叠路坑的顶点按原顺序计算沉降，在法线归一化时同步更新包围球半径。保留原始烟火卡片、碎片、热浪和连锁破坏。
 - **原生提交**　减少大网格的中间复制和管道写入。Godot 收到绘制队列后即可处理，脚本同时继续整理界面和物理数据。着色器沿用原材质组合，对最终不产生贡献的分支提前退出。
 - **实例和阴影**　对超过 96 个槽且连续复用的批次缓存世界坐标包围盒，每槽约 24 字节。实例重传、网格范围或世界矩阵改变都会触发重算。相机与阴影的可见性仍逐帧独立判断。加载界面的预热物体按窗口宽高比排列，让末尾的路面开孔和线条探针也进入镜头。

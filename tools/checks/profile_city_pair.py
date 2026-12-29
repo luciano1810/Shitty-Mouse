@@ -80,7 +80,8 @@ def main():
             subprocess.run([sys.executable, "tools/checks/profile_city.py", "--capture", out / name, *flags],
                            cwd=root, check=True)
             runs[side].append(out / name)
-    subprocess.run(["node", "tools/checks/compare_city.cjs", *runs["before"], "--", *runs["after"]],
+    summary = [] if args.trace_only or args.visual_only else ["--summary-json", out / "comparison.json"]
+    subprocess.run(["node", "tools/checks/compare_city.cjs", *summary, *runs["before"], "--", *runs["after"]],
                    cwd=ROOT, check=True)
 
 

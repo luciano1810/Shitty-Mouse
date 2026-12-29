@@ -52,23 +52,33 @@ function timings(before,after) {
     assert.equal(result.length,report.summary.frames);
     return result;
   }
-  if(a[0].display==='headless')console.log('Headless CPU diagnostic only. Rates are simulation steps/s, no displayed FPS.');
+  const headless=a[0].display==='headless';
+  if(headless)console.log('Headless CPU diagnostic only. Rates are simulation steps/s, no displayed FPS.');
   function compare(A,B){
     const format=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,+v.toFixed(3)]));
     console.table({before:format(A),after:format(B)});
     console.log('Mean throughput x'+(B.fps/A.fps).toFixed(3)+', 1% low x'+(B.low1/A.low1).toFixed(3)+
       ', P99 frame time reduction '+((1-B.p99/A.p99)*100).toFixed(2)+'%'+
       (A.std?', frame time deviation reduction '+((1-B.std/A.std)*100).toFixed(2)+'%':''));
+    // For rates higher is better, while for frame times lower is better.
+    // No finite speedup can be inferred from a zero spread.
+    return {before:A,after:B,speedup:{throughput:B.fps/A.fps,low1:B.low1/A.low1,p99:A.p99/B.p99,
+      std:A.std&&B.std?A.std/B.std:null,cv:A.cv&&B.cv?A.cv/B.cv:null}};
   }
   console.log('All frame intervals (times in ms)');
-  compare(metrics(a.flatMap(rows)),metrics(b.flatMap(rows)));
+  const summary={engine:a[0].engine,device:a[0].device,resolution:a[0].resolution,
+    rate_unit:headless?'simulation steps/s':'frames/s',time_unit:'ms',
+    all:compare(metrics(a.flatMap(rows)),metrics(b.flatMap(rows)))};
+  const perRun=r=>({...metrics(rows(r)),ready_ms:r.profiles[0].ready_ms});
+  summary.runs={before:a.map(perRun),after:b.map(perRun)};
   if(a[0].profiles.length===1&&a[0].profiles[0].place==='city_blast'){
     const loading=runs=>runs.map(r=>r.profiles[0].ready_ms).join(', ');
     console.log('Loading times in ms, excluded from frame times. Before ['+loading(a)+'], after ['+loading(b)+']');
     const blast=r=>rows(r).filter((_,i)=>[60,165,270].some(t=>i>=t&&i<t+30));
     console.log('First 30 frames from each scripted explosion');
-    compare(metrics(a.flatMap(blast)),metrics(b.flatMap(blast)));
+    summary.blast=compare(metrics(a.flatMap(blast)),metrics(b.flatMap(blast)));
   }
+  return summary;
 }
 
 function traces(before,after) {
@@ -124,7 +134,9 @@ function visuals(before,after) {
 }
 
 if(require.main===module){
-  const args=process.argv.slice(2),split=args.indexOf('--');
+  const args=process.argv.slice(2);
+  const output=args[0]==='--summary-json'?args.splice(0,2)[1]:null;
+  const split=args.indexOf('--');
   const a=split<0?args.slice(0,1):args.slice(0,split),b=split<0?args.slice(1):args.slice(split+1);
   assert(a.length&&a.length===b.length,'Usage: node tools/checks/compare_city.cjs BEFORE_DIR [BEFORE_DIR ... --] AFTER_DIR [AFTER_DIR ...]');
   const modes=['report.json','visual.json','city_trace.jsonl'];
@@ -132,6 +144,11 @@ if(require.main===module){
   const mode=files(a[0]);
   assert.equal(mode.length,1,'Expected a single capture type');
   for(const dir of [...a,...b])assert.deepEqual(files(dir),mode,'Cannot mix timing, visual or trace captures');
-  if(mode[0]==='report.json')timings(a,b);
-  else for(let i=0;i<a.length;i++)(mode[0]==='visual.json'?visuals:traces)(a[i],b[i]);
+  if(mode[0]==='report.json'){
+    const summary=timings(a,b);
+    if(output)fs.writeFileSync(output,JSON.stringify(summary,null,2)+'\n',{flag:'wx'});
+  }else{
+    assert(!output,'--summary-json requires timing captures');
+    for(let i=0;i<a.length;i++)(mode[0]==='visual.json'?visuals:traces)(a[i],b[i]);
+  }
 }
