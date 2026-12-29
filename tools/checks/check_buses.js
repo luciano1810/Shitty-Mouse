@@ -9,6 +9,19 @@
   const run=id=>lines.find(l=>l.id===id).runs[0];
   const via=id=>run(id).calls.map(q=>q.stop.name);
   const fleet=runs.flatMap(r=>r.cars);
+  function compareNearbyBuses(){
+    const {stops,runs}=CL3.busNetwork();
+    const check=(x,z,r)=>{
+      const all=[],buses=[];
+      CL3.nearCars(x,z,r,c=>{if(c.bus)all.push(c.id);});
+      CL3.nearBuses(x,z,r,c=>{buses.push(c.id);});
+      assert.deepEqual(buses,all,'公交车的距离、拖运过滤和顺序应与完整车池一致');
+    };
+    for(const st of stops)check(st.x,st.z,34);
+    for(const run of runs)for(const c of run.cars)if(c.active)check(c.x+34,c.z,34);
+    check(0,0,Infinity);
+  }
+  compareNearbyBuses();
   assert.ok(new Set(fleet).size===fleet.length&&fleet.length<=60,'常规车池内限额配车');
   assert.ok(fleet.every(c=>!c.active||c.type==='bus'&&c.bus.run.line.id===c.lineId));
   assert.ok(runs.every(r=>r.cars.some(c=>c.active&&c.bus.passengers.some(n=>
@@ -104,6 +117,7 @@
   const pos=LaneGraph.polyAt(lane.pts,lane.cum,upper.s);
   const collapse=y=>{RoadCuts.insert(RoadCuts.crater(pos.x,y,pos.z,2,1));RoadCuts.settle(.5);step();};
   collapse(pos.y);
+  compareNearbyBuses();
   assert.deepEqual(busMapLive(network).down.sort(),['10','X1']);
   assert.ok(!busStopOpen(upper.stop)&&busStopOpen(upper.next.stop),'一层仍有接驳线时应保留候车');
   assert.equal(busTimeText(upper,CL3.busArrivals(upper)),'本局停运');
@@ -140,6 +154,7 @@
   assert.equal(CityPopulation.placeCrew(group,new Set([waiter.anchorId])),0,'站牌损毁后不能补人');
   const oldRiders=fleet.flatMap(car=>car.bus.passengers);
   Tide.resetRound();Tide.beginRun('home');step();
+  compareNearbyBuses();
   assert.ok(!CITYDAMAGE.destroyed(st.wreckKey)&&busStopOpen(CL3.busNetwork().stops[st.index]),'新局应恢复候车');
   assert.ok(!WorldManager.busClosures.size&&CL3.busNetwork().lines.every(l=>!l.closed),'新局仍在停运');
   assert.ok(oldRiders.every(n=>!Passengers.riding(n)),'重开后上局乘客仍占用车内座位');

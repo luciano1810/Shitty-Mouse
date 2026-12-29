@@ -146,20 +146,24 @@ const ActorModels=(()=>{
       !Capture.active()&&!G.over&&!G3.paused&&(Tide.inspectionCamera||R3.camera);
     const interacting=streetView&&I3.busy();
     const lens=streetView&&innerHeight*.5*streetView.projectionMatrix.elements[5];
+    const hasRooms=roomLayers.size!==0;
     for (let li = 0; li < list.length; li++){
       const o = list[li];
-      const room=roomLayers.get(o),pitch=room?.plan.program==='pitch',complete=room?.complete&&!room.plan.stadium;
-      const fromStreet=streetSet?.has(o);
-      const base=o.eventNpc?.seatAnchor?.y??o.deckY??room?.plan.floorY??
-        (fromStreet?CITYGAME.groundYAt(o.x,o.y):floor);
+      const room=hasRooms?roomLayers.get(o):null;
+      const pitch=room?.plan.program==='pitch',complete=room?.complete&&!room.plan.stadium;
       let mdl = map.get(o);
       const hidden = shouldHide && shouldHide(o);
-      let d = 0;
+      let d=0,fromStreet,base;
       if (!hidden){
         const ddx = o.x - rx, ddy = o.y - ry, d2 = ddx * ddx + ddy * ddy;
         // 看台另一侧仍在场内视野中。就座者已有固定标高，无需再采样远处地面。
         const reach2=pitch?Infinity:o.matchTeam!=null||o.eventNpc?.seatAnchor?(70*TILE)**2:maxDistPx2;
         let distant=!complete&&reach2!==Infinity&&d2>reach2;
+        if(!distant){
+          fromStreet=streetSet?.has(o);
+          base=o.eventNpc?.seatAnchor?.y??o.deckY??room?.plan.floorY??
+            (fromStreet?CITYGAME.groundYAt(o.x,o.y):floor);
+        }
         if(!complete&&!pitch&&!distant&&streetView&&(!G.inBuilding||fromStreet)&&!o.eventNpc&&!o.vehicleSeat&&!o.launched&&
            !o.prankLift&&(!interacting||d2>9*TILE*TILE)){
           const eye=streetView.position;

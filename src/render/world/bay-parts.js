@@ -62,6 +62,10 @@ function bayParts(root,chunks,cityPart){
     for(const bin of parts.values()){
       const shape=bin.template;
       const mesh=new THREE.InstancedMesh(shape?.geometry||cube,shape?.material||(bin.lamp?luminous:material),bin.items.length);
+      // Transform, damage and collapse are written to individual instances.
+      // Only the batch's own local transform is constant.
+      mesh.matrixAutoUpdate=false;
+      mesh.updateMatrix();
       // 用每根斜梁的实际变换包围整个批次，不能按分块边界裁掉跨街或跨海构件。
       const bounds=new THREE.Box3(), corner=new THREE.Vector3();
       let walls;
@@ -116,6 +120,8 @@ function bayParts(root,chunks,cityPart){
       }
       for(const b of treeBins.values()){
         const mesh=new THREE.InstancedMesh(crownGeo,leaves,b.items.length);
+        mesh.matrixAutoUpdate=false;
+        mesh.updateMatrix();
         const bounds=new THREE.Box3(),corner=new THREE.Vector3();
         b.items.forEach((p,i)=>{
           matrix.makeScale(p.w,p.h,p.w*.84);matrix.setPosition(p.x,p.y,p.z);

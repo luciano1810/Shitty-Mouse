@@ -230,7 +230,7 @@ const BusPassengers=(()=>{
     }
   }
   function append(out,range){
-    if(!G.floor&&!G.inBuilding)CL3.nearCars(rat.x/TILE,rat.y/TILE,range+4,car=>{
+    if(!G.floor&&!G.inBuilding)CL3.nearBuses(rat.x/TILE,rat.y/TILE,range+4,car=>{
       if(car.bus?.inService)out.push(...car.bus.passengers);
     });
   }

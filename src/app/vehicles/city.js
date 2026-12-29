@@ -279,10 +279,10 @@ const CL3 = (function(){
     syncBenches(player);
   }
   // 已上板的残骸只由承运车辆上实际载荷的位置参与接触。
-  function visit(x,z,r,fn){
-    if(!S)return false;
+  function visit(x,z,r,fn,cars=S?.cars){
+    if(!cars)return false;
     const r2=r*r;
-    for(const c of S.cars){
+    for(const c of cars){
       if(!c.active||c.effect?.tow||dist2(c.x,c.z,x,z)>r2)continue;
       if(fn(c)===true)return true;
     }
@@ -363,6 +363,8 @@ const CL3 = (function(){
     vehicleModel: kind=>S?.meshes?.carGeo?.[kind],
     hasCrashedCars: ()=>!!(S && S._crashedCount > 0),
     nearCars,
+    // cityBuses reserves the front of the car pool in the same order.
+    nearBuses:(x,z,r,fn)=>visit(x,z,r,fn,S?.buses?.fleet),
     roadAxes,startTrip,streetRoute,joinTrip,endTrip,
     follow:(car,dt)=>S.traffic.follow(car,dt),
     impactCars(x,y,z,r,hit){
