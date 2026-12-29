@@ -54,7 +54,7 @@ function parkScene(cityRef,props,roads,cityPart){
     const grp = new THREE.Group();
     grp.name = 'cg:' + rec.cx + ',' + rec.cz;
     for (const key in batch.detail) {
-      const geo = batch.detail[key].geo();
+      const geo = batch.detail[key].geo(true);
       if (!geo) continue;
       const mat = M[MAT_KEY[key] || key];
       const mesh = buildMesh(geo, mat, MAT_ORDER[key], 'cg:' + key);
@@ -141,12 +141,14 @@ function parkScene(cityRef,props,roads,cityPart){
     group=new THREE.Group();
     group.name='citygreen3d';
     const paintBuckets=new Map();
+    // Finish one chunk before starting the next. Only the scratch arrays
+    // are shared, never the geometry or its breakable part ranges.
+    batch.detail=newBuckets();
     for(const rec of chunksFor(SPEC)){
       const key=rec.forecourt||(rec.cx>>1)+'|'+(rec.cz>>1);
       if(!paintBuckets.has(key))paintBuckets.set(key,new Buf(true));
       batch.paint=paintBuckets.get(key);
       if(rec.forecourt)batch.paint.forecourt=true;
-      batch.detail=newBuckets();
       const plotEnds=batch.detail.solid.sections=[];
       for(const f of rec.items){
         batch.random=CityMath.mulberry32(f.seed||1);

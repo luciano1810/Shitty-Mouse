@@ -67,13 +67,23 @@ function parkKit(cityPart,plan,batch){
   Buf.prototype.faces = function (vertices,indices,swap=false) {
     // 每次 faces 的索引只引用本次新增的顶点。分界放在完整面组之间，
     // 保证不会有一片三角形跨过两个包围盒之间的空隙。
+    if(!this.local&&vertices)CITYPARTS.mark(this,this.i);
     if(this.sections&&this.i-(this.sections.at(-1)||0)>=3*768)this.sections.push(this.i);
     if(this.count+indices.length>this.index.length){
       const next=new Uint32Array(Math.max(this.index.length*2,this.count+indices.length));
       next.set(this.index);this.index=next;
     }
-    const base=this.i/3;
-    for(let j=0;j<indices.length;j++)this.index[this.count++]=base+indices[swap?j+2-2*(j%3):j];
+    const base=this.i/3,index=this.index;
+    let at=this.count;
+    if(!swap&&(indices===triangle||indices===rectangle)){
+      index[at++]=base;index[at++]=base+1;index[at++]=base+2;
+      if(indices===rectangle){
+        index[at++]=base;index[at++]=base+2;index[at++]=base+3;
+      }
+    }else{
+      for(let j=0;j<indices.length;j++)index[at++]=base+indices[swap?j+2-2*(j%3):j];
+    }
+    this.count=at;
     const k=vertices*3;
     if (this.i + k <= this.p.length) return;
     let cap = this.p.length;
@@ -89,7 +99,6 @@ function parkKit(cityPart,plan,batch){
   };
   Buf.prototype.v = function (x, y, z, nx, ny, nz, col, alpha) {
     const i = this.i;
-    if(!this.local)CITYPARTS.mark(this,i);
     if(this.finish)this.finish[i/3]=col.finish??SURFACE3.codes.matte;
     this.p[i] = x; this.p[i + 1] = y; this.p[i + 2] = z;
     this.n[i] = nx; this.n[i + 1] = ny; this.n[i + 2] = nz;
@@ -102,17 +111,19 @@ function parkKit(cityPart,plan,batch){
     }
     this.i = i + 3;
   };
-  Buf.prototype.geo = function () {
+  Buf.prototype.geo = function (reuse=false) {
     if (!this.i) return null;
     const count=this.i/3, channels=this.rgba?4:3;
     const uv=this.finish?new Float32Array(count*2):null;
     if(uv)for(let i=0;i<count;i++)uv[2*i]=this.finish[i];
-    this.finish=null;
     const index=MeshKit.indices(this.index.subarray(0,this.count),count);
     const g=MeshKit.geometry({position:this.p.slice(0,this.i),normal:this.n.slice(0,this.i),
       color:this.c.slice(0,count*channels),channels,uv,index,box:true});
     CITYPARTS.finish(this,g.attributes.position,channels===3?g.attributes.color:null);
-    this.p = this.n = this.c = this.index = null;
+    if(reuse){
+      this.i=this.count=0;
+      this.writing=this.cuts=this.sections=null;
+    }else this.p=this.n=this.c=this.finish=this.index=null;
     return g;
   };
 
@@ -208,15 +219,30 @@ function parkKit(cityPart,plan,batch){
     B.v(c[0], y, c[1], 0, 1, 0, col, ac);
     B.v(d[0], y, d[1], 0, 1, 0, col, ad);
   }
+  // Keep the final sample at TAU distinct from the one at zero, including
+  // the floating-point residual in sin(TAU). Partial arcs use their own phase.
+  const circles=new Map();
+  function circle(seg){
+    let points=circles.get(seg);
+    if(!points){
+      points=[];
+      for(let i=0;i<=Math.ceil(seg);i++){
+        const a=i/seg*TAU;
+        points.push(Math.cos(a),Math.sin(a));
+      }
+      circles.set(seg,points);
+    }
+    return points;
+  }
   /* 圆盘 */
   function disc(B, cx, cz, r, y, col, seg, center) {
     if (!B.local && apronCircle(cx, cz, r)) return;
     seg = seg || 12;
+    const points=circle(seg);
     for (let i = 0; i < seg; i++) {
-      const a0 = i / seg * TAU, a1 = (i + 1) / seg * TAU;
       /* 逆序：从上方看是 CCW，配合 DoubleSide 才不会把法线翻成朝下 */
-      flatTri(B, cx, cz, cx + Math.cos(a1) * r, cz + Math.sin(a1) * r,
-        cx + Math.cos(a0) * r, cz + Math.sin(a0) * r, y, col, center);
+      flatTri(B, cx, cz, cx + points[i*2+2] * r, cz + points[i*2+3] * r,
+        cx + points[i*2] * r, cz + points[i*2+1] * r, y, col, center);
     }
   }
   /* 渐变光圈：中心亮、边缘黑，加色混合下自然衰减（不需要贴图） */
@@ -226,9 +252,9 @@ function parkKit(cityPart,plan,batch){
     seg = seg || 10;
     const dark = [0, 0, 0];
     const mid = [col[0] * 0.42, col[1] * 0.42, col[2] * 0.42];
+    const points=circle(seg);
     for (let i = 0; i < seg; i++) {
-      const a0 = i / seg * TAU, a1 = (i + 1) / seg * TAU;
-      const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      const c0=points[i*2],s0=points[i*2+1],c1=points[i*2+2],s1=points[i*2+3];
       /* center -> mid ring */
       B.faces(3,triangle);
       B.v(cx, y, cz, 0, 1, 0, col);
@@ -263,9 +289,9 @@ function parkKit(cityPart,plan,batch){
     seg = seg || 8;
     if (h <= 0.002) return;
     const y1 = y0 + h, cs = shade(col, 0.96), ct = shade(col, 1.05);
+    const points=circle(seg);
     for (let i = 0; i < seg; i++) {
-      const a0 = i / seg * TAU, a1 = (i + 1) / seg * TAU;
-      const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      const c0=points[i*2],s0=points[i*2+1],c1=points[i*2+2],s1=points[i*2+3];
       quad(B, [cx + c0 * r0, y0, cz + s0 * r0], [cx + c0 * r1, y1, cz + s0 * r1],
         [cx + c1 * r1, y1, cz + s1 * r1], [cx + c1 * r0, y0, cz + s1 * r0], i % 2 ? cs : col);
     }
@@ -275,11 +301,10 @@ function parkKit(cityPart,plan,batch){
     if (!B.local && apronCircle(cx, cz, r)) return;
     seg = seg || 6;
     if (h <= 0.002) return;
-    const y1 = y0 + h;
+    const y1 = y0 + h,points=circle(seg);
     for (let i = 0; i < seg; i++) {
-      const a0 = i / seg * TAU, a1 = (i + 1) / seg * TAU;
-      tri(B, [cx, y1, cz], [cx + Math.cos(a1) * r, y0, cz + Math.sin(a1) * r],
-        [cx + Math.cos(a0) * r, y0, cz + Math.sin(a0) * r], i % 2 ? shade(col, 0.95) : col);
+      tri(B, [cx, y1, cz], [cx + points[i*2+2] * r, y0, cz + points[i*2+3] * r],
+        [cx + points[i*2] * r, y0, cz + points[i*2+1] * r], i % 2 ? shade(col, 0.95) : col);
     }
   }
   // 错开的冠层轮廓。底层颜色压暗，顶端向受光方向倾斜。
