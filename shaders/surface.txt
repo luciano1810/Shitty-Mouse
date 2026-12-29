@@ -15,6 +15,17 @@
 #define TIDE_TOON
 #endif
 #endif
+// Scene::specialise routes mixed props (24), unknown families and finishes
+// 2, 3, 4, 8, 13 and 22 through TIDE_COAT when lit. Only an atlas can
+// override the uniform family here. Strip unreachable branches from the
+// existing shared pipeline without creating any new pipeline permutations.
+#ifdef TIDE_LIT
+#ifndef TIDE_COAT
+#ifndef TIDE_ATLAS
+#define TIDE_PLAIN_LIT
+#endif
+#endif
+#endif
 global uniform vec4 tide_climate;
 global uniform vec4 tide_rain; // 降雨、残水、模拟时间、路灯开度
 global uniform vec3 tide_sky_horizon;
@@ -556,6 +567,9 @@ void fragment() {
     int family=int(SURFACE_CODE+.5);
     // One flat code per primitive on untextured merged meshes. Destruction,
     // animation and instancing keep their original index and vertex ranges.
+#ifdef TIDE_PLAIN_LIT
+    bool mixed=false;
+#else
     bool mixed=family==24;
     if(mixed){
         family=int(UV.x+.5);
@@ -563,6 +577,7 @@ void fragment() {
         metal=family==7?.64:(family==8?.11:.0);
         rough=family==7?.4:(family==8?.24:(family==9?.16:(family==4?.65:.84)));
     }
+#endif
     // Object-space projection keeps fibres attached to a moving body. Batch
     // surfaces use metric world coordinates across cell and LOD boundaries.
     vec3 point=options.w>.5 ? local_pos:wpos;
@@ -670,6 +685,7 @@ void fragment() {
             rough=clamp(rough+.03*film,.30,.88);
             gloss=.42;
             rim=.11;
+#ifndef TIDE_PLAIN_LIT
         }else if(family==26){
             // Porcelain has a diffuse clay core and a thin glazed surface.
             variation=(.032*g.r+.022*film)*detail;
@@ -684,6 +700,7 @@ void fragment() {
             relief=.00056*g.r;
             gloss=.17;
             coat=.055;
+#endif
         }else if(family==21){
             // Matte warm cartoon skin (ears, paws, snout, human faces) without plastic oil glare.
             float wrap=smoothstep(.32,.90,edge)*(1.-smoothstep(-.28,.22,facing));
@@ -693,6 +710,7 @@ void fragment() {
             rough=.86-.05*exterior;
             gloss=.08;
             rim=0.;
+#ifndef TIDE_PLAIN_LIT
         }else if(family==22){
             // Dark irises keep a bright comic skylight catchlight on the curved edge.
             float window_light=smoothstep(.14,.80,NORMAL.y)*smoothstep(.06,.45,edge);
@@ -701,6 +719,7 @@ void fragment() {
             gloss=.65;
             coat=.82;
             variation=0.;
+#endif
         }else if(family==23){
             rough=.76-.22*exterior;
             gloss=.30;
@@ -776,6 +795,7 @@ void fragment() {
             relief=g.r*(family==2?.00082:.00046)-seam*.0014;
             ao*=1.-.12*foot-.09*seam;
             if(family==2 && axis.y>.85 && options.w<.5)damp=.68;
+#ifndef TIDE_PLAIN_LIT
         }else if(family==3){
             // Weathered asphalt with dual-scale aggregate, resurfaced patches & subtle tar cracks.
             float patch_n=fast_grain(p*.16,has_detail)-.5;
@@ -801,6 +821,7 @@ void fragment() {
             rough=clamp(rough-.10+fibres*.12+pjoint*.10,.34,.78);
             relief=.00038*fibres-.0006*pjoint;
             coat=.16;
+#endif
         }else if(family==5 || family==6){
             if(family==6){
                 float tuft=detail>.01 ? fast_grain(grain_uv*vec2(13.5,4.8),has_detail)-.5 : 0.;
@@ -874,6 +895,7 @@ void fragment() {
                     base.a+=.33*fresnel*(1.-base.a);
                 }
             }
+#ifndef TIDE_PLAIN_LIT
         }else if(family==28){
             // The full pitch is one draw. UV carries half-length and half-width,
             // independent of the stadium bearing and the training hall axis.
@@ -917,6 +939,7 @@ void fragment() {
             relief=.0046*fibre+.0025*film+.0021*tuft+.00055*paint;
             rough=.93-.09*paint;
             damp=academy?0.:.28;
+#endif
         }else if(family==10){
             float clump=detail>.01 ? fast_grain(p*6.2,has_detail) : .5;
             float turf=smoothstep(.82,.96,wnormal.y);
@@ -967,6 +990,7 @@ void fragment() {
             rough=mix(.88,.52,panel);
             relief=g.r*.00086+.0037*(rail+strip+moulding)-groove*.0024;
             ao=mix(.58,1.,smoothstep(0.,.34,min(y,max(0.,top-y))));
+#ifndef TIDE_PLAIN_LIT
         }else if(family==13){
             vec3 info=floor(texture(floor_map,(wpos.xz-room_area.xy)*room_area.zw).rgb*255.+.5);
             vec2 unit=fract(wpos.xz);
@@ -1008,6 +1032,7 @@ void fragment() {
                 rough=clamp(.82-.07*patch_r-.12*crack_r,.60,.92);
                 relief=.0040*g.r-crack_r*.0015;damp=1.;
             }
+#endif
 #endif
         }
         if(warning.w==5. && UV.y>2.){
