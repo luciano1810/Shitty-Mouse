@@ -109,55 +109,18 @@ const FORM3 = (function(){
     });
   }
 
-  /* 一串截面生成连续皮肤。每一环为 [轴向位置,横半径,竖半径,横偏心,竖偏心]，
-     axis='z' 为由尾到头，'y' 为由下到上。power<1 是带圆角的矩形截面。 */
-  function loft(axis,rows,sides=12,power=1,paint,deferNormals=false){
-    const p=[],uv=[],ix=[],cols=[];
-    const pow=a=>Math.sign(a)*Math.pow(Math.abs(a)<1e-9?0:Math.abs(a),power);
-    const ring=[];
-    for(let j=0;j<sides;j++){
-      const a=j*Math.PI*2/sides,c=Math.cos(a),s=Math.sin(a);
-      ring.push(pow(c),pow(s),.5+.5*c,.5+.5*s);
-    }
-    for(let i=0;i<rows.length;i++){
-      const [v,rx,ry,ox=0,oy=0]=rows[i];
-      for(let j=0;j<sides;j++){
-        const cx=ring[4*j],cy=ring[4*j+1];
-        const x=ox+cx*rx, y=oy+cy*ry;
-        if(axis==='y')p.push(x,v,-y);
-        else if(axis==='x')p.push(v,x,y);
-        else p.push(x,y,v);
-        uv.push(j/sides,i/(rows.length-1));
-        if(paint)cols.push(...paint(i,cx,cy,j));
-        if(i){
-          const t=(i-1)*sides+j,k=(i-1)*sides+(j+1)%sides;
-          ix.push(t,k,k+sides,t,k+sides,t+sides);
-        }
-      }
-    }
-    // 封口复制边界环，端盖不拉扯侧壁法线。
-    for(const i of [0,rows.length-1]){
-      const f=p.length/3;
-      for(let j=0;j<sides;j++){
-        const t=i*sides+j;
-        p.push(p[t*3],p[t*3+1],p[t*3+2]);
-        uv.push(ring[4*j+2],ring[4*j+3]);
-        if(paint)cols.push(cols[t*3],cols[t*3+1],cols[t*3+2]);
-        if(j>1)ix.push(f,f+j-(i?1:0),f+j-(i?0:1));
-      }
-    }
-    const g=geometry(p,ix,null,uv,deferNormals);
-    g._rings={sides,rows:rows.length,caps:true};
-    if(paint)g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));
-    return g;
+  // Tubes and lofts share winding and side UVs. Cache the immutable
+  // construction data only. Every geometry still owns a fresh index and UV.
+  const ringTemplates=new Map();
+  function ringIndex(indices){
+    return Array.isArray(indices)?indices:new THREE.Uint16BufferAttribute(indices,1);
   }
-
-  // 连续变径管，法线按相邻截面平行移动。动态尾巴复用数组，无逐帧几何分配。
-  function tube(points,radii,sides=8,dynamic=false){
-    const count=points.length, ix=[], uv=[], pos=new Float32Array(count*sides*3);
-    const nor=new Float32Array(pos.length);
-    const tangent=new V(),right=new V(),up=new V(),v=new V();
-    const cos=[],sin=[];
+  function rings(count,sides,caps){
+    const cacheable=count<=64&&Number.isInteger(sides)&&sides>=3&&sides<=32;
+    const key=(count*33+sides)*2+Number(caps);
+    const cached=cacheable&&ringTemplates.get(key);
+    if(cached)return cached;
+    const cos=[],sin=[],uv=[],ix=[];
     for(let j=0;j<sides;j++){
       cos.push(Math.cos(j*Math.PI*2/sides));sin.push(Math.sin(j*Math.PI*2/sides));
     }
@@ -167,10 +130,68 @@ const FORM3 = (function(){
       const t=(i-1)*sides+j,k=(i-1)*sides+(j+1)%sides;
       ix.push(t,k,k+sides,t,k+sides,t+sides);
     }
+    if(caps)for(const i of [0,count-1]){
+      const f=uv.length/2;
+      for(let j=0;j<sides;j++){
+        uv.push(.5+.5*cos[j],.5+.5*sin[j]);
+        if(j>1)ix.push(f,f+j-(i?1:0),f+j-(i?0:1));
+      }
+    }
+    const r={cos,sin,uv,indices:ix,profiles:caps?new Map():null};
+    if(cacheable&&ringTemplates.size<128){
+      // At most (64 + 2) * 32 vertices. Let Three choose the width for larger meshes.
+      r.indices=new Uint16Array(ix);
+      r.uv=new Float32Array(uv);
+      ringTemplates.set(key,r);
+    }
+    return r;
+  }
+
+  /* 一串截面生成连续皮肤。每一环为 [轴向位置,横半径,竖半径,横偏心,竖偏心]，
+     axis='z' 为由尾到头，'y' 为由下到上。power<1 是带圆角的矩形截面。 */
+  function loft(axis,rows,sides=12,power=1,paint,deferNormals=false){
+    const p=[],cols=[];
+    const {cos,sin,uv,indices,profiles}=rings(rows.length,sides,true);
+    let ring=profiles.get(power);
+    if(!ring){
+      const pow=a=>Math.sign(a)*Math.pow(Math.abs(a)<1e-9?0:Math.abs(a),power);
+      ring=[];
+      for(let j=0;j<sides;j++)ring.push(pow(cos[j]),pow(sin[j]));
+      if(profiles.size<8)profiles.set(power,ring);
+    }
+    for(let i=0;i<rows.length;i++){
+      const [v,rx,ry,ox=0,oy=0]=rows[i];
+      for(let j=0;j<sides;j++){
+        const cx=ring[2*j],cy=ring[2*j+1];
+        const x=ox+cx*rx, y=oy+cy*ry;
+        if(axis==='y')p.push(x,v,-y);
+        else if(axis==='x')p.push(v,x,y);
+        else p.push(x,y,v);
+        if(paint)cols.push(...paint(i,cx,cy,j));
+      }
+    }
+    // 封口复制边界环，端盖不拉扯侧壁法线。
+    for(const i of [0,rows.length-1])for(let j=0;j<sides;j++){
+      const t=(i*sides+j)*3;
+      p.push(p[t],p[t+1],p[t+2]);
+      if(paint)cols.push(cols[t],cols[t+1],cols[t+2]);
+    }
+    const g=geometry(p,ringIndex(indices),null,uv,deferNormals);
+    g._rings={sides,rows:rows.length,caps:true};
+    if(paint)g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));
+    return g;
+  }
+
+  // 连续变径管，法线按相邻截面平行移动。动态尾巴复用数组，无逐帧几何分配。
+  function tube(points,radii,sides=8,dynamic=false){
+    const count=points.length, pos=new Float32Array(count*sides*3);
+    const nor=new Float32Array(pos.length);
+    const tangent=new V(),right=new V(),up=new V(),v=new V();
+    const {cos,sin,uv,indices}=rings(count,sides,false);
     const g=new THREE.BufferGeometry();
     const pa=new THREE.BufferAttribute(pos,3),na=new THREE.BufferAttribute(nor,3);
     g.setAttribute('position',pa);g.setAttribute('normal',na);
-    g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(ix);
+    g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(ringIndex(indices));
     function reshape(points,scale=1){
       for(let i=0;i<count;i++){
         const a=points[Math.max(0,i-1)],b=points[Math.min(count-1,i+1)];

@@ -72,6 +72,34 @@ const {THREE,RoadCuts:cuts,RoadRubble:rubble,PartIndex:parts,actorVisibility}=vm
   '({THREE,RoadCuts,RoadRubble,PartIndex,actorVisibility})',ctx);
 const {scene}=ctx.R3={scene:new THREE.Scene()};
 
+function checkRings(){
+  const form=vm.runInContext(source('src/render/form.js')+'\nFORM3',ctx);
+  const points=[new THREE.Vector3(0,0,0),new THREE.Vector3(0,2,0)];
+  const paint=(i,cx,cy)=>[i,cx,cy];
+  const loft=()=>form.loft('y',[[0,2,1],[1,1,3]],4,.8,paint);
+  const tube=()=>form.tube(points,.2,4,true);
+  const a=loft(),b=tube();
+  assert.equal(a.index.count,36);
+  assert.equal(b.index.count,24);
+  assert.deepEqual([...a.index.array.slice(24)],[8,10,9,8,11,10,12,13,14,12,14,15]);
+  assert.deepEqual([...a.index.array.slice(0,24)],[...b.index.array]);
+  assert.deepEqual([...a.attributes.uv.array.slice(0,16)],[...b.attributes.uv.array]);
+  assert.deepEqual([...a.attributes.uv.array.slice(16,20)],[1,.5,.5,1]);
+  for(const [g,build] of [[a,loft],[b,tube]]){
+    const indices=[...g.index.array],uv=[...g.attributes.uv.array];
+    g.index.setX(0,17);
+    g.attributes.uv.setXY(0,-1,-1);
+    const fresh=build();
+    assert.deepEqual([...fresh.index.array],indices);
+    assert.deepEqual([...fresh.attributes.uv.array],uv);
+  }
+  b.reshape(points,2);
+  assert.notEqual(b.attributes.position.getX(0),tube().attributes.position.getX(0));
+  const wide=form.tube(Array.from({length:512},(_,i)=>new THREE.Vector3(i,0,0)),.1,128);
+  assert.equal(wide.index.array.BYTES_PER_ELEMENT,4);
+  assert(wide.index.array.includes(65535));
+}
+
 function checkCraters(){
   const bridge={x:-50,z:20,y:14,bridge:true,dx:.8,dz:.6,r:3,half:4};
   cuts.insert(bridge);
@@ -353,6 +381,7 @@ function checkLevelScratch(){
 }
 
 checkPipe();
+checkRings();
 checkCraters();
 checkIndex();
 checkCamera();
