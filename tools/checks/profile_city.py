@@ -8,7 +8,7 @@ import sys
 from host import ROOT, check_project
 
 
-def instrument(project, visual_only):
+def instrument(project, visual_only, blast_route=False):
     # Only the staging copy gets a fixed random stream and object lifetime counters.
     def patch(name, *changes):
         file = project / name
@@ -36,6 +36,20 @@ var window="""))
         # random draws. Keep the JS clock fixed within a frame for pixel comparison.
         patch("src/core/platform.js", ("var performance={now:()=>__bridge(0)};",
                                        "var performance={now:()=>1+Tide.time*1000};"))
+    elif blast_route:
+        # Sound cooldowns consume the gameplay RNG. Even a small difference in
+        # the time spent building a character can change the subsequent chain
+        # reaction. Use simulation time for these decisions in both builds.
+        # Profilers, the native frame clock and load time still use wall time.
+        for name in ("src/audio/actions.js", "src/app/damage/chaos.js",
+                     "src/app/scene/actors.js", "src/content/marina/visitors.js",
+                     "src/render/assets/instances.js", "src/render/submit/prewarm.js"):
+            script = project / name
+            source = script.read_text()
+            if "performance.now()" not in source:
+                raise SystemExit(f"City route clock hook changed in {name}")
+            script.write_text(source.replace("performance.now()", "(1+Tide.time*1000)"))
+    if visual_only or blast_route:
         # Reusing a room eliminates model UUID allocations. Keep those draws out
         # of the gameplay stream for the same reason as replay.cjs --game-rng.
         three = project / "vendor/three.min.js"
@@ -93,7 +107,7 @@ def main():
     if args.blast_route and args.visual_only:
         flags.append("--blast-visual")
     with check_project() as (project, run):
-        instrument(project, args.visual_only or args.trace_only)
+        instrument(project, args.visual_only or args.trace_only, args.blast_route)
         if args.trace_only:
             trace_host(project)
         run(None, flags, capture=None if headless else capture,

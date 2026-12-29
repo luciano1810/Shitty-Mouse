@@ -23,7 +23,8 @@ function timings(before,after) {
     assert.deepEqual(report.failures,[]);
     return [report.engine,report.display,report.device,report.resolution,report.profiles.map(r=>
       [r.place,r.quality,r.scale,r.render_scale,r.scaling_mode,r.ssr,r.ssil,r.mode,r.samples.length,
-        r.msaa,r.screen_aa,r.ssao,r.glow,r.graphics,r.distance_m,r.blast_frames])];
+        r.msaa,r.screen_aa,r.ssao,r.glow,r.graphics,r.distance_m,r.blast_frames,
+        r.place==='city_blast'?[r.peak_fires,r.peak_debris,r.peak_cards,r.state.seed,r.state.loss]:null])];
   }
   for(const report of [...a,...b]){
     assert.deepEqual(signature(a[0]),signature(report),'Different route, events, engine, device or graphics settings');
