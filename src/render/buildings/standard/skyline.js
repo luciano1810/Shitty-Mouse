@@ -222,8 +222,7 @@ function facadeFar(state,materials,geometry,features,roofs){
     if(!!b.crownVisible===visible)return;
     b.crownVisible=visible;
     for(const {mesh,slot,matrix} of b.crownParts){
-      mesh.setMatrixAt(slot,visible?matrix:hidden);
-      mesh.instanceMatrix.needsUpdate=true;
+      ModelProjection.setStaticMatrix(mesh,slot,visible?matrix:hidden);
       mesh.userData.active=(mesh.userData.active||0)+(visible?1:-1);
       mesh.visible=mesh.userData.active>0;
     }
@@ -346,8 +345,7 @@ function facadeFar(state,materials,geometry,features,roofs){
     }else if(item.local)item.local.visible=false;
     if(item.visible===visible)return;
     item.visible=visible;
-    mesh.setMatrixAt(slot,visible?matrix:hidden);
-    mesh.instanceMatrix.needsUpdate=true;
+    ModelProjection.setStaticMatrix(mesh,slot,visible?matrix:hidden);
   }
   function setFarMatrix(b,active){
     const visible=active||b.group.visible&&b.lod===1;

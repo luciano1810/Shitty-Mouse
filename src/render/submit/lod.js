@@ -44,6 +44,27 @@ const ModelProjection=(()=>{
     band.changed=false;
   }
   const bounds=new THREE.Sphere();
+  function cacheRow(mesh,i,cache){
+    const k=i*4,rows=cache.rows;
+    mesh.getMatrixAt(i,world);
+    if(!world.elements[0]&&!world.elements[1]&&!world.elements[2]){
+      rows[k+3]=-1;
+      return;
+    }
+    bounds.copy(cache.sphere).applyMatrix4(world.premultiply(cache.matrix));
+    bounds.center.toArray(rows,k);
+    rows[k+3]=bounds.radius;
+  }
+  // 单栋楼切换、损毁时只改它的实例。缓存与上次写入完全衔接才做局部刷新。
+  // 未登记的写入、替换数组、移动整批物体仍由 staticBounds 全量刷新。
+  function setStaticMatrix(mesh,slot,matrix){
+    mesh.setMatrixAt(slot,matrix);
+    const attr=mesh.instanceMatrix,cache=mesh._lodBounds;
+    attr.needsUpdate=true;
+    if(!cache||cache.attr!==attr||cache.version+1!==attr.version)return;
+    if(slot<cache.count)cacheRow(mesh,slot,cache);
+    cache.version=attr.version;
+  }
   // 只复用世界空间包围球。相机、投影、投影阴影和远近档位仍逐实例逐帧计算。
   // 拆件会更新 instanceMatrix.version，父节点移动和几何替换也要重算。
   function staticBounds(mesh){
@@ -62,14 +83,9 @@ const ModelProjection=(()=>{
       cache.count=0;
     }
     // 距离裁剪只改变有效行数，重新显示时沿用未修改的行。
-    const rows=cache.rows;
-    for(let i=cache.count;i<mesh.count;i++){
-      const k=i*4;
-      if(!instanceSphere(mesh,i,null)){rows[k+3]=-1;continue;}
-      bounds.center.toArray(rows,k);rows[k+3]=bounds.radius;
-    }
+    for(let i=cache.count;i<mesh.count;i++)cacheRow(mesh,i,cache);
     cache.count=Math.max(cache.count,mesh.count);
-    return rows;
+    return cache.rows;
   }
   function instanceSphere(mesh,i,rows){
     if(rows){
@@ -196,5 +212,5 @@ const ModelProjection=(()=>{
       submit(mesh,g,b,b.pass);
     }
   }
-  return {level,draw,visibleInstances,windows};
+  return {level,draw,visibleInstances,windows,setStaticMatrix};
 })();

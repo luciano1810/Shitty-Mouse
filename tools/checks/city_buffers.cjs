@@ -277,6 +277,72 @@ function checkInstances(){
   }
 }
 
+function checkSkylineRows(){
+  const projection=vm.runInContext('ModelProjection',ctx),eye=new THREE.PerspectiveCamera();
+  const g=new THREE.BoxGeometry(),m=new THREE.InstancedMesh(g,new THREE.MeshBasicMaterial(),9);
+  g.computeBoundingSphere();g.lods=[{pixels:0,geometry:g}];
+  const world=new THREE.Matrix4();
+  let calls=0;
+  const read=m.getMatrixAt.bind(m);
+  m.getMatrixAt=(i,result)=>{calls++;read(i,result);};
+  function check(expected){
+    let count=0;
+    projection.draw(m,eye,(_,g,b=m)=>count+=b.count,()=>true,()=>true);
+    assert.equal(count,expected);
+    for(let i=0;i<m.count;i++){
+      read(i,world);
+      const values=m._lodBounds.rows,k=i*4;
+      if(!world.elements[0]){assert.equal(values[k+3],-1);continue;}
+      const sphere=g.boundingSphere.clone().applyMatrix4(world.premultiply(m.matrixWorld));
+      assert.deepEqual(Array.from(values.subarray(k,k+4)),[...sphere.center.toArray(),sphere.radius]);
+    }
+  }
+  const at=i=>new THREE.Matrix4().makeTranslation(i,i+.2,i+.4);
+  const off=new THREE.Matrix4().makeScale(0,0,0);
+  for(let i=0;i<9;i++)m.setMatrixAt(i,at(i));
+  m.instanceMatrix.needsUpdate=true;
+  check(9);assert.equal(calls,9);
+  projection.setStaticMatrix(m,3,off);check(8);assert.equal(calls,10);
+  projection.setStaticMatrix(m,3,at(31));check(9);assert.equal(calls,11);
+  m.setMatrixAt(7,off);m.instanceMatrix.needsUpdate=true;
+  projection.setStaticMatrix(m,3,at(32));check(8);assert.equal(calls,20);
+  m.position.y=5;m.updateMatrixWorld(true);
+  projection.setStaticMatrix(m,4,at(5));check(8);
+  m.count=5;projection.setStaticMatrix(m,6,off);check(5);
+  m.count=9;check(7);
+}
+
+function checkStopColors(){
+  const box=()=>new THREE.BoxGeometry(),tex=()=>new THREE.Texture();
+  const write=vm.runInNewContext(source('src/render/roads/furniture.js')+'\nstreetFurniture',{
+    THREE,StreetCapacity:{MAX_STOPS:3,MAX_BENCH:1,MAX_CARS:1,PED_CAPACITY:1,WALK_Y:.1},
+    StreetMesh:{PI:Math.PI,boxGeo:box,cylGeo:box,mergeGeos:box,busSignTexture:tex,radialTex:tex},
+    busStationBoards:()=>()=>{},SURFACE3:{apply(){}}
+  });
+  const stops=[0,1,2].map(i=>({x:i,z:i*2,arrival:0}));
+  const scene={meshes:{pedGeo:{bench:box()}},group:new THREE.Group(),benches:[],sites:{busStops:stops},simTime:0};
+  const update=write(scene,{streetFurniture(){}});
+  const {busSignMesh:sign,busPoolMesh:pool}=scene.meshes;
+  const color=new THREE.Color();
+  function same(i,active){
+    for(const mesh of [sign,pool]){
+      mesh.getColorAt(i,color);
+      assert.equal(color.getHex(),active?0x8fffe0:mesh===sign?0xffd68a:0x5a8aa8);
+    }
+  }
+  update(true);same(1,false);
+  stops[1].arrival=.2;update(false);same(1,true);
+  const version=sign.instanceColor.version,glow=pool.instanceMatrix.version;
+  stops[1].arrival=.9;update(false);same(1,true);
+  assert.equal(sign.instanceColor.version,version);
+  assert(pool.instanceMatrix.version>glow);
+  stops[0].broken=true;update(false);same(0,true);same(1,false);
+  stops[0].broken=false;update(false);same(0,false);same(1,true);
+  stops[1].arrival=0;
+  for(let i=0;i<8;i++)update(false);
+  same(1,false);
+}
+
 function checkParkStreams(){
   // Keep both views live until the bridge runs. A shared scratch for color
   // and normal would silently replace one of them during argument evaluation.
@@ -574,6 +640,8 @@ checkCraters();
 checkIndex();
 checkCamera();
 checkInstances();
+checkSkylineRows();
+checkStopColors();
 checkParkStreams();
 checkParkDistance();
 checkBeamProjection();

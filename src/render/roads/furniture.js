@@ -7,6 +7,7 @@ function streetFurniture(S, contact) {
   const _colIdleSign = () => (_colIdleSign._c ??= new THREE.Color(0xffd68a));
   const _colIdlePool = () => (_colIdlePool._c ??= new THREE.Color(0x5a8aa8));
   const arrivals=busStationBoards(S);
+  const arrived=new Uint8Array(MAX_STOPS).fill(2);
   function writeStreetFurniture(forceStatic){
     arrivals(forceStatic);
     const m = S.meshes;
@@ -59,16 +60,18 @@ function streetFurniture(S, contact) {
 
     S._furnTick = (S._furnTick || 0) + 1;
     if (!rebuildStatic && !anyArrival && (S._furnTick & 7) !== 1) return;
+    let recolor=rebuildStatic;
     let si = 0;
     for (let i = 0; i < S.sites.busStops.length && si < MAX_STOPS; i++){
       const st = S.sites.busStops[i];
       if(st.broken)continue;
-      if (st.arrival > 0){
-        m.busSignMesh.setColorAt(si, _colArrival());
-        m.busPoolMesh.setColorAt(si, _colArrival());
-      } else {
-        m.busSignMesh.setColorAt(si, _colIdleSign());
-        m.busPoolMesh.setColorAt(si, _colIdlePool());
+      // 光池持续脉动，站牌只在进出站变色。站点毁坏或修复会重新排列槽位。
+      const active=+(st.arrival>0);
+      if(rebuildStatic||active!==arrived[si]){
+        m.busSignMesh.setColorAt(si,active?_colArrival():_colIdleSign());
+        m.busPoolMesh.setColorAt(si,active?_colArrival():_colIdlePool());
+        arrived[si]=active;
+        recolor=true;
       }
       const pulse = 1.4 + (st.arrival > 0 ? Math.min(1, st.arrival) * 1.8 : Math.sin(S.simTime * 1.6 + i) * 0.08);
       _qYaw.setFromAxisAngle(Y_AXIS, st.yaw || 0);
@@ -79,9 +82,9 @@ function streetFurniture(S, contact) {
       si++;
     }
     m.busPoolMesh.count = si; m.busPoolMesh.visible = si > 0;
-    if (m.busSignMesh.instanceColor) m.busSignMesh.instanceColor.needsUpdate = true;
+    if(recolor&&m.busSignMesh.instanceColor)m.busSignMesh.instanceColor.needsUpdate=true;
     m.busPoolMesh.instanceMatrix.needsUpdate = true;
-    if (m.busPoolMesh.instanceColor) m.busPoolMesh.instanceColor.needsUpdate = true;
+    if(recolor&&m.busPoolMesh.instanceColor)m.busPoolMesh.instanceColor.needsUpdate=true;
   }
   function buildStreetFurniture(group){
     const geos = S.meshes.pedGeo;
