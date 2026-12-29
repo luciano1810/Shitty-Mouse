@@ -3,13 +3,13 @@
 const FORM3 = (function(){
   const cache = new Map();
   const V = THREE.Vector3;
-  function geometry(p, index, n, uv){
+  function geometry(p, index, n, uv, deferNormals=false){
     const g = new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
     if (uv) g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
     g.setIndex(index);
     if(n) g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));
-    else g.computeVertexNormals();
+    else if(!deferNormals)g.computeVertexNormals();
     return g;
   }
   function remember(key,build){
@@ -111,13 +111,18 @@ const FORM3 = (function(){
 
   /* 一串截面生成连续皮肤。每一环为 [轴向位置,横半径,竖半径,横偏心,竖偏心]，
      axis='z' 为由尾到头，'y' 为由下到上。power<1 是带圆角的矩形截面。 */
-  function loft(axis,rows,sides=12,power=1,paint){
+  function loft(axis,rows,sides=12,power=1,paint,deferNormals=false){
     const p=[],uv=[],ix=[],cols=[];
     const pow=a=>Math.sign(a)*Math.pow(Math.abs(a)<1e-9?0:Math.abs(a),power);
+    const ring=[];
+    for(let j=0;j<sides;j++){
+      const a=j*Math.PI*2/sides,c=Math.cos(a),s=Math.sin(a);
+      ring.push(pow(c),pow(s),.5+.5*c,.5+.5*s);
+    }
     for(let i=0;i<rows.length;i++){
       const [v,rx,ry,ox=0,oy=0]=rows[i];
       for(let j=0;j<sides;j++){
-        const a=j*Math.PI*2/sides, cx=pow(Math.cos(a)), cy=pow(Math.sin(a));
+        const cx=ring[4*j],cy=ring[4*j+1];
         const x=ox+cx*rx, y=oy+cy*ry;
         if(axis==='y')p.push(x,v,-y);
         else if(axis==='x')p.push(v,x,y);
@@ -136,12 +141,12 @@ const FORM3 = (function(){
       for(let j=0;j<sides;j++){
         const t=i*sides+j;
         p.push(p[t*3],p[t*3+1],p[t*3+2]);
-        uv.push(.5+.5*Math.cos(j*Math.PI*2/sides),.5+.5*Math.sin(j*Math.PI*2/sides));
+        uv.push(ring[4*j+2],ring[4*j+3]);
         if(paint)cols.push(cols[t*3],cols[t*3+1],cols[t*3+2]);
         if(j>1)ix.push(f,f+j-(i?1:0),f+j-(i?0:1));
       }
     }
-    const g=geometry(p,ix,null,uv);
+    const g=geometry(p,ix,null,uv,deferNormals);
     g._rings={sides,rows:rows.length,caps:true};
     if(paint)g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));
     return g;

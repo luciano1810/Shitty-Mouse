@@ -63,7 +63,7 @@ function checkPipe(){
 }
 
 const ctx=vm.createContext({});
-for(const file of ['vendor/three.min.js','src/core/math.js','src/sim/roads/damage.js',
+for(const file of ['vendor/three.min.js','src/core/math.js','src/sim/roads/damage.js','src/render/submit/lod.js',
   'src/render/roads/damage.js','src/render/visibility.js','src/worldgen/parts.js']){
   vm.runInContext(source(file),ctx,{filename:file});
 }
@@ -161,8 +161,53 @@ function checkCamera(){
   }
 }
 
+function checkInstances(){
+  const projection=vm.runInContext('ModelProjection',ctx);
+  ctx.innerHeight=850;
+  const cam=new THREE.PerspectiveCamera(60,1,.2,500);
+  const shape=new THREE.BoxGeometry();
+  shape.computeBoundingSphere();
+  shape.lods=[{pixels:40,geometry:shape},{pixels:0,geometry:new THREE.BoxGeometry()}];
+  const make=()=>new THREE.InstancedMesh(shape,new THREE.MeshBasicMaterial(),6);
+  const cached=make(),direct=make();
+  direct.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  function sample(mesh){
+    const out=[];
+    const submit=(o,g,rows=o)=>out.push([g===shape,Array.from(rows.instanceMatrix.array.subarray(0,16*rows.count))]);
+    const visible=sphere=>sphere.center.x>=0;
+    projection.draw(mesh,cam,submit,visible,x=>x>=0);
+    const main=out.length;
+    projection.visibleInstances(mesh,submit,visible);
+    return {out,main};
+  }
+  for(const count of [4,5,1,6,4,5]){
+    for(const mesh of [cached,direct]){
+      mesh.count=count;
+      for(let i=0;i<6;i++)mesh.setMatrixAt(i,new THREE.Matrix4().makeTranslation(i-2,0,-(i+1)*10));
+      mesh.instanceMatrix.needsUpdate=true;
+    }
+    for(let step=0;step<4;step++){
+      for(const mesh of [cached,direct]){
+        if(step===1||step===2){
+          mesh.setMatrixAt(1,step===1?new THREE.Matrix4().makeScale(0,0,0):new THREE.Matrix4().makeTranslation(3,0,-6));
+          mesh.instanceMatrix.needsUpdate=true;
+        }
+        mesh.position.x=step===3?-1:0;
+        mesh.updateMatrixWorld(true);
+      }
+      const result=sample(cached);
+      assert.deepEqual(result,sample(direct));
+      if(!step){
+        const shown=result.out.slice(0,result.main).reduce((n,[,data])=>n+data.length/16,0);
+        assert.equal(shown,count>4?count-2:count);
+      }
+    }
+  }
+}
+
 checkPipe();
 checkCraters();
 checkIndex();
 checkCamera();
-console.log('City buffers, crater normals, spatial index and camera probes passed.');
+checkInstances();
+console.log('City buffers, crater normals, spatial index, camera and instance probes passed.');

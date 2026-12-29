@@ -133,7 +133,7 @@ const MeshKit=(()=>{
     };
   }
   // Indexed meshes retain per-vertex color and optional finish in UV.x.
-  function bake(parts,colorOf,matte){
+  function bake(parts,colorOf,matte,sphere=true){
     // 保留索引和顶点色渐变，按传入次序写入，便于关联关节。
     let vertices=0,indices=0,hasFinish=false;
     for(let pi=0;pi<parts.length;pi++){
@@ -199,7 +199,7 @@ const MeshKit=(()=>{
       }
       base+=pCount;
     }
-    return geometry({position:pos,normal:nor,color:col,uv:finishes,index});
+    return geometry({position:pos,normal:nor,color:col,uv:finishes,index,sphere});
   }
   // r149 的 InstancedMesh 只在几何上提供边界。实例共享顶点，每一个实例还有自己的局部变换。
   const basis=new THREE.Matrix4(),instance=new THREE.Matrix4();

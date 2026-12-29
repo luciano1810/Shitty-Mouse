@@ -68,7 +68,8 @@ function humanBody(look,owner,seed,seedOff){
   const legs = [];
   // 共用同一圈顶点做布褶。阴影烘入褶谷，避免在腿部再套相交的圆柱。
   function garment(rows,sides,power,amount,phase){
-    const g=loft('y',rows,sides,power,()=>[1,1,1]);
+    // Normals depend on the folds written below, not the input rings.
+    const g=loft('y',rows,sides,power,()=>[1,1,1],true);
     const {position:p,color:c}=g.attributes;
     for(let i=0;i<rows.length;i++){
       const [h,rx,rz]=rows[i];

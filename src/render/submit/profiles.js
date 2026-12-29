@@ -39,31 +39,43 @@ const ProfileLevels=(()=>{
     templates.set(key,delta);
     return delta;
   }
+  // Reuse work arrays across first sightings. MeshKit.indices copies each
+  // completed prefix to a tightly sized 16- or 32-bit stream owned by the LOD.
+  let index=new Uint32Array(0),vertices=new Uint32Array(0);
   function compact(source,ranges,far){
     const n=source.attributes.position.count;
     const shifts=new Int32Array(n),ids=new Uint32Array(n);
     for(const {base,shape} of ranges)shifts.set(template(shape,far),base);
-    const src=source.index.array,index=[],vertices=[];
+    const src=source.index.array;
+    if(index.length<src.length)index=new Uint32Array(src.length);
+    if(vertices.length<n)vertices=new Uint32Array(n);
+    let written=0,count=0;
     function id(i){
-      if(!ids[i])ids[i]=vertices.push(i);
+      if(!ids[i]){
+        vertices[count]=i;
+        ids[i]=++count;
+      }
       return ids[i]-1;
     }
     for(let i=0;i<src.length;i+=3){
       const a=src[i]+shifts[src[i]],b=src[i+1]+shifts[src[i+1]],c=src[i+2]+shifts[src[i+2]];
-      if(a!==b&&b!==c&&c!==a)index.push(id(a),id(b),id(c));
+      if(a===b||b===c||c===a)continue;
+      index[written++]=id(a);
+      index[written++]=id(b);
+      index[written++]=id(c);
     }
     const geom=new THREE.BufferGeometry();
-    geom.setIndex(index);
+    geom.setIndex(new THREE.BufferAttribute(MeshKit.indices(index.subarray(0,written),count),1));
     geom.boundingBox=source.boundingBox;
     geom.boundingSphere=source.boundingSphere;
     const streams=[];
     for(const [key,attr] of Object.entries(source.attributes)){
-      const array=new attr.array.constructor(vertices.length*attr.itemSize);
+      const array=new attr.array.constructor(count*attr.itemSize);
       const dest=new THREE.BufferAttribute(array,attr.itemSize,attr.normalized);
       geom.setAttribute(key,dest);
       streams.push({attr,dest,version:-1});
     }
-    return {geom,streams,pick:MeshKit.indices(vertices,n)};
+    return {geom,streams,pick:MeshKit.indices(vertices.subarray(0,count),n)};
   }
   function band(source,ranges,pixels,far){
     let data;

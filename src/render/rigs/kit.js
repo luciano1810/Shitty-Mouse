@@ -126,8 +126,8 @@ const RIG = (function(){
   }
 
   // Preserve input part order for joint ranges and skin indices.
-  function bake(parts){
-    return MeshKit.bake(parts,colorOf,SURFACE3.codes.matte);
+  function bake(parts,sphere=true){
+    return MeshKit.bake(parts,colorOf,SURFACE3.codes.matte,sphere);
   }
 
   function meshOf(parts, mat){
@@ -139,7 +139,8 @@ const RIG = (function(){
 
   // 每组的局部顶点随一个原有关节刚性运动。关节仍控制表情、手持物等子节点。
   function skinOf(segments, mat, projected=false){
-    const parts=segments.flatMap(s=>s.parts),geo=bake(parts);
+    // The animated bounds below replace the local sphere for every pose.
+    const parts=segments.flatMap(s=>s.parts),geo=bake(parts,false);
     const count = geo.attributes.position.count;
     const indices = new Uint16Array(count * 4);
     const weights = new Uint8Array(count * 4);

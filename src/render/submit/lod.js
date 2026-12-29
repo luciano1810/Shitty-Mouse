@@ -48,7 +48,7 @@ const ModelProjection=(()=>{
   // 拆件会更新 instanceMatrix.version，父节点移动和几何替换也要重算。
   function staticBounds(mesh){
     const attr=mesh.instanceMatrix;
-    if(mesh.count<=4||attr.usage===THREE.DynamicDrawUsage)return null;
+    if(attr.usage===THREE.DynamicDrawUsage)return null;
     const sphere=mesh.geometry.boundingSphere;
     let cache=mesh._lodBounds;
     if(!cache||cache.attr!==attr){
@@ -141,7 +141,8 @@ const ModelProjection=(()=>{
     for(const b of bands)b.count=0;
     const pose=mesh._poseLod;
     const rows=pose?null:staticBounds(mesh);
-    if(rows&&inView&&!mesh.castShadow)projectRows(rows,mesh.count,bands,camera,inView);
+    // Small batches still bypass per-instance culling, even with cached spheres.
+    if(rows&&mesh.count>4&&inView&&!mesh.castShadow)projectRows(rows,mesh.count,bands,camera,inView);
     else for(let i=0;i<mesh.count;i++){
       let b;
       if(pose){
