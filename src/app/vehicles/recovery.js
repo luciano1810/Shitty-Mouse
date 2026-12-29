@@ -19,7 +19,7 @@ const Response3=(()=>{
     safety:NpcSafety,slide:npcSlide,avoidFire:npcAvoidFire,slipCheck:npcSlipCheck
   };
   const {dispatch,...service}=recoveryJobs(world,{
-    repair,skid,hitActorsDuringSkid,stopSkidVehicle,retire,relocate:TrafficContact.relocate,
+    repair,skid,squash:carSquash,hitActorsDuringSkid,stopSkidVehicle,retire,relocate:TrafficContact.relocate,
     damage:TrafficContact.updateVehicleDamage,tickCrash:tickCrashedCar,
     douse:(...args)=>TideFire.douse(...args),panic:npcPanic,
     draw:(job,i)=>RecoveryView.draw(job,i,world),
@@ -94,7 +94,7 @@ const Response3=(()=>{
         crashCar(other,'car');
       }
       const collision=hit&&(hit.kind==='car'||hit.kind==='wreck'||hit.kind==='service');
-      crashCar(v,collision?'car':hit?'wall':'impact');
+      crashCar(v,collision?'car':hit?'wall':'skid');
       if(hit)CITYDAMAGE.area({x:hit.x,z:hit.z,base:v.deckY,y:v.deckY+.5,scope:'street'},
         2.35,!!v.ratCrash,{facades:2,cars:false,guards:v.deckY>.55});
     });

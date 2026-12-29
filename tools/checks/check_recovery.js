@@ -101,7 +101,7 @@
         assert.equal(Response3.stats().flatbedJobs,1,'无火事故应派出板车');
         // 在板车进场路径 (z = baseZ + 12) 放一坨屎，并在其侧方 (+X 约 2.4m) 放一辆交通车
         const poopZ=baseZ+12;
-        G.poops=[{x:baseX*TILE,y:poopZ*TILE,floor:0,r:24,grip:2,fromRat:true,type:'normal',fresh:1}];
+        G.poops=[{x:baseX*TILE,y:poopZ*TILE,floor:0,r:24,grip:2,slipChance:1,fromRat:true,type:'normal',fresh:1}];
         const blockerCar=makeTrafficCar(baseX+2.4,poopZ-1.2,0,0);
         activeTraffic=[{car:blockerCar,mesh:sedanMesh}];
         rat.x=(baseX-4)*TILE; rat.y=poopZ*TILE;
@@ -137,7 +137,7 @@
         Response3.blocks(blk);
         assert.ok(blk.length>=2,'Response3.blocks 应包含打滑板车的实际阻挡位置');
         rat.x=(baseX+18)*TILE;
-        for(let i=0;i<90;i++){G.t+=1/30;Response3.update(1/30);}
+        for(let i=0;i<120;i++){G.t+=1/30;Response3.update(1/30);}
         const flatbed=CITYDAMAGE.parkedWrecks().find(w=>w.kind==='flatbed');
         assert.ok(flatbed?.exploded && flatbed.responding && !flatbed.towed,'爆炸的板车须留下残骸并派车清理');
         assert.equal(flatbed.len,7);
@@ -171,7 +171,7 @@
           const wreck2={kind:'sedan',x:wallRoadX*TILE,y:wallRoadZ*TILE,w:58,h:27,deckY:0,yaw:0,vx:0,vy:10,crashed:true,burning:0,exploded:false};
           Response3.crash(wreck2);
           const pZ=wallRoadZ+10;
-          G.poops=[{x:wallRoadX*TILE,y:pZ*TILE,floor:0,r:24,grip:2,fromRat:true,type:'normal',fresh:1}];
+          G.poops=[{x:wallRoadX*TILE,y:pZ*TILE,floor:0,r:24,grip:2,slipChance:1,fromRat:true,type:'normal',fresh:1}];
           rat.x=wallRoadX*TILE; rat.y=pZ*TILE;
           let wallStop=null;
           for(let i=0;i<220;i++){
@@ -417,7 +417,7 @@
           Response3.update(1/30);WRECK3.update(1/30);
           const p=lostLoad.tow;
           if(!G.poops.length&&p?.align===1&&Math.hypot(p.x-baseX,p.z-baseZ)>10){
-            G.poops.push({x:p.x*TILE,y:(p.z+1.3)*TILE,r:24,grip:2,fresh:1,floor:0,fromRat:true,type:'normal'});
+            G.poops.push({x:p.x*TILE,y:(p.z+1.3)*TILE,r:24,grip:2,slipChance:1,fresh:1,floor:0,fromRat:true,type:'normal'});
           }
           if(!released&&p&&Response3.stats().truckSkids){
             released={x:p.x,z:p.z};dropY=p.y;
@@ -674,6 +674,111 @@
           }
           assert.ok(frames>40&&angledWreck.towed,'新城斜路应沿真实切向完成清障且不压人行道: '+[frames,angledWreck.towed]);
           Response3.reset();
+        }
+      }
+
+      // 消防车与板车非易爆化验证：
+      // 1) isVolatileServiceCar 仅保留救护车；
+      // 2) 消防车撞毁如洒水车爆水灭火且不起火；
+      // 3) 板车压屎按概率检定（高随机数不打滑），且在宽阔空地滑停不自动起火。
+      {
+        assert.equal(isVolatileServiceCar({kind:'ambulance'}),true,'救护车仍为易爆特种车');
+        assert.equal(isVolatileServiceCar({kind:'fireTruck'}),false,'消防车不应属于 isVolatileServiceCar');
+        assert.equal(isVolatileServiceCar({type:'fireTruck'}),false,'CL3 消防车不应属于 isVolatileServiceCar');
+        assert.equal(isVolatileServiceCar({kind:'flatbed'}),false,'板车不应属于 isVolatileServiceCar');
+
+        // 消防车撞毁：不起火，爆水扑灭周边火势并留下湿润区
+        resetState('rat');
+        Response3.reset();
+        CITYDAMAGE.reset();
+        TideFire.light({x:baseX,z:baseZ,base:0,scope:'street'},26,true,0,true);
+        assert.ok(G.fires.length>=1,'测试前现场应有明火');
+        const ftCar=makeTrafficCar(baseX,baseZ,9.5,0,'fireTruck');
+        const ftMesh=RoadFleet.fleet.fireTruck;
+        activeTraffic=[{car:ftCar,mesh:ftMesh}];
+        assert.equal(TrafficContact.crashTraffic(ftCar,ftMesh,true,'wall'),true,'消防车高速撞墙');
+        assert.equal(ftCar.effect.burning,0,'消防车撞毁不应起火');
+        assert.equal(G.fires.length,0,'消防车撞毁爆水应扑灭周边明火');
+        assert.ok(CITYDAMAGE.utilities().wetZones.length>=1,'消防车撞毁应生成地面湿润区');
+        activeTraffic=[];
+        Response3.reset();
+        CITYDAMAGE.reset();
+
+        // 板车压屎概率检定（未命中概率时不打滑）+ 空地滑停不起火不爆炸
+        let openX=null,openZ=null,openYaw=0;
+        for(const r of CITY3D.roads){
+          if(r.legacy||r.elevated||r.closed||!r.points||r.points.length<2||(r.width||0)<5)continue;
+          for(let k=1;k<r.points.length;k++){
+            const a=r.points[k-1],b=r.points[k];
+            if(Math.hypot(b.x-a.x,b.z-a.z)<36)continue;
+            const mx=(a.x+b.x)*.5,mz=(a.z+b.z)*.5;
+            if(RoadDesign.inOldCity(mx,mz))continue;
+            const ny=CITYGAME.groundYAt(mx*TILE,mz*TILE);
+            const ax=CL3.roadAxes(mx,mz,ny)[0];
+            if(!ax)continue;
+            const s=Math.sin(ax.yaw),c=Math.cos(ax.yaw);
+            let ok=true;
+            for(let d=-26;d<=26&&ok;d+=4){
+              const tx=ax.x+s*d,tz=ax.z+c*d;
+              if(!VehicleRoad.carriage(tx,tz,ny)||CITY3D.isSea(tx+c*6,tz-s*6)||CITY3D.isSea(tx-c*6,tz+s*6))ok=false;
+            }
+            if(!ok)continue;
+            if(CONTACT3.vehicleBlocked((ax.x+s*10)*TILE,(ax.z+c*10)*TILE,8.5*TILE,2.6)||
+               CONTACT3.vehicleBlocked((ax.x-s*10)*TILE,(ax.z-c*10)*TILE,8.5*TILE,2.6))continue;
+            openX=ax.x;openZ=ax.z;openYaw=ax.yaw;break;
+          }
+          if(openX!=null)break;
+        }
+        assert.ok(openX!=null,'应找到开阔路面用于板车空地滑停测试');
+        const origR=Math.random;
+        try {
+          resetState('rat');
+          Response3.reset();
+          activeTraffic=[];
+          const ny=CITYGAME.groundYAt(openX*TILE,openZ*TILE);
+          const s0=Math.sin(openYaw),c0=Math.cos(openYaw);
+          rat.x=(openX+c0*24)*TILE;rat.y=(openZ-s0*24)*TILE;
+          const wOpen={kind:'sedan',x:openX*TILE,y:openZ*TILE,w:58,h:27,deckY:ny,yaw:openYaw,crashed:true};
+          Response3.crash(wOpen);
+          let fb=null;
+          for(let i=0;i<120&&!fb;i++){
+            G.t+=1/30;Response3.update(1/30);
+            fb=G.cars.find(v=>v.kind==='flatbed');
+          }
+          assert.ok(fb,'开阔路段应正常派出板车');
+          const s=Math.sin(fb.yaw),c=Math.cos(fb.yaw);
+          // 1. 概率未过（Math.random = 0.95 > slipChance 0.40）：碾过屎堆不打滑，消耗抓地力
+          const p1x=fb.pose.center.x-s*3,p1z=fb.pose.center.z-c*3;
+          const pooNoSkid={x:p1x*TILE,y:p1z*TILE,deckY:ny,floor:0,r:24,grip:2,fromRat:true,type:'normal',fresh:1,trailGroup:9991};
+          G.poops=[pooNoSkid];
+          Math.random=()=>0.95;
+          for(let i=0;i<45;i++){G.t+=1/30;Response3.update(1/30);}
+          assert.equal(Response3.stats().truckSkids,0,'板车压屎未通过概率检定时不应打滑');
+          assert.equal(pooNoSkid.grip,1,'未打滑碾过也应消耗屎堆抓地层');
+
+          // 2. 概率命中（Math.random = 0.05 < slipChance）：在空地打滑停下，绝不自动起火爆炸
+          while(fb.lz>13.5&&!fb.crashed){G.t+=1/30;Response3.update(1/30);}
+          const p2x=fb.pose.center.x-s*2.5,p2z=fb.pose.center.z-c*2.5;
+          G.poops=[{x:p2x*TILE,y:p2z*TILE,deckY:ny,floor:0,r:24,grip:2,fromRat:true,type:'chili',fresh:1,trailGroup:9992}];
+          Math.random=()=>0.05;
+          let slidStopped=false;
+          for(let i=0;i<90;i++){
+            G.t+=1/30;Response3.update(1/30);
+            if(fb.crashed){slidStopped=true;break;}
+          }
+          assert.equal(Response3.stats().truckSkids,1,'概率检定命中时板车应正常打滑');
+          assert.ok(slidStopped,'板车空地打滑结束后应停下');
+          assert.equal(fb.hitKind,undefined,'开阔处打滑不应撞到任何障碍');
+          assert.equal(fb.burning,0,'板车在空地滑停（未撞障碍）即使踩辣屎也不应自动起火');
+          assert.ok(!fb.exploded,'板车在空地滑停不应爆炸');
+          for(let i=0;i<60;i++){G.t+=1/30;Response3.update(1/30);}
+          const retiredFb=CITYDAMAGE.parkedWrecks().find(w=>w.kind==='flatbed');
+          assert.ok(retiredFb && !retiredFb.exploded && retiredFb.burning===0,
+            '空地滑停抛锚的板车应退场转为未爆炸残骸等待清运');
+        } finally {
+          Math.random=origR;
+          Response3.reset();
+          CITYDAMAGE.reset();
         }
       }
     }

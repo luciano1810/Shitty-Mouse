@@ -81,7 +81,7 @@ function crashImpact(c,cause,other,fromRat){
   const {hotSkid,shouldIgnite}=crashVehicle(c,cause,kind);
   const isFuelTruck = kind === 'fuelTruck';
   const isMixer = kind === 'concreteMixer';
-  const isWaterTruck = kind === 'waterTruck';
+  const isWaterTruck = kind === 'waterTruck' || kind === 'fireTruck';
   G.carCrashes++;
   Assignments.tick('carcrash', 1);
 
@@ -122,7 +122,7 @@ function crashImpact(c,cause,other,fromRat){
     CITYDAMAGE.addWetZone({x: wx, z: wz, base: wy, scope: 'street'}, 6.5, 16);
     WRECK3.plume({x: wx, z: wz, base: wy, y: wy + .5, scope: 'street'}, 'water', 2.6, 2.7);
     WRECK3.scatter({x: wx, z: wz, base: wy, y: wy + .7, scope: 'street'}, 'water', 28, 2.2);
-    addText(c.x, c.y - 62, '洒水车爆裂！水幕扑灭火势！', '#8ee6ff', 16);
+    addText(c.x, c.y - 62, (kind === 'fireTruck' ? '消防车水罐爆裂' : '洒水车爆裂') + '！水幕扑灭火势！', '#8ee6ff', 16);
   } else if (!shouldIgnite){
     // 普通撞毁抛锚车会漏出一滩燃油，可被火花/油桶/火焰顺线引燃
     TideFire.spillFuel(wx, wy, wz, 'street', 1.65, fromRat);

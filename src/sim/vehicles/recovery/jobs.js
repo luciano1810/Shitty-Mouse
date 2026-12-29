@@ -175,7 +175,7 @@ function recoveryJobs(world,events){
       }
     }
   }
-  // 道路救援平板拖车（板车）同样受路面屎堆影响：极易打滑甩尾、丢下事故车，并很快液压油起火爆炸。
+  // 道路救援平板拖车（板车）压屎按普通概率检定打滑；空地滑停只抛锚不起火，撞击起火或熄灭/抛锚后退场交接。
   function service(j,dt){
     const t=G.t-j.at;
     const activeFire=hasFire(j.x,j.z,j.base)||j.cars.some(c=>c.burning>0||c.exploded);
@@ -184,7 +184,7 @@ function recoveryJobs(world,events){
     if(v)Flatbed.place(j,t,world.footprint);
     if(v?.sliding||v?.crashed){
       if(v.crashed)events.tickCrash(v,dt);
-      if(v.exploded||v.extinguished){
+      if(v.exploded||v.extinguished||(v.crashed&&!(v.burning>0)&&v.crashT>=1.2)){
         if(v.exploded)explodedResponse++;
         const wreck=events.retire(v);
         const cargo=j.cars.find(c=>c.tow);

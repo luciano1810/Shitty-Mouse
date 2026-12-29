@@ -32,5 +32,5 @@ function trafficGap(users,x,y,height,fx,fy,length,width,speed){
 }
 function isVolatileServiceCar(c){
   const k = c?.kind || c?.type || '';
-  return k === 'ambulance' || k === 'fireTruck' || k === 'flatbed';
+  return k === 'ambulance';
 }

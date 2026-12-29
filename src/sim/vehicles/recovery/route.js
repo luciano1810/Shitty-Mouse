@@ -218,6 +218,10 @@ function recoveryRoute(world,events){
       const pr=poopRadius3(p);
       if(Math.abs(lx-v.lx)>spec.wid*.5+pr||lz<zMin-pr||lz>zMax+pr)continue;
       if(Math.abs((p.deckY??0)-j.surface(p.x/TILE,p.y/TILE))>.46)continue;
+      if(!rollVehicleSkid(v,p,v)){
+        events.squash?.(p);
+        continue;
+      }
       beginSkid(j,v,p);
       break;
     }

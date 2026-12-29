@@ -2,12 +2,12 @@ const CAR_HIGH_SPEED = 3.8 * TILE;
 function crashVehicle(c,cause,kind){
   const isFuelTruck = kind === 'fuelTruck';
   const isVolatile = isVolatileServiceCar(c);
-  const isWaterTruck = kind === 'waterTruck';
+  const isWaterTruck = kind === 'waterTruck' || kind === 'fireTruck';
   const impactSpeed = Math.max(c.impactSpeed || 0, c.speed || 0);
   const highSpeed = impactSpeed >= CAR_HIGH_SPEED;
   const hotSkid = !!(c.chiliSlip && (!c.chiliUntil || c.chiliUntil >= G.t));
-  let shouldIgnite = cause === 'boom' || cause === 'car' || cause === 'fire' || hotSkid ||
-    (highSpeed && (cause === 'wall' || cause === 'offroad' || cause === 'impact'));
+  let shouldIgnite = cause === 'boom' || cause === 'car' || cause === 'fire' ||
+    (cause !== 'skid' && (hotSkid || (highSpeed && (cause === 'wall' || cause === 'offroad' || cause === 'impact'))));
   if (isFuelTruck || isVolatile) shouldIgnite = true;
   if (isWaterTruck && cause !== 'boom') shouldIgnite = false;
 
