@@ -202,7 +202,7 @@
     {"path":"src/worldgen/buildings/special/police/definition.js","provides":["PolicePlan"],"deps":[],"runtime":[],"optional":["module"],"sha256":"2206c77638ffaf71f5a62f301901cfb246ba5acdd2c2533bc7f8596b33e87859"},
     {"path":"src/worldgen/buildings/special/museum/definition.js","provides":["MuseumPlan"],"deps":[],"runtime":[],"optional":["module"],"sha256":"281f24bd87805eabf57fafc58eb1b424cca29b089814843e8f370a1d16e02371"},
     {"path":"src/worldgen/buildings/special/hospital/definition.js","provides":["HospitalPlan"],"deps":[],"runtime":["CityMath"],"optional":["module"],"sha256":"e1f1eb3bb9a34b4c840bf452b827297ff2338abcbd8a8c4cde8398a94cd2691e"},
-    {"path":"src/worldgen/buildings/special/skyline/draft.js","provides":["SkylineDraft"],"deps":[],"runtime":[],"optional":["module"],"sha256":"713a5f8b00edb67ee5d9f4400e9e56df69ad9b669a11d01e2bf9ca6715be3ebe"},
+    {"path":"src/worldgen/buildings/special/skyline/draft.js","provides":["SkylineDraft"],"deps":[],"runtime":[],"optional":["module"],"sha256":"d4e1482d455a7d353094372254746515645c90e0666d198e3a13854513fd237b"},
     {"path":"src/worldgen/buildings/special/skyline/definition.js","provides":["SkylinePlan"],"deps":[],"runtime":["SkylineDraft"],"optional":["module"],"sha256":"ef51c1a981321af8aca5ec9353a70ccfba13158afbce2bcd9c10677047f8edad"},
     {"path":"src/worldgen/buildings/special/tvtower/definition.js","provides":["TVTowerPlan"],"deps":[],"runtime":[],"optional":["module"],"sha256":"cd35c7b93fd2102d4dc6f97896ca16f1a06f85db7ccfc44a791302ba03d36bd5"},
     {"path":"src/worldgen/buildings/special/wanxinli/definition.js","provides":["wanxinliDefinition"],"deps":[],"runtime":[],"optional":["module"],"sha256":"56c4f094235d70164b34eb4762bc497ae441a796d24a5f312513fa8e824445a9"},

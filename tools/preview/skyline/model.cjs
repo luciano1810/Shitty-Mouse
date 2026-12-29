@@ -28,11 +28,17 @@ module.exports = function architecture(T, site, live=null) {
       if(ranges.at(-1)?.owner!==owner||ranges.at(-1).end!==b.p.length)ranges.push({owner,start:b.p.length});
       ranges.at(-1).end=b.p.length+vertices.length*3;
     }
-    const normal=unit(cross(sub(vertices[1],vertices[0]),sub(vertices[2],vertices[0])));
+    // All vertices on this face share one normal and one lighting tint.
+    const a=vertices[0],u=vertices[1],v=vertices[2];
+    const ux=u[0]-a[0],uy=u[1]-a[1],uz=u[2]-a[2];
+    const vx=v[0]-a[0],vy=v[1]-a[1],vz=v[2]-a[2];
+    const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
+    const len=hypot(x,y,z)||1,nx=x/len,ny=y/len,nz=z/len;
     const start=b.light.length, rgb=color(c);
+    const red=min(1,rgb[0]*brightness),green=min(1,rgb[1]*brightness),blue=min(1,rgb[2]*brightness);
     for(const p of vertices){
-      b.p.push(...p); b.n.push(...normal); b.light.push(light);
-      b.rgb.push(...rgb.map(channel=>min(1,channel*brightness)));
+      b.p.push(p[0],p[1],p[2]); b.n.push(nx,ny,nz); b.light.push(light);
+      b.rgb.push(red,green,blue);
     }
     for(let j=1;j<vertices.length-1;j++) b.i.push(start,start+j,start+j+1);
   }
