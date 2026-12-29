@@ -24,7 +24,7 @@ function bayScene(city,{roads,fixtures,cityPart,inMerge,railway}){
     luminous.color.setScalar(.37+.72*DAY3.view.lamps);
     sweeping=!!state.wave;
   }
-  function cull(view,camera,roadCuts=false){
+  function cull(view,camera,cutAt=null){
     // 标牌、门架和站房都按实际几何范围判断，跨区的立柱和轨道不能因细长而被截掉。
     for(const b of chunks){
       const mesh=b.mesh,bounds=sweeping&&b.sweepBounds?b.sweepBounds:b.bounds;
@@ -32,12 +32,13 @@ function bayScene(city,{roads,fixtures,cityPart,inMerge,railway}){
     }
     // 所有街屋先完成本帧显隐。仅用实际提交的首层实心侧墙遮住后方街具，
     // 不让同一批次的屋顶、窗框和承重墙互相剔除。
-    // bay 材质也接收道路破口；有裁切时不利用它作遮挡。
-    if(!root?.parent||!root.visible||sweeping||roadCuts||!camera?.isPerspectiveCamera||camera.position.y>3)return;
+    // bay 材质也接收道路破口。排除与破口相交的整批街墙，保留其他街区的遮挡。
+    if(!root?.parent||!root.visible||sweeping||!camera?.isPerspectiveCamera||camera.position.y>3)return;
     for(let p=root.parent;p;p=p.parent)if(!p.visible)return;
     for(const b of wallChunks){
       const {mesh,walls}=b;
       if(!mesh.visible||!mesh.material.visible||mesh.material.transparent||BuildingCuts.pierced(mesh))continue;
+      if(cutAt&&cutAt(b.bounds))continue;
       const a=mesh.instanceMatrix.array;
       next:for(const {it,box} of walls){
         if(it.broken||it.owner?.broken||it.index>=mesh.count)continue;

@@ -47,6 +47,18 @@ const RoadRubble=(()=>{
     }
     return holes;
   }
+  // A cut only disqualifies occluders near that opening. Include the entire
+  // eventual crater while it is still opening, and both axes of a rotated
+  // bridge gap. Treat every height in a touched block as potentially open.
+  function touches(box){
+    const {min,max}=box;
+    for(const s of sites){
+      if(s.bridge&&!(s.dx*s.dx+s.dz*s.dz>.25))return true;
+      const pad=.10+(s.bridge?2.01*(s.r+s.half):1.31*s.r);
+      if(s.x+pad>=min.x&&s.x-pad<=max.x&&s.z+pad>=min.z&&s.z-pad<=max.z)return true;
+    }
+    return false;
+  }
   // Use a world-space lattice so adjacent blasts excavate the same surface.
   // Each cell is drawn once, including where two shock fronts meet.
   const pitch=.115,patches=[],cellKey=(i,j)=>i+65536*j;
@@ -296,5 +308,5 @@ const RoadRubble=(()=>{
     for(const piece of meshes.keys())remove(piece);
     holes=packedRevision=undefined;
   }
-  return {cuts,mount,insert,settle,addBridgeStubs,attach,pose,remove,reset};
+  return {cuts,touches,mount,insert,settle,addBridgeStubs,attach,pose,remove,reset};
 })();

@@ -16,7 +16,7 @@ const G3 = (function(){
     TIDE_FRAME.prepareCover(view);
     W3.prepareCover(camera);
     CB3.prepareCover(view);
-    CBAY.cull(view,camera,RoadDamage.count>0);
+    CBAY.cull(view,camera,RoadDamage.count?RoadRubble.touches:null);
     CP3.cull(view,camera);
     CR3.cull(view,camera);
     BAYRAIL.renderCrowd(view);

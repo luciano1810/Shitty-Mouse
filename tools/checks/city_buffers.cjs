@@ -131,7 +131,12 @@ function checkRings(){
 
 function checkCraters(){
   const bridge={x:-50,z:20,y:14,bridge:true,dx:.8,dz:.6,r:3,half:4};
+  const box=(x,z,w=.02)=>new THREE.Box3(new THREE.Vector3(x,0,z),new THREE.Vector3(x+w,3,z+w));
+  const corner=box(-50+.8*2.99+.6*3.99,20+.6*2.99-.8*3.99);
+  assert(!rubble.touches(corner));
   cuts.insert(bridge);
+  assert(rubble.touches(corner),'rotated gap extends beyond its long axis');
+  assert(!rubble.touches(box(700,300,52)),'unrelated street walls remain available');
   assert.equal(cuts.gap(-49,21,14),bridge);
   assert.equal(cuts.height(-50,20,14),14);
   assert(!cuts.near(-50,20,20));
@@ -141,6 +146,8 @@ function checkCraters(){
     rubble.insert(crater,()=>{});
   }
   assert.equal(scene.children.length,2);
+  assert(rubble.touches(box(80+1.19*1.1,-90)),'cover the final crater even while it grows');
+  assert(!rubble.touches(box(40,5)),'a gap between separate craters stays intact');
   const reference=new THREE.BufferGeometry();
   for(let i=0;i<36;i++){
     const old=rubble.cuts(),front=cuts.edgeRevision,revision=cuts.revision;
@@ -178,6 +185,7 @@ function checkCraters(){
   assert.equal(cuts.gap(-49,21,14),null);
   assert.equal(cuts.craterAt(-5,12,0),null);
   assert.equal(rubble.cuts().length,0);
+  assert(!rubble.touches(corner)&&!rubble.touches(box(80,-90)));
   assert.equal(scene.children.length,0);
 }
 
