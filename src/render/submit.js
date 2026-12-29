@@ -306,44 +306,19 @@ function sceneSubmission(world){
       }else send(o,g,m,0,mode,first,last-first,o.matrixWorld,n,matrices,colors,3,-1,instances,windowPass);
     }
   }
-  // Mirror Object3D.updateMatrixWorld while submitting. Hidden subtrees pay
-  // nothing per descendant. Remember an ancestor's move for their first
-  // visible frame and leave precomputed static city transforms untouched.
-  function visit(o,update,force,frameMat){
-    if(!o.visible){
-      if(force)o.matrixWorldNeedsUpdate=true;
-      return;
-    }
-    if(o._cullSphere&&!o._moving&&!o._cb3Building?.collapsing&&!force&&!o.matrixWorldNeedsUpdate){
-      const cs=frameMat?viewSphere.copy(o._cullSphere).applyMatrix4(frameMat):o._cullSphere;
-      if(!sphereVisible(cs,o._cullCast!==false))return;
-      if(o._streetBounds&&!frameMat&&VISIBILITY3.streetCovered(o._streetBounds,nowCamera))return;
-    }
-    if(force||o.matrixWorldNeedsUpdate||(update&&o.matrixAutoUpdate)){
-      if(o.matrixAutoUpdate){
-        const p=o.position,q=o.quaternion,sc=o.scale,t=o._trs;
-        if(!t){
-          o.updateMatrix();
-          const nt=o._trs=new Float64Array(10);
-          nt[0]=p.x;nt[1]=p.y;nt[2]=p.z;nt[3]=q._x;nt[4]=q._y;nt[5]=q._z;nt[6]=q._w;nt[7]=sc.x;nt[8]=sc.y;nt[9]=sc.z;
-        }else if(t[0]!==p.x||t[1]!==p.y||t[2]!==p.z||t[3]!==q._x||t[4]!==q._y||t[5]!==q._z||t[6]!==q._w||t[7]!==sc.x||t[8]!==sc.y||t[9]!==sc.z){
-          o.updateMatrix();
-          t[0]=p.x;t[1]=p.y;t[2]=p.z;t[3]=q._x;t[4]=q._y;t[5]=q._z;t[6]=q._w;t[7]=sc.x;t[8]=sc.y;t[9]=sc.z;
-        }
-      }
-      if(force||o.matrixWorldNeedsUpdate){
-        if(o.parent)o.matrixWorld.multiplyMatrices(o.parent.matrixWorld,o.matrix);
-        else o.matrixWorld.copy(o.matrix);
-        o.matrixWorldNeedsUpdate=false;force=true;
-        o._mwVer=(o._mwVer||0)+1;
-        if(o.isSkinnedMesh)o.bindMatrixInverse.copy(o.bindMode==='detached'?o.bindMatrix:o.matrixWorld).invert();
-      }
-    }
-    if(!frameMat&&o.userData?.localT1)frameMat=o.matrixWorld;
-    if(o.lightBars)illumination.collectBars(o);
-    if(o.isLight){
+  function updateTRS(o){
+    const p=o.position,q=o.quaternion,sc=o.scale;
+    let t=o._trs;
+    if(t&&t[0]===p.x&&t[1]===p.y&&t[2]===p.z&&t[3]===q._x&&t[4]===q._y&&t[5]===q._z&&t[6]===q._w&&t[7]===sc.x&&t[8]===sc.y&&t[9]===sc.z)return;
+    o.updateMatrix();
+    if(!t)t=o._trs=new Float64Array(10);
+    t[0]=p.x;t[1]=p.y;t[2]=p.z;t[3]=q._x;t[4]=q._y;t[5]=q._z;t[6]=q._w;t[7]=sc.x;t[8]=sc.y;t[9]=sc.z;
+  }
+  const MESH=1,SPRITE=2,LIGHT=3;
+  function submitNode(o,kind){
+    if(kind===LIGHT){
       illumination.collect(o);
-    }else if(o.isSprite){
+    }else if(kind===SPRITE){
       const m=o.material;
       if(m&&m.visible&&m.opacity>.002){
         spos.setFromMatrixPosition(o.matrixWorld);
@@ -360,7 +335,7 @@ function sceneSubmission(world){
     }else if(o._tideSplit&&o._tideSplit.source===o.geometry&&!Array.isArray(o.material)&&
              !o.geometry.drawRange.start&&o.geometry.drawRange.count>=(o.geometry.index?.count??o.geometry.attributes.position.count)){
       cells(o);
-    }else if((o.isMesh||o.isLine||o.isPoints)&&visible(o)){
+    }else if(visible(o)){
       if(o.isInstancedMesh&&o.material?.transparent&&o.material.tideSurface?.window)
         ModelProjection.windows(o,nowCamera,drawMesh,enclosed?sphereVisible:null);
       else if(o.geometry.lods&&!o._tideWheels)ModelProjection.draw(o,nowCamera,drawMesh,sphereVisible,enclosed?null:frustumSphere);
@@ -368,10 +343,40 @@ function sceneSubmission(world){
         ModelProjection.visibleInstances(o,drawMesh,sphereVisible);
       else drawMesh(o,o.geometry);
     }
+  }
+  // Mirror Object3D.updateMatrixWorld while submitting. Hidden subtrees pay
+  // nothing per descendant. Remember an ancestor's move for their first
+  // visible frame and leave precomputed static city transforms untouched.
+  function visit(o,update,force,frameMat){
+    if(o._cullSphere&&!o._moving&&!o._cb3Building?.collapsing&&!force&&!o.matrixWorldNeedsUpdate){
+      const cs=frameMat?viewSphere.copy(o._cullSphere).applyMatrix4(frameMat):o._cullSphere;
+      if(!sphereVisible(cs,o._cullCast!==false))return;
+      if(o._streetBounds&&!frameMat&&VISIBILITY3.streetCovered(o._streetBounds,nowCamera))return;
+    }
+    if(force||o.matrixWorldNeedsUpdate||(update&&o.matrixAutoUpdate)){
+      if(o.matrixAutoUpdate)updateTRS(o);
+      if(force||o.matrixWorldNeedsUpdate){
+        if(o.parent)o.matrixWorld.multiplyMatrices(o.parent.matrixWorld,o.matrix);
+        else o.matrixWorld.copy(o.matrix);
+        o.matrixWorldNeedsUpdate=false;force=true;
+        o._mwVer=(o._mwVer||0)+1;
+        if(o.isSkinnedMesh)o.bindMatrixInverse.copy(o.bindMode==='detached'?o.bindMatrix:o.matrixWorld).invert();
+      }
+    }
+    if(!frameMat&&o.userData?.localT1)frameMat=o.matrixWorld;
+    if(o.lightBars)illumination.collectBars(o);
+    // Three's node type is fixed. Visibility, materials, geometry, LOD and
+    // shadow flags are still checked on every visit, including after damage.
+    const kind=o._tideKind??=(o.isLight?LIGHT:o.isSprite?SPRITE:
+      o.isMesh||o.isLine||o.isPoints?MESH:0);
+    if(kind)submitNode(o,kind);
     const children=o.children;
     for(let i=0;i<children.length;i++){
       const child=children[i];
-      if(!child.visible&&!force)continue;
+      if(!child.visible){
+        if(force)child.matrixWorldNeedsUpdate=true;
+        continue;
+      }
       visit(child,force||(update&&child.matrixWorldAutoUpdate),force,frameMat);
     }
   }
@@ -407,7 +412,7 @@ function sceneSubmission(world){
     s.key.toArray(frustum,27);frustum[30]=Graphics.shadowDistance+4;
     if(scene===R3.scene)world.prepareWater(cam);
     const tv0=Tide.benchMode?performance.now():0;
-    visit(scene,true,false,null);
+    if(scene.visible)visit(scene,true,false,null);
     const sewer=scene===R3.scene && world.sewer.active();
     const focus=sewer||Tide.inspectionCamera?cam.position:sun?.target.position||cam.position;
     const lighting=illumination.finish(focus,scene===R3.scene);
