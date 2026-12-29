@@ -120,11 +120,11 @@ const mapHeading=()=>fat(0,48,'潮湾市',44)+num(181,43,'TIDE BAY',21,muted)
 const routeLegend=()=>rect(0,0,590,51,pale,3,ink,2)+CITY.rails.map(([code,n],i)=>at(13+i*142,10,circ(15,15,16,lineColors[i])+num(15,22,code,18,pale,'middle')+tx(43,22,n,20))).join('')
 function causeMark(kind,x=705,y=155){
  const rim=circ(0,0,53,gold,ink,3)+circ(0,0,46,'none',ink,1.5)
- const feline=path('M-34-3L-33-35-14-21Q0-26 14-21L33-35 34-3C48 36-45 37-34-3Z',pale,ink,4)+
+ const feline=tr('translate(0 4) scale(.9)',
+  path('M-34-3L-33-35-14-21Q0-26 14-21L33-35 34-3C48 36-45 37-34-3Z',pale,ink,4)+
   path('M-28-25l10 9-10 4ZM28-25l-10 9 10 4Z',tomato)+
   path('M-21-6l12 3M21-6 9-3M0 6q-5 7-10 1M0 6q5 7 10 1','none',ink,3.5)+path('M-4 1H4L0 6Z',ink,ink,2)+
-  path('M-25 3-44 0M-25 8l-18 6M25 3 44 0M25 8l18 6','none',ink,2.8)+
-  path('M-13 19Q-6 26-10 36Q-15 46-27 36Q-32 31-27 29','none',red,3.5)
+  path('M-25 3-44 0M-25 8l-18 6M25 3 44 0M25 8l18 6','none',ink,2.8))
  const broom=angle(34,0,0,rect(-4,-40,8,52,kraft,3,ink,3)+path('M-15 0H15Q15 18 26 32L-26 32Q-15 17-15 0Z',pale,ink,3.5)+
   rect(-17,-3,34,12,red,3,ink,3)+path('M-12 32l4-14M0 32V21M12 32l-4-14','none',ink,2.5))+
   path('M-35-24l10 9M-18-34l1 13M-40-5l11 1','none',ink,3)
