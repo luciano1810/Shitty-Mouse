@@ -18,6 +18,17 @@ function sceneBuffers(gpu){
     }
     return values;
   }
+  // Park finish codes are exact, unnormalised integers. The synchronous
+  // bridge consumes each view before the next geometry uses this scratch.
+  let uvScratch=new Float32Array(0);
+  function unpackUV(attr){
+    if(!attr||attr.itemSize!==2||attr.normalized||attr.isInterleavedBufferAttribute||
+        !(attr.array instanceof Uint8Array))return unpack(attr,2);
+    const src=attr.array;
+    if(uvScratch.length<src.length)uvScratch=new Float32Array(src.length);
+    uvScratch.set(src);
+    return uvScratch.subarray(0,src.length);
+  }
   function geometry(g,mode,slot,from,len,useColor){
     const key=bufferKey(mode,slot,useColor);
     let b=lookup(g,key);
@@ -39,7 +50,7 @@ function sceneBuffers(gpu){
       const attributes=cv!==b.cv||uvv!==b.uvv;
       // The native vertex stream accepts RGB. Preserve the fourth component
       // of non-textured feathered overlays in a reusable auxiliary UV.
-      let coords=unpack(uv,2);
+      let coords=(!same||!b.dynamic||attributes)?unpackUV(uv):null;
       if(!uv&&color?.itemSize===4){
         if(b.fade?.length!==color.count*2)b.fade=new Float32Array(color.count*2);
         coords=b.fade;
@@ -54,6 +65,8 @@ function sceneBuffers(gpu){
           attributes?unpack(color,3):null,attributes?coords:null)){
         b.pv=pv;b.cv=cv;b.uvv=uvv;return b.id;
       }
+      // A rejected patch or a newly skinned/tipped stream needs a full upload.
+      if(uv&&!coords)coords=unpackUV(uv);
       let p=unpack(pos,3);
       if(a.tip&&normal){
         const tip=a.tip.array;p=p.slice();

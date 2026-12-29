@@ -65,7 +65,7 @@ function checkPipe(){
 const ctx=vm.createContext({});
 for(const file of ['vendor/three.min.js','src/core/math.js','src/sim/roads/damage.js','src/render/submit/lod.js',
   'src/render/roads/damage.js','src/render/visibility.js','src/worldgen/parts.js',
-  'src/render/kit.js','src/render/submit/profiles.js']){
+  'src/render/kit.js','src/render/submit/profiles.js','src/render/submit/buffers.js']){
   vm.runInContext(source(file),ctx,{filename:file});
 }
 const {THREE,RoadCuts:cuts,RoadRubble:rubble,PartIndex:parts,actorVisibility}=vm.runInContext(
@@ -206,6 +206,47 @@ function checkInstances(){
   }
 }
 
+function checkPackedUV(){
+  const bytes=vm.runInContext('Uint8Array',ctx);
+  const packets=[];
+  ctx.__bridge=(code,...fields)=>{
+    // The next upload may reuse its scratch, so take ownership here.
+    const uv=fields[code===1?5:code===11?3:4];
+    packets.push([code,uv&&Array.from(uv)]);
+    return false; // Force the full fallback after opcode 11.
+  };
+  const {geometry}=ctx.sceneBuffers({track:(_,entry)=>entry});
+  function mesh(values,normalized=false){
+    const g=new THREE.BufferGeometry();
+    const pos=new THREE.Float32BufferAttribute(new Float32Array(values.length/2*3),3);
+    pos.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('position',pos);
+    g.setAttribute('uv',new THREE.BufferAttribute(new bytes(values),2,normalized));
+    return g;
+  }
+  const large=mesh([0,0,1,0,20,0,24,0,25,0,255,0]);
+  const small=mesh([28,0,7,0,4,0]);
+  function upload(g,mode=0){geometry(g,mode,0,0,g.attributes.position.count,false);}
+  upload(large);
+  upload(small);
+  upload(small);
+  small.attributes.position.needsUpdate=true;
+  upload(small);
+  small.attributes.uv.setX(1,23);
+  small.attributes.uv.needsUpdate=true;
+  upload(small);
+  upload(large,1);
+  large.attributes.position.needsUpdate=true;
+  upload(large,1);
+  upload(mesh([255,0,0,255,255,255],true));
+  const original=Array.from(large.attributes.uv.array);
+  assert.deepEqual(packets,[
+    [1,original],[1,[28,0,7,0,4,0]],[12,null],[12,[28,0,23,0,4,0]],
+    [1,original],[11,null],[1,original],[1,[1,0,0,1,1,1]]
+  ]);
+  delete ctx.__bridge;
+}
+
 function checkLevelScratch(){
   const {MeshKit,ProfileLevels}=vm.runInContext('({MeshKit,ProfileLevels})',ctx);
   const box=new THREE.BoxGeometry(1,2,3);
@@ -238,5 +279,6 @@ checkCraters();
 checkIndex();
 checkCamera();
 checkInstances();
+checkPackedUV();
 checkLevelScratch();
 console.log('City buffers, crater normals, spatial index, camera and instance probes passed.');

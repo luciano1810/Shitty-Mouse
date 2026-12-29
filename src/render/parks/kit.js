@@ -114,11 +114,15 @@ function parkKit(cityPart,plan,batch){
   Buf.prototype.geo = function (reuse=false) {
     if (!this.i) return null;
     const count=this.i/3, channels=this.rgba?4:3;
-    const uv=this.finish?new Float32Array(count*2):null;
-    if(uv)for(let i=0;i<count;i++)uv[2*i]=this.finish[i];
     const index=MeshKit.indices(this.index.subarray(0,this.count),count);
     const g=MeshKit.geometry({position:this.p.slice(0,this.i),normal:this.n.slice(0,this.i),
-      color:this.c.slice(0,count*channels),channels,uv,index,box:true});
+      color:this.c.slice(0,count*channels),channels,index,box:true});
+    if(this.finish){
+      // 混合材质的 U 已经是单字节编号，V 恒为零。原生上传时再无损展开。
+      const uv=new Uint8Array(count*2);
+      for(let i=0;i<count;i++)uv[2*i]=this.finish[i];
+      g.setAttribute('uv',new THREE.BufferAttribute(uv,2,false));
+    }
     CITYPARTS.finish(this,g.attributes.position,channels===3?g.attributes.color:null);
     if(reuse){
       this.i=this.count=0;
