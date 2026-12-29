@@ -12,22 +12,36 @@ function metrics(rows) {
   const percentile=p=>ms[Math.floor(ms.length*p)];
   const mean=1000/fps(ms);
   const std=Math.sqrt(ms.reduce((s,t)=>s+(t-mean)**2,0)/ms.length);
-  return {frames:ms.length,fps:fps(ms),low1:fps(ms.slice(-Math.ceil(ms.length/100))),std,
+  return {frames:ms.length,mean,fps:fps(ms),low1:fps(ms.slice(-Math.ceil(ms.length/100))),std,cv:std/mean,
     p50:percentile(.5),p95:percentile(.95),p99:percentile(.99),max:ms.at(-1),
     over33:ms.filter(x=>x>1000/30).length,over50:ms.filter(x=>x>50).length};
 }
 
 function timings(before,after) {
   const a=before.map(d=>json(d,'report.json')),b=after.map(d=>json(d,'report.json'));
+  function workload(r) {
+    if(r.place!=='city_blast')return null;
+    assert.equal(r.samples.length,360,'Incomplete blast route');
+    assert(r.distance_m>=170&&r.peak_fires>0&&r.peak_debris>0&&[60,165,270].every(t=>r.blast_frames.includes(t)),
+      'Missing traversal, scripted blasts, fire or debris');
+    const columns=['submitted_triangles','bodies','awake_rigid','static_parts'].map(field=>{
+      const i=r.fields.indexOf(field);
+      assert(i>=0,'Missing workload counter '+field);
+      return i;
+    });
+    return [r.peak_fires,r.peak_debris,r.peak_cards,r.state.seed,r.state.loss,
+      r.samples.map(row=>columns.map(i=>row[i]))];
+  }
   function signature(report) {
     assert.deepEqual(report.failures,[]);
     return [report.engine,report.display,report.device,report.resolution,report.profiles.map(r=>
       [r.place,r.quality,r.scale,r.render_scale,r.scaling_mode,r.ssr,r.ssil,r.mode,r.samples.length,
         r.msaa,r.screen_aa,r.ssao,r.glow,r.graphics,r.distance_m,r.blast_frames,
-        r.place==='city_blast'?[r.peak_fires,r.peak_debris,r.peak_cards,r.state.seed,r.state.loss]:null])];
+        workload(r)])];
   }
+  const expected=signature(a[0]);
   for(const report of [...a,...b]){
-    assert.deepEqual(signature(a[0]),signature(report),'Different route, events, engine, device or graphics settings');
+    assert.deepEqual(signature(report),expected,'Different route, events, workload, engine, device or graphics settings');
   }
   function rows(report) {
     const result=report.profiles.flatMap(r=>{
@@ -43,11 +57,14 @@ function timings(before,after) {
     const format=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,+v.toFixed(3)]));
     console.table({before:format(A),after:format(B)});
     console.log('Mean throughput x'+(B.fps/A.fps).toFixed(3)+', 1% low x'+(B.low1/A.low1).toFixed(3)+
-      ', P99 frame time reduction '+((1-B.p99/A.p99)*100).toFixed(2)+'%');
+      ', P99 frame time reduction '+((1-B.p99/A.p99)*100).toFixed(2)+'%'+
+      (A.std?', frame time deviation reduction '+((1-B.std/A.std)*100).toFixed(2)+'%':''));
   }
   console.log('All frame intervals (times in ms)');
   compare(metrics(a.flatMap(rows)),metrics(b.flatMap(rows)));
   if(a[0].profiles.length===1&&a[0].profiles[0].place==='city_blast'){
+    const loading=runs=>runs.map(r=>r.profiles[0].ready_ms).join(', ');
+    console.log('Loading times in ms, excluded from frame times. Before ['+loading(a)+'], after ['+loading(b)+']');
     const blast=r=>rows(r).filter((_,i)=>[60,165,270].some(t=>i>=t&&i<t+30));
     console.log('First 30 frames from each scripted explosion');
     compare(metrics(a.flatMap(blast)),metrics(b.flatMap(blast)));
@@ -58,6 +75,7 @@ function traces(before,after) {
   const load=dir=>fs.readFileSync(path.join(dir,'city_trace.jsonl'),'utf8').trim().split('\n').map(s=>JSON.parse(s));
   const a=load(before),b=load(after);
   assert.equal(a.length,b.length,'Different tick counts');
+  assert(a.filter(row=>row.draws.length).length>=360,'Incomplete trace');
   let draws=0;
   for(let i=0;i<a.length;i++){
     assert.equal(a[i].tick,i);
