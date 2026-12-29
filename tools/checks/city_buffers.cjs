@@ -326,6 +326,26 @@ function checkParkStreams(){
   assert(bytes(normal.array).equals(bytes(expected[0])));
 }
 
+function checkStreetWalls(){
+  const vis=vm.runInContext('VISIBILITY3',ctx),eye=new THREE.PerspectiveCamera();
+  const view=new THREE.Frustum();view.planes[5].setComponents(0,0,-1,-.1);
+  const box=(z,y0,y1,x=0)=>new THREE.Box3(new THREE.Vector3(x-1,y0,-z-.5),new THREE.Vector3(x+1,y1,-z));
+  const low=box(10,-2,1),high=box(24,-.5,6),target=box(40,-2,6);
+  const check=(a,b,focal=800)=>{
+    vis.beginFrame(eye,view,focal);
+    vis.wall(a);vis.wall(b);
+    return vis.streetCovered(target,eye);
+  };
+  assert(!check(low,high,0)); // Full detail keeps the original nearest-wall test.
+  assert(check(low,high)&&check(high,low));
+  assert(!vis.streetCovered(box(15,-1,3),eye)); // Target in front of the second wall.
+  assert(!vis.streetCovered(box(40,-2,11),eye)); // Rooftop still visible.
+  assert(!check(low,box(24,-.5,6,1))); // A column on the left is uncovered.
+  assert(!check(box(10,-2,-.3),high)); // A real vertical gap is never bridged.
+  vis.beginFrame(eye,view,800);vis.wall(low);
+  assert(!vis.streetCovered(target,eye)); // No stale wall after damage.
+}
+
 function checkBeamProjection(){
   const beam=vm.runInContext(source('src/render/world/bay-parts.js')+'\nbayBeamLod',ctx);
   const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial(),36);
@@ -507,6 +527,7 @@ checkInstances();
 checkParkStreams();
 checkParkDistance();
 checkBeamProjection();
+checkStreetWalls();
 checkSharedShapes();
 checkPackedUV();
 checkLevelScratch();

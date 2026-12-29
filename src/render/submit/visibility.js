@@ -208,6 +208,9 @@ const VISIBILITY3=(()=>{
   // 碰到的每一列。不同墙可拼接遮挡，任何细缝或越过屋顶的部分都保留。
   const scale=512,half=scale*1.5,width=2*half;
   const depth=new Float64Array(4*width),bottom=new Float64Array(4*width),top=new Float64Array(4*width);
+  // 最近的矮墙有时会挡住更远的高墙记录。另存跨过视线、仰角最高的一面，
+  // 查询时要求目标在两面墙后，且各自的投影在竖直方向确实重叠。
+  const highDepth=new Float64Array(4*width),highBase=new Float64Array(4*width),highTop=new Float64Array(4*width);
   // 在街面上按包围盒最近点估计投影尺寸。用径向距离避免转头时来回切换，
   // 靠近时留一段迟滞区。室内、正交相机和独立检查视图保留完整细节。
   let projection=0;
@@ -228,7 +231,10 @@ const VISIBILITY3=(()=>{
     // 不用街道视角的墙列分别裁切楼身、退台和楼冠。
     nearPlane=eye?.isPerspectiveCamera&&view&&eye.position.y<=14?view.planes[5]:null;
     hasWalls=false;
-    if(nearPlane)depth.fill(Infinity);
+    if(nearPlane){
+      depth.fill(Infinity);
+      if(projection)highTop.fill(0);
+    }
   }
   function writeWall(side,near,far,left,right,low,high){
     if(far<=.5)return;
@@ -244,7 +250,11 @@ const VISIBILITY3=(()=>{
     const lo=low/(low>0?near:far),hi=high/(high<0?near:far);
     if(lo>=hi)return;
     const base=side*width+half;
+    const skyline=projection&&lo<0&&hi>0;
     for(let i=base+start;i<base+end;i++){
+      if(skyline&&hi>highTop[i]){
+        highDepth[i]=far;highBase[i]=lo;highTop[i]=hi;
+      }
       if(depth[i]<=far)continue;
       depth[i]=far;bottom[i]=lo;top[i]=hi;
     }
@@ -270,8 +280,14 @@ const VISIBILITY3=(()=>{
     if(start< -half||end>half||start>=end)return false;
     const lo=low/(low<0?near:far),hi=high/(high>0?near:far);
     const base=side*width+half;
-    for(let i=base+start;i<base+end;i++)
-      if(near<=depth[i]||lo<=bottom[i]||hi>=top[i])return false;
+    for(let i=base+start;i<base+end;i++){
+      if(near<=depth[i])return false;
+      if(lo>bottom[i]&&hi<top[i])continue;
+      if(!projection||!highTop[i]||near<=highDepth[i])return false;
+      if(lo>highBase[i]&&hi<highTop[i])continue;
+      if(top[i]<=highBase[i]||highTop[i]<=bottom[i]||
+          lo<=Math.min(bottom[i],highBase[i])||hi>=Math.max(top[i],highTop[i]))return false;
+    }
     return true;
   }
   function streetCovered(box,eye){
