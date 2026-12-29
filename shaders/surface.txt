@@ -20,8 +20,14 @@
 // override the uniform family here. Strip unreachable branches from the
 // existing shared pipeline without creating any new pipeline permutations.
 #ifdef TIDE_LIT
-#ifndef TIDE_COAT
 #ifndef TIDE_ATLAS
+#ifdef TIDE_COAT
+#ifndef TIDE_DISCARD
+// Unknown codes require discard. The remaining coated families above
+// can only select finishes 1..10, 13, 20..23, 26 and 27 after UV decoding.
+#define TIDE_PROP_LIT
+#endif
+#else
 #define TIDE_PLAIN_LIT
 #endif
 #endif
@@ -638,7 +644,11 @@ void fragment() {
     coat=glaze*(1.+.29*exterior);
     rough=clamp(rough-.10*glaze*exterior,.085,.98);
 #else
+#ifdef TIDE_PROP_LIT
+    {
+#else
     if((family>0 && family<=13) || (family>=20 && family<=23) || family==26 || family==27 || family==28){
+#endif
         vec2 footprint=max(fwidth(p),vec2(.0001));
         float fine=1.-smoothstep(.004,.024,max(footprint.x,footprint.y));
         // Mip-filtered pores, grain, weave and brushed fibres. Packed A is
@@ -650,7 +660,9 @@ void fragment() {
             grain_uv=vec2(comb,point.z-point.y*.40)*vec2(4.55,6.75);
         }
         if(family==7)grain_uv=p.yx*vec2(2.6,.64);
+#ifndef TIDE_PROP_LIT
         if(family==11||family==12)grain_uv=p.yx*vec2(.7,1.3);
+#endif
         bool has_detail=warning.x>.5 && warning.x<1.5;
         bool need_detail_tex=has_detail && family!=8 && family!=9 && family!=22 && detail>.01;
         vec4 g=need_detail_tex ? texture(light_map,grain_uv)-.5 : vec4(0.);
@@ -896,6 +908,7 @@ void fragment() {
                 }
             }
 #ifndef TIDE_PLAIN_LIT
+#ifndef TIDE_PROP_LIT
         }else if(family==28){
             // The full pitch is one draw. UV carries half-length and half-width,
             // independent of the stadium bearing and the training hall axis.
@@ -940,6 +953,7 @@ void fragment() {
             rough=.93-.09*paint;
             damp=academy?0.:.28;
 #endif
+#endif
         }else if(family==10){
             float clump=detail>.01 ? fast_grain(p*6.2,has_detail) : .5;
             float turf=smoothstep(.82,.96,wnormal.y);
@@ -975,6 +989,7 @@ void fragment() {
             gloss=.09;
             rough=.86-.08*tide_climate.x;
 #ifndef TIDE_ATLAS
+#ifndef TIDE_PROP_LIT
         }else if(family==11 || family==12){
             float y=mod(point.y,3.2);
             float top=family==12?2.45:2.70;
@@ -990,6 +1005,7 @@ void fragment() {
             rough=mix(.88,.52,panel);
             relief=g.r*.00086+.0037*(rail+strip+moulding)-groove*.0024;
             ao=mix(.58,1.,smoothstep(0.,.34,min(y,max(0.,top-y))));
+#endif
 #ifndef TIDE_PLAIN_LIT
         }else if(family==13){
             vec3 info=floor(texture(floor_map,(wpos.xz-room_area.xy)*room_area.zw).rgb*255.+.5);
@@ -1578,7 +1594,9 @@ void light() {
             if (gloss_k > 0.28 && spec_weight > 0.001) {
                 vec3 H = normalize(LIGHT + VIEW);
                 float ndh = max(0.0, dot(NORMAL, H));
-                if (ndh > 0.28) {
+                // Here sp_pow > 18.68. Even .90^18.68 < .18 and .94^18.68
+                // < .46. Metallic sheen starts earlier, but .70^5.5 < .16.
+                if (ndh > (METALLIC > 0.01 ? 0.70 : (broad_surface ? 0.90 : 0.94))) {
                     float sp_pow = exp2(2.6 + 5.8 * gloss_k);
                     float sp_band = broad_surface
                         ? smoothstep(0.18, 0.88, pow(ndh, min(sp_pow, 24.0))) * 0.48
@@ -1590,7 +1608,7 @@ void light() {
             }
         }
 
-        if (!organic && rim_f > 0.68) {
+        if (!organic && rim_f > 0.70 && ndl > -0.22) {
             float rim_strength = (lfam == 7 || lfam == 8 || lfam == 22) ? 0.13 : ((lfam == 4 || lfam == 20) ? 0.07 : 0.03);
             float rim_band = smoothstep(0.70, 0.84, rim_f) * smoothstep(-0.22, 0.24, ndl);
             float sh_rim = LIGHT_IS_DIRECTIONAL ? (0.24 + 0.76 * sh_soft) : sh_soft;

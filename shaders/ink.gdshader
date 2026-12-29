@@ -71,10 +71,14 @@ void fragment() {
 		}
 	}
 
+	float horizon_fade = smoothstep(0.00012, 0.00032, near_z);
+	float distance_weight = smoothstep(0.00028, 0.0026, near_z);
+	float silhouette_alpha = depth_line * horizon_fade * (0.42 + 0.54 * distance_weight);
 	// 4-neighbour cardinal normal Laplacian draws clean 90-degree architectural corners
 	// without slicing rounded procedural characters/clothes along internal part seams.
 	float struct_line = 0.0;
-	if (near_detail > 0.027 && depth_line < 0.88) {
+	// A stronger silhouette already wins the final max even for a full crease.
+	if (near_detail > 0.027 && depth_line < 0.88 && silhouette_alpha < near_detail * 0.44 + 0.00001) {
 		vec3 n_px = decode_normal(texelFetch(normal_roughness, min(tc_n + ivec2(1, 0), nr_lim), 0).xyz);
 		vec3 n_nx = decode_normal(texelFetch(normal_roughness, max(tc_n - ivec2(1, 0), ivec2(0)), 0).xyz);
 		vec3 n_py = decode_normal(texelFetch(normal_roughness, min(tc_n + ivec2(0, 1), nr_lim), 0).xyz);
@@ -83,9 +87,6 @@ void fragment() {
 		struct_line = smoothstep(0.84, 1.26, crease_n) * near_detail * 0.44;
 	}
 
-	float horizon_fade = smoothstep(0.00012, 0.00032, near_z);
-	float distance_weight = smoothstep(0.00028, 0.0026, near_z);
-	float silhouette_alpha = depth_line * horizon_fade * (0.42 + 0.54 * distance_weight);
 	float ink_alpha = clamp(max(silhouette_alpha, struct_line), 0.0, 0.94);
 	if (ink_alpha < 0.012) {
 		discard;
