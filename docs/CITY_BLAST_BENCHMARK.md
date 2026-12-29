@@ -105,7 +105,7 @@ node tools/checks/compare_city.cjs --compare-lod ../verification/image-a ../veri
 
 - 计时仍逐帧核对刚体、活动刚体和静态部件，检查完整的路线终态、爆炸时刻和峰值。三角形序列允许两个版本不同，但每个版本的多轮结果必须一致。
 - 提交核对每一帧的游戏状态摘要和绘制遍数，分别报告两版提交的对象总数。几何、纹理和材质内容允许不同。
-- 截图核对完整的场景状态、图形设置和像素尺寸。输出每帧任一 RGBA 通道有变化、差值大于 8 和大于 32 的像素数，记录变化最多的一帧。RGB 的平均绝对误差以 0 到 255 为单位，峰值信噪比以 dB 为单位，RGB 完全相同时记为 `null`。该模式只报告差异，成功退出不代表画面相同。
+- 截图核对两版的路线终态摘要、爆炸记录、特效峰值、图形设置和像素尺寸，并拒绝纯色截帧。逐帧游戏状态需另跑提交核对。输出每帧任一 RGBA 通道有变化、差值大于 8 和大于 32 的像素数，记录变化最多的一帧。RGB 的平均绝对误差以 0 到 255 为单位，峰值信噪比以 dB 为单位，RGB 完全相同时记为 `null`。该模式只报告差异，成功退出不代表画面相同。
 
 ```sh
 node tools/checks/compare_city.cjs --compare-lod --summary-json verification/pixels.json verification/full-a verification/full-b

@@ -93,6 +93,10 @@ test('measure RGB error and count every changed pixel including alpha',t=>{
   assert.equal(measured.status,0,measured.stderr);
   const [run]=JSON.parse(fs.readFileSync(out,'utf8')).runs;
   assert.deepEqual([run.changed,run.over8,run.over32,run.max],[3,2,1,255]);
+  p.data.fill(0);
+  fs.writeFileSync(path.join(right,'sample.png'),PNG.sync.write(p));
+  const blank=spawnSync(process.execPath,[compare,'--compare-lod',left,right],{encoding:'utf8'});
+  assert.match(blank.stderr,/Blank candidate frame/);
   assert.equal(run.mae_rgb,40/(3*1360*850));
 });
 

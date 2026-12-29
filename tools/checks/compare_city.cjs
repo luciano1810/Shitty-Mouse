@@ -140,6 +140,7 @@ function visuals(before,after,lod) {
     assert.equal(a.width,b.width);assert.equal(a.height,b.height);
     assert.equal(a.width,1360);assert.equal(a.height,850);
     assert(a.data.some((v,i)=>v!==a.data[i%4]),'Blank reference frame '+file);
+    assert(b.data.some((v,i)=>v!==b.data[i%4]),'Blank candidate frame '+file);
     const pixels=a.width*a.height;
     total+=pixels;
     let count=0,max=0,medium=0,large=0,sum=0,sum2=0;
