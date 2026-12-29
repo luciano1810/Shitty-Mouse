@@ -6,6 +6,10 @@ const pathSize = pathWidth * (ROWS-pathTop);
 const pathParent = new Int32Array(pathSize);
 const pathVisited = new Uint32Array(pathSize);
 const pathQueue = new Int32Array(Math.min(pathSize,64001));
+// Queue orthogonal neighbors first. The last field names the two open
+// orthogonal directions required for a diagonal, in the same order.
+const pathSteps=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],
+  [1,1,1|4],[1,-1,1|8],[-1,1,2|4],[-1,-1,2|8]];
 function pathIndex(x,y){ return x-pathLeft+(y-pathTop)*pathWidth; }
 function minWorldX(){return G.floor===0 && coastBounds ? pathLeft*TILE : TILE;}
 function minWorldY(){return G.floor===0 && coastBounds ? pathTop*TILE : TILE;}
@@ -33,17 +37,20 @@ function findPath(sx, sy, tx, ty, floor, avoidRoad, avoidCell, budget=16000){
       if (yy < top || yy > ROWS - 2) continue;
       for (let dx = -R; dx <= R; dx++){
         const xx = t[0] + dx;
-        if (blocked(xx,yy)) continue;
         const d = dx*dx + dy*dy;
-        if (d < bd){ bd = d; best = { x: xx, y: yy }; }
+        if (d>=bd || blocked(xx,yy)) continue;
+        bd = d; best = { x: xx, y: yy };
       }
     }
     if (!best) return null;
     t[0] = best.x; t[1] = best.y;
   }
   if (s[0]<left || s[0]>=COLS || s[1]<top || s[1]>=ROWS) return null;
-  pathGeneration = (pathGeneration + 1) >>> 0;
-  if (!pathGeneration){ pathVisited.fill(0); pathGeneration = 1; }
+  // Within a single search the fire, road and obstacle probes are constant.
+  // Even stamps denote enqueued cells, odd stamps denote impassable cells.
+  pathGeneration = (pathGeneration + 2) >>> 0;
+  if (!pathGeneration){ pathVisited.fill(0); pathGeneration = 2; }
+  const closed=pathGeneration+1;
   const q = pathQueue, prev = pathParent;
   let tail = 1;
   q[0] = pathIndex(s[0],s[1]);
@@ -82,7 +89,6 @@ function findPath(sx, sy, tx, ty, floor, avoidRoad, avoidCell, budget=16000){
     }
     return out;
   }
-  const DIRS8 = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
   let head = 0;
   while (head < tail){
     const cur = q[head++];
@@ -100,14 +106,23 @@ function findPath(sx, sy, tx, ty, floor, avoidRoad, avoidCell, budget=16000){
       return smoothPath(path);
     }
     const cx = cur%pathWidth+pathLeft, cy = ((cur/pathWidth)|0)+pathTop;
+    let open=0;
     for (let k=0;k<8;k++){
-      const d = DIRS8[k];
+      const d = pathSteps[k];
+      if((open&d[2])!==d[2])continue;
       const nx = cx + d[0], ny = cy + d[1];
-      if (!canStep(nx, ny)) continue;
-      // 斜向移动必须确保两侧相邻正交格均无阻挡，避免切墙角穿模
-      if (k >= 4 && (!canStep(cx + d[0], cy) || !canStep(cx, cy + d[1]))) continue;
+      if(nx<left||ny<top||nx>=COLS-1||ny>=ROWS-1)continue;
       const ni = pathIndex(nx,ny);
-      if (pathVisited[ni] === pathGeneration) continue;
+      if(pathVisited[ni]===closed)continue;
+      const visited=pathVisited[ni]===pathGeneration;
+      // The start can be inside a blocked cell. It must never be enqueued
+      // twice, and must still block cutting a diagonal corner.
+      if((!visited||ni===q[0])&&!canStep(nx,ny)){
+        if(!visited)pathVisited[ni]=closed;
+        continue;
+      }
+      if(k<4)open|=1<<k;
+      if(visited)continue;
       pathVisited[ni] = pathGeneration;
       prev[ni] = cur;
       q[tail++] = ni;

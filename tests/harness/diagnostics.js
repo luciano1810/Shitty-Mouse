@@ -1172,8 +1172,7 @@
         C3.pitch=.24+.06*Math.sin(f*.04);
       }
     }else if(name==='traverse_downtown'||name==='city_blast'){
-      // High-speed continuous city-wide traversal along real arterial roads (~34 m/s)
-      // so the benchmark crosses 10+ dense city blocks and streams meshes/Jolt continuously.
+      // Follow the arterial roads continuously, including the turn during the second blast.
       const speed=(name==='city_blast'?30:34)/60;
       benchState.sDist+=speed;
       const sample=benchSamplePolyline(benchState.route,benchState.sDist);
