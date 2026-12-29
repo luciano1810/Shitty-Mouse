@@ -88,6 +88,18 @@ node tools/checks/compare_city.cjs ../verification/image-a ../verification/image
 
 截图取第 40、60、66、85、165、171、190、270、276、295、359 帧。比较解码后的 RGBA，每个通道允许的差值均为零。不同的画面、场景状态、图形设置或缺失的截图都会导致校验失败。通过抽帧只能证明这组设备、画质和取样画面一致。
 
+### 评估远景细节的取舍
+
+默认比较要求提交和画面都完全一致。若有意改变远景模型，给 `profile_city_pair.py` 或 `compare_city.cjs` 加 `--compare-lod`。此开关仅用于分析，不会改变游戏的画质设置。配对工具在计时、提交和截图三种模式下均生成 `comparison.json`。
+
+- 计时仍逐帧核对刚体、活动刚体和静态部件，检查完整的路线终态、爆炸时刻和峰值。三角形序列允许两个版本不同，但每个版本的多轮结果必须一致。
+- 提交核对每一帧的游戏状态摘要和绘制遍数，分别报告两版提交的对象总数。几何、纹理和材质内容允许不同。
+- 截图核对完整的场景状态、图形设置和像素尺寸。输出每帧任一 RGBA 通道有变化、差值大于 8 和大于 32 的像素数，记录变化最多的一帧。RGB 的平均绝对误差以 0 到 255 为单位，峰值信噪比以 dB 为单位，RGB 完全相同时记为 `null`。该模式只报告差异，成功退出不代表画面相同。
+
+```sh
+node tools/checks/compare_city.cjs --compare-lod --summary-json verification/pixels.json verification/full-a verification/full-b
+```
+
 需要在有限内存下核对每一帧时，在两版分别运行下方第一条命令，将目录名改成 `full-a` 和 `full-b`。软件 Vulkan 首次编译可能很慢，可用 `--timeout` 设置每个阶段的超时秒数。
 
 ```sh

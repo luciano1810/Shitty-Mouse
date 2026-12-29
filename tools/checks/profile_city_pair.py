@@ -43,6 +43,8 @@ def main():
     parser.add_argument("--capture", required=True, type=Path)
     parser.add_argument("--runs", type=int, help="Runs per version. Defaults to 2 for timings, 1 for checks.")
     parser.add_argument("--timeout", type=int, default=1000)
+    parser.add_argument("--compare-lod", action="store_true",
+                        help="Measure differences in submitted geometry and pixels. Still require matching game state.")
     mode = parser.add_mutually_exclusive_group()
     for name in ("cpu-only", "trace-only", "visual-only"):
         mode.add_argument("--" + name, action="store_true")
@@ -64,12 +66,14 @@ def main():
         parser.error("Use an empty capture directory")
     control = revision(args.baseline)
     flags = ["--blast-route", "--timeout", str(args.timeout)]
-    flags += ["--" + key.replace("_", "-") for key, value in vars(args).items() if value is True]
+    flags += ["--" + key.replace("_", "-") for key, value in vars(args).items()
+              if value is True and key != "compare_lod"]
     out.mkdir(parents=True, exist_ok=True)
     runs = {"before": [], "after": []}
     plan = [(side, f"{side}-{i+1:02d}") for i in range(args.runs)
             for side in (("before", "after") if i % 2 == 0 else ("after", "before"))]
-    manifest = {"control": control, "working_tree_head": revision("HEAD"), "flags": flags, "order": plan}
+    manifest = {"control": control, "working_tree_head": revision("HEAD"), "flags": flags, "order": plan,
+                "compare_lod": args.compare_lod}
     (out / "runs.json").write_text(json.dumps(manifest, indent=2) + "\n")
     with tempfile.TemporaryDirectory(prefix="tide-control-") as folder:
         base = Path(folder)
@@ -80,7 +84,9 @@ def main():
             subprocess.run([sys.executable, "tools/checks/profile_city.py", "--capture", out / name, *flags],
                            cwd=root, check=True)
             runs[side].append(out / name)
-    summary = [] if args.trace_only or args.visual_only else ["--summary-json", out / "comparison.json"]
+    summary = ["--summary-json", out / "comparison.json"]
+    if args.compare_lod:
+        summary.append("--compare-lod")
     subprocess.run(["node", "tools/checks/compare_city.cjs", *summary, *runs["before"], "--", *runs["after"]],
                    cwd=ROOT, check=True)
 
