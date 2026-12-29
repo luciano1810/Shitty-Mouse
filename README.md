@@ -58,9 +58,12 @@ python3 tools/checks/check_gameplay.py --assets --capture verification/models
 python3 tools/checks/check_wanxinli.py --capture verification/wanxinli
 python3 tools/checks/check_tvtower.py --capture verification/tvtower
 python3 tools/checks/profile_city.py --capture verification/city-sample
+python3 tools/checks/profile_city.py --blast-route --capture verification/city-blast
 ```
 
 [城市性能对照](docs/PERFORMANCE.md)用隔离工程运行九段实机路线，保存每帧计时、物理计数及每段结束后的截图。另用独立目录加 `--visual-only` 可对齐帧内时钟并隔离模型随机数，输出画面与状态供对照。此模式的计时不参与性能统计。
+
+[城市穿行与爆炸基准](docs/CITY_BLAST_BENCHMARK.md)沿实际道路连续前进并转弯，途中触发三次爆炸。计时、逐帧提交核对和逐像素截图对照分开运行。
 
 海面检查会在临时工程中采集码头、低机位、晴雨、昼夜和往返尾流。加入 `--film` 可把连续帧和混音事件写到同一目录。取 `--parts coast` 检查航行，`--parts soles` 检查人物接地。用 `--parts boarding --capture verification/boarding` 记录旅客进舱后，可执行 `node tools/checks/check_doors.cjs verification/boarding/report.json` 复查两道门的通行条件。设定环境变量 `GODOT` 可指定编辑器路径。
 
