@@ -113,6 +113,13 @@ func level_marks(x: float,y: float,level: int,step: float=25) -> void:
 		var pts=PackedVector2Array([corner+Vector2(4,0),corner+Vector2(step-4,0),corner+Vector2(step-8,21),corner+Vector2(0,21)])
 		draw_colored_polygon(pts,RED if i<level else Color("#D2C8AA"))
 
+func page_scale(page: Vector2=PAGE) -> float:
+	return minf(size.x/page.x,size.y/page.y)
+
+# Physical pixels per drawing unit, including the window's HiDPI transform.
+func pixel_scale(zoom: float=factor) -> float:
+	return zoom*get_window().content_scale_factor
+
 func plane(offset: Vector2, zoom: float) -> void:
 	factor = zoom
 	ui_origin = offset
@@ -125,7 +132,7 @@ func desktop(paused: bool=false) -> void:
 	else:
 		var extent=Vector2(1600,1000)*maxf(size.x/1600.,size.y/1000.)
 		art("desk",Rect2((size-extent)*.5,extent))
-	var zoom=minf(size.x/PAGE.x,size.y/PAGE.y)
+	var zoom=page_scale()
 	plane((size-PAGE*zoom)*.5,zoom)
 
 func grain(r: Rect2) -> void:
