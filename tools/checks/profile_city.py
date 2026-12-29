@@ -56,6 +56,23 @@ const modelRandom=()=>((modelSeed=(Math.imul(1664525,modelSeed)+1013904223)>>>0)
         ruined:CITYBREACH.ruined('bld-commercial-061'),times:Tide.envTimings,benchDist:"""))
 
 
+def trace_host(project):
+    if sys.platform not in ("linux", "win32"):
+        raise SystemExit("Scene traces need the portable desktop host (Linux or Windows)")
+    shutil.copy2(Path(__file__).with_name("city_trace.cjs"), project / "engine")
+    file = project / "engine/desktop.cjs"
+    source = file.read_text()
+    for key, value in [
+        ("const next = setImmediate;", "const trace=require('./city_trace.cjs');\nconst next = setImmediate;"),
+        ("  send(code,args);", "  trace.operation(code,args);\n  send(code,args);"),
+        ("    send(254,[result]);", "    if(cmd==='tick')trace.tick(result);\n    send(254,[result]);"),
+    ]:
+        if source.count(key) != 1:
+            raise SystemExit(f"Portable host hook changed: {key}")
+        source = source.replace(key, value)
+    file.write_text(source)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--capture", type=Path, required=True)
@@ -64,8 +81,11 @@ def main():
     modes.add_argument("--cpu-only", action="store_true", help="Headless CPU diagnostic. No GPU rendering or screenshots.")
     modes.add_argument("--visual-only", action="store_true",
                         help="Synchronize JS timers for screenshot comparison. Do not use for timing.")
+    modes.add_argument("--trace-only", action="store_true",
+                       help="Headless draw list and world-state comparison on Linux and Windows. No timing.")
     parser.add_argument("--timeout", type=int, default=1000, help="Seconds allowed for the game process.")
     args = parser.parse_args()
+    headless = args.cpu_only or args.trace_only
     capture = args.capture.resolve()
     if capture.exists() and any(capture.iterdir()):
         raise SystemExit("Use an empty directory for each capture")
@@ -73,35 +93,49 @@ def main():
     if args.blast_route and args.visual_only:
         flags.append("--blast-visual")
     with check_project() as (project, run):
-        instrument(project, args.visual_only)
-        run(None, flags, capture=None if args.cpu_only else capture,
+        instrument(project, args.visual_only or args.trace_only)
+        if args.trace_only:
+            trace_host(project)
+        run(None, flags, capture=None if headless else capture,
             # The headless render loop can exhaust a frame cap during asynchronous world preparation.
-            frames=None if args.cpu_only else 12000, size="1360x850", timeout=args.timeout,
+            frames=None if headless else 12000, size="1360x850", timeout=args.timeout,
             markers=["[Tide] SUMMARY", "[Tide] RESULT  0 issues"])
-        if args.cpu_only:
+        if headless:
             capture.mkdir(exist_ok=True, parents=True)
             shutil.copy2(project / "check.log", capture)
+        if args.trace_only:
+            shutil.copy2(project / "city_trace.jsonl", capture)
         output = project / "verification/profile"
         result = json.loads((output / "report.json").read_text())
         shutil.copytree(output, capture, dirs_exist_ok=True,
-                        ignore=shutil.ignore_patterns("report.json") if args.visual_only else None)
+                        ignore=shutil.ignore_patterns("report.json") if args.visual_only or args.trace_only else None)
     frames = 360 if args.blast_route else 2700
     captures = (11 if args.visual_only else 0) if args.blast_route else 9
-    if (result["display"] == "headless") != args.cpu_only or result["resolution"] != "(1360.0, 850.0)":
+    if (result["display"] == "headless") != headless or result["resolution"] != "(1360.0, 850.0)":
         raise SystemExit(f"Unexpected display or resolution: {result['display']} {result['resolution']}")
+    if not headless and result["device"]["method"] != "forward_plus":
+        raise SystemExit(f"Unexpected renderer: {result['device']}")
     if (result["failures"] or result["summary"]["frames"] != frames
-            or len(result["captures"]) != (0 if args.cpu_only else captures)):
+            or len(result["captures"]) != (0 if headless else captures)):
         raise SystemExit("Incomplete city route")
     for report in result["profiles"]:
-        if report["quality"] != 2 or report["render_scale"] != 1 or report["mode"] != "play":
+        if report["quality"] != 2 or report["scale"] != 1 or report["render_scale"] != 1 or report["mode"] != "play":
             raise SystemExit(f"Unexpected graphics or game state in {report['place']}")
         if args.blast_route and (report["distance_m"] < 170 or not {60, 165, 270}.issubset(report["blast_frames"])
                                  or not report["peak_debris"] or not report["peak_fires"]):
             raise SystemExit("Missing traversal, explosion, debris or fire")
+    if args.trace_only:
+        trace = [json.loads(s) for s in (capture / "city_trace.jsonl").read_text().splitlines()]
+        if sum(bool(row["draws"]) for row in trace) < frames:
+            raise SystemExit("Incomplete scene trace")
+        print(f"Captured {len(trace)} ticks for comparison only. Ignore timings in the engine log.")
+        return
     if args.visual_only:
-        fields = ("place", "where", "state", "quality", "render_scale", "peak_fires", "peak_debris", "peak_cards")
+        fields = ("place", "where", "state", "quality", "render_scale", "peak_fires", "peak_debris", "peak_cards",
+                  "graphics", "msaa", "screen_aa", "ssao", "ssr", "ssil", "glow")
         scenes = [{key: row[key] for key in fields} for row in result["profiles"]]
         for scene, row in zip(scenes, result["profiles"]):
+            scene["device"] = result["device"]
             scene["peak_awake_rigid"] = row["awake_rigid"]["max"]
             if args.blast_route:
                 scene["blast_frames"] = row["blast_frames"]

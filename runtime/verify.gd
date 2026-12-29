@@ -9,6 +9,7 @@ var city_route=false
 var blast_route=false
 var blast_visual=false
 var blast_start_usec=0
+var blast_ready_ms=0
 var bench_frames=180
 var bench_all_measurements=[]
 var bench_peak_fires=0
@@ -254,6 +255,8 @@ func before_frame() -> void:
 			var now=Time.get_ticks_usec()
 			if t>0:
 				measurements[-1][0]=(now-blast_start_usec)*.001
+			else:
+				blast_ready_ms=Time.get_ticks_msec()-game.cold_start
 			blast_start_usec=now
 			if t==bench_frames:
 				stats(name)
@@ -372,6 +375,11 @@ func stats(place: String) -> void:
 		if city_route:
 			report["fields"]=metric_names
 			report["samples"]=measurements.duplicate()
+			report["graphics"]=game.stage.graphics.duplicate(true)
+			report["msaa"]=get_viewport().msaa_3d
+			report["screen_aa"]=get_viewport().screen_space_aa
+			report["ssao"]=game.stage.env.ssao_enabled
+			report["glow"]=game.stage.env.glow_enabled
 			var state={}
 			for field in ["building","level","damage","loss","ruined","fires","blasts","seed","counts"]:
 				if game.snapshot.check.has(field):
@@ -379,6 +387,7 @@ func stats(place: String) -> void:
 			report["state"]=state
 			if blast_route:
 				report["blast_frames"]=blast_frames
+				report["ready_ms"]=blast_ready_ms
 			report["mode"]=game.snapshot.mode
 			report["time"]=game.snapshot.time
 		bench_all_measurements.append_array(measurements)
@@ -530,6 +539,11 @@ func after_frame() -> void:
 func finish() -> void:
 	game.halted=true
 	var root={"captures":snaps,"checks":checks,"observations":captured,"failures":failures,"profiles":scenarios,"warnings":game.reported_warnings,"display":DisplayServer.get_name(),"resolution":str(game.input_size),"physics":game.physics_world.metrics() if game.physics_world else {},"elapsed_ms":Time.get_ticks_msec()-game.cold_start,"engine":Engine.get_version_info().string}
+	if city_route:
+		var device=RenderingServer.get_rendering_device()
+		root["device"]={"cpu":OS.get_processor_name(),"gpu":device.get_device_name() if device else "",
+			"driver":RenderingServer.get_current_rendering_driver_name() if device else "",
+			"method":RenderingServer.get_current_rendering_method() if device else "headless"}
 	if realistic_bench and not bench_all_measurements.is_empty():
 		var summary=_summarize_rows(bench_all_measurements)
 		root["summary"]=summary
