@@ -1,5 +1,6 @@
 extends "res://ui/claims.gd"
 
+const PICKER_PAGE=Vector2(1152,720)
 const METER_ART={
 	"gut":preload("res://ui/art/ic_gut.svg"),
 	"lock":preload("res://ui/art/ic_lock.svg"),
@@ -799,10 +800,7 @@ func cinema_overlay(c: Dictionary) -> void:
 			center(sub,Rect2(bg.position.x,bg.position.y+58.,bg.size.x,30.),18,Color(TEXT.r,TEXT.g,TEXT.b,0.9*text_a),1)
 
 func playing() -> void:
-	var scale_ui=minf(size.x/1600.,size.y/900.)
-	if data.city.picker:
-		scale_ui=minf(size.x/1152.,size.y/720.)
-	plane(Vector2.ZERO,scale_ui)
+	plane(Vector2.ZERO,page_scale(PICKER_PAGE if data.city.picker else PAGE))
 	hud_size=size/factor
 	var city=data.city
 	var h=data.hud

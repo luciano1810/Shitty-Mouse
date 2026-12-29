@@ -593,6 +593,7 @@ func ui_command() -> void:
 	if map_review:
 		match elapsed:
 			2: game.enqueue(["start","home"])
+			3: game.enqueue(["inspect","street",634,195])
 			5: run_cmd([["map"],["waypoint",380,159,"海湾中央站"]])
 			8: ui.atlas.magnify(2.,ui.atlas.project(Vector2(380,159)))
 			10: ui.atlas.choose(ui.atlas.project(Vector2(380,159)))
@@ -648,11 +649,27 @@ func check_ui(ok: bool,label: String) -> void:
 		failures.append(label)
 		print("[UI] FAILED ",label)
 
+func check_map_resolution(label: String) -> void:
+	var ui=game.interface
+	var atlas=ui.atlas
+	var scale=Vector2(get_window().size)/ui.PAGE
+	var px=minf(scale.x,scale.y)
+	check_ui(is_equal_approx(get_viewport().get_oversampling(),maxf(1.,px)),label+" text density")
+	# Count only the portion sampled for the visible area, excluding cache margins.
+	var view=atlas.detail_view
+	var density=atlas.Layer.SCALE*(view.canvas_transform.get_scale() if view else Vector2.ONE)
+	var texels=atlas.region.size/atlas.ratio*density
+	var delta=(texels-atlas.region.size*px).abs()
+	check_ui(atlas.region.has_area() and maxf(delta.x,delta.y)<1.,label+" pixel density")
+
 func ui_observe() -> void:
 	var snap=game.snapshot
 	var ui=game.interface
 	if map_review:
 		match elapsed:
+			4:
+				check_map_resolution("outdoor minimap")
+				sample("minimap")
 			7:
 				check_ui(ui.modal=="map" and ui.atlas.lettering.has_all(["stations","heading","close"]),"map text")
 				sample("map")
@@ -662,10 +679,13 @@ func ui_observe() -> void:
 			10: check_ui(not snap.city.waypoint,"remove waypoint")
 			12:
 				check_ui(ui.atlas.zoom==20. and ui.atlas.detail_view!=null,"street detail")
+				check_map_resolution("street detail")
 				check_ui(ui.atlas.streets.size()==ui.atlas.atlas.road.size()+ui.atlas.atlas.deck.size(),"street names")
 				sample("map-detail")
 			14: sample("map-pan")
-			16: check_ui(ui.modal=="play","back to game")
+			16:
+				check_ui(ui.modal=="play","back to game")
+				check_map_resolution("minimap after zoom")
 			21: check_map_switch(false)
 			23: check_map_switch(true)
 			26:

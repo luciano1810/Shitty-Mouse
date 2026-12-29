@@ -576,7 +576,7 @@ func _marker(at: Vector2,angle: float,rad: float) -> void:
 # Size lettering once per window size. Align to the physical pixel grid so
 # the cream keyline doesn't blur as the player pans between stations.
 func prepare_type() -> void:
-	var px=ui.factor*ui.get_window().content_scale_factor
+	var px: float=ui.pixel_scale()
 	if is_equal_approx(print_scale,px):
 		return
 	print_scale=px
@@ -688,13 +688,18 @@ func _refresh_base(aerial_only: bool=false) -> void:
 				view.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func _draw_base(mini: bool) -> void:
-	# Keep the overview for the HUD. At street scale rasterize only a screen-sized
-	# window, reusing the layer's draw commands when the camera moves.
-	if not mini and ratio*print_scale>Layer.SCALE:
-		var pixels=Vector2i((region.size*print_scale).ceil())
+	var px: float=ui.pixel_scale() if mini else print_scale
+	if ratio*px>Layer.SCALE:
+		# The HUD spans only 63 texels in the overview. Cache an extra quarter
+		# of its extent on each side so movement usually just pans the crop.
+		var extent=region.size*px
+		var margin=(extent*.25).ceil() if mini else Vector2.ZERO
+		var crop=Rect2(margin,extent if mini else extent.ceil())
+		var pixels=Vector2i(extent.ceil()+margin*2.)
 		if not detail_view:
 			detail_view=_base_view(pixels)
-			detail_view.msaa_2d=Viewport.MSAA_4X
+			if RenderingServer.get_rendering_device():
+				detail_view.msaa_2d=Viewport.MSAA_4X
 			detail_view.get_child(0).smooth_strokes=false
 			# Keep both sets of drawing commands but share the large MSAA target.
 			var aerial=Layer.new()
@@ -704,15 +709,21 @@ func _draw_base(mini: bool) -> void:
 			aerial.visibility_layer=2
 			detail_view.add_child(aerial)
 		var mask=2 if map_layer==3 else 1
-		var scale_px=Vector2(pixels)/region.size*ratio
-		var offset=-(world(region.position)+Layer.OFFSET)*scale_px
-		var camera=Transform2D(0.,scale_px/Layer.SCALE,0.,offset)
+		var scale_px=crop.size/region.size*ratio
+		var corner=(world(region.position)+Layer.OFFSET)*scale_px
+		var camera=Transform2D(0.,scale_px/Layer.SCALE,0.,margin-corner)
+		if mini and detail_view.size==pixels:
+			var cached=detail_view.canvas_transform
+			var sample=Rect2(corner+cached.origin,crop.size)
+			if cached.x==camera.x and cached.y==camera.y and Rect2(Vector2.ZERO,pixels).encloses(sample):
+				camera=cached
+				crop=sample
 		if detail_view.size!=pixels or detail_view.canvas_transform!=camera or detail_view.canvas_cull_mask!=mask:
 			detail_view.canvas_cull_mask=mask
 			detail_view.size=pixels
 			detail_view.canvas_transform=camera
 			detail_view.render_target_update_mode=SubViewport.UPDATE_ONCE
-		ui.draw_texture_rect(detail_view.get_texture(),region,false)
+		ui.draw_texture_rect_region(detail_view.get_texture(),region,crop)
 		return
 	var src=Rect2((world(region.position)+Layer.OFFSET)*Layer.SCALE,region.size/ratio*Layer.SCALE)
 	var clipped=src.intersection(Rect2(Vector2.ZERO,map_view.size))

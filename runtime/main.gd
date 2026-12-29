@@ -143,7 +143,11 @@ func _ready() -> void:
 	_boot()
 
 func _resized() -> void:
-	input_size = get_viewport().get_visible_rect().size
+	# Changing font oversampling also emits size_changed.
+	var visible_size = get_viewport().get_visible_rect().size
+	if input_size == visible_size:
+		return
+	input_size = visible_size
 	if runtime and not halted:
 		commands.append(["resize",int(input_size.x),int(input_size.y)])
 
