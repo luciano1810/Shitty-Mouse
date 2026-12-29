@@ -139,10 +139,20 @@ function railPassengers(queries){
     const carProperty={enumerable:true,configurable:true,get(){return Passengers.riding(this.actor);}};
     function person(bag){
       const id=people.length;
+      // 乘车、候车和换乘时写入的属性顺序不同。先给所有旅客分配同一布局，
+      // 让每帧的遍历共用一套属性访问。初次就位前仍保留原有的 undefined。
       const p={id,bag:bag || (id%4===2?'rail:'+id:null),phase:id*2.399,swing:0,walk:0,sit:0,
-        stage:'waiting'};
+        stage:'waiting',yaw:0,actor:undefined,speed:undefined,placed:undefined,pace:undefined,
+        x:undefined,y:undefined,z:undefined,localX:undefined,localZ:undefined,
+        boardAt:undefined,from:undefined,departing:undefined,st:undefined,flow:undefined,
+        d:undefined,seg:undefined,detail:undefined,visible:undefined,atMachine:undefined,
+        sidestep:undefined,latAvoid:undefined,retreat:undefined,threshold:undefined,retreatMix:undefined,
+        switchFrom:undefined,switchMix:undefined,bailout:undefined,bailoutWait:undefined,
+        grade:undefined,surge:undefined,idleTime:undefined,brace:undefined,
+        gone:undefined,leaving:undefined,refused:undefined,refuseKey:undefined,switchedKey:undefined,
+        refuseBack:undefined,grossAt:undefined,alightGrossAt:undefined,outward:undefined,
+        wait:undefined,away:undefined,gridFrame:undefined,grid:undefined,bucket:undefined,bucketKey:undefined};
       Object.defineProperty(p,'car',carProperty);
-      p.yaw=0;
       people.push(p);
       return p;
     }
