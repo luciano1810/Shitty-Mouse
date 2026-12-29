@@ -5,6 +5,7 @@
 #include "macos_mouse.h"
 #endif
 #include "bridge.h"
+#include "road_bounds.h"
 #include "sound.h"
 #include <godot_cpp/godot.hpp>
 #include <godot_cpp/classes/node3d.hpp>
@@ -154,7 +155,7 @@ class Scene {
     Table<Item> items;
     Table<Ref<Shader>> shaders;
     String source;
-    std::vector<float> positions,uv,rgb,normals,tangents,params,holes,matrices,colors,fades,queue,planes,pose_data;
+    std::vector<float> positions,uv,rgb,normals,params,holes,matrices,colors,fades,queue,planes,pose_data;
     std::vector<uint16_t> narrow,joints;
     std::vector<uint32_t> wide;
     std::vector<uint8_t> pixels,weights;
@@ -280,32 +281,32 @@ public:
     }
     void surface(const Args &a){
         const int id=a.num(1),mode=a.num(2),from=a.num(8),len=a.num(9),index_bytes=a.num(10);
-        if(from<0||len<(mode?2:3)||!a.copy(3,positions))return;
-        const int n=positions.size()/3;
-        if(!n)return;
-        const bool has_normal=a.copy(4,normals)&&normals.size()==positions.size();
-        const bool has_color=a.copy(5,rgb)&&rgb.size()==positions.size();
-        const bool has_uv=a.copy(6,uv)&&uv.size()==n*2;
+        // Static vertex, normal, tangent and UV streams have Godot's exact
+        // layout. Copy straight to their owning arrays, including subviews.
+        const size_t xyz=a.bytes(3);
+        if(from<0||len<(mode?2:3)||!xyz||xyz%(3*sizeof(float)))return;
+        const int n=int(xyz/(3*sizeof(float)));
+        const bool has_color=a.copy(5,rgb)&&rgb.size()==size_t(n)*3;
         if(index_bytes==2){if(!a.copy(7,narrow,size_t(from)+len)||from+len>narrow.size())return;}
         else if(index_bytes==4){if(!a.copy(7,wide,size_t(from)+len)||from+len>wide.size())return;}
         else if(from+len>n)return;
         Array arrays;arrays.resize(Mesh::ARRAY_MAX);
         PackedVector3Array vert;vert.resize(n);
-        memcpy(vert.ptrw(),positions.data(),sizeof(float)*n*3);
+        if(!a.copy_bytes(3,vert.ptrw(),xyz))return;
         arrays[Mesh::ARRAY_VERTEX]=vert;
-        if(has_normal){
+        if(a.bytes(4)==xyz){
             PackedVector3Array nor;nor.resize(n);
-            memcpy(nor.ptrw(),normals.data(),sizeof(float)*n*3);
+            if(!a.copy_bytes(4,nor.ptrw(),xyz))return;
             arrays[Mesh::ARRAY_NORMAL]=nor;
         }
-        if(a.copy(14,tangents)&&tangents.size()==size_t(n)*4){
+        if(a.bytes(14)==4*sizeof(float)*n){
             PackedFloat32Array basis;basis.resize(n*4);
-            memcpy(basis.ptrw(),tangents.data(),sizeof(float)*n*4);
+            if(!a.copy_bytes(14,basis.ptrw(),4*sizeof(float)*n))return;
             arrays[Mesh::ARRAY_TANGENT]=basis;
         }
-        if(has_uv){
+        if(a.bytes(6)==2*sizeof(float)*n){
             PackedVector2Array coord;coord.resize(n);
-            memcpy(coord.ptrw(),uv.data(),sizeof(float)*n*2);
+            if(!a.copy_bytes(6,coord.ptrw(),2*sizeof(float)*n))return;
             arrays[Mesh::ARRAY_TEX_UV]=coord;
         }
         if(has_color){
@@ -432,9 +433,10 @@ public:
         if(a.num(6)>0){
             // The baker writes top-left RGBA8 PNGs. Keep normal, roughness and
             // occlusion linear; the shader decodes only the albedo sampler.
-            if(!a.copy(4,pixels))return;
-            PackedByteArray png;png.resize(pixels.size());
-            memcpy(png.ptrw(),pixels.data(),pixels.size());
+            const size_t n=a.bytes(4);
+            if(!n)return;
+            PackedByteArray png;png.resize(n);
+            if(!a.copy_bytes(4,png.ptrw(),n))return;
             img.instantiate();
             if(img->load_png_from_buffer(png)!=OK)return;
             if(img->get_format()!=Image::FORMAT_RGBA8)img->convert(Image::FORMAT_RGBA8);
@@ -446,7 +448,9 @@ public:
                 if(!painter.rgba(ink,p,w,h,flip))return;
             }else
 #endif
-            {
+            if(!flip&&a.bytes(4)==size_t(w)*h*4){
+                if(!a.copy_bytes(4,p,size_t(w)*h*4))return;
+            }else{
                 if(!a.copy(4,pixels))return;
                 const int stride=int(pixels.size())/(w*h);
                 if(stride<1||stride>4)return;
@@ -470,6 +474,8 @@ public:
     void paint(const Args &a){
         const int id=a.num(1),flags=a.num(2);
         if(!a.copy(3,params)||params.size()<40)return;
+        const bool has_cuts=(flags&16)&&a.copy(4,holes);
+        if(has_cuts)bound_road_cuts(params.data(),holes);
         const int key=specialise(flags,params.data());
         auto &e=paints[id];
         const bool fresh=key!=e.flags;
@@ -494,7 +500,7 @@ public:
                 else m->set_shader_parameter(textures[j],Variant());
             }
         }
-        if((flags&16)&&a.copy(4,holes)){
+        if(has_cuts){
             // Keep the common case in uniforms. Instanced facades share a mask across
             // entire blocks, so the remaining vectors need their own lossless data slot.
             constexpr int row=64;
@@ -1244,7 +1250,21 @@ public:
     ~TideRuntime(){shutdown();}
 };
 void register_game(ModuleInitializationLevel level){
-    if(level==MODULE_INITIALIZATION_LEVEL_SCENE)ClassDB::register_class<TideRuntime>();
+    if(level!=MODULE_INITIALIZATION_LEVEL_SCENE)return;
+#if defined(_WIN32) && defined(__MINGW32__)
+    // Zig/MinGW may omit the inline godot-cpp registration constructors.
+    // Register the classes the desktop boundary receives from the engine.
+    using namespace godot::internal;
+    EngineClassRegistration<World3D>::callback();
+    EngineClassRegistration<FileAccess>::callback();
+    EngineClassRegistration<OS>::callback();
+    EngineClassRegistration<ProjectSettings>::callback();
+    EngineClassRegistration<RenderingServer>::callback();
+    EngineClassRegistration<Image>::callback();
+    EngineClassRegistration<ImageTexture>::callback();
+    EngineClassRegistration<AudioStreamGeneratorPlayback>::callback();
+#endif
+    ClassDB::register_class<TideRuntime>();
 }
 void unregister_game(ModuleInitializationLevel){}
 } // namespace tide

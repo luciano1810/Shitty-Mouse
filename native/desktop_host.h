@@ -55,6 +55,9 @@ public:
         if(!FileAccess::file_exists(node)||!FileAccess::file_exists(host))return false;
         PackedStringArray args;
         args.push_back("--max-old-space-size=4096");
+        // The pinned Node 24 runtime otherwise starts major GCs after small
+        // increases in resident geometry, even when the JS heap is steady.
+        args.push_back("--external-memory-accounted-in-global-limit");
         args.push_back(host);
         auto handles=os->execute_with_pipe(node,args,true);
         if(!handles.has("stdio"))return false;
@@ -66,7 +69,9 @@ public:
         for(;;){
             uint32_t bytes;
             if(!read(reinterpret_cast<uint8_t*>(&bytes),4)||!bytes||bytes>384u*1024*1024)break;
-            packet.resize(bytes);
+            // Every byte in the active prefix is overwritten by read().
+            // Shrinking between records would zero-fill it again on growth.
+            if(packet.size()<bytes)packet.resize(bytes);
             if(!read(packet.data(),bytes))break;
             const auto *p=packet.data(),*end=p+bytes;
             while(p<end){

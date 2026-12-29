@@ -272,7 +272,12 @@ void fragment() {
     float fissure = 0.;
     vec2 glass_chip=vec2(0.);
     if(lobby_area.x == -9999.0){
-        for(int j=0;j<int(maps.w);j+=2){
+        // A road material is shared across the whole city. Skip just the
+        // opening tests, keeping the same finish, normal and depth passes.
+        vec2 cut_delta=abs(wpos.xz-lobby_area.yz);
+        bool outside_cuts=lobby_area.w>0. && max(cut_delta.x,cut_delta.y)>lobby_area.w;
+        int cut_rows=outside_cuts?0:int(maps.w);
+        for(int j=0;j<cut_rows;j+=2){
             vec4 site=aperture_at(j);
             vec4 span=aperture_at(j+1);
             vec3 offset=wpos-site.xyz;
