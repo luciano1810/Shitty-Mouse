@@ -6,6 +6,9 @@ var game
 var bench=false
 var realistic_bench=false
 var city_route=false
+var blast_route=false
+var blast_visual=false
+var blast_start_usec=0
 var bench_frames=180
 var bench_all_measurements=[]
 var bench_peak_fires=0
@@ -92,11 +95,16 @@ func setup(source,profiling: bool) -> void:
 			out_dir+="runway-review/"
 		elif not visual_review and not legacy_bench:
 			realistic_bench=true
-			city_route=OS.get_cmdline_user_args().has("--city-route")
+			blast_route=OS.get_cmdline_user_args().has("--blast-route")
+			blast_visual=blast_route and OS.get_cmdline_user_args().has("--blast-visual")
+			city_route=blast_route or OS.get_cmdline_user_args().has("--city-route")
 			if city_route:
 				bench_frames=300
 				profile_places=["traverse_oldtown","traverse_downtown","newbay_transfer","marina","streaming_load",
 					"partial","revisit","explosion_chain","night_rain_pursuit"]
+				if blast_route:
+					bench_frames=360
+					profile_places=["city_blast"]
 				metric_names.append_array(["bodies","awake_rigid","static_parts","physics_process_ms","submitted_triangles","surface_compilations"])
 			else:
 				profile_places=REALISTIC_SCENARIOS
@@ -240,6 +248,15 @@ func before_frame() -> void:
 		if index>=profile_places.size():
 			return
 		var name: String=profile_places[index]
+		if blast_route and t<=bench_frames:
+			# Include this step's simulation and draw in the same interval.
+			# Close the last interval before issuing any commands for the next step.
+			var now=Time.get_ticks_usec()
+			if t>0:
+				measurements[-1][0]=(now-blast_start_usec)*.001
+			blast_start_usec=now
+			if t==bench_frames:
+				stats(name)
 		if t==0:
 			previous_scene=index
 			bench_peak_fires=0
@@ -360,6 +377,8 @@ func stats(place: String) -> void:
 				if game.snapshot.check.has(field):
 					state[field]=game.snapshot.check[field]
 			report["state"]=state
+			if blast_route:
+				report["blast_frames"]=blast_frames
 			report["mode"]=game.snapshot.mode
 			report["time"]=game.snapshot.time
 		bench_all_measurements.append_array(measurements)
@@ -470,14 +489,20 @@ func after_frame() -> void:
 			RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
 		if t<bench_frames:
 			measurements.append(_collect_measurement(ms))
+			if blast_route:
+				for event in game.snapshot.physics.effects:
+					if event[0]=="blast":
+						blast_frames.append(t)
+				if blast_visual and t in [40,60,66,85,165,171,190,270,276,295,359]:
+					sample("city_blast_%03d"%t)
 			var fx=game.physics_world.fx if game.physics_world else null
 			if fx:
 				bench_peak_fires=maxi(bench_peak_fires,fx.fires.size())
 				bench_peak_debris=maxi(bench_peak_debris,fx.debris.size()+fx.flecks.size())
 				bench_peak_cards=maxi(bench_peak_cards,fx.cards.visible_instance_count)
-		if t==bench_frames-1:
+		if not blast_route and t==bench_frames-1:
 			stats(profile_places[index])
-		if t==bench_frames:
+		if t==bench_frames and not blast_route:
 			sample(profile_places[index])
 		return
 	var span=warmup+samples

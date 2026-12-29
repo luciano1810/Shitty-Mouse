@@ -19,11 +19,18 @@ def check_project():
     if engine.is_dir():
         engine /= "Contents/MacOS/Godot"
     if not engine.is_file():
-        raise SystemExit("Set GODOT to the Apple Silicon editor executable or its .app")
+        raise SystemExit("Set GODOT to the Godot 4.8 editor executable or its .app")
 
     with tempfile.TemporaryDirectory(prefix="tide-check-") as path:
         dest = Path(path)
         stage_project(dest, checks=True)
+        if sys.platform in ("linux", "win32"):
+            target = "windows" if sys.platform == "win32" else "linux"
+            node = "node.exe" if target == "windows" else "node"
+            if not (ROOT / "engine" / node).is_file():
+                raise SystemExit(f"Run python3 tools/build/build_desktop.py --target {target} --editor first")
+            shutil.copytree(ROOT / "engine", dest / "engine")
+            shutil.copy2(ROOT / "native/desktop.cjs", dest / "engine")
         # The game uses a custom user directory. Isolate that as well as the editor.
         env = dict(os.environ, HOME=path, XDG_DATA_HOME=path, XDG_CACHE_HOME=path)
         cfg = dest / "project.godot"
@@ -38,7 +45,9 @@ def check_project():
         def run(script, flags, *, capture, frames, size, timeout, markers, realtime=False):
             # Audio checks follow the device clock. Bound those by the
             # subprocess timeout, independent of headless render speed.
-            timing = [] if realtime else ["--fixed-fps", "60", "--quit-after", str(frames)]
+            timing = [] if realtime else ["--fixed-fps", "60"]
+            if not realtime and frames:
+                timing += ["--quit-after", str(frames)]
             cmd = base + timing + ["--resolution", size]
             if script:
                 cmd += ["--script", "res://" + script]

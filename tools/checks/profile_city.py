@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Run the nine-scene city route in a disposable editor project, preserving the player's saves."""
+"""Run the city suite or a continuous drive through three blasts in a disposable project."""
 import argparse
 import json
 from pathlib import Path
-import resource
 import shutil
+import sys
 from host import ROOT, check_project
 
 
@@ -20,7 +20,12 @@ def instrument(project, visual_only):
         file.write_text(source)
 
     shutil.copytree(ROOT / "tests/harness", project / "tests/harness")
-    patch("runtime/main.gd", ("func _ready() -> void:", "func _ready() -> void:\n\tseed(73591)"))
+    # Godot's dummy display ignores --resolution and starts with a 100x100 viewport.
+    # Make the headless camera, projection and LOD thresholds match the rendered run.
+    patch("runtime/main.gd", ("func _ready() -> void:", """func _ready() -> void:
+	seed(73591)
+	if DisplayServer.get_name()=="headless":
+		get_window().size=Vector2i(1360,850)"""))
     patch("src/core/platform.js", ("var window=", """var routeSeed=73591;
 Math.random=()=>((routeSeed=(Math.imul(1664525,routeSeed)+1013904223)>>>0)/4294967296);
 Date.now=()=>1798032000000;
@@ -54,33 +59,61 @@ const modelRandom=()=>((modelSeed=(Math.imul(1664525,modelSeed)+1013904223)>>>0)
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--capture", type=Path, required=True)
-    parser.add_argument("--visual-only", action="store_true",
+    parser.add_argument("--blast-route", action="store_true", help="Drive through three street explosions at 30 m/s.")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--cpu-only", action="store_true", help="Headless CPU diagnostic. No GPU rendering or screenshots.")
+    modes.add_argument("--visual-only", action="store_true",
                         help="Synchronize JS timers for screenshot comparison. Do not use for timing.")
+    parser.add_argument("--timeout", type=int, default=1000, help="Seconds allowed for the game process.")
     args = parser.parse_args()
     capture = args.capture.resolve()
+    if capture.exists() and any(capture.iterdir()):
+        raise SystemExit("Use an empty directory for each capture")
+    flags = ["--benchmark", "--uncapped", "--blast-route" if args.blast_route else "--city-route"]
+    if args.blast_route and args.visual_only:
+        flags.append("--blast-visual")
     with check_project() as (project, run):
         instrument(project, args.visual_only)
-        run(None, ["--benchmark", "--uncapped", "--city-route"], capture=capture,
-            frames=12000, size="1360x850", timeout=1000, markers=["[Tide] SUMMARY", "[Tide] RESULT  0 issues"])
+        run(None, flags, capture=None if args.cpu_only else capture,
+            # The headless render loop can exhaust a frame cap during asynchronous world preparation.
+            frames=None if args.cpu_only else 12000, size="1360x850", timeout=args.timeout,
+            markers=["[Tide] SUMMARY", "[Tide] RESULT  0 issues"])
+        if args.cpu_only:
+            capture.mkdir(exist_ok=True, parents=True)
+            shutil.copy2(project / "check.log", capture)
         output = project / "verification/profile"
         result = json.loads((output / "report.json").read_text())
         shutil.copytree(output, capture, dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns("report.json") if args.visual_only else None)
-    if result["failures"] or result["summary"]["frames"] != 2700 or len(result["captures"]) != 9:
+    frames = 360 if args.blast_route else 2700
+    captures = (11 if args.visual_only else 0) if args.blast_route else 9
+    if (result["display"] == "headless") != args.cpu_only or result["resolution"] != "(1360.0, 850.0)":
+        raise SystemExit(f"Unexpected display or resolution: {result['display']} {result['resolution']}")
+    if (result["failures"] or result["summary"]["frames"] != frames
+            or len(result["captures"]) != (0 if args.cpu_only else captures)):
         raise SystemExit("Incomplete city route")
     for report in result["profiles"]:
         if report["quality"] != 2 or report["render_scale"] != 1 or report["mode"] != "play":
             raise SystemExit(f"Unexpected graphics or game state in {report['place']}")
+        if args.blast_route and (report["distance_m"] < 170 or not {60, 165, 270}.issubset(report["blast_frames"])
+                                 or not report["peak_debris"] or not report["peak_fires"]):
+            raise SystemExit("Missing traversal, explosion, debris or fire")
     if args.visual_only:
         fields = ("place", "where", "state", "quality", "render_scale", "peak_fires", "peak_debris", "peak_cards")
         scenes = [{key: row[key] for key in fields} for row in result["profiles"]]
         for scene, row in zip(scenes, result["profiles"]):
             scene["peak_awake_rigid"] = row["awake_rigid"]["max"]
+            if args.blast_route:
+                scene["blast_frames"] = row["blast_frames"]
         (capture / "visual.json").write_text(json.dumps(scenes, indent=2) + "\n")
         print("Visual comparison only. The JS clock was synchronized. Ignore timings in the engine log.")
         return
-    # macOS reports ru_maxrss in bytes. This includes the staging command's child processes.
-    print(f"Peak child RSS: {resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1048576:.1f} MiB")
+    if args.cpu_only:
+        print("Headless diagnostic only. No frames were displayed.")
+    if sys.platform != "win32":
+        import resource
+        units = 1048576 if sys.platform == "darwin" else 1024
+        print(f"Peak child RSS: {resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / units:.1f} MiB")
 
 
 if __name__ == "__main__":

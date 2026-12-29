@@ -1058,6 +1058,23 @@
       if(r1.length)pts.push(...r1.filter(p=>p[0]>140&&p[0]<280));
       benchState.route=pts;
       aim(0,.24);
+    }else if(name==='city_blast'){
+      benchResetCommon(11,'clear');
+      // Enter the actual junction from Dongbu Ave and turn west onto Gangcheng Ave.
+      const [[x]]=benchRoadPoints(['art-core-ns']);
+      const central=benchRoadPoints(['art-central']);
+      const i=central.findIndex(p=>p[0]>=x);
+      const [x0,z0]=central[i-1],[x1,z1]=central[i];
+      const z=z0+(z1-z0)*(x-x0)/(x1-x0);
+      const pts=[[x,z-90]];
+      for(let k=0;k<=12;k++){
+        const a=k*Math.PI/24;
+        pts.push([x-6+6*Math.cos(a),z-6+6*Math.sin(a)]);
+      }
+      pts.push([x-100,z]);
+      benchState.route=pts;
+      CITYGAME.goto(...pts[0]);
+      aim(Math.PI/2,.20);
     }else if(name==='traverse_downtown'){
       benchResetCommon(11,'clear');
       const rCore=benchRoadPoints(['art-core-ns']);
@@ -1154,10 +1171,10 @@
         C3.yaw=-baseAng-Math.PI*.5+sweep;
         C3.pitch=.24+.06*Math.sin(f*.04);
       }
-    }else if(name==='traverse_downtown'){
+    }else if(name==='traverse_downtown'||name==='city_blast'){
       // High-speed continuous city-wide traversal along real arterial roads (~34 m/s)
       // so the benchmark crosses 10+ dense city blocks and streams meshes/Jolt continuously.
-      const speed=34.0/60.0;
+      const speed=(name==='city_blast'?30:34)/60;
       benchState.sDist+=speed;
       const sample=benchSamplePolyline(benchState.route,benchState.sDist);
       if(sample){
@@ -1167,6 +1184,13 @@
         const sweep=.42*Math.sin(f*.055);
         C3.yaw=-sample.ang-Math.PI*.5+sweep;
         C3.pitch=.20+.08*Math.sin(f*.035);
+        if(name==='city_blast'&&(f===60||f===165||f===270)){
+          // Same damage, shockwave, Jolt debris and fire path as a detonating vehicle.
+          const p=benchSamplePolyline(benchState.route,benchState.sDist+7);
+          const at={x:p.x,z:p.z,y:.6,base:0,scope:'street'};
+          Detonation.chain({p:at,vehicle:true,fromRat:true});
+          TideFire.light(at,24,true);
+        }
       }
     }else if(name==='streaming_load'){
       // Rapid realistic indoor/outdoor & cross-district loading transitions.
