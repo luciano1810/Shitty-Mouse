@@ -131,6 +131,8 @@ function roadBatches(city,plan,chunkList,stats,barriers,indexTops,cityPart,CHUNK
       if(b.routes)indexRoutes(b,geo,b.surface);
       else if(b.surface!=='deck')indexTops(geo,b.surface,0,geo.index.count,null);
       mesh.name='cityroads:street:'+key;
+      // 独立静态地块才可以在破口范围外沿用不裁切的材质。跨区桥梁等仍走完整路径。
+      mesh._groundPatch=mesh.material.tideSurface?.kind==='asphalt'||mesh.material.tideSurface?.kind==='stone';
       mesh._tideBox=true;
       mesh.matrixAutoUpdate=false;mesh.updateMatrix();
       mesh.receiveShadow=true;

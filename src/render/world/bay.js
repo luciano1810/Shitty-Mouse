@@ -24,6 +24,11 @@ function bayScene(city,{roads,fixtures,cityPart,inMerge,railway}){
     luminous.color.setScalar(.37+.72*DAY3.view.lamps);
     sweeping=!!state.wave;
   }
+  function prewarm(){
+    // prepare_world 在 init 命令前建城。等宿主给出完整细节选项再准备远景缓冲。
+    if(Tide.fullDetail)return;
+    for(const b of chunks)if(b.rods&&b.beams===undefined)b.beams=bayBeamLod(b.mesh,b.walls);
+  }
   function select(list,view,camera){
     // 标牌、门架和站房都按实际几何范围判断，跨区的立柱和轨道不能因细长而被截掉。
     for(const b of list){
@@ -52,7 +57,7 @@ function bayScene(city,{roads,fixtures,cityPart,inMerge,railway}){
     for(let p=root.parent;p;p=p.parent)if(!p.visible)return;
     for(const b of wallChunks){
       const {mesh,walls}=b;
-      if(!mesh.visible||!mesh.material.visible||mesh.material.transparent||BuildingCuts.pierced(mesh))continue;
+      if(!mesh.visible||!mesh.material.visible||mesh.material.opacity===0||mesh.material.transparent||BuildingCuts.pierced(mesh))continue;
       if(cutAt&&cutAt(b.bounds))continue;
       const a=mesh.instanceMatrix.array;
       next:for(const {it,box} of walls){
@@ -64,7 +69,7 @@ function bayScene(city,{roads,fixtures,cityPart,inMerge,railway}){
       }
     }
   }
-  return {build,update,cull,seaBridges,
+  return {build,prewarm,update,cull,seaBridges,
     setIndoor:shells.setIndoor,ruin:shells.ruin,setReplaced:shells.setReplaced,
     moveShell:shells.moveShell,shellFor:shells.shellFor,
     facadeMaterials:()=>[body,luminous].filter(Boolean),get shoreJoins(){return shoreJoins;}};

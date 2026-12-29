@@ -202,7 +202,7 @@ func _process(delta: float) -> void:
 			_stop_preview()
 			notify_property_list_changed()
 			return
-		_pending_commands.append(["init"])
+		_pending_commands.append(["init", OS.get_cmdline_user_args().has("--full-detail")])
 		_pending_commands.append(["start"])
 		_pending_commands.append(["clock", time_of_day])
 		_pending_commands.append(["weather", weather])

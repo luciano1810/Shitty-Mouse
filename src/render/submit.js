@@ -52,7 +52,7 @@ function sceneSubmission(world){
     }
     send(o,plane,m,0,0,0,6,o.matrixWorld,ct,data.matrix,data.color,4);
   }
-  function send(o,g,m,slot,mode,from,len,world,instCount=0,matrices=null,colors=null,channels=3,castOverride=-1,instances=o,windowPass=0){
+  function send(o,g,m,slot,mode,from,len,transform,instCount=0,matrices=null,colors=null,channels=3,castOverride=-1,instances=o,windowPass=0){
     if(!m||!m.visible||m.opacity===0||len<(mode?2:3))return;
     if(!instCount&&m.transparent&&(m.tideSurface?.window||o._facadePane)){
       // 整幢合批按包围盒最近点判断，临界区域仍由像素距离控制，避免侧看时跳变。
@@ -65,12 +65,15 @@ function sceneSubmission(world){
     const lod=o._parkLod;
     let mesh;
     if(lod&&!o.castShadow&&!mode&&!from&&!instCount&&useColor&&o._wbox&&
-        world.equals(identity)&&parkUnchanged(lod,g)&&len===g.index.count&&
+        transform.equals(identity)&&parkUnchanged(lod,g)&&len===g.index.count&&
         VISIBILITY3.distant(o._wbox,nowCamera,lod,6.5)){
       mesh=lod.id;len=lod.count;
     }else mesh=geometry(g,mode,slot,from,len,useColor,instCount?gpu.frame:0);
     const e=batch(instances,g,slot,mesh,instCount,matrices,colors,channels);
-    const mat=material(m,useColor,o.renderOrder||0,!!colors,feathered(g,m,useColor),roadSurface(o,m),windowPass);
+    let road=roadSurface(o,m);
+    if(road&&o._groundPatch&&o._wbox&&!Tide.fullDetail&&!instCount&&!g.attributes.position.version)
+      road=world.roadTouches(o._wbox);
+    const mat=material(m,useColor,o.renderOrder||0,!!colors,feathered(g,m,useColor),road,windowPass);
     if(o._tideKind===SKINNED&&o.skeleton)skinJobs.push(o,e);
     if(count+20>queue.length){const bigger=new Float32Array(queue.length*2);bigger.set(queue);queue=bigger;}
     let castShadow=castOverride>=0?castOverride:(o._boxFlags!==undefined?o._boxFlags&1:o.castShadow?1:0);
@@ -82,7 +85,7 @@ function sceneSubmission(world){
       const dx=cx-camP.x,dy=cy-camP.y,dz=cz-camP.z;
       if(dx*dx+dy*dy+dz*dz>maxReach*maxReach)castShadow=0;
     }
-    const we=world.elements;
+    const we=transform.elements;
     if(!Number.isFinite(we[0]+we[1]+we[2]+we[4]+we[5]+we[6]+we[8]+we[9]+we[10]+we[12]+we[13]+we[14]))return;
     queue[count++]=e.id;queue[count++]=mesh;queue[count++]=mat;
     queue[count++]=castShadow|(instCount?2:0)|(o._shadowOnly||o._boxFlags===5?4:0);

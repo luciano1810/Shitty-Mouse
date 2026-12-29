@@ -336,9 +336,9 @@ function checkBeamProjection(){
     m.scale(new THREE.Vector3(...scale)).setPosition(i,i*.1,i*.2);
     mesh.setMatrixAt(i,m);
     mesh.setColorAt(i,new THREE.Color(i/100,.5,1));
-    items.push({m:m.elements,streetWall:i===10});
+    items.push({it:{index:i}});
   }
-  const copy=beam(mesh,items);
+  const copy=beam(mesh,[items[10]]);
   const order=Array.from({length:mesh.count},(_,i)=>i).filter(i=>i%6<2||i===10);
   assert.equal(copy.count,order.length);
   for(const attr of ['instanceMatrix','instanceColor']){
@@ -347,8 +347,12 @@ function checkBeamProjection(){
     assert.deepEqual(Array.from(copy[attr].array),expected);
     assert.notEqual(copy[attr].array.buffer,array.buffer);
   }
-  assert.equal(beam(mesh,items.slice(0,20)),null);
-  assert.equal(beam(mesh,items.map(it=>({...it,streetWall:true}))),null);
+  assert.equal(beam(mesh,items),null);
+  mesh.count=20;
+  assert.equal(beam(mesh),null);
+  mesh.count=36;
+  mesh.instanceColor.needsUpdate=true;
+  assert.equal(beam(mesh),null);
 }
 
 function checkParkDistance(){

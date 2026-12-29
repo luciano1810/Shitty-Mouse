@@ -177,7 +177,7 @@ func _boot() -> void:
 	if portrait_mode:
 		commands.append(["photo",0])
 	elif inspect_mode:
-		commands.append(["init"])
+		commands.append(["init", OS.get_cmdline_user_args().has("--full-detail")])
 		commands.append(["start"])
 	else:
 		var scene_script = load("res://ui/game_ui.gd")

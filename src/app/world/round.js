@@ -59,6 +59,7 @@ function warmScene(nearby){
     CB3.prewarm(x,z,84);
     CITYACT.prewarm(rat.x,rat.y,24);
   }
+  CBAY.prewarm();
   SceneSubmit.prewarmGpu(R3.scene,x,z);
   // 初始地点可以远在另一片城区。长窗里的常设展品和标牌应早于首个街景就绪。
   if(MUSEUM.root)SceneSubmit.prewarmGpu(MUSEUM.root);

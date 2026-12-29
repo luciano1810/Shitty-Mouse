@@ -183,6 +183,16 @@ function streetMeshKit(cityPart,catalog,curbs,signs){
     this.poolData.push({ owner:this.item, x: p.x, y: y, z: p.z, r: r, c: color });
   };
 
+  const partBox=new THREE.Box3();
+  function instanceBounds(im){
+    const box=new THREE.Box3(),shape=im.geometry;
+    if(!shape.boundingBox)shape.computeBoundingBox();
+    for(let i=0;i<im.count;i++){
+      im.getMatrixAt(i,_m);
+      box.union(partBox.copy(shape.boundingBox).applyMatrix4(_m));
+    }
+    return box.expandByScalar(.02);
+  }
   ChunkBuilder.prototype.finalize = function (mats){
     const group = new THREE.Group();
     group.name = 'cp3:chunk:' + this.cx + ',' + this.cz;
@@ -211,6 +221,7 @@ function streetMeshKit(cityPart,catalog,curbs,signs){
       im.name='cp3:distant:'+this.cx+','+this.cz;
       im.instanceMatrix.array.set(poses);
       im.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(colors),3);
+      im._fixtureBounds=instanceBounds(im);
       im.visible=false;
       im.renderOrder=1;
       distant.push(im);
