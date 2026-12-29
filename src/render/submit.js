@@ -363,7 +363,6 @@ function sceneSubmission(world){
         if(o.isSkinnedMesh)o.bindMatrixInverse.copy(o.bindMode==='detached'?o.bindMatrix:o.matrixWorld).invert();
       }
     }
-    if(!frameMat&&o.userData?.localT1)frameMat=o.matrixWorld;
     if(o.lightBars)illumination.collectBars(o);
     // Three's node type is fixed. Visibility, materials, geometry, LOD and
     // shadow flags are still checked on every visit, including after damage.
@@ -371,6 +370,7 @@ function sceneSubmission(world){
       o.isMesh||o.isLine||o.isPoints?MESH:0);
     if(kind)submitNode(o,kind);
     const children=o.children;
+    if(children.length&&!frameMat&&o.userData?.localT1)frameMat=o.matrixWorld;
     for(let i=0;i<children.length;i++){
       const child=children[i];
       if(!child.visible){

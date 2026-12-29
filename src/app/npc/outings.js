@@ -43,6 +43,9 @@ function npcInterest(n,radius){
   if(!['staff','shopper','chef'].includes(n.kind))return null;
   return npcRetailStops(n,radius);
 }
+// At most twelve cardinal steps from the start, including the outer ring.
+// Returned paths own their points. No actor or goal is kept in the workspace.
+const outingSearch={seen:new Uint8Array(25*25),queue:[{x:0,y:0,d:0,from:null}]};
 function npcDestination(n){
   const x=Math.floor(n.x/TILE),y=Math.floor(n.y/TILE);
   const quick=n.routine?n.routine.speed>1:n.kind==='courier' || n.kind==='jogger' || n.kind==='commuter';
@@ -52,20 +55,25 @@ function npcDestination(n){
   const home=n.cityHome;
   const start=tileFloorKindStatic(x,y),shop=start==='c2';
   const facingX=Math.cos(n.ang),facingY=Math.sin(n.ang);
-  const queue=[{x,y,d:0}],seen=new Set([x+y*4096]);
+  const {queue,seen}=outingSearch;
+  const stride=radius*2+1,center=radius*(stride+1);
+  seen.fill(0,0,stride*stride);
+  seen[center]=1;
+  queue[0].x=x;queue[0].y=y;
+  let tail=1;
   let best=null,score=-Infinity;
-  for(let i=0;i<queue.length && i<200;i++){
+  for(let i=0;i<tail && i<200;i++){
     const from=queue[i];
     if(from.d>=radius)continue;
     for(const [dx,dy] of DIRV){
-      const a=from.x+dx,b=from.y+dy,key=a+b*4096;
-      if(seen.has(key))continue;
-      seen.add(key);
+      const a=from.x+dx,b=from.y+dy,key=center+(a-x)+(b-y)*stride;
+      if(seen[key])continue;
+      seen[key]=1;
       const ch=tileFloorKindStatic(a,b);
       if(BLOCK.has(ch) || ch==='pit' || ch==='w2' || isRoadCell(a,b) ||
           (contactWorld.ready && contactWorld.aiBlocked(a,b,0)))continue;
-      const q={x:a,y:b,d:from.d+1,from};
-      queue.push(q);
+      const q=queue[tail++]??={};
+      q.x=a;q.y=b;q.d=from.d+1;q.from=from;q.interested=false;
       const forward=(a-x)*facingX+(b-y)*facingY;
       const excess=home?Math.max(0,Math.hypot(a-home.x,b-home.y)-(quick?14:9)):0;
       const preference=shop?(ch==='c2'?5:-5):ch==='y'?(quick?2.4:1):ch==='z' && !quick?2:0;
@@ -76,16 +84,27 @@ function npcDestination(n){
         if(n.routine)value-=Math.min(32,gap/TILE)*1.65;
         if(gap>26 && gap<88 && lineOfSight(px,py,px*.54+goal.x*.46,py*.54+goal.y*.46)){
           value+=24-Math.abs(gap-47)*.18;
-          q.interest=goal;
+          q.interested=true;
         }
       }
-      if(value>score && npcPassable((a+.5)*TILE,(b+.5)*TILE)){
-        best=q;score=value;
+      q.value=value;
+      if(value>score){best=q;score=value;}
+    }
+  }
+  // Body clearance only selects the endpoint. It never changes BFS order,
+  // interest checks or random draws. Fall back in the original tie order.
+  if(best&&!npcPassable((best.x+.5)*TILE,(best.y+.5)*TILE)){
+    const rejected=best;
+    best=null;score=-Infinity;
+    for(let i=1;i<tail;i++){
+      const q=queue[i];
+      if(q!==rejected&&q.value>score&&npcPassable((q.x+.5)*TILE,(q.y+.5)*TILE)){
+        best=q;score=q.value;
       }
     }
   }
   const path=[];
-  n.interest=best?.interest;
+  n.interest=best?.interested?goal:undefined;
   for(let q=best;q?.from;q=q.from)path.push({x:(q.x+.5)*TILE,y:(q.y+.5)*TILE});
   path.reverse();
   // 保留看得见、身体也走得过的最远路径点，消除格心间的锯齿。

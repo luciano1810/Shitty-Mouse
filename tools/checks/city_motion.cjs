@@ -100,7 +100,36 @@ function checkEscape(){
   assert(calls<seed*120);
 }
 
+function checkOutings(){
+  let stop=null,draws=0,checks=0;
+  const ctx=vm.createContext({
+    TILE:40,DIRV:[[1,0],[0,1],[-1,0],[0,-1]],G:{inBuilding:false},BLOCK:new Set(['#']),
+    tileFloorKindStatic:()=>'.',contactWorld:{ready:false},isRoadCell:()=>false,
+    lineOfSight:()=>true,npcClearPath:()=>true,CityFixtures:{landmark:()=>({x:420,y:20,id:123})},
+    npcPassable:x=>{checks++;return !stop||stop==='one'&&x!==460;},
+    toss:()=>{draws++;return .5;}
+  });
+  const find=vm.runInContext('Math.random=toss;\n'+load('src/app/npc/outings.js')+'\nnpcDestination',ctx);
+  function walk(kind,rule,expectedDraws,expected){
+    stop=rule;checks=draws=0;
+    const n={x:20,y:20,kind,seed:1,ang:0};
+    const route=find(n);
+    assert.deepEqual(Array.from(route,q=>[q.x,q.y]),expected);
+    assert.equal(n.interest?.id,kind==='commuter'?123:undefined);
+    assert.equal(draws,expectedDraws);
+    if(!stop)assert.equal(checks,1);
+    return route;
+  }
+  const first=walk('commuter',null,241,[[220,20],[420,20],[460,20]]);
+  walk('commuter','one',241,[[220,20],[420,20],[420,60]]);
+  walk('kid',null,112,[[220,20],[300,20]]);
+  walk('guard','all',180,[]);
+  walk('guard',null,180,[[220,20],[380,20]]);
+  assert.equal(first.at(-1).x,460);
+}
+
 checkRoads();
 checkPaths();
 checkEscape();
-console.log('Highway mileage, path search and pedestrian escape probes passed.');
+checkOutings();
+console.log('Highway mileage, path search, pedestrian escape and outing probes passed.');

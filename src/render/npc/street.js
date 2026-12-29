@@ -177,7 +177,12 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
         accColor:rng()<.5?color(hats):new THREE.Color(0x3a3430)},i);
     }
   }
+  const slotLooks=[];
   function setPedColors(look,i){
+    // Each proxy owns an immutable palette. Slots can be reassigned after
+    // culling, a change in detail level, or a round restart.
+    if(slotLooks[i]===look)return;
+    slotLooks[i]=look;
     const m=S.meshes;
     m.pedTorso.setColorAt(i, look.shirt);
     m.pedHead.setColorAt(i, look.skin);

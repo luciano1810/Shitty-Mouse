@@ -133,5 +133,6 @@ const RoadCuts=(()=>{
     revision++;edgeRevision++;
   }
   return {sites,near,reset,get revision(){return revision;},get edgeRevision(){return edgeRevision;},
+    get hasBridge(){return bridges.length>0;},
     insert,crater,craterAt,height,gap,inside,crossing,settle,bridgeCut,slabs,distance,profile,smooth,noise};
 })();

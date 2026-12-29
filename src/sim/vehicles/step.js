@@ -4,6 +4,7 @@ function trafficStep(S,gapGrid,world){
   const {bodyDepth}=RoadFlow;
   const {STREET_CARS}=StreetCapacity;
   const pedestrians=trafficCells(24);
+  const scheduled=[];
   // 远景车辆分桶降频更新阈值（覆盖全部可见地面车 195 格 + 缓冲）
   const NEAR_SIM_R2 = 225 * 225;
   const FAR_BUCKETS = 4;
@@ -16,7 +17,7 @@ function trafficStep(S,gapGrid,world){
     gapGrid.clear();
     // 与路口邻车索引共用一次扫描，环线内的初始顺序仍是车池顺序。
     for(const loop of S.highways)(loop._cars??=[]).length=0;
-    let crashedCount = 0;
+    let crashedCount = 0, count=0;
     for (let i = 0; i < cars.length; i++){
       const car = cars[i];
       if (!car.active) continue;
@@ -47,6 +48,9 @@ function trafficStep(S,gapGrid,world){
           car._stepNow = false;
         }
       }
+      // Preserve pool order. Only the spacing and motion passes use this
+      // compact list. All active cars still contribute to both spatial grids.
+      if(car._stepNow)scheduled[count++]=car;
       if (car._yawCached !== car.yaw){
         car._fx = Math.sin(car.yaw);
         car._fz = Math.cos(car.yaw);
@@ -60,11 +64,8 @@ function trafficStep(S,gapGrid,world){
       if(lane&&!body.crashed)gapGrid.add(lane.x,lane.z,lane);
     }
     S._crashedCount = crashedCount;
-    for (let i = 0; i < cars.length; i++){
-      const car = cars[i];
-      if (!car.active || !car._stepNow) continue;
-      spacing(car);
-    }
+    scheduled.length=count;
+    for(let i=0;i<count;i++)spacing(scheduled[i]);
   }
   function spacing(car){
     let best = 999;
@@ -170,13 +171,12 @@ function trafficStep(S,gapGrid,world){
     const users=S.seeding?null:world.users();
     if(users)for(const u of users)pedestrians.add(u.x/TILE,u.y/TILE,u);
     const hasDamage=RoadCuts.sites.length>0;
-    const {cars}=S;
-    for (let i = 0; i < cars.length; i++){
-      const car = cars[i];
-      if (!car.active || !car._stepNow) continue;
+    for (let i = 0; i < scheduled.length; i++){
+      const car = scheduled[i];
+      if (!car.active) continue;
       const stepDt = car._stepDt;
       if ((car.effect?.crashed || car.effect?.park || car.effect?.slipT>0 || car.effect?.latOff) && (G.inBuilding || G.floor || world.inRail())) continue;
-      if (hasDamage){
+      if (hasDamage && RoadCuts.hasBridge){
         const hole = RoadCuts.gap(car.x, car.z, car.y);
         if (hole){
           if(!S.seeding&&car.y>1.8&&world.drop(car,hole))continue;
@@ -195,7 +195,7 @@ function trafficStep(S,gapGrid,world){
         } else if (warnHole){
           car.gap = Math.min(car.gap ?? 999, Math.max(0.5, farReach - reach));
         }
-      }
+      }else if(hasDamage)car.drop=0;
       if(users?.length&&car._d2<140*140&&!car.effect?.slipT)gapAhead(car);
       move(car,stepDt,player);
     }
