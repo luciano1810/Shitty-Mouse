@@ -33,6 +33,9 @@ function bayScene(city,{roads,fixtures,cityPart,inMerge,railway}){
     // 标牌、门架和站房都按实际几何范围判断，跨区的立柱和轨道不能因细长而被截掉。
     for(const b of list){
       const mesh=b.mesh,bounds=sweeping&&b.sweepBounds?b.sweepBounds:b.bounds;
+      // 每次写入只会递增版本。已编辑的原批次不会再选中预热副本，
+      // 放开它和实例句柄的引用，临时遮挡、涌浪和相机切换则保留。
+      if(b.beams&&(b.beams.matrices.version||b.beams.colors.version))mesh._farBeams=b.beams=null;
       mesh.visible=view.intersectsBox(bounds)&&!VISIBILITY3.covered(bounds,camera);
       if(!mesh.visible||(!b.staticBox&&!b.decor&&!b.beams))continue;
       const intact=!sweeping&&!mesh.instanceMatrix?.version&&!mesh.instanceColor?.version&&!BuildingCuts.pierced(mesh);

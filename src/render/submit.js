@@ -62,10 +62,11 @@ function sceneSubmission(world){
     const useColor=vertexPaint(g,m);
     // A visible mesh is part of this frame even on a cold camera cut. Only
     // prewarming may defer uploads, never the visible draw list.
-    const lod=o._parkLod;
-    let mesh;
-    if(lod&&!o.castShadow&&!mode&&!from&&!instCount&&useColor&&o._wbox&&
-        transform.equals(identity)&&parkUnchanged(lod,g)&&len===g.index.count&&
+    let lod=o._parkLod,mesh;
+    // 一旦损毁或改色，旧的简化网格无法再次使用。交给常规 GPU 回收队列释放。
+    if(lod&&!parkUnchanged(lod,o.geometry))lod=o._parkLod=null;
+    if(lod&&lod.source===g&&!o.castShadow&&!mode&&!from&&!instCount&&useColor&&o._wbox&&
+        transform.equals(identity)&&len===g.index.count&&
         VISIBILITY3.distant(o._wbox,nowCamera,lod,6.5)){
       mesh=lod.id;len=lod.count;
     }else mesh=geometry(g,mode,slot,from,len,useColor,instCount?gpu.frame:0);

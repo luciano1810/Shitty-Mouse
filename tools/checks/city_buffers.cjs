@@ -354,15 +354,18 @@ function checkBayCover(){
   const matrix=new THREE.Matrix4().makeTranslation(54,2,-31.5);
   wall.setMatrixAt(0,matrix);
   const it={m:matrix.elements,index:0};
+  wall.setColorAt(0,new THREE.Color(1,1,1));
+  const beams={matrices:wall.instanceMatrix,colors:wall.instanceColor};
+  const chunk={mesh:wall,walls:[{it,box:place}],bounds:place,staticBox:true,beams};
   const post=new THREE.Mesh();
   const none=()=>{};
   const camera=new THREE.PerspectiveCamera(),view={intersectsBox:()=>true};
   const fake={THREE,Tide:{},DAY3:{view:{lamps:0}},tenementShells:()=>({}),waterfrontEdges:()=>({}),
     BuildingCuts:{pierced:()=>pierced},seaCrossings:none,streetTenements:none,accessGantries:none,
-    VISIBILITY3:{covered(box){visible.push(box);return layers.length>0;},wall(box){layers.push(box);}},
+    VISIBILITY3:{distant:()=>true,covered(box){visible.push(box);return layers.length>0;},wall(box){layers.push(box);}},
     bayParts(root,chunks){
       root.add(wall,post);
-      chunks.push({mesh:post,bounds:place.clone()},{mesh:wall,walls:[{it,box:place}],bounds:place,staticBox:true});
+      chunks.push({mesh:post,bounds:place.clone()},chunk);
       return {luminous:new THREE.MeshBasicMaterial()};
     }};
   const build=vm.runInNewContext(source('src/render/world/bay.js')+'\nbayScene',fake);
@@ -378,13 +381,15 @@ function checkBayCover(){
   check(true);check(false,box=>box===place);
   check(true,()=>false);assert.equal(wall._uncutView,camera);
   check(false,()=>true);assert.equal(wall._uncutView,null);
-  pierced=true;check(false);pierced=false;
+  pierced=true;check(false);assert.equal(wall._farBeams,null);pierced=false;
+  check(true);assert.equal(wall._farBeams,beams);
   it.broken=true;check(false);it.broken=false;
   wall.material.opacity=0;check(false);wall.material.opacity=1;
   scene.visible=false;check(false);scene.visible=true;
   wall.instanceMatrix.array[12]++;check(false);
   wall.setMatrixAt(0,matrix);wall.instanceMatrix.needsUpdate=true;
   check(true,()=>false);assert.equal(wall._uncutView,null);
+  assert.equal(chunk.beams,null);assert.equal(wall._farBeams,null);
   city.update(0,{wave:1});check(false);city.update(0,{});
   camera.position.y=4;check(false);camera.position.y=1;
   fake.Tide.fullDetail=true;
