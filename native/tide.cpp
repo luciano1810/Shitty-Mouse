@@ -99,8 +99,11 @@ struct Batch {
 };
 struct Item {
     int seen=0;
-    RID rid,base,material,skeleton;
-    RID shadow_rid,shadow_base,shadow_mat;
+    RID rid,base,skeleton;
+    RID shadow_rid,shadow_base;
+    // The JS material and instance slot can retire in different frames.
+    // Each override needs its own owner, even while that instance is hidden.
+    Ref<ShaderMaterial> material,shadow_mat;
     int bits=-1,joints=0,main_seen=0,shadow_seen=0;
     float last[16]={};
     std::vector<float> last_pose;
@@ -908,7 +911,7 @@ public:
                 base=gi->second.mesh->get_rid();
             }
             auto &e=items[id];
-            RID material=mat.material->get_rid();
+            const auto &material=mat.material;
             const bool xform_dirty=!e.seen||memcmp(e.last,r+4,sizeof(e.last));
             Transform3D xform;
             if(xform_dirty){
@@ -928,7 +931,10 @@ public:
                     if(xform_dirty)rs->instance_set_transform(e.rid,xform);
                 }
                 if(e.skeleton.is_valid())skinned++;
-                if(e.material!=material){rs->instance_geometry_set_material_override(e.rid,material);e.material=material;}
+                if(e.material!=material){
+                    rs->instance_geometry_set_material_override(e.rid,material->get_rid());
+                    e.material=material;
+                }
                 if(e.bits!=eff_bits){
                     rs->instance_geometry_set_cast_shadows_setting(e.rid,(eff_bits&4)?RS::SHADOW_CASTING_SETTING_SHADOWS_ONLY:
                         (eff_bits&1)?RS::SHADOW_CASTING_SETTING_ON:RS::SHADOW_CASTING_SETTING_OFF);
@@ -950,7 +956,10 @@ public:
                     if(e.shadow_seen<epoch-1)rs->instance_set_visible(e.shadow_rid,true);
                     if(xform_dirty)rs->instance_set_transform(e.shadow_rid,xform);
                 }
-                if(e.shadow_mat!=material){rs->instance_geometry_set_material_override(e.shadow_rid,material);e.shadow_mat=material;}
+                if(e.shadow_mat!=material){
+                    rs->instance_geometry_set_material_override(e.shadow_rid,material->get_rid());
+                    e.shadow_mat=material;
+                }
                 e.shadow_seen=epoch;
             }else if(e.shadow_rid.is_valid()&&e.shadow_seen==epoch-1){
                 rs->instance_set_visible(e.shadow_rid,false);
