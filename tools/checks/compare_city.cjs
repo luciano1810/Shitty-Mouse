@@ -71,8 +71,15 @@ function traces(before,after) {
 function visuals(before,after) {
   const {PNG}=require('pngjs');
   const images=dir=>fs.readdirSync(dir).filter(f=>f.endsWith('.png')).sort();
+  const scenes=json(before,'visual.json');
+  const expected=scenes.flatMap(scene=>{
+    if(scene.place!=='city_blast')return [scene.place+'.png'];
+    const frames=scene.all_frames?Array.from({length:360},(_,i)=>i):[40,60,66,85,165,171,190,270,276,295,359];
+    return frames.map(i=>'city_blast_'+String(i).padStart(3,'0')+'.png');
+  }).sort();
   const files=images(before);
   assert(files.length,'Missing reference frames');
+  assert.deepEqual(files,expected,'Incomplete reference frames');
   assert.deepEqual(files,images(after),'Different frame sets');
   let changed=0,total=0;
   for(const file of files){
@@ -94,7 +101,7 @@ function visuals(before,after) {
     console.error(file,count,'changed pixels, max channel delta',max);
   }
   console.log(files.length,'frames,',changed,'of',total,'pixels changed');
-  assert.deepEqual(json(before,'visual.json'),json(after,'visual.json'),'Different route state');
+  assert.deepEqual(scenes,json(after,'visual.json'),'Different route state');
   assert.equal(changed,0,'Pixel mismatch');
 }
 

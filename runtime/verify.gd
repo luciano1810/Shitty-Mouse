@@ -8,6 +8,7 @@ var realistic_bench=false
 var city_route=false
 var blast_route=false
 var blast_visual=false
+var blast_all_frames=false
 var blast_start_usec=0
 var blast_ready_ms=0
 var bench_frames=180
@@ -98,6 +99,7 @@ func setup(source,profiling: bool) -> void:
 			realistic_bench=true
 			blast_route=OS.get_cmdline_user_args().has("--blast-route")
 			blast_visual=blast_route and OS.get_cmdline_user_args().has("--blast-visual")
+			blast_all_frames=blast_visual and OS.get_cmdline_user_args().has("--blast-all-frames")
 			city_route=blast_route or OS.get_cmdline_user_args().has("--city-route")
 			if city_route:
 				bench_frames=300
@@ -502,7 +504,7 @@ func after_frame() -> void:
 				for event in game.snapshot.physics.effects:
 					if event[0]=="blast":
 						blast_frames.append(t)
-				if blast_visual and t in [40,60,66,85,165,171,190,270,276,295,359]:
+				if blast_visual and (blast_all_frames or t in [40,60,66,85,165,171,190,270,276,295,359]):
 					sample("city_blast_%03d"%t)
 			var fx=game.physics_world.fx if game.physics_world else null
 			if fx:
