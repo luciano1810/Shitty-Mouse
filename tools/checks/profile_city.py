@@ -117,17 +117,23 @@ def main():
                        help="Headless draw list and world-state comparison on Linux and Windows. No timing.")
     parser.add_argument("--skip-pso-probes", action="store_true",
                         help="Visual checks only. Omit the synthetic loading-screen draw on memory-limited renderers.")
+    parser.add_argument("--all-frames", action="store_true",
+                        help="Save all 360 blast-route frames during a synchronized visual check.")
     parser.add_argument("--timeout", type=int, default=1000, help="Seconds allowed for the game process.")
     args = parser.parse_args()
     headless = args.cpu_only or args.trace_only
     if args.skip_pso_probes and not args.visual_only:
         parser.error("--skip-pso-probes requires --visual-only")
+    if args.all_frames and not (args.visual_only and args.blast_route):
+        parser.error("--all-frames requires --blast-route --visual-only")
     capture = args.capture.resolve()
     if capture.exists() and any(capture.iterdir()):
         raise SystemExit("Use an empty directory for each capture")
     flags = ["--benchmark", "--uncapped", "--blast-route" if args.blast_route else "--city-route"]
     if args.blast_route and args.visual_only:
         flags.append("--blast-visual")
+        if args.all_frames:
+            flags.append("--blast-all-frames")
     with check_project() as (project, run):
         instrument(project, args.visual_only, args.blast_route, args.trace_only)
         if args.skip_pso_probes:
@@ -154,6 +160,8 @@ def main():
                         ignore=shutil.ignore_patterns("report.json") if args.visual_only or args.trace_only else None)
     frames = 360 if args.blast_route else 2700
     captures = (11 if args.visual_only else 0) if args.blast_route else 9
+    if args.all_frames:
+        captures = frames
     if (result["display"] == "headless") != headless or result["resolution"] != "(1360.0, 850.0)":
         raise SystemExit(f"Unexpected display or resolution: {result['display']} {result['resolution']}")
     if not headless and result["device"]["method"] != "forward_plus":
@@ -183,6 +191,8 @@ def main():
             scene["peak_awake_rigid"] = row["awake_rigid"]["max"]
             if args.blast_route:
                 scene["blast_frames"] = row["blast_frames"]
+                if args.all_frames:
+                    scene["all_frames"] = True
         (capture / "visual.json").write_text(json.dumps(scenes, indent=2) + "\n")
         print("Visual comparison only. The JS clock was synchronized. Ignore timings in the engine log.")
         return
