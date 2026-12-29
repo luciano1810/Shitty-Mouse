@@ -712,6 +712,7 @@ src/app/roads/decks.js
 src/worldgen/buildings/shared/station-entry.js
 src/render/transit/rail/diagram.js
 src/render/transit/rail/station-draft.js
+src/render/transit/rail/interior.js
 src/render/transit/rail/exterior.js
 src/render/buildings/shared/station-entry.js
 src/sim/vehicles/impact.js

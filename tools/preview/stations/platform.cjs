@@ -1,6 +1,6 @@
 // Platform and mezzanine share the surveyed alignment. All heights here are above rail datum.
 module.exports=function platform(K,s){
-  const {box,slab,rect,beam,skin,line,series,face,arch,rim,sign,garden,drum}=K;
+  const {box,slab,rect,beam,skin,line,series,face,arch,sign,garden,drum}=K;
   const {half:H,atGrade,piers,lo,hi,side,y,exitOffset,exitDistance}=s.track;
   const {live}=K;
   const {id,main:A,trim:B,glass:G}=s;
@@ -76,7 +76,7 @@ module.exports=function platform(K,s){
     run(D,-H,H,7.63*d,3.92,.29,.26);
     run(L,-H,H,7.77*d,3.8,.035,.061,'light',.9);
     live?.use('sign',d);
-    sign(-12,2.71,(id==='market'||id==='village'?8.25:7.97)*d,4.32,.91,d);
+    sign(-12,2.71,(id==='market'?8.47:id==='village'?8.25:7.97)*d,4.32,.91,d);
     if(live)continue;
     // Actual inclined route from the hall to each platform.
     for(let i=0;i<28;i++){
@@ -138,29 +138,6 @@ module.exports=function platform(K,s){
       line(c,series(0,1,m,v=>p(d,v)),w);
     }
   }
-  function clock(x,y,z,r){
-    rim(B,x,y,z,r,.13,.15,0xffefc4);
-    const dir=Math.sign(z);
-    for(let i=0;i<12;i++){
-      const a=i*PI/6;
-      beam(D,[x+sin(a)*r*.75,y+cos(a)*r*.75,z+dir*.046],[x+sin(a)*r*.9,y+cos(a)*r*.9,z+dir*.046],.046);
-    }
-    for(const a of [-.93,1.08])beam(D,[x,y,z+dir*.065],[x+sin(a)*r*.66,y+cos(a)*r*.66,z+dir*.065],.066);
-  }
-  function shed(a,b,base,count,col,peak){
-    parts(a,b,(b-a)/count+.001,(u,v)=>{
-      live?.use('roof',u);
-      const p=sheet(u,v,-7.99,7.99,(t,r)=>base+peak*(1-abs(t*2-1)),col,6,4,.17);
-      outline(p,col,6,4);
-      const cx=(u+v)/2;
-      for(const d of [-1,1]){
-        face(W,[[u,base,d*7.74],[v,base,d*7.74],[cx,base+peak-.12,d*7.74]]);
-        rim(B,cx,base+peak*.36,7.81*d,peak*.205,.10,.12);
-        for(const f of [-1,1])beam(B,[cx,base+peak-.12,7.86*d],[cx+f*(v-u)*.49,base,7.86*d],.16);
-      }
-      for(let i=0;i<=28;i++)line(col,series(0,1,4,t=>p(t,i/28)),.075);
-    });
-  }
   function factory(a,b,base,count){
     parts(a,b,(b-a)/count+.001,(u,v)=>{
       live?.use('roof',u);
@@ -210,39 +187,7 @@ module.exports=function platform(K,s){
   live?.use('roof');
   const low=4.33,high=9.8;
   if(id==='market'){
-    shed(-H,left,low,2,0xb75b39,1.32);shed(right,H,9.05,3,0xb75b39,1.45);
-    live?.use('roof',left);
-    const p=sheet(left,right,-8,8,(u,v)=>high+2.12*sin(PI*v),0xbc6846,12,22);
-    for(let i=0;i<=28;i++)line(0xd5855d,series(0,1,22,v=>p(i/28,v)),.075);
-    for(const d of [-1,1]){
-      parts(-H,H,3.3,(a,b,i)=>{
-        live?.use('window',d,a);
-        const z=7.94*d;
-        live?.foot(a,z,.52,.54,0,.96);
-        live?.foot(a,z,.34,.41,.96,2.97);
-        box(A,a,1.98,z,.34,3.93,.41);box(W,a,.48,z,.52,.96,.54);
-        box(W,a,2.34,z,.51,.21,.55);
-        arch(W,(a+b)/2,2.44,z,(b-a)/2,1.35,.26,.43);
-        if(a>right||b<left)for(let k=0;k<5;k++)box(B,(a+b)/2,1.27+.14*k,d*7.82,b-a-.51,.069,.12);
-      });
-      live?.use('skirt',d);
-      run(W,-H,H,d*7.94,4.08,.53,.29);
-      live?.use('roof');
-      for(let x=left+.36;x<right;x+=1.38){
-        if(live&&d===side&&x>lo-.1&&x<hi+.1)continue;
-        box(B,x,7.64,d*7.87,.18,3.54,.25);
-      }
-      for(let x=right+.8;x<H;x+=1.43){
-        box(A,x,6.59,d*7.57,1.42,4.69,.13);
-        box(B,x,6.82,d*7.68,1.12,3.27,.12);
-        for(let j=0;j<16;j++)box(0x62917a,x,5.36+j*.192,7.78*d,1.06,.058,.13);
-      }
-      box(A,mid,10.22,d*7.42,4.77,4.68,1.19);
-      for(const j of [-1,1])box(W,mid+j*2.19,10.35,d*8.03,.29,4.93,.22);
-      box(W,mid,12.62,d*7.44,5.24,.24,1.69);
-      box(B,mid,12.94,d*7.44,4.4,.36,1.53);
-      clock(mid,10.55,d*8.11,1.43);
-    }
+    K.qilou(K,s,false);
   }else if(id==='village'){
     K.luwan(K,s,false);
   }else if(id==='harbor'){
@@ -362,7 +307,7 @@ module.exports=function platform(K,s){
         box(B,a,(4.06+top)/2,d*7.67,.088,top-4.06,.19);
       }
     }
-    if(id!=='village')for(let u=7;u<19;u+=3){
+    if(id!=='village'&&id!=='market')for(let u=7;u<19;u+=3){
       const e=id==='sail-west'?9.52-.39*(u-6):8.77;
       box(B,u,(e+3.9)/2,d*7.45,.16,e-3.9,.16);
     }

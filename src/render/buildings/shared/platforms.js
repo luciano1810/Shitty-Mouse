@@ -8,7 +8,7 @@ function buildStationPlatforms(env,serviceInfo){
   const {islandSeats,platformY,start,end,stairV,stringer,beamWidth}=RailSection.station;
   const {spacing}=RailSection.profile;
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-  const dark='#413d39', steel='#9e9c92', ivory='#f4eee0', teal='#63584d', mint='#9bdfbb', amber='#f4c776';
+  const steel='#9e9c92',mint='#9bdfbb',amber='#f4c776';
   // The station gate owns a single instance. Local X follows the lane.
   // Keep the contact box and the emitted reader strip separate from the
   // three projected meshes so a damaged reader vanishes as one unit.
@@ -65,10 +65,44 @@ function buildStationPlatforms(env,serviceInfo){
     const geometry=lods[0].geometry;geometry.lods=lods;
     return {name:'turnstile',geometry,material:mat,padding:.016};
   }
-  const reader=gateModel();
+  // 售货机只烘焙一次。实体、玻璃和灯带共用柜体坐标，按站厅原有接触盒缩放。
+  function vendingModel(){
+    const solid=[],glass=[],glow=[];
+    const kit=RetailModels.kit((mat,geo,c,x,y,z,w,h,d,rx,ry,rz)=>{
+      const list=mat==='glass'?glass:mat==='glow'?glow:solid;
+      RIG.addPart(list,geo,c,x,y,z,rx,ry,rz,w,h,d);
+      if(list===solid){
+        const finish=mat==='metal'?'metal':geo.type==='PlaneGeometry'?'matte':'gloss';
+        list.at(-1).finish=SURFACE3.codes[finish];
+      }
+    });
+    RetailModels.vending(kit,0x18518d,'station');
+    const body=RIG.bake(solid);
+    body.computeBoundingBox();
+    const center=body.boundingBox.getCenter(new THREE.Vector3());
+    const size=body.boundingBox.getSize(new THREE.Vector3());
+    const templates=[
+      {name:'vending',geometry:body,material:SURFACE3.apply(
+        new THREE.MeshStandardMaterial({vertexColors:true,roughness:.56,metalness:.14}),'mixedProp',true)},
+      {name:'vendingGlass',geometry:RIG.bake(glass),material:SURFACE3.apply(
+        new THREE.MeshStandardMaterial({vertexColors:true,transparent:true,opacity:.42,
+          depthWrite:false,roughness:.17,metalness:.12,side:THREE.DoubleSide}),'glass',true)},
+      {name:'vendingLights',geometry:RIG.bake(glow),lamp:true,
+        material:new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false})}
+    ];
+    for(const {geometry} of templates){
+      geometry.translate(-center.x,-center.y,-center.z);
+      geometry.scale(1/size.x,1/size.y,1/size.z);
+    }
+    ProfileLevels.attach(body,solid,'fixture');
+    return templates;
+  }
+  const reader=gateModel(),vendor=vendingModel();
   function station(st){
     const v=(u,d,h)=>pos(st,u,d,h);
     const rail=lineOf(st),hub=hubOf(st),p0=rail.at(st.s);
+    const decor=StationInterior.theme(hub);
+    const {wall:ivory,ink:dark,base:teal}=decor;
     const lamp=env.stationLights(root,st);
     const H=st.hallHeight;
     const {half,lip,wall,wallWidth}=city.railSection;
@@ -88,6 +122,7 @@ function buildStationPlatforms(env,serviceInfo){
     const design=collapsible&&StationExterior.enabled(city,hub);
     const windows=new Map(),rims=[];
     const useHallBearings=collapsible && (st.atGrade || st._bearings.length<2);
+    // 靠墙导向只朝通道一面，避免反读背面的出站箭头。
     const stPanel=(...args)=>{
       if(collapsible && !parts.current())parts.frame(shellPanels,()=>panel(...args));
       else panel(...args);
@@ -165,7 +200,7 @@ function buildStationPlatforms(env,serviceInfo){
           // The elevated concourse is already enclosed by the glazed saddle.
           if(st.underground)baySlab(st,hallSpan,i,j,8.25,4.2,.25,'#deddd4');
         }
-        else if(hub!==marina?.hub)hallSpan(i-.03,j+.03,-capCut*.5,4.2,(design?15.5:16.65)-capCut,.25,dark);
+        else if(hub!==marina?.hub)hallSpan(i-.03,j+.03,-capCut*.5,4.2,(design?15.5:16.65)-capCut,.25,ivory);
         for(const side of [-1,1]){
           hallSpan(i-.015,j+.015,Math.min(side*7.8,hallEdge-.18),4.06,.22,.35,teal);
           hallSpan(i-.02,j+.02,Math.min(side*7.94,hallEdge-.04),4.13,.055,.066,mint,true);
@@ -175,19 +210,21 @@ function buildStationPlatforms(env,serviceInfo){
       if(collapsible)stPart('stationCanopy',drawHallRoof);
       else drawHallRoof();
       for(const side of [-1,1]){
-        const parapet=Math.min(side*7.69,hallEdge-.13);
+        // 玻璃内表面在 7.592 m，护墙板和饰带朝站厅收进窗框内侧。
+        const parapet=Math.min(side*(design?7.621:7.69),hallEdge-.13);
         // 只在实际开口处断开矮墙、压顶和齐鼠身高的线路色带，不能按格子中心整段推断。
         const rim=(a,b)=>{
           if(b-a<.002)return;
           const drawRim=()=>{
             if(st.island){
-              hallSpan(a,b,parapet,2.09,.18,4.18,'#e6e1d6');
-              hallSpan(a,b,parapet-side*.106,.6,.05,1.2,'#496464');
-              hallSpan(a,b,parapet-side*.12,1.23,.06,.05,'#cba87c');
+              hallSpan(a,b,parapet,2.09,.18,4.18,ivory);
+              hallSpan(a,b,parapet-side*.106,.6,.05,1.2,teal);
+              hallSpan(a,b,parapet-side*.12,1.23,.06,.05,decor.trim);
               hallSpan(a,b,parapet-side*.14,3.76,.12,.07,'#ffefcd',true);
               return;
             }
-            hallSpan(a,b,parapet,.53,.11,1.05,'#afa699');
+            hallSpan(a,b,parapet,.53,.11,1.05,teal);
+            hallSpan(a,b,parapet-side*.066,.954,.032,.055,decor.trim);
             hallSpan(a,b,parapet,1.11,.14,.09,ivory);
             hallSpan(a,b,parapet-side*.08,.29,.078,.12,rail.color,true);
           };
@@ -232,8 +269,9 @@ function buildStationPlatforms(env,serviceInfo){
       if(!market)cross(right,-7.78,7.78,2.04,.2,4.14,'#e7e0d2');
       for(const sign of [-1,1])cross(left,sign*1.31,sign*7.76,2.04,.16,4.14,'#e7e0d2');
     }else{
-      for(const [a,b] of rear)cross(left,a,b,.58,.12,1.15,'#b7ac9b');
-      cross(right,-4.68,4.68,.56,.14,1.12,steel);
+      for(const [a,b] of rear)cross(left,a,b,.58,.12,1.15,teal);
+      cross(right,-4.68,4.68,.56,.14,1.12,teal);
+      cross(right,-4.68,4.68,1.068,.153,.054,decor.trim);
     }
     // 分格铺装和导盲带从电梯延续到两侧下行楼梯，顶灯沿通道布置。
     for(let u=Math.ceil(left);u<right;u+=1.5){
@@ -245,7 +283,7 @@ function buildStationPlatforms(env,serviceInfo){
       for(const u of [left+.45,right-.5]){
         if(approach(u,sg,.22))continue;
         const d=Math.min(sg*7.47,hallEdge-.17),p=level(u,d,0);
-        post(p,H,H+overhead(3.92),.31,'#cfbfaa');
+        post(p,H,H+overhead(3.92),.31,ivory);
         hall.box(u,d,.31,.31,0,3.92);
         post(p,H+.82,H+1.19,.326,rail.color,true);
       }
@@ -271,7 +309,6 @@ function buildStationPlatforms(env,serviceInfo){
     // 大堂入口、通行闸机和两块方向屏。
     const exitU=clamp(st.exitOffset||0,left+1.3,5.1);
     st.exitU=exitU;
-    const stopAlong=rail.at(st.s+exitU);
     const {center,edge,half:bridgeSide}=StationEntry.passage;
     const rim=st.exitDistance-center;
     // 桥面与转角平台搭接，桥侧栏杆只做到平台的外沿。与站厅贴合的短廊不设横杆。
@@ -291,7 +328,7 @@ function buildStationPlatforms(env,serviceInfo){
       cross(u,st.side*7.67,endV,1.05,.13,.06,ivory);
       if(H<0){
         // Solid retaining walls above the rail, only below street level.
-        cross(u,st.side*7.63,endV,2.087,.112,2.07,'#cfc9bb');
+        cross(u,st.side*7.63,endV,2.087,.112,2.07,ivory);
         cross(u,st.side*7.64,endV,1.54,.125,.16,rail.color);
       }
     }
@@ -307,38 +344,35 @@ function buildStationPlatforms(env,serviceInfo){
     const transferNote=hub.id==='marina'?'3F 餐饮  ↓   1F 商场 · 轮渡  ↓':
       transfers.length===1?lines.get(transfers[0]).name+' · 楼梯 / 直梯':
       transfers.length?'楼梯 · 直梯 · 街面出口':'楼梯 · 直梯';
-    stPanel(exits?'南口 · 南湾大道':liftLabel,transferNote,level(guideU,st.side*7.35,2.54),-stopAlong.dz,stopAlong.dx,market?1.94:2.95,market?.65:.89,hub===marina?.hub?'#133849':'#392f2b');
+    // 偏置连廊的净开口并不以电梯轴为中心。门牌跟随实际开口，方向屏留在闸机上方。
+    const portalU=link.connected&&!market?(link.lo+link.hi)/2:guideU;
+    const portal=level(portalU,st.side*7.453,2.492);
+    const portalWidth=market?1.94:Math.min(2.43,link.hi-link.lo-.1);
+    stPanel(exits?'南口 · 南湾大道':liftLabel,transferNote,portal,st.side*portal.dz,-st.side*portal.dx,
+      portalWidth,Math.min(.695,portalWidth*.303),dark,ivory,null,true);
     if(exits){
       hallSpan(left,-.6,-5,.034,.18,.027,exits.stadium.color,true);
       cross(-.6,exits.music.at,-5,.035,.18,.027,exits.music.color,true);
-      stPanel('体育场口  ↑','东厅 · 观众环廊',level(left+.09,-5,2.52),p0.dx,p0.dz,3.97,.75,'#8a401e');
-      stPanel('音乐厅口  ↑','北岸 · 音乐厅西门',level(-.6,-7.63,2.52),-p0.dz,p0.dx,3.51,.75,'#115950');
+      stPanel('体育场口  ↑','东厅 · 观众环廊',level(left+.09,-5,2.52),p0.dx,p0.dz,3.51,.71,'#8a401e',ivory,null,true);
+      stPanel('音乐厅口  ↑','北岸 · 音乐厅西门',level(-.6,-7.63,2.52),-p0.dz,p0.dx,3.18,.71,'#115950',ivory,null,true);
     }
-    if(!st.island)stPanel(st.name,lineNames(st)+'   ·   '+stationCode(st),level(left+.16,0,north?2.96:2.17),p0.dx,p0.dz,5,1.45,'#453c33');
-    if(st.platforms.length>1){
-      const a=service(st,1),b=service(st,-1);
-      stPanel(a.line.code+' 1 站台  /  '+b.line.code+' 2 站台','同层换乘 · '+a.line.name+' / '+b.line.name,
-        level(3.42,0,2.63),p0.dx,p0.dz,4.45,.92,'#254451');
+    // 站名位于后墙上沿，中央通道留空，避免在两块方向屏之间再吊一块换乘牌。
+    if(!st.island){
+      const y=north?3.26:2.738;
+      cross(left+.148,-1.952,1.952,y,.087,.947,teal);
+      const name=level(left+.17,0,y);
+      stPanel(st.name,stationCode(st),name,name.dx,name.dz,3.829,.867,dark,ivory,null,true);
     }
     // 靠站厅后墙设置小卖机。机器前不占导盲带，旁边的通道可通往对侧站台。
     // 开放的北翼留出整条通道，机器背面离接缝至少 1.5 米。
     const vend=st.vendU=left+(north?2.02:.48);
     st.vending=stPart('vending',()=>{
-      cross(vend,3.02,4.52,1.13,.91,2.26,'#50473c');
-      hall.box(vend+.027,3.77,.966,1.5,0,2.26);
-      cross(vend+.455,3.05,4.5,2.11,.06,.22,rail.color,true);
-      cross(vend+.45,3.13,4.14,1.48,.07,.96,'#97c6bf',true);
-      for(let row=0;row<3;row++){
-        for(let i=0;i<5;i++){
-          const p=level(vend+.5,3.23+i*.19,0),y=H+1.07+row*.3;
-          post(p,y,y+.22,.123,['#ee8c61','#55b3af','#f7cf75','#568ed0','#faf5d2'][(row+i)%5]);
-        }
-        cross(vend+.51,3.13,4.15,1.05+row*.3,.065,.036,ivory);
-      }
-      cross(vend+.48,3.19,4.09,.53,.08,.31,'#10202d');
-      cross(vend+.50,3.18,4.1,.38,.1,.042,rail.color,true);
-      cross(vend+.47,4.21,4.39,1.34,.08,.25,mint,true);
-      panel('补给站','牛奶  ·  点心',level(vend+.45,3.76,2.63),p0.dx,p0.dz,1.95,.66,'#664335');
+      const u=vend+.027,d=3.77,width=1.5,depth=.966,height=2.26;
+      hall.box(u,d,depth,width,0,height);
+      // segment 的局部 +Z 是柜门。沿 -v 排列宽边，让柜门朝向 +u 的取货点。
+      const a=level(u,d+width/2,height/2),b=level(u,d-width/2,height/2);
+      for(const model of vendor)
+        segment(a,b,depth,height,model.lamp?rail.color:'#ffffff',!!model.lamp,false,model);
     },{u:vend,v:3.77,du:1.04,dv:0,hall:true});
     // 闸机纵轴平行于行走方向。端栏接回梯口的实体栏板，不封站外换乘、商业通道。
     st.seats=new Map();
@@ -396,8 +430,8 @@ function buildStationPlatforms(env,serviceInfo){
           span(i,i+1,sign*3.52,platformY+.018,.09,.036,ivory,true);
           lamp(span(i,i+1,sign*2.46,4.04,.14,.08,'#ffedc9',true),
             v(i+.5,sign*2.46,platformY).y,1.12,'island'+sign);
-          span(i,i+1,sign*7.56,2.2,.22,4.8,'#d2d4ca');
-          span(i,i+1,sign*7.42,1.06,.08,1.93,'#385356');
+          span(i,i+1,sign*7.56,2.2,.22,4.8,ivory);
+          span(i,i+1,sign*7.42,1.06,.08,1.93,teal);
           if(i%3===0)span(i,i+.06,sign*7.39,3,.12,2.12,steel);
         }
       }
@@ -418,7 +452,7 @@ function buildStationPlatforms(env,serviceInfo){
         stPanel(st.name,st.code+'  '+rail.name,v(sign*(half-.22),0,2.34),stop.dx,stop.dz,3.54,.96,jade);
         const screen=v(3.6,sign*2.72,3.07);
         board(st,sign,screen,-screen.dz,screen.dx,3.64);
-        for(const u of [-10,-1,12.7]){
+        for(const u of [-10,12.7]){
           const p=v(u,sign*2.47,3.12);
           stPanel(number(sign)+'  '+routeTitle(leg),'下一站  '+leg.dest.name,p,-p.dz,p.dx,3.48,.8,jade);
           for(const du of [-1.18,1.18]){
@@ -487,11 +521,12 @@ function buildStationPlatforms(env,serviceInfo){
         const drawOuter=()=>{
           for(let i=chunk;i<chunkEnd;i++){
             if(!sharedWall){
-              band(i,7.69,1.18,.17,1.11,'#ab9982');
+              band(i,7.69,1.18,.17,1.11,teal);
               band(i,7.71,1.78,.15,.09,ivory);
               band(i,7.73,.24,.17,.49,teal);
             }
           }
+          if(!sharedWall)span(chunk,chunkEnd,side*7.58,1.658,.044,.039,decor.trim);
         };
         const drawCanopy=()=>{
           for(let i=chunk;i<chunkEnd;i++){
@@ -568,7 +603,7 @@ function buildStationPlatforms(env,serviceInfo){
           for(let j=0;j<4;j++)span(u+k*.81-.085,u+k*.81+.085,side*(4.03+j*.11),.681,.113,.043,j%2?dark:amber);
           segment(v(u+k*.32,side*4.38,.68),v(u,side*4.08,.68),.079,.022,amber,true);
         }
-        stPanel('↓  检修梯','注意列车',v(u,side*3.54,3.16),-p0.dz,p0.dx,2.01,.76,'#684224','#ffdf92');
+        // 黄黑踏鼻和两支地面箭头已标出检修梯，不再在站名牌前方悬挂额外的牌子。
       }
       for(const u of [-half,half]){
         // 防坠矮槛与站台梁连为一体。上层的两扇护栏可分别撞坏，留出真实缺口。
@@ -599,8 +634,11 @@ function buildStationPlatforms(env,serviceInfo){
           post(p,p.y+platformY,p.y+3.42,.125,steel);
           platform.box(u,side*7.21,.125,.125,0,3.42-platformY);
         }
-        panel(st.name,lineNames(st)+'   ·   '+stationCode(st),v(-12,side*7.10,2.8),
-          -face.dz,face.dx,5.13,1.3,'#493e35');
+        const at=v(-12,side*7.128,2.754);
+        const tip=t=>pt(at.x+t*at.dx,at.y,at.z+t*at.dz);
+        segment(tip(-2.36),tip(2.36),.078,1.079,dark);
+        panel(st.name,lineNames(st)+'   ·   '+stationCode(st),v(-12,side*7.105,2.754),
+          side*face.dz,-side*face.dx,4.601,.984,dark,ivory,null,true);
       },{u:-14.25,v:side*7.21,du:0,dv:-side*.85});
       for(const u of [-16,-9]){
         const seat=stPart('bench',()=>{
@@ -620,7 +658,6 @@ function buildStationPlatforms(env,serviceInfo){
         },{u,v:side*6.03,du:0,dv:-side*.91});
         st.seats.set(u*side,seat);
       }
-      board(st,dir,level(4.95,side*4.37,2.91),p0.dx,p0.dz,5.45);
       // 立式显示屏的支座、横梁与动态屏幕同步损毁。站厅仍可查看停运信息。
       const sign=stPart('platformSign',()=>{
         const p=v(-5.25,side*7.12,0);
@@ -641,7 +678,7 @@ function buildStationPlatforms(env,serviceInfo){
           span(u-.404,u+.404,d-side*.30,platformY+.729,.034,1.295,'#344a56');
           span(u-.312,u+.312,d-side*.32,platformY+1.079,.028,.14,ac,true);
           for(let j=0;j<5;j++)span(u-.30,u+.30,d-side*.32,platformY+.24+j*.061,.036,.027,steel);
-          panel(svc.line.code+'  站台控制','设备区',v(u,d-side*.321,platformY+.79),-p.dz,p.dx,.756,.335,'#19384a');
+          panel(svc.line.code+'  站台控制','',v(u,d-side*.321,platformY+.79),side*p.dz,-side*p.dx,.756,.239,dark,ivory,null,true);
           o.beforeBreak=()=>stationFault(svc.line,svc.st);
         },{u,v:d,du:0,dv:-side*.88});
       }
@@ -656,8 +693,8 @@ function buildStationPlatforms(env,serviceInfo){
           cross(top+.12,d*1.34,d*1.42,1.07,.14,2.14,'#385556');
           cross(top+.16,d*1.32,d*1.35,1.07,.08,2.14,'#ffefce',true);
         }
-        stPanel('↑  换乘直梯',st.underground?'海湾线   4F / 5F':'中央线   B3 / B4',
-          level(5.2,0,2.82),p0.dx,p0.dz,3.18,.86,'#153939');
+        stPanel('换乘直梯',st.underground?'海湾线   4F / 5F':'中央线   B3 / B4',
+          level(5.2,0,2.82),p0.dx,p0.dz,3.18,.86,dark);
         for(const d of [-1,1]){
           const rod=level(5.2,d,3.24);
           post(rod,rod.y,H+4.09,.048,steel);
@@ -670,16 +707,23 @@ function buildStationPlatforms(env,serviceInfo){
         for(const d of [1,-1])stPanel(number(d)+'  '+towards(d),'',
           level(mid+.14,0,1.54+d*.29),p0.dx,p0.dz,2.52,.57,'#153939');
       }else{
-        const guide=st.terminalLink && side>0?'T1 出发厅  ·  '+routeTitle(svc):routeTitle(svc);
-        stPanel(svc?svc.line.code+'  '+number(dir)+' 站台 ↓':'折返线',guide,level(start,sz,2.57),p0.dx,p0.dz,2.87,1.03,ac,'#0c2531');
-        const {entry}=st.gates.find(g=>g.side===side);
+        // 站厅每侧只留一块面向闸机的方向屏，线路、站台、去向和倒计时共用同一安装面。
+        const gate=st.gates.find(g=>g.side===side),{entry}=gate;
+        const {u,d,y,width,height}=StationInterior.display(gate);
+        const screen=level(u,d,y);
+        const bracket=stPart('stationSign',()=>{
+          cross(u,d-width/2-.035,d+width/2+.035,y,.08,height+.069,dark);
+          for(const t of [-1,1])post(level(u,d+t*width*.37,0),H+y+height*.5,H+4.06,.043,steel);
+          if(!svc)panel('请到 '+number(-dir)+' 站台乘车','',level(u-.026,d,y),-screen.dx,-screen.dz,width,height,dark,ivory,null,true);
+        });
+        if(svc)board(st,dir,screen,screen.dx,screen.dz,width,bracket,true);
         hallSpan(left+.6,start-1,entry,.014,.18,.026,ac,true);
         segment(level(start-1,entry,.014),level(start-.1,sz,.014),.18,.026,ac,true);
         cross(1.22,side*.36,entry,.013,.19,.026,ac,true);
-        cross(12.7,sz-1.83,sz+1.83,1.35,.21,2.95,'#b6a793');
-        cross(12.56,sz-1.82,sz+1.82,2.54,.10,.14,ac,true);
-        stPanel(svc?svc.line.code+'  '+routeTitle(svc):'对侧乘车',svc?'↓  '+number(dir)+' 站台'+(st.terminalLink?'  ·  T1 出发厅':''):'请到 '+number(-dir)+' 站台',
-          level(12.52,sz,1.30),p0.dx,p0.dz,sharedWall?2.77:3.43,1.31,'#353330',svc?ac:ivory);
+        cross(12.7,sz-1.83,sz+1.83,1.35,.21,2.95,ivory);
+        cross(12.56,sz-1.82,sz+1.82,2.54,.10,.067,ac,true);
+        if(st.terminalLink&&side>0)
+          stPanel('T1 出发厅','经 1 站台',level(12.52,sz,1.45),-p0.dx,-p0.dz,2.77,.847,dark,ivory,null,true);
       }
       // 立柱落在两根梯梁的轴线上，留出靠轨道一侧的通行带。
       for(const k of [-1,1]){
@@ -712,7 +756,7 @@ function buildStationPlatforms(env,serviceInfo){
             else platform.span(b,a,off,w,B.y+dy-floorB,A.y+dy-floorA,h*scale);
           };
           beam(-.29,beamWidth,.67,steel);
-          beam(1.02,.105,.101,ivory);
+          beam(1.02,.105,.101,decor.trim);
           // Small recessed optics under the handrail illuminate the treads.
           // No floating overhead lamp when the player changes travel mode.
           if(j%4===2&&railSide===(j%8===2?1:-1)){
@@ -725,7 +769,8 @@ function buildStationPlatforms(env,serviceInfo){
           }
         }
       }
-      stPanel('↑ 站厅',hub.id==='marina'?'换乘  /  1F 商场 · 轮渡':hub.lines.length>1?'换乘  ·  出口':'出站电梯',v(foot,sz,3.01),p0.dx,p0.dz,2.51,.96,'#463e34');
+      stPanel('↑ 站厅',hub.id==='marina'?'换乘  /  1F 商场 · 轮渡':hub.lines.length>1?'换乘  ·  出口':'出口',
+        v(foot,sz,3.01),Math.sign(foot)*p0.dx,Math.sign(foot)*p0.dz,2.438,.767,dark,ivory,null,true);
       if(st.island)continue;
       // 候车处与实际车门中心对齐。
       for(const u of [-spacing,0,spacing]){

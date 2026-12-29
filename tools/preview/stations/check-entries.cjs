@@ -16,7 +16,7 @@ const globals={THREE,SkylineDraft:global.SkylineDraft,StationDraft:require('../.
     Diagram.paint(g,lines,id,w,h);
     drawings.push({id,canvas:g.canvas});
   }}};
-const sources=['transit/rail/exterior','world/wayfinding','world/bay-parts','buildings/shared/station-entry'].map(p=>
+const sources=['transit/rail/interior','transit/rail/exterior','world/wayfinding','world/bay-parts','buildings/shared/station-entry'].map(p=>
   fs.readFileSync(path.resolve(__dirname,'../../../src/render/'+p+'.js'),'utf8'));
 const {bayParts,StationEntryModel}=vm.runInNewContext(sources.join('\n')+'\n;({bayParts,StationEntryModel})',globals);
 const env={...bayParts(root,chunks,noop),city,localSpace:()=>({box:noop}),stationLights:()=>noop};

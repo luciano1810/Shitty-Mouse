@@ -103,9 +103,15 @@
 
   // 站厅售货机也需派人维修，但不影响行车。
   const vendor=interchange.vending;
+  const vendSolid=()=>interchange.hallSpace.blocked(interchange.vendU,3.77,.05,1.1);
+  const vendBuffers=()=>vendor.fragments.map(f=>placedBuffer(f).slice());
+  const intactVendor=vendBuffers();
+  assert.ok(vendSolid()&&intactVendor.length,'站厅售货机有独立接触面和绘制区间');
   assert.ok(CITYPARTS.remove(vendor)&&vendor.repairTask&&!BAYTRACK.stats().outages.length);
+  assert.ok(!vendSolid()&&vendBuffers().every(b=>!b.some(Boolean)),'柜体、玻璃、灯带和招牌一同移除');
   for(let i=0;i<200&&vendor.broken;i++)repairStep();
-  assert.ok(!vendor.broken&&!vendor.repairTask&&!BAYTRACK.stats().outages.length,'站厅设备独立修复');
+  assert.ok(vendSolid()&&!vendor.broken&&!vendor.repairTask&&!BAYTRACK.stats().outages.length,'站厅设备独立修复');
+  assert.deepEqual(vendBuffers(),intactVendor,'售货机各材质实例和招牌恢复原位');
 
   // 抢修期间又发生站体坍塌，即使移除临时故障也不能放行列车。
   const crossingLine=CITY3D.stationIndex.lines.get('green');

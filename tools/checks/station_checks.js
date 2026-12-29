@@ -107,10 +107,98 @@
       check(wall&&!wall.broken&&!zero(wall)&&map&&!map.broken&&!zero(map),'reset restores sign and enclosure');
     };
   }
+  function arcade(st,env){
+    const hands=env.stationHands||[];
+    check(hands.length===4&&new Set(hands.map(h=>h.owner)).size===2,'both clock faces');
+    if(!hands.length)return;
+    for(const {mesh,pivot,axis,gear} of hands){
+      const angle=2*Math.PI*env.stationMinute/(gear==='hour'?720:60);
+      const up=new THREE.Vector3(0,1,0).transformDirection(mesh.matrix);
+      check(Math.abs(up.y-Math.cos(angle))<.00001&&Math.abs(up.z+axis.x*Math.sin(angle))<.00001,
+        gear+' reads city time from the street');
+      check(pivot.clone().applyMatrix4(mesh.matrix).distanceTo(pivot)<.00001,gear+' fixed pivot');
+    }
+    const owner=hands[0].owner;
+    const intact=h=>h.mesh.geometry.attributes.position.array.some(v=>v!==0);
+    check(CITYPARTS.remove(owner)&&hands.every(h=>intact(h)===(h.owner!==owner)),'clock breaks with its own gable');
+    const line=CITY3D.stationIndex.lineOf(st);
+    const at=(u,v)=>{
+      const p=line.at(st.s+u,v);
+      return CONTACT3.nearOwners(p.x,.23,p.z,.036,.362);
+    };
+    const base=at(6,8.22),pier=st._parts.find(o=>o.type==='stationWall'&&base.has(o));
+    check(pier&&!at(6.54,8.22).has(pier),'arcade has a solid pier and an open recess');
+    if(pier)check(CITYPARTS.remove(pier)&&!at(6,8.22).has(pier),'broken pier clears the pavement');
+    return ()=>{
+      check(hands.every(intact),'clock hands restored');
+      check(pier&&at(6,8.22).has(pier),'arcade pier restored');
+    };
+  }
+  function wayfinding(env){
+    const signs=[];
+    const add=(title,p,dx,dz,w,h,offset)=>{
+      const length=Math.hypot(dx,dz);
+      dx/=length;dz/=length;
+      signs.push({title,x:p.x+dx*offset,y:p.y,z:p.z+dz*offset,dx,dz,w,h});
+    };
+    for(const [title,sub,p,dx,dz,w,h] of Tide.stationPanels){
+      add(typeof title==='function'?'artwork':title,p,dx,dz,w,h,.038);
+      check(![title,sub].some(t=>/到达站厅|转弯继续|折返线|上行站厅|下行站厅/.test(typeof t==='string'?t:'')),
+        'specific destination '+title);
+    }
+    const ids=new Set(),departures=new Set();
+    let inlayCount=0;
+    env.root.traverse(m=>{
+      if(m.name?.startsWith('bay:stationInlay-')){
+        ids.add(m.name.split(':')[1].slice('stationInlay-'.length));
+        inlayCount+=m.count;
+      }
+      if(!/^station:.*:(departure|arrival):/.test(m.name))return;
+      const {width,height}=m.geometry.parameters;
+      add(m.name,m.position,Math.sin(m.rotation.y),Math.cos(m.rotation.y),width,height,0);
+      if(m.name.includes(':departure:')){
+        check(!departures.has(m.name),'single hall display '+m.name);
+        departures.add(m.name);
+        const st=CITY3D.stationIndex.levels.get(m.name.split(':')[1]);
+        const gate=st.gates.find(g=>g.side===Number(m.name.split(':')[3]));
+        const q=StationInterior.display(gate);
+        const track=CITY3D.stationIndex.lineOf(st).at(st.s+q.u,q.d);
+        check(Math.hypot(m.position.x-track.x+.049*track.dx,m.position.z-track.z+.049*track.dz)<.001,
+          m.name+' fixed to the gate bracket');
+        check(q.y-height*.5-.035>2.1&&Math.abs(q.d)+width*.5+.035<7,
+          m.name+' head clearance and exit margin');
+        if(gate.aisle)check(q.y+height*.5+.035<2.832,m.name+' below the bridge light');
+        const cosine=-(track.dx*Math.sin(m.rotation.y)+track.dz*Math.cos(m.rotation.y));
+        check(cosine>.999999,m.name+' aligned with the local bracket tangent');
+      }
+    });
+    check(inlayCount===CITY3D.stationIndex.entries.length,'one landing detail per entrance');
+    check(ids.size===17&&env.stationInlays.size===17,'17 installed interior finishes');
+    for(const hub of CITY3D.stationIndex.entries){
+      const t=StationInterior.theme(hub);
+      check(ids.has(t.id)&&env.stationInlays.get(t.id).geometry.attributes.position.array.every(Number.isFinite),
+        'wall relief for '+hub.id);
+    }
+    check(departures.size>=20&&signs.length>100,'live boards and wayfinding captured');
+    // Intersect upright panel rectangles in world space, including slanted platforms.
+    for(let i=0;i<signs.length;i++)for(let j=0;j<i;j++){
+      const a=signs[i],b=signs[j],x=b.x-a.x,z=b.z-a.z;
+      if(Math.abs(a.y-b.y)>(a.h+b.h)*.5-.02||Math.hypot(x,z)>(a.w+b.w)*.5+.1)continue;
+      const det=a.dx*b.dz-a.dz*b.dx;
+      const depthA=a.dx*x+a.dz*z,depthB=b.dx*x+b.dz*z;
+      const hit=Math.abs(det)<.015?
+        Math.abs(depthA)<.062&&Math.abs(a.dz*x-a.dx*z)<(a.w+b.w)*.5-.016:
+        Math.abs(depthB/det)<a.w*.5-.01&&Math.abs(depthA/det)<b.w*.5-.01;
+      check(!hit,a.title+' / '+b.title+' intersect at '+[a.x,a.y,a.z].map(v=>v.toFixed(2)));
+    }
+    console.log('站内导向检查',signs.length,'个牌面，',departures.size,'块站厅到站屏');
+  }
   function* route(){
     const {hubs,platforms}=CITY3D.stationIndex;
     const {session}=Tide.stationTest;
     const meshes=[],restores=[];
+    status='wayfinding';
+    wayfinding(session.env);
     session.env.root.traverse(o=>{if(o.isMesh&&/^station:.*:(entry|platform):/.test(o.name))meshes.push(o);});
     check(Object.keys(StationDraft.themes).length===13,'13 distinct themes');
     for(const m of meshes){
@@ -133,11 +221,27 @@
         check(total===m.geometry.attributes.position.array.length,'every vertex bound to a damage owner '+m.name);
       }
       walk(hub);
+      if(hub.id==='market'){
+        const hour=CityTime.hour;
+        CityTime.setHour(11.35);
+        yield;
+        check(session.env.stationMinute===681,'station clock follows a time change to 11:21');
+        restores.push([hub,arcade(st,session.env)]);
+        CityTime.setHour(hour);
+      }
       restores.push([hub,damage(hub)]);
       yield;
     }
     CITYPARTS.reset();
     for(const [hub,restored] of restores){status=hub.id;restored?.();}
+    if(Tide.stationTest.capture)yield* pictures(hubs,platforms);
+    status='collapse';
+    const h=hubs.get('old');
+    for(const o of h._entryBearings)CITYPARTS.remove(o);
+    check(h._entryRuined&&h._entryParts.every(o=>o.broken)&&h._entryPanels.broken,'four bearings trigger entry collapse');
+    check(!h._frontSpace.blocked(1.95,3.75,.06,.39)&&!h._frontSpace.blocked(-1.53,4.53,.05,.55),'collapse leaves no wall or pier collider');
+  }
+  function* pictures(hubs,platforms){
     for(let i=0;i<54;i++)yield;
     for(const id of ['old','bay','cape','market','docks','sail-west','sail','tide','banyan','harbor','village','north','mirror']){
       status=id;
@@ -160,11 +264,6 @@
         yield* view('old-stairs',p(-.77,7.61,mid+.59),p(-.77,3.08,.5),67);
       }
     }
-    status='collapse';
-    const h=hubs.get('old');
-    for(const o of h._entryBearings)CITYPARTS.remove(o);
-    check(h._entryRuined&&h._entryParts.every(o=>o.broken)&&h._entryPanels.broken,'four bearings trigger entry collapse');
-    check(!h._frontSpace.blocked(1.95,3.75,.06,.39)&&!h._frontSpace.blocked(-1.53,4.53,.05,.55),'collapse leaves no wall or pier collider');
   }
   Tide.inspect=()=>{
     rat.inv=60;

@@ -18,7 +18,7 @@ function interiorElevator({Batch,finishBatch,ensureGeo,ensureMats,release}){
       const target=batch;
       batch={box:(c,w,h,d,x,y,z,k)=>target.box(c,w,h,d,x,y,2*g.z-z,k)};
     }
-    const h=g.fixedLanding?(plan.stairs.headroom!=null?plan.stairs.headroom-.055:plan.stairs.rise):
+    const h=g.fixedLanding?(plan.stairs.headroom!=null?plan.stairs.headroom-.055:plan.stairs.rise??plan.flight.rise):
       plan.ceiling?Math.max(2.45,plan.ceilY-plan.floorY):2.45;
     // 看台屋顶和停车楼的井壁由外壳常驻，室内只装配厅门及门框。
     if(!plan.jinghuParking&&!(plan.stadium&&!plan.ceiling)){

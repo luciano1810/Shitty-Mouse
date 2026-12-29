@@ -2,14 +2,17 @@
 function stationBoards({session,service,number,routeTitle,ink,arrival,visibleFromStreet}){
   const {countdown}=RailService;
   const boards=[];
-  function board(st,dir,p,dx,dz,width,owner=null){
-    const cv=inkCanvas(640,128);
+  function board(st,dir,p,dx,dz,width,owner=null,hall=false){
+    const height=hall?152:128;
+    const cv=inkCanvas(640,height);
     const texture=new THREE.CanvasTexture(cv);texture.encoding=THREE.sRGBEncoding;
     const mat=new THREE.MeshBasicMaterial({map:texture,toneMapped:false});
-    const surface=new THREE.PlaneGeometry(width,width*.2);
+    const surface=new THREE.PlaneGeometry(width,width*height/640);
     const faces=[];
-    for(const side of [-1,1]){
+    for(const side of hall?[-1]:[-1,1]){
       const mesh=new THREE.Mesh(surface,mat);faces.push(mesh);
+      mesh.name='station:'+st.id+':'+(hall?'departure':'arrival')+':'+dir;
+      mesh.visible=false;
       mesh.position.set(p.x+dx*.049*side,p.y,p.z+dz*.049*side);
       mesh.rotation.y=Math.atan2(dx*side,dz*side);session.env.root.add(mesh);
     }
@@ -17,14 +20,15 @@ function stationBoards({session,service,number,routeTitle,ink,arrival,visibleFro
       for(const face of faces)face.visible=false;
       return ()=>{session.lastBoard=-1;};
     };
-    boards.push({st,dir,texture,faces,owner,g:cv.getContext('2d'),text:''});
+    boards.push({st,dir,texture,faces,owner,hall,height,g:cv.getContext('2d'),text:''});
   }
   let boardCursor=0,boardPending=false,boardKey='',boardX=NaN,boardZ=NaN;
   function updateBoards(){
     const n=boards.length;
     if(!n)return;
-    const rx=rat.x/TILE,rz=rat.y/TILE;
-    const under=(session.active?.y??0)<-.1;
+    const eye=Tide.inspectionCamera?.position;
+    const rx=eye?.x??rat.x/TILE,rz=eye?.z??rat.y/TILE;
+    const under=(eye?.y??session.active?.y??0)<-.1;
     const key=(session.active?session.active.st?.id||1:0)+':'+(under?1:0);
     const moved=!(Math.hypot(rx-boardX,rz-boardZ)<=3);
     const tick=Math.floor(session.time*4);
@@ -53,12 +57,25 @@ function stationBoards({session,service,number,routeTitle,ink,arrival,visibleFro
             nextCursor=(idx+1)%n;
             b.text=str;
             const g=b.g,accent=ink(b.st,b.dir),svc=service(b.st,b.dir);
-            g.fillStyle='#0c1b24';g.fillRect(0,0,640,128);
-            g.fillStyle=accent;g.fillRect(0,0,9,128);
-            g.font='bold 44px "PingFang SC", sans-serif';g.textBaseline='middle';
-            g.fillText(svc?svc.line.code+'  '+routeTitle(svc):'请到 '+number(-b.dir)+' 站台乘车',25,65,397);
-            g.textAlign='right';g.fillStyle='#ffda93';g.font='bold 46px "PingFang SC",monospace';
-            g.fillText(str,613,65,170);g.textAlign='left';
+            g.fillStyle='#0c1b24';g.fillRect(0,0,640,b.height);
+            g.fillStyle=accent;g.fillRect(0,0,9,b.height);
+            g.textBaseline='middle';g.textAlign='left';
+            if(b.hall&&svc){
+              g.fillRect(28,17,67,54);
+              g.fillStyle='#102832';g.font='bold 44px sans-serif';g.textAlign='center';
+              g.fillText(svc.line.code,61,44,61);
+              g.fillStyle='#fff7de';g.font='bold 46px "PingFang SC",sans-serif';g.textAlign='left';
+              g.fillText(number(b.dir)+' 站台  ↓',118,44,290);
+              g.font='bold 39px "PingFang SC",sans-serif';
+              g.fillText(routeTitle(svc),29,111,391);
+            }else{
+              g.font='bold 44px "PingFang SC",sans-serif';
+              g.fillText(svc?svc.line.code+'  '+routeTitle(svc):'请到 '+number(-b.dir)+' 站台乘车',25,65,svc?397:582);
+            }
+            if(svc){
+              g.textAlign='right';g.fillStyle='#ffda93';g.font='bold 46px "PingFang SC",monospace';
+              g.fillText(str,613,b.height/2,170);
+            }
             b.texture.needsUpdate=true;
           }else{
             pending=true;

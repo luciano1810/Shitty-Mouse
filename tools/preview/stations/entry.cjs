@@ -1,6 +1,6 @@
 // The public face is z+. Use the exact street apron and staggered landings.
 module.exports=function entry(K,s){
-  const {box,slab,rect,drum,beam,series,skin,face,line,arch,rim,sign}=K;
+  const {box,slab,rect,drum,beam,series,skin,face,line,sign}=K;
   const {live}=K;
   const {id,main:A,trim:B,glass:G,levels,apron:p}=s;
   const {PI,sin,cos,abs,min,max}=Math;
@@ -100,7 +100,7 @@ module.exports=function entry(K,s){
     for(const x of [-1.52,3.0])box(B,x,Y+.49,-1.38-length/2,.092,.98,length);
   }
   for(let i=0;i<11;i++)box(B,4.51+i*.29,top+.128,0,.055,.061,2.66,'metal');
-  for(const d of [-1,1]){
+  if(id!=='market')for(const d of [-1,1]){
     live?.use('post',d);
     const x=d<0?-1.858:3.445;
     post(id==='harbor'?B:A,x,4.14,.13,3.28,.153);
@@ -213,26 +213,7 @@ module.exports=function entry(K,s){
   }else if(id==='bay'||id==='cape'){
     entry.coast(K,s);
   }else if(id==='market'){
-    canopy(W);
-    for(let i=0;i<3;i++){
-      live?.use('canopy');
-      box(i===1?B:A,.78,3.39+i*.13,3,5.75-.23*i,.13,3.45-.18*i);
-      live?.use('roof');
-      strip(W,1.69,top-.12+i*.16,-1.59,8.34,.132,.31);
-    }
-    for(const x of [-1.87,3.45]){
-      live?.use('post',Math.sign(x));
-      post(A,x,4.14,.28,3.29,.235);
-      live?.box(4.14,x,.235,.235,.28,3.29);
-      live?.box(4.14,x,.36,.37,.3085,.4515);
-      for(const h of [.38,2.38,2.57])box(W,x,h,4.14,.37,.143,.36);
-    }
-    live?.use('shaft');
-    for(const x of [0,2.45,4.91,7.01]){
-      arch(A,x,top-1.32,1.73,1.11,1.27,.19,.18);
-      for(const d of [-1,1])post(A,x+d*1.11,1.731,3.42,top-1.28,.148);
-      if(x>3)for(let j=0;j<11;j++)box(B,x,3.95+j*.18,1.72,1.76,.096,.15);
-    }
+    K.qilou(K,s,true);
   }else if(id==='docks'){
     live?.use('roof');
     const bronze=0xb7824f;

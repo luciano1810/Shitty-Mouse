@@ -185,6 +185,14 @@ function floorTransfer(space,passage,entry,landing,lobby){
     if(!space.current||space.ride||space.climb||!space.saved||G.fall)return false;
     const {plan:p,building:b}=space.current,x=rat.x/TILE,z=rat.y/TILE;
     if(throughBreach(p,b,x,z))return true;
+    // 已被挤到封闭楼层外时，从本层可达格找回落脚点，不能沿街道继续空走。
+    if(outsideEnclosedFloor(p,x,z)){
+      const spot=nearestFreeSpot(rat.x,rat.y,0)||space.current.grid.spawn;
+      rat.x=spot.x;rat.y=spot.y;
+      rat.vx=rat.vy=rat.dashT=0;
+      playerSupport();
+      return false;
+    }
     const terrace=p.skyline&&p.design.decks.length||p.policeStation&&p.level===3||p.hospital&&p.level===4;
     if((p.program!=='roof'&&!p.roofEdges&&!terrace)||!(rat.jumpY>0))return false;
     const inset=p.meta.thinWalls?0:.5;

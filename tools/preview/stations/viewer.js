@@ -46,13 +46,14 @@
     }
     return g;
   }
-  function board(s){
-    if(labels.has(s.id))return labels.get(s.id);
+  function board(s,plaque){
+    const key=plaque?s.id+'-plaque':s.id;
+    if(labels.has(key))return labels.get(key);
     const c=document.createElement('canvas');c.width=1024;c.height=128;
     const ctx=c.getContext('2d');
-    label(ctx,s,c.width,c.height);
+    label(ctx,s,c.width,c.height,plaque);
     const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.anisotropy=4;
-    const m=new T.MeshBasicMaterial({map:t});labels.set(s.id,m);return m;
+    const m=new T.MeshBasicMaterial({map:t});labels.set(key,m);return m;
   }
   const maps=new Map();
   const ready=Promise.all(sites.map(({id})=>{
@@ -62,8 +63,8 @@
   function model(s){
     if(cache.has(s.id))return cache.get(s.id);
     const {batches,signs}=stationModel(T,s,architecture,platform,entry),g=group(batches);
-    for(const {p,angle,w,h} of signs){
-      const sign=new T.Mesh(new T.PlaneGeometry(w*.982,h),board(s));sign.position.set(...p);sign.rotation.y=angle;g.add(sign);
+    for(const {p,angle,w,h,plaque} of signs){
+      const sign=new T.Mesh(new T.PlaneGeometry(w*.982,h),board(s,plaque));sign.position.set(...p);sign.rotation.y=angle;g.add(sign);
     }
     const {w,h,p,angle}=s.diagram;
     const map=new T.Texture(maps.get(s.id));map.encoding=T.sRGBEncoding;map.anisotropy=8;map.needsUpdate=true;

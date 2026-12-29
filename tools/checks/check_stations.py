@@ -41,7 +41,15 @@ def main():
         hook = "Object.assign(Tide,{selectRail:choose,"
         assert hook in service.read_text()
         service.write_text(service.read_text().replace(
-            hook, "Tide.stationTest={session,access,cabins,frame};\n  " + hook, 1))
+            hook, "Tide.stationTest={session,access,cabins,frame,capture:" +
+            ("true" if args.capture else "false") + "};\n  " + hook, 1).replace(
+            "session.env=env;", """session.env=env;
+    const renderPanel=env.panel;
+    Tide.stationPanels=[];
+    env.panel=(...args)=>{
+      Tide.stationPanels.push(args);
+      return renderPanel(...args);
+    };""", 1))
         driver = dest / "gameplay_checks.gd"
         anchor = '\tif args.has("--tvtower"):'
         assert anchor in driver.read_text()

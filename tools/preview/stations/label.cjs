@@ -1,8 +1,17 @@
 // The wayfinding atlas and the offline viewer draw identical destination signs.
-module.exports=function label(ctx,s,w,h){
+module.exports=function label(ctx,s,w,h,plaque=false){
     ctx.save();ctx.scale(w/1024,h/128);
     const bg=s.id==='bay'?'#193e38':s.id==='cape'?'#143a4b':'#192f36';
     ctx.fillStyle=bg;ctx.fillRect(0,0,1024,128);ctx.textAlign='center';ctx.textBaseline='middle';
+    if(plaque){
+      ctx.fillStyle='#103f39';ctx.fillRect(0,0,1024,128);
+      ctx.fillStyle='#efc075';
+      for(const x of [43,762])for(const y of [55,70])ctx.fillRect(x,y,219,3);
+      ctx.font='bold 91px "Songti SC","PingFang SC",serif';
+      [...s.name].forEach((v,i)=>ctx.fillText(v,512+(i-1)*149,63));
+      ctx.restore();
+      return;
+    }
     ctx.fillStyle='#fffae9';ctx.font='bold 76px "PingFang SC",sans-serif';
     [...s.name].forEach((v,i)=>ctx.fillText(v,532+(i-(s.name.length-1)/2)*99,63));
     s.lines.forEach(({code,color},i)=>{

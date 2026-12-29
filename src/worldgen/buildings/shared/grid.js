@@ -1,3 +1,9 @@
+// 普通楼上层的矩形外界。首层门洞、天台和特殊建筑各有自己的通行规则。
+function outsideEnclosedFloor(plan,x,z){
+  return plan?.production==='standard'&&plan.level>0&&plan.ceiling&&
+    (x<plan.x0||x>=plan.x1+1||z<plan.y0||z>=plan.y1+1);
+}
+
 // 室内保留门牌的全局坐标，包括海角里位于原点以西、以北的街屋。
 // 只复制这间房的行，其他行保持只读墙体。寻路用局部下标，避免全图扫描。
 function interiorGrid(plan){

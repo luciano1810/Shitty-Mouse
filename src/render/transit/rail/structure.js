@@ -1,12 +1,12 @@
 function railwayStructure(city,kit,cityPart,drain,trackage,stations){
   const {root,cube,luminous,pt,box,segment,post,panel,solid,color,captureStation,flush,finishSheet}=kit;
-  // Godot 读取材质属性。站房石材按世界尺寸取样，车厢烤漆随列车移动。
+  // 站内使用哑光板材。分缝和装饰取自本站的开间，不套用室外砌石的世界坐标砖缝。
   function stationMaterial(car=false){
     const mat=new THREE.MeshStandardMaterial({
       roughness:car?.295:.63,metalness:car?.105:.022,
       color:car?0xffffff:0xfffbf5
     });
-    SURFACE3.apply(mat,car?'mixedProp':'stone',car);
+    SURFACE3.apply(mat,car?'mixedProp':'matte',car);
     return mat;
   }
   /* 轨顶面是线路的 y=0 基准。双线分别向左右偏移，列车轮轴、站台、
@@ -24,6 +24,7 @@ function railwayStructure(city,kit,cityPart,drain,trackage,stations){
       cityPart(m[12]+u*m[0],m[14]+u*m[2],run,width,m[13]+u*m[1]-h/2,h,yaw);
     }
   }
+  const body=stationMaterial(),lining={name:'stationLining',geometry:cube,material:body};
   function railbed(rail){
     const at=rail.at, L=rail.drawEnd,profile=RailSection.profile;
     const {half,bedWidth,bedDepth,fenceHeight,retainingHeight}=city.railSection;
@@ -130,6 +131,7 @@ function railwayStructure(city,kit,cityPart,drain,trackage,stations){
       if(rail.underground || a<rail.portal){
         const st=rail.stations.find(s=>Math.abs(s.s-(a+b)/2)<20.5);
         const wide=!!st,w=wide?8.64:3.62+extra;
+        const finish=wide&&StationInterior.theme(city.stationIndex.hubOf(st));
         // The market stair descends through the old southern tunnel cap.
         // Behind the B3 end wall only the B4 train envelope needs a roof.
         const market=st?.id==='central-b',southEnd=market&&b+.055>st.s+14;
@@ -141,7 +143,8 @@ function railwayStructure(city,kit,cityPart,drain,trackage,stations){
         const side=st?.side||1;
         const wall=(o,y,width,high,c,glow=false)=>{
           const point=s=>v(s,o+(wide||!o?0:Math.sign(o)*(flare(s)-extra)),y);
-          return segment(point(a-.055),point(b+.055),width+(extra&&!wide&&!o?.48:0),high,c,glow);
+          return segment(point(a-.055),point(b+.055),width+(extra&&!wide&&!o?.48:0),high,c,glow,false,
+            wide&&!glow?lining:null);
         };
         wall(0,-.89,w*2+.4,.26,'#444e5a');
         wall(side*(roof-w-.23)/2,h,roof+w+.23,.33,'#46515c');
@@ -164,17 +167,18 @@ function railwayStructure(city,kit,cityPart,drain,trackage,stations){
           }
           const inset=side===k && roof<w+.23;
           if(opening || inset){
-            wall(k*w,2.05,.31,6.16,'#c3b7a3');
+            wall(k*w,2.05,.31,6.16,finish.wall);
             // 站台层保持封闭，站厅层的墙退到梯井一侧，过梁不横穿梯段。
-            if(!opening)wall(k*(roof-.16),(5.11+h)/2,.31,h-5.11,'#c3b7a3');
+            if(!opening)wall(k*(roof-.16),(5.11+h)/2,.31,h-5.11,finish.wall);
             else if(!inset){
               const soffit=exits?8.64:8.355;
               wall(k*w,(soffit+h)/2,.31,h-soffit,'#798995');
             }
-          }else wall(k*w,h*.5-.42,.31,h+.97,wide?'#c3b7a3':'#817f7d');
+          }else wall(k*w,h*.5-.42,.31,h+.97,wide?finish.wall:'#817f7d');
           if(!opening)wall(k*(w-.19),1.44,.078,.22,rail.color,true);
           if(wide){
-            if(!opening)wall(k*(w-.19),3.34,.115,.16,'#ded4be');
+            wall(k*(w-.19),3.34,.115,.064,finish.base);
+            if(!opening&&!inset)wall(k*(w-.19),7.05,.098,.07,finish.base);
             if(i%3===0)wall(k*2.59,4.79,.19,.08,'#ffefc0',true);
           }else{
             wall(k*(3.13+extra),3.92,.89,.27,'#52656e');
@@ -318,7 +322,6 @@ function railwayStructure(city,kit,cityPart,drain,trackage,stations){
   }
   city.railways.forEach(railbed);
   flush();
-  const body=stationMaterial();
   stations.build({city,root,chunks:kit.chunks,cube,body,luminous,pt,box,segment,post,panel,solid,color,railContact,captureStation,
     carFinish:stationMaterial(true)});
   flush(body);

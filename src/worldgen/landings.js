@@ -86,7 +86,7 @@ const LANDING3=(function(){
       selectLift(plan,0);
     }else plan.lift=plan.elevator&&lift(plan.elevator);
     // 贯通井道的层门固定在各层，只有轿厢和轿门随标高移动。
-    if(plan.lift&&(plan.liveInterior||plan.stadium))plan.lift.fixedLanding=true;
+    if(plan.lift&&(plan.liveInterior||plan.stadium||plan.production==='standard'&&plan.atrium))plan.lift.fixedLanding=true;
     if(plan.museum)plan.lift.door=plan.lift.z-1.179;
     if(plan.hospital&&plan.lift)plan.lift.hospital=true;
     if(plan.planningHall&&plan.lift)plan.lift.planningHall=true;

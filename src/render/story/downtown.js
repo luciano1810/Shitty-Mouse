@@ -2,6 +2,76 @@ const DowntownStage = (() => {
   'use strict';
   const makeSignMat=StoryProps.signPainter({stripe:18,header:62,ink:'#fff9e8',accent:'#ffd65a',baseline:416});
   const PI=Math.PI;
+  const gold=0xf6b638,edge=0xffe596,bronze=0x9e5020,wine=0x671628,ink=0x291d27;
+  // 立柱和保险盒共用一套分级网格。低视角首先看到的是台座正面的禁鼠章。
+  function goldCase({part,box,rod,lod}){
+    const n=[32,16,10][lod];
+    const disc=(c,x,y,z,r,h)=>part(new THREE.CylinderGeometry(r,r,h,n),c,x,y,z,'metal',PI/2);
+    const rim=(c,y,z,r,t)=>part(RIG.torusG(r,t,lod?4:7,n),c,0,y,z,'metal');
+    box(ink,0,.077,0,.68,.102,.68,'metal');
+    box(gold,0,.134,0,.65,.034,.65,'metal');
+    box(0xffedc9,0,.497,0,.58,.708,.58,'ceramic');
+    box(wine,0,.49,.29,.354,.692,.016,'gloss');
+    box(bronze,0,.853,0,.63,.06,.63,'metal');
+    box(edge,0,.887,0,.667,.023,.667,'metal');
+    box(wine,0,.926,0,.676,.066,.676,'cloth');
+    for(const s of [-1,1]){
+      box(gold,s*.179,.492,.299,.014,.69,.012,'metal');
+      if(lod<2)for(const k of [-1,1])
+        box(gold,s*.274,.494,k*.274,.044,.698,.044,'metal');
+    }
+    disc(gold,0,.515,.306,.157,.022);
+    disc(0xfff0cb,0,.515,.321,.14,.012);
+    if(lod<2){
+      rim(0xc52423,.515,.33,.125,.012);
+      // 尖鼻、圆耳与弯尾，压在红色斜杠后面。
+      part(RIG.sphG(1,12,7).clone().scale(.065,.042,.009),ink,.009,.504,.329);
+      part(RIG.coneG(.035,.066,10).clone().scale(1,1,.22),ink,-.06,.503,.33,'matte',0,0,PI/2);
+      disc(ink,-.039,.548,.336,.026,.012);
+      part(FORM3.tube([[.061,.493],[.09,.48],[.101,.512],[.078,.551],[.09,.569]]
+        .map(([x,y])=>new THREE.Vector3(x,y,.332)),.006,6),ink,0,0,0);
+      rod(0xd42024,.012,[-.088,.603,.345],[.088,.427,.345]);
+      if(!lod)for(const y of [.246,.784])box(edge,0,y,.307,.045,.045,.008,'metal',0,0,PI/4);
+    }
+
+    // 箱身、包边、密封缝和收肩箱盖分层，前锁和背铰链都跨过盖缝。
+    box(bronze,0,.978,0,.478,.04,.363,'metal');
+    box(gold,0,1.087,0,.49,.2,.37,'metal');
+    box(ink,0,1.19,0,.488,.015,.368,'rubber');
+    box(edge,0,1.205,0,.506,.023,.38,'metal');
+    part(FORM3.loft('y',[[1.214,.25,.187],[1.24,.25,.187],[1.278,.222,.16],[1.286,.204,.144]],n,.25),gold,0,0,0,'metal');
+    for(const s of [-1,1]){
+      const x=s*.16;
+      box(bronze,x,1.178,.188,.054,.105,.019,'metal');
+      box(edge,x,1.181,.2,.039,.08,.013,'metal');
+      box(bronze,s*.098,1.297,0,.05,.026,.06,'metal');
+      if(lod===2)continue;
+      box(edge,x,1.188,-.189,.093,.032,.029,'metal');
+      box(wine,x,1.181,.209,.021,.025,.009,'gloss');
+      for(const k of [-1,1])box(edge,s*.225,1.084,k*.166,.045,.182,.044,'metal');
+      if(!lod){
+        for(const k of [-1,1])disc(bronze,x,1.181+k*.028,.208,.005,.006);
+        box(bronze,s*.245,1.093,0,.012,.114,.218,'metal');
+        box(gold,s*.252,1.093,0,.008,.096,.201,'metal');
+        for(let i=-2;i<=2;i++)box(edge,s*.257,1.093,.032*i,.005,.068,.009,'metal');
+      }
+    }
+    part(FORM3.tube([[-.098,1.303],[-.093,1.34],[-.072,1.351],[.072,1.351],[.093,1.34],[.098,1.303]]
+      .map(([x,y])=>new THREE.Vector3(x,y,0)),.014,8),wine,0,0,0,'gloss');
+    disc(bronze,0,1.107,.19,.082,.025);
+    disc(wine,0,1.107,.206,.069,.014);
+    if(lod<2){
+      rim(edge,1.107,.213,.066,.006);
+      if(!lod)for(let i=0;i<12;i++){
+        const a=i*PI/6;
+        box(edge,.053*Math.sin(a),1.107+.053*Math.cos(a),.215,.004,.011,.005,'metal',0,0,-a);
+      }
+    }
+    disc(edge,0,1.107,.22,.039,.022);
+    disc(ink,0,1.115,.233,.012,.006);
+    box(ink,0,1.1,.233,.013,.026,.006);
+  }
+
   function plaza({x:px,z:pz},gy){
     const g=new THREE.Group();
     g.name='story:ch3_jumbotron_ceremony';
@@ -60,13 +130,26 @@ const DowntownStage = (() => {
       scr.position.set(0,1.75,-1.75);
       main.add(scr);
     }else if(siteKey==='mall'){
-      // 3-3 都会广场 F2：红金奢华防鼠盒快闪展 + 3 座发光黄金展示柱
-      box(0x8e1e2b,0,0.015,0,4.8,0.025,4.2);
+      // 碰撞与碎片采样只用展台和箱体轮廓，扣件不参与寻路。
+      const display=StoryProps.fixture(goldCase);
+      display.name='story:gold-case';
       for(const [ox,oz] of [[-1.5,-0.5],[0,-0.8],[1.5,-0.5]]){
         box(0xf4ead2,ox,0.48,oz,0.68,0.96,0.68);
-        box(0xffcb38,ox,1.12,oz,0.42,0.30,0.42); // 黄金防鼠盒展品
+        box(gold,ox,1.123,oz,.50,.326,.38);
+        const stand=ox?display.clone():display;
+        stand.position.set(ox,0,oz);
+        main.add(stand);
       }
-      main.add(RIG.meshOf(parts,RIG.matBody()));
+      main.add(StoryProps.fixture(({box})=>{
+        box(0x8e1e2b,0,.015,0,4.8,.025,4.2,'cloth');
+        for(const s of [-1,1]){
+          box(gold,s*2.31,.029,0,.026,.003,4.05,'metal');
+          box(gold,0,.029,s*2.01,4.61,.003,.026,'metal');
+          box(bronze,s*1.81,.79,-1.85,.062,1.53,.062,'metal');
+          box(gold,s*1.81,.069,-1.85,.29,.081,.32,'metal');
+          box(edge,s*1.81,.842,-1.814,.018,1.31,.012,'metal');
+        }
+      }));
       const arch=StoryProps.board(3.9,1.32,0.14,makeSignMat('#2e1a24','#d93030','潮湾奢侈防鼠快闪展','黄金防鼠盒 ¥9,999','限量发售 · 假一赔零'));
       arch.position.set(0,2.15,-1.85);
       main.add(arch);

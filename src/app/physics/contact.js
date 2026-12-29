@@ -405,7 +405,8 @@ const CONTACT3 = (function(){
       if(u===68&&activePlan.level&&v>=17&&v<=19)return !BAYRAIL.terminalOpen(v+.5);
       if((u===-1||u===68||v===-1||v===42)&&TIDE_AIRPORT.aperture(u+.5,v+.5,activePlan.level))return false;
     }
-    if(!f && lobby && (gates.has(key(x,z)) || G.inBuilding && landings.has(key(x,z))))return false;
+    if(!f && lobby && (!G.inBuilding || lobby===activeRoom) &&
+       (gates.has(key(x,z)) || G.inBuilding && landings.has(key(x,z))))return false;
     const ch=cell(x,z,f);
     if(!BLOCK.has(ch))return false;
     // 高层破口外的地图空白不再封住探出墙面的头部。完整墙体仍由墙板碰撞约束。
@@ -436,6 +437,9 @@ const CONTACT3 = (function(){
   function solidAt(i,j,f,low,high){
     if(!solidTile(i,j,f))return null;
     const b=atTile(i,j,f);
+    // 换层下落时脚底可暂时高于本层墙顶。封闭楼层的图外格仍是边界，
+    // 真实破口已由 solidTile 放行，屋顶仍按矮墙高度翻越。
+    if(G.inBuilding&&outsideEnclosedFloor(activePlan,i,j))return b;
     return b.high>low&&b.low<high?b:null;
   }
   function probe(x,z,r,f,low,high,mantle=0,mouse=null){

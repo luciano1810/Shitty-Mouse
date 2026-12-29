@@ -8,6 +8,7 @@ const stationModel=require('./kit.cjs'),platform=require('./platform.cjs'),entry
 entry.coast=require('./coast.cjs');
 entry.old=require('./haijiao.cjs');
 entry.luwan=require('./luwan.cjs');
+entry.qilou=require('./qilou.cjs');
 const write=(p,data)=>fs.writeFileSync(path.join(out,p),data);
 fs.mkdirSync(path.join(out,'models'),{recursive:true});
 const {createCanvas}=require('@napi-rs/canvas');
@@ -45,6 +46,6 @@ const read=p=>fs.readFileSync(path.resolve(__dirname,p),'utf8');
 write('说明.md',read('README.md'));
 const panels=Object.fromEntries(sites.map(({id})=>[id,maps[id].toString('base64')]));
 const payload=[read('../../../vendor/three.min.js'),'const panels='+JSON.stringify(panels)+', sites='+JSON.stringify(sites)+', cityData='+JSON.stringify(context)+';',
-  ...Object.entries({architecture,neighbourhood,glb,stationModel,platform,entry,label:require('./label.cjs')}).map(([name,fn])=>'const '+name+'='+fn+';'),'entry.old='+entry.old+';entry.coast='+entry.coast+';entry.luwan='+entry.luwan+';',read('viewer.js')];
+  ...Object.entries({architecture,neighbourhood,glb,stationModel,platform,entry,label:require('./label.cjs')}).map(([name,fn])=>'const '+name+'='+fn+';'),'entry.old='+entry.old+';entry.coast='+entry.coast+';entry.luwan='+entry.luwan+';entry.qilou='+entry.qilou+';',read('viewer.js')];
 write('潮湾地铁站.html',read('view.html').replace('/*MODELS*/',()=>payload.join('\n')));
 console.log('Built',sites.length,'station exteriors in',out);

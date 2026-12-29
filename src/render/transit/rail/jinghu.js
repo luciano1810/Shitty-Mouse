@@ -5,7 +5,8 @@ function buildJinghuPassage(entry,env,localSpace){
   const rows=StationEntry.branchRows(entry),hall=entry.accessLevels[0].y;
   const stadium=entry.branch==='stadium',side=entry.face;
   const {color}=StationEntry.jinghu[entry.branch];
-  const stone='#e1dbcb',brass='#d99b5e',ink='#153841',lit='#fff6da',slate='#385560';
+  const decor=StationInterior.theme(entry);
+  const {wall:stone,ink,base:slate}=decor,brass='#d99b5e',lit='#fff6da';
   const way=stadium?'#854520':'#15544e';
   const space=entry.space=localSpace(),lamp=env.stationLights(env.root,null,entry);
   const floor=(p,h)=>({x:p.x,y:hall+h,z:p.z});
@@ -16,7 +17,6 @@ function buildJinghuPassage(entry,env,localSpace){
     beam(p,q,1.52,.14,3.15,stone);
     beam(p,q,.29,.153,.58,slate);
     beam(p,q,.63,.16,.09,color,true);
-    beam(p,q,1.53,.151,.16,color);
     beam(p,q,2.95,.178,.16,ink);
     const n=Math.ceil(L/3.6);
     for(let i=1;i<n;i++){
@@ -32,8 +32,8 @@ function buildJinghuPassage(entry,env,localSpace){
     const left={x:p.x-dz*width/2,z:p.z+dx*width/2},right={x:p.x+dz*width/2,z:p.z-dx*width/2};
     beam(left,right,2.51,.11,.68,ink);
     for(const end of [left,right])segment(floor(end,2.83),floor(end,3.05),.064,.064,ink);
-    panel(name,sub,at(-.062),-dx,-dz,width-.08,.613,way);
-    panel('↑  镜湖站  B04','中央线  ·  南湾大道',at(.062),dx,dz,width-.08,.613,'#1e5b90');
+    panel(name,sub,at(-.062),-dx,-dz,width-.08,.613,way,lit,null,true);
+    panel('↑  镜湖站  B04','中央线  ·  南湾大道',at(.062),dx,dz,width-.08,.613,'#1e5b90',lit,null,true);
   };
   // 里程牌只记到电梯前室。站厅、上楼和场馆内的路程不计入。
   let distance=0;

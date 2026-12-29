@@ -64,6 +64,11 @@ function liftRide(space,passage,landing,transfer){
       }
       if(k<1)return;
       prepareFloor(ride).group.visible=false;
+      // 从首层起步时和楼梯一样撤下街景外壳，避免转角窗框和壁柱伸入贴墙的轿厢。
+      if(space.current.plan.atrium&&ride.building.production==='standard'&&ride.from===0){
+        CBAY.setIndoor(ride.building.id);
+        CB3.setIndoor(ride.building.id);
+      }
       ride.phase='move';ride.t=0;
     }else if(ride.phase==='move'){
       const k=easeInOut(Math.min(1,ride.t/ride.duration));

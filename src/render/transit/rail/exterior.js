@@ -27,24 +27,37 @@ const StationExterior=(()=>{
     if(kind!=='glass')SURFACE3.apply(m,kind==='leaf'?'foliage':kind,true);
     return cache[kind]=m;
   }
+  // 指针和钟楼共用破坏记录。只旋转四个小网格，站房本身保持静态。
+  function clockHand(mesh,{p,normal,gear,owner}){
+    const pivot=new THREE.Vector3(...p),axis=new THREE.Vector3(...normal).normalize();
+    const offset=new THREE.Vector3(),period=gear==='minute'?60:720;
+    return {mesh,owner,gear,pivot,axis,set(minute){
+      mesh.matrix.makeRotationAxis(axis,-2*Math.PI*(minute%period)/period);
+      offset.copy(pivot).applyMatrix4(mesh.matrix);
+      mesh.matrix.setPosition(offset.subVectors(pivot,offset));
+      mesh.matrixWorldNeedsUpdate=true;
+    }};
+  }
   function draw(env,s,live){
-    const {batches,signs,diagram}=StationDraft.model(THREE,s,SkylineDraft.model,StationDraft.platform,StationDraft.entry,live);
+    const {batches,signs,diagram,pointers}=StationDraft.model(THREE,s,SkylineDraft.model,StationDraft.platform,StationDraft.entry,live);
     for(const [kind,b] of Object.entries(batches)){
       const g=MeshKit.geometry({position:b.p,normal:b.n,color:b.rgb,index:b.i,box:true});
       CITYPARTS.finish({cuts:b.ranges},g.attributes.position,g.attributes.color);
-      const mesh=new THREE.Mesh(g,material(env,kind));
+      const pointer=pointers[kind];
+      const mesh=new THREE.Mesh(g,material(env,pointer?'metal':kind));
       mesh.name='station:'+s.id+':'+(live.platform?'platform':'entry')+':'+kind;
       mesh._tideBox=true;mesh.castShadow=mesh.receiveShadow=kind!=='light';
       mesh.matrixAutoUpdate=false;
       env.root.add(mesh);
-      env.chunks.push({mesh,bounds:g.boundingBox.clone().expandByScalar(.08)});
+      if(pointer)(env.stationHands??=[]).push(clockHand(mesh,pointer));
+      env.chunks.push({mesh,bounds:g.boundingBox.clone().expandByScalar(pointer?1.48:.08)});
     }
     function mount({p,angle,w,h,owner},paint){
       const dx=Math.sin(angle),dz=Math.cos(angle);
       const point={x:p[0]-.038*dx,y:p[1],z:p[2]-.038*dz};
       CITYPARTS.frame(owner,()=>env.panel(paint,'',point,dx,dz,w,h,'#192f36'));
     }
-    for(const sign of signs)mount(sign,(g,w,h)=>StationDraft.label(g,s,w,h));
+    for(const sign of signs)mount(sign,(g,w,h)=>StationDraft.label(g,s,w,h,sign.plaque));
     if(diagram)mount(diagram,(g,w,h)=>StationDiagram.paint(g,StationDiagram.network(env.city.stationIndex),s.id,w,h));
   }
   // 在门厅坐标登记同一实体。街面用世界坐标，切入门厅后脚底按铺面标高计算。

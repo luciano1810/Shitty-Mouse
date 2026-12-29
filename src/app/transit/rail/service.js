@@ -181,6 +181,13 @@ const BAYRAIL = (function(){
     const elapsed=state.paused || G3.paused || !G.running || G.over ? 0 : clamp(dt||0,0,.15);
     session.time+=elapsed;
     if(!session.env)return;
+    if(session.env.stationHands){
+      const minute=CityTime.minute();
+      if(minute!==session.env.stationMinute){
+        session.env.stationMinute=minute;
+        for(const hand of session.env.stationHands)hand.set(minute);
+      }
+    }
     if(session.bayCab){
       const {x,z}=session.bayCab.hub.shaft;
       session.bayCab.tick(elapsed,!!session.active?.bayOrigin||Math.hypot(state.player.x-x,state.player.z-z)<80);

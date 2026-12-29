@@ -45,8 +45,10 @@
   // 检查实际楼面三角形，连两端都落在井外、中央横穿轿厢的长梁也能发现。
   function clearShaft(){
     const {building,level,plan,built}=CITYGAME.current(),g=plan.lift;
-    const lo=plan.floorY+(level?-.3:.04);
-    const hi=building.floors[level+1]?.y??plan.floorY+2.45;
+    // 商场中庭同时绘制所有远层，检查轿厢从底层到顶层扫过的整段空间。
+    const gallery=plan.atrium&&plan.production==='standard';
+    const lo=gallery ? .04 : plan.floorY+(level?-.3:.04);
+    const hi=gallery ? building.floors.at(-1).y+2.45 : building.floors[level+1]?.y??plan.floorY+2.45;
     const a=LANDING3.world(g,g.left-.001,g.rear-.001),b=LANDING3.world(g,g.right+.001,g.door+.001);
     const inside=new THREE.Box3().setFromPoints([new THREE.Vector3(a.x,lo,a.z),new THREE.Vector3(b.x,hi-.01,b.z)]);
     const bounds=new THREE.Box3(),tri=new THREE.Triangle();
@@ -77,7 +79,8 @@
       preview.traverse(mesh=>checkMesh(mesh,matrix.multiplyMatrices(local,mesh.matrixWorld)));
     }
   }
-  const sites=['bld-downtown-001','bld-downtown-010','xinwancheng',TIDE_SITE.terminal.id,
+  const plaza='bld-downtown-016';
+  const sites=['bld-downtown-001','bld-downtown-010',plaza,'xinwancheng',TIDE_SITE.terminal.id,
     TIDE_MARINA_FORM.id,JinghuSite.stadium,JinghuSite.garage,JinghuSite.music,
     CITY3D.allBuildings.find(b=>b.wanxinli).id];
   for(const id of sites){
@@ -96,6 +99,7 @@
       C3.update(dt);C3.finishFrame();
       if(CITYGAME.liftState().phase!=='move')continue;
       moving++;
+      if(id===plaza)assert.ok(!CB3.buildingAt(id).shell.visible,'都会广场升降时撤下临街窗框');
       const c=C3.camera.position,y=CITYGAME.floorBaseY();
       assert.ok(LANDING3.inCab(g,c.x,c.z,g.door)&&c.y>y&&c.y<y+2.392,
         id+' 旋转镜头越过轿壁 '+JSON.stringify(c));
@@ -104,6 +108,41 @@
     assert.ok(moving>10&&!CITYGAME.isRiding()&&G.inBuilding.level===1,id+' 到站');
     assert.ok(rig.indicator.parent===CITYGAME.current().built.group);
     clearShaft();
+    CITYGAME.leaveBuilding();
+  }
+  {
+    // 轿厢留在二楼。从另一层呼梯，厅门必须留在原位直到轿厢到达。
+    const {lift:g,floorY}=enter(plaza,2),rig=CITYGAME.elevatorRig();
+    const doors=CITYGAME.current().built.group.getObjectByName('ci3:lift-shell');
+    assert.ok(g.fixedLanding&&doors.visible&&!rig.group.visible&&rig.group.position.y<floorY);
+    faceLift(g,.55);
+    assert.ok(CITYGAME.useLift());
+    const start=rig.group.position.y;
+    CITYGAME.updateVertical(.15);
+    assert.ok(doors.visible&&rig.group.position.y>start&&rig.group.position.y<floorY);
+    frames(90);
+    assert.ok(!doors.visible&&rig.group.visible&&CITYGAME.liftState().open===1);
+    close(rig.group.position.y,floorY,'都会广场呼梯平层');
+    clearShaft();
+    CITYGAME.leaveBuilding();
+  }
+  {
+    const p=enter(plaza,1),{x0,y0,x1,y1}=p;
+    const west=p.entrance.y+.5;
+    // 西门正上方及其余三面外墙，兼测刚从楼上落下、脚底仍高于墙顶的第一帧。
+    for(const [x,z,dx,dz] of [[x0,west,-1,0],[x1+1,y0+7.5,1,0],
+      [x0+6.5,y0,0,-1],[x0+6.5,y1+1,0,1]]){
+      for(const height of [0,.85,FLOOR1_Y]){
+        stand(x-dx*.6,z-dz*.6);
+        rat.jumpY=height;rat.ang=Math.atan2(dz,dx);
+        CONTACT3.move(rat,dx*TILE,dz*TILE,11);
+        assert.ok((rat.x/TILE-x)*dx+(rat.y/TILE-z)*dz<=-HERO3.active.body.waist,
+          '都会广场二楼穿墙 '+[x,z,height]);
+      }
+    }
+    stand(x0-1.5,west);
+    tick();
+    assert.ok(rat.x/TILE>x0&&rat.x/TILE<x1+1&&!G.fall&&G.inBuilding.level===1,'越界后回到二楼可走地面');
     CITYGAME.leaveBuilding();
   }
   for(const id of ['bld-downtown-001','bld-downtown-010']){
@@ -228,4 +267,13 @@
   assert.ok(rat.x/TILE>p.x+.2,'换乘轿内横移');
   frames(18,'KeyD');
   assert.ok(rat.x/TILE<p.x+1.35,'不能穿过换乘轿壁');
+
+  // 完整墙外的保护不能封死真正击穿的二楼墙板。
+  BAYRAIL.reset();
+  const upper=enter(plaza,1),west=upper.entrance.y+.5;
+  stand(upper.x0+.6,west);
+  assert.ok(CITYBREACH.hit(G.inBuilding.building,upper.x0,Math.floor(west),99,false,true,1,true));
+  rat.ang=Math.PI;
+  CONTACT3.move(rat,-.8*TILE,0,11);
+  assert.ok(CITYGAME.jumpOffRoof()&&!G.inBuilding&&G.fall?.cause==='fall','穿过真实破口后坠向街道');
 })();

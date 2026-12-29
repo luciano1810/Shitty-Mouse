@@ -179,9 +179,10 @@ function interiorAtrium({Batch,finishBatch},CONTACT3){
         pad(X,Z+i*(p.h-a.y)*.5,p.w,a.y);
         pad(X+i*(p.w-a.x)*.5,Z,a.x,a.h);
       }
+      // 远层也按贴井外墙的墙皮收口，只向楼内伸入 10 毫米，给轿厢留出净空。
       for(const side of [-1,1]){
-        bg.box(0xaa9075,p.w,3.12,.18,X,y+1.55,Z+side*(p.h/2-.1),'emit');
-        bg.box(0xae977f,.18,3.12,p.h,X+side*(p.w/2-.1),y+1.55,Z,'emit');
+        bg.box(0xaa9075,p.w,3.12,.056,X,y+1.55,Z+side*(p.h/2+.018),'emit');
+        bg.box(0xae977f,.056,3.12,p.h,X+side*(p.w/2+.018),y+1.55,Z,'emit');
       }
       a.stores.forEach(({x,ix,iy,span,y:sy},index)=>{
         const len=2*span+.91;

@@ -81,7 +81,7 @@ const RetailModels=(()=>{
   }
 
   function vending({box,cyl,print,light,part},paint,kind='soda'){
-    const snack=kind==='snack',rain=kind==='umbrella';
+    const snack=kind==='snack',rain=kind==='umbrella',station=kind==='station';
     const accent=rain?0xd8bcff:snack?sun:0x8fe7fb;
     // 机柜深 66 cm。门和内胆之间留出 18 cm 的实际货道。
     box(0,.071,0,.851,.142,.604,ink,'metal');
@@ -107,7 +107,7 @@ const RetailModels=(()=>{
       for(const s of [-1,0,1])print(s*.061,1.85,.35,.051,.085,s?ivory:sun,-s*.34,true);
     }else word(print,'POP',0,1.848,.35,.104,ivory);
     for(const s of [-1,1]){
-      light(.281*s,1.849,.349,.184,.018,accent);
+      light(.281*s,1.849,.349,.184,.018,station?0xffffff:accent);
       print(s*.452,1.219,-.065,.396,.396,ivory,0,true,s*half);
       print(s*.455,1.219,-.065,.338,.338,paint,0,true,s*half);
       for(const [y,z,r] of [[1.157,-.038,.128],[1.297,-.106,.074],[1.261,.009,.035],
@@ -122,8 +122,10 @@ const RetailModels=(()=>{
       box(-.09,y-.032,.237,.587,.055,.167,steel,'metal');
       box(-.09,y-.037,.322,.57,.041,.009,ink);
       for(let j=0;j<4;j++){
-        const x=-.303+.142*j,c=flavors[(r*3+j)%flavors.length],label=c===ivory?blue:ivory;
-        if(snack){
+        const milk=station&&r===2;
+        const x=-.303+.142*j,c=milk?[blue,red,teal,0x85422c][j]:flavors[(r*3+j)%flavors.length];
+        const label=c===ivory?blue:ivory;
+        if(snack||(station&&r===0)){
           part('solid',shapes.bag,c,x,y,.237,.061,.221,.05,0,0,0);
           for(const dy of [.011,.212])box(x,y+dy,.237,.125,.019,.031,brass);
           print(x,y+.119,.29,.078,.081,sun,.2,true);
@@ -134,16 +136,15 @@ const RetailModels=(()=>{
           cyl(x+.038,y+.212,.235,.012,.038,ink);
           print(x,y+.088,.276,.058,.05,label);
         }else{
-          const tall=(j+r)%3===1;
-          if(tall){
-            part('solid',shapes.bottle,c,x,y,.238,.048,.231,.048,0,0,0);
-            cyl(x,y+.232,.238,.029,.024,label);
+          if(milk||(j+r)%3===1){
+            part('solid',shapes.bottle,milk?ivory:c,x,y,.238,.048,.231,.048,0,0,0);
+            cyl(x,y+.232,.238,.029,.024,milk?c:label);
           }else{
             cyl(x,y+.098,.238,.05,.187,c);
             for(const dy of [.006,.194])cyl(x,y+dy,.238,.048,.012,steel);
           }
-          print(x,y+.1,.289,.067,.061,label,0,true);
-          print(x,y+.1,.291,.034,.015,c,.58);
+          print(x,y+.1,.289,.067,.061,milk?c:label,0,true);
+          print(x,y+.1,.291,.034,.015,milk?ivory:c,.58);
         }
         print(x,y-.037,.328,.064,.019,ivory);
         print(x+.048,y-.037,.328,.014,.014,0x80e39b,0,true);

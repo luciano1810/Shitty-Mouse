@@ -12,6 +12,7 @@ const draft=[
   'entry.old='+source('haijiao')+';',
   'entry.coast='+source('coast')+';',
   'entry.luwan='+source('luwan')+';',
+  'entry.qilou='+source('qilou')+';',
   'const platform='+source('platform')+';',
   'const model='+source('kit')+';',
   'const label='+source('label')+';',

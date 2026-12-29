@@ -1,7 +1,7 @@
 // Geometry is authored in two metre frames. Rail x follows mileage, z crosses the
 // tracks. At street level x points toward the stairs, z toward the public entrance.
 module.exports=function stationModel(T,s,architecture,platform,entry,live=null){
-  const layers=[],signs=[],f=s.facing,k=s.stairSide;
+  const layers=[],signs=[],pointers={},f=s.facing,k=s.stairSide;
   let diagram;
   function street([x,y,z]){
     return [s.shaft.x-s.x+f.x*z-f.z*x*k,y,s.shaft.z-s.z+f.z*z+f.x*x*k];
@@ -30,22 +30,26 @@ module.exports=function stationModel(T,s,architecture,platform,entry,live=null){
         if(!j)seal(a,d);if(j===m-1)seal(e,b);
       }
     }
-    function rim(c,x,y,z,r,thick,depth,inner=0x384b52){
-      const pts=series(0,2*Math.PI,36,a=>[x+r*Math.sin(a),y+r*Math.cos(a),z]);
-      line(c,pts,thick,depth);
-      if(inner)face(inner,pts.slice(0,-1).reverse(),'glass',.38);
-    }
     function arch(c,x,y,z,rx,ry,w,d){
       line(c,series(0,Math.PI,16,a=>[x-rx*Math.cos(a),y+ry*Math.sin(a),z]),w,d);
     }
-    function sign(x,y,z,w,h,dir=1){
+    function sign(x,y,z,w,h,dir=1,plaque=false){
       if(live&&!live.platform)live.box(z,x,.09,w,y-h/2,y+h/2);
       box(0x152e37,x,y,z,w,h,.09,'metal');
-      s.lines.forEach(({color},i)=>box(color,x-w/2+w*(i+.5)/s.lines.length,y-h*.44,z+.049*dir,w/s.lines.length,.09*h,.012,'light',.8));
-      const p=project([x,y+.04*h,z+.058*dir]),q=project([x,y+.04*h,z+dir]);
-      signs.push({owner:live?.owner,p,angle:Math.atan2(q[0]-p[0],q[2]-p[2]),w,h:h*.83});
+      if(!plaque)s.lines.forEach(({color},i)=>box(color,x-w/2+w*(i+.5)/s.lines.length,y-h*.44,z+.049*dir,w/s.lines.length,.09*h,.012,'light',.8));
+      const cy=plaque?y:y+.04*h,p=project([x,cy,z+.058*dir]),q=project([x,cy,z+dir]);
+      signs.push({owner:live?.owner,p,angle:Math.atan2(q[0]-p[0],q[2]-p[2]),w,h:plaque?h:h*.83,plaque});
     }
-    make({...kit,skin,series,rim,arch,sign,luwan:entry.luwan},s);
+    // Each moving hand keeps the tower's damage owner and its own drawable batch.
+    function pointer(pivot,d,gear,draw){
+      const p=project(pivot),q=project([pivot[0],pivot[1],pivot[2]+d]);
+      const name='clock-'+gear+'-'+d;
+      pointers[name]={p,normal:[q[0]-p[0],0,q[2]-p[2]],gear,owner:live.owner};
+      const finish=live.finish;
+      live.finish=()=>name;
+      try{draw();}finally{live.finish=finish;}
+    }
+    make({...kit,skin,series,arch,sign,pointer,luwan:entry.luwan,qilou:entry.qilou},s);
     if(project===street){
       live?.use('map');
       const old=s.id==='old',cape=s.id==='cape';
@@ -80,7 +84,7 @@ module.exports=function stationModel(T,s,architecture,platform,entry,live=null){
   // Emit only the requested layer. Keep its vertex ranges intact for breakage.
   if(live){
     if(live.platform)layer(track,platform);else layer(street,entry);
-    return {batches:layers[0],signs,diagram};
+    return {batches:layers[0],signs,diagram,pointers};
   }
   if(s.track)layer(track,platform);
   layer(street,entry);
