@@ -1,0 +1,168 @@
+// Exactness checks for the CPU optimizations exercised by profile_city.py.
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const path=require('node:path');
+const source=name=>fs.readFileSync(path.resolve(__dirname,'../..',name),'utf8');
+
+function checkPipe(){
+  const chunks=[];
+  let calls=0;
+  // Force partial writes on the packet length, record header and byte views.
+  function writevSync(fd,views){
+    assert.equal(fd,1);
+    let left=[1,2,7,13,4096,65537][Math.min(5,calls++)],written=0;
+    for(const view of views){
+      const n=Math.min(view.byteLength,left);
+      chunks.push(Buffer.from(view.subarray(0,n)));
+      written+=n;
+      if(!(left-=n))break;
+    }
+    return written;
+  }
+  const pipe={writevSync,writeSync:(fd,b,at,n)=>writevSync(fd,[b.subarray(at,at+n)])};
+  const host=source('native/desktop.cjs');
+  const {bridge,flush}=vm.runInNewContext(host.slice(0,host.lastIndexOf('run();'))+'({bridge,flush})',
+    {Buffer,setImmediate,require:name=>name==='node:fs'?pipe:require(name)});
+  const array=Float32Array.from({length:180008},(_,i)=>i*.03125);
+  const pixels=Uint8Array.from({length:700000},(_,i)=>i%241);
+  const records=[[2,1.5,null,'潮'],[1,42,0,array.subarray(7,180001),array.subarray(13,91),null,-5],
+    [3,7,128,128,pixels.subarray(19)],[4,9,1,2,array,null,3,pixels],[5,array,17,null]];
+  // Reference encoding doesn't depend on how writes are divided into packets.
+  const reference=[];
+  for(const [code,...args] of records){
+    if(code===1)calls=0;
+    bridge(code,...args);
+    if(code===4){args[3]=array.subarray(0,32);args[6]=pixels.subarray(0,2);}
+    if(code===5)args[0]=array.subarray(0,17);
+    reference.push(Buffer.from([code,args.length]));
+    for(let arg of args){
+      if(typeof arg==='string')arg=Buffer.from(arg);
+      const size=Buffer.alloc(4);
+      if(arg?.byteLength){
+        size.writeUInt32LE(arg.byteLength);
+        reference.push(size,Buffer.from(arg.buffer,arg.byteOffset,arg.byteLength));
+      }else{
+        const value=Buffer.alloc(8);
+        value.writeDoubleLE(arg??0);
+        reference.push(size,value);
+      }
+    }
+  }
+  flush();
+  const out=Buffer.concat(chunks),bytes=[];
+  for(let at=0;at<out.length;){
+    const n=out.readUInt32LE(at);
+    at+=4;
+    assert(n>0&&at+n<=out.length);
+    bytes.push(out.subarray(at,at+n));
+    at+=n;
+  }
+  assert(Buffer.concat(bytes).equals(Buffer.concat(reference)),'Non-identical binary scene records');
+}
+
+const ctx=vm.createContext({});
+for(const file of ['vendor/three.min.js','src/core/math.js','src/sim/roads/damage.js',
+  'src/render/roads/damage.js','src/render/visibility.js','src/worldgen/parts.js']){
+  vm.runInContext(source(file),ctx,{filename:file});
+}
+const {THREE,RoadCuts:cuts,RoadRubble:rubble,PartIndex:parts,actorVisibility}=vm.runInContext(
+  '({THREE,RoadCuts,RoadRubble,PartIndex,actorVisibility})',ctx);
+const {scene}=ctx.R3={scene:new THREE.Scene()};
+
+function checkCraters(){
+  const bridge={x:-50,z:20,y:14,bridge:true,dx:.8,dz:.6,r:3,half:4};
+  cuts.insert(bridge);
+  assert.equal(cuts.gap(-49,21,14),bridge);
+  assert.equal(cuts.height(-50,20,14),14);
+  assert(!cuts.near(-50,20,20));
+  for(const [x,z,r] of [[-4.1,10.6,2],[-5,12,1.5],[80,-90,1.1]]){
+    const crater=cuts.crater(x,0,z,r,1.3);
+    cuts.insert(crater);
+    rubble.insert(crater,()=>{});
+  }
+  assert.equal(scene.children.length,2);
+  const reference=new THREE.BufferGeometry();
+  for(let i=0;i<36;i++){
+    const old=rubble.cuts(),front=cuts.edgeRevision,revision=cuts.revision;
+    cuts.settle(1/60);
+    rubble.settle();
+    assert.equal(old===rubble.cuts(),front===cuts.edgeRevision);
+    if(i===25)assert(front===cuts.edgeRevision&&revision!==cuts.revision);
+    for(const {geometry:g} of scene.children){
+      reference.setAttribute('position',g.attributes.position);
+      reference.setIndex(g.index);
+      reference.deleteAttribute('normal');
+      reference.computeVertexNormals();
+      const bytes=geo=>Buffer.from(geo.attributes.normal.array.buffer);
+      assert(bytes(g).equals(bytes(reference)),'Crater normal mismatch in frame '+i);
+    }
+    for(let step=-70;step<=70;step++){
+      const x=-5+step*.09,z=11+Math.cos(step);
+      let y=0,site=null;
+      for(const cut of cuts.sites)if(!cut.bridge){
+        const d=cuts.distance(cut,x,z);
+        if(d<cut.front){
+          y=Math.min(y,cuts.profile(cut,d));
+          site??=cut;
+        }
+      }
+      assert.equal(cuts.height(x,z,0),y);
+      assert.equal(cuts.craterAt(x,z,0),site);
+      const nearby=cuts.sites.some(c=>!c.bridge&&Math.abs(x-c.x)<1.2*c.r+1&&Math.abs(z-c.z)<1.2*c.r+1);
+      assert.equal(cuts.near(x,z,1),nearby);
+    }
+  }
+  cuts.reset();rubble.reset();
+  assert.equal(cuts.gap(-49,21,14),null);
+  assert.equal(cuts.craterAt(-5,12,0),null);
+  assert.equal(rubble.cuts().length,0);
+  assert.equal(scene.children.length,0);
+}
+
+function checkIndex(){
+  const all=[];
+  for(let i=0;i<50;i++){
+    const o=parts.asset('prop',i%3?'dynamic':'street');
+    parts.bounds(o,i-20,0,i%5,9,2,6);
+    all.push(o);
+  }
+  parts.commit();
+  function match(){
+    for(let x=-27;x<35;x+=2){
+      const get=dynamic=>parts.collect(x,-3,x+5,6,'street',o=>o.family==='dynamic',[],dynamic);
+      assert.deepEqual(get(true),get(false));
+    }
+  }
+  match();
+  all[5]._hidden=true;all[11].broken=true;
+  for(let i=0;i<all.length;i+=2)parts.unindex(all[i]);
+  match();
+  for(const o of all)parts.unindex(o);
+  match();
+}
+
+function checkCamera(){
+  const cam=new THREE.PerspectiveCamera(60,1,.2,50);
+  const inView=actorVisibility(1,()=>cam,()=>0);
+  for(let step=0;step<10;step++){
+    cam.rotation.y+=.32;
+    cam.updateMatrixWorld();
+    for(const fov of [60,30,85]){
+      cam.fov=fov;cam.updateProjectionMatrix();
+      const frustum=new THREE.Frustum().setFromProjectionMatrix(
+        new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+      for(let i=-20;i<=20;i++){
+        const point=new THREE.Vector3(i,.24,-8);
+        assert.equal(inView(i,-8),frustum.intersectsSphere(new THREE.Sphere(point,.85)));
+      }
+    }
+  }
+}
+
+checkPipe();
+checkCraters();
+checkIndex();
+checkCamera();
+console.log('City buffers, crater normals, spatial index and camera probes passed.');

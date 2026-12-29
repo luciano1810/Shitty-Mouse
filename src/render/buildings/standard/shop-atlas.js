@@ -21,6 +21,8 @@ function facadeLettering(){
       tex.anisotropy=4;
       tex.needsUpdate=true;
       tex._releaseCanvas=true;
+      // The texture owns the finished page until the first native upload.
+      a.ctx=a.canvas=null;
     }
     return atlases;
   }

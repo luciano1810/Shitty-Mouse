@@ -78,7 +78,7 @@ const CITYPARTS = (() => {
   // 返回的数组只供当前探针使用。
   function solidsAt(scope,x0,z0,x1,z1){
     localSolids.length=0;
-    collect(x0,z0,x1,z1,scope,solid,localSolids);
+    collect(x0,z0,x1,z1,scope,solid,localSolids,true);
     if(localSolids.length>1)localSolids.sort(byOrder);
     return localSolids;
   }

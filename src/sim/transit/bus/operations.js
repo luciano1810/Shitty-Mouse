@@ -139,8 +139,8 @@ function cityBuses(S,{lanes,closures,riders,asset,riding,inView}){
     if(replacement)dispatch(replacement, gap<0?S.rng():(from+gap*.5)/run.length,false);
   }
   function advance(dt){
-    if(RoadCuts.revision!==revision){
-      revision=RoadCuts.revision;
+    if(RoadCuts.edgeRevision!==revision){
+      revision=RoadCuts.edgeRevision;
       for(const line of lines)if(!line.closed&&busRouteCut(line,S.city,lanes)){
         closures.add(line.id);
         line.closed=true;

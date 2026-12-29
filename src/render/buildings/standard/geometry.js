@@ -4,19 +4,33 @@ function facadeGeometry(options){
   const {hexOf} = ColorHex;
   const {polyArea, edgeList} = FacadeShape;
   const {windowBays} = FacadeLayout;
+  // A facade can contain tens of thousands of vertices. Keep only the finished
+  // attributes at Float32 precision, as in MeshKit.geometry. Positions used for
+  // face normals, window layout and UVs still come from the original doubles.
+  const empty=new Float32Array(0);
   function Bucket(){
-    this.pos = [];
-    this.nor = [];
-    this.uv = [];
-    this.col = [];
+    this.pos=this.nor=this.uv=this.col=empty;
     this.idx = [];
     this.n = 0;
   }
+  function grow(old,length){
+    const out=new Float32Array(length);
+    out.set(old);
+    return out;
+  }
   Bucket.prototype.vert = function(x, y, z, nx, ny, nz, u, v, r, g, b){
-    this.pos.push(x, y, z);
-    this.nor.push(nx, ny, nz);
-    this.uv.push(u, v);
-    this.col.push(r, g, b);
+    const i=this.n*3,j=this.n*2;
+    if(i===this.pos.length){
+      const count=this.n*2||128;
+      this.pos=grow(this.pos,count*3);
+      this.nor=grow(this.nor,count*3);
+      this.uv=grow(this.uv,count*2);
+      this.col=grow(this.col,count*3);
+    }
+    this.pos[i]=x;this.pos[i+1]=y;this.pos[i+2]=z;
+    this.nor[i]=nx;this.nor[i+1]=ny;this.nor[i+2]=nz;
+    this.uv[j]=u;this.uv[j+1]=v;
+    this.col[i]=r;this.col[i+1]=g;this.col[i+2]=b;
     this.n++;
   };
   Bucket.prototype.tri = function(a, b, c, r, g, b2, nx, ny, nz){
@@ -120,30 +134,25 @@ function facadeGeometry(options){
   }
 
   /* 轴对齐/绕 Y 旋转的盒子 */
+  const corners=Array.from({length:8},()=>[0,0,0]);
+  const faces=[
+    [4,5,6,7], [1,0,3,2], // +Z, -Z
+    [5,1,2,6], [0,4,7,3], // +X, -X
+    [3,7,6,2], [0,1,5,4]  // +Y, -Y
+  ];
   function boxC(bucket, cx, cy, cz, sx, sy, sz, hex, k, rotY, uvMode, building, topHex){
     const hx = sx * 0.5, hy = sy * 0.5, hz = sz * 0.5;
     const cos = Math.cos(rotY || 0), sin = Math.sin(rotY || 0);
-    const pts = [];
-    const local = [
-      [-hx, -hy, -hz], [hx, -hy, -hz], [hx, hy, -hz], [-hx, hy, -hz],
-      [-hx, -hy, hz], [hx, -hy, hz], [hx, hy, hz], [-hx, hy, hz]
-    ];
     for (let i = 0; i < 8; i++){
-      const p = local[i];
-      pts.push([cx + p[0] * cos + p[2] * sin, cy + p[1], cz - p[0] * sin + p[2] * cos]);
+      const x=(i&3)===1||(i&3)===2?hx:-hx,z=i<4?-hz:hz,p=corners[i];
+      p[0]=cx+x*cos+z*sin;
+      p[1]=cy+((i&2)?hy:-hy);
+      p[2]=cz-x*sin+z*cos;
     }
-    const faces = [
-      [4, 5, 6, 7], /* +Z */
-      [1, 0, 3, 2], /* -Z */
-      [5, 1, 2, 6], /* +X */
-      [0, 4, 7, 3], /* -X */
-      [3, 7, 6, 2], /* +Y */
-      [0, 1, 5, 4]  /* -Y */
-    ];
     const c = col3(hex, k);
     for (let f = 0; f < faces.length; f++){
       const q = faces[f];
-      const a = pts[q[0]], b = pts[q[1]], cc = pts[q[2]], d = pts[q[3]];
+      const a=corners[q[0]],b=corners[q[1]],cc=corners[q[2]],d=corners[q[3]];
       const e1x = b[0] - a[0], e1y = b[1] - a[1], e1z = b[2] - a[2];
       const e2x = cc[0] - a[0], e2y = cc[1] - a[1], e2z = cc[2] - a[2];
       let nx = e1y * e2z - e1z * e2y;
@@ -267,8 +276,9 @@ function facadeGeometry(options){
   }
 
   function buildingGeometry(bucket){
-    return MeshKit.geometry({position:bucket.pos,normal:bucket.nor,uv:bucket.uv,
-      color:bucket.col,index:MeshKit.indices(bucket.idx,bucket.n),box:true});
+    const n=bucket.n;
+    return MeshKit.geometry({position:bucket.pos.slice(0,n*3),normal:bucket.nor.slice(0,n*3),
+      uv:bucket.uv.slice(0,n*2),color:bucket.col.slice(0,n*3),index:MeshKit.indices(bucket.idx,n),box:true});
   }
   function makeMesh(bucket, material, name, noRaycast){
     if (!bucket || bucket.empty()) return null;

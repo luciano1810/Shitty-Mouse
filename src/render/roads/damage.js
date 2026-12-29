@@ -35,10 +35,10 @@ const RoadRubble=(()=>{
   const rebarSteel=new THREE.MeshLambertMaterial({vertexColors:true,color:0x464e56});
   concrete.tideSurface={kind:'stone'};asphaltTop.tideSurface={kind:'asphalt'};rebarSteel.tideSurface={kind:'metal'};
   // 首批 64 个向量由原生层走 uniform，超出的断口与建筑破口共用扩展纹理。
-  // 仅在本局损毁或沉降发生变化后打包一次，所有道路材质共用这份快照。
+  // 仅在断口增删或坑沿发生变化后打包一次，所有道路材质共用这份快照。
   function cuts(){
-    if(packedRevision===RoadCuts.revision)return holes;
-    packedRevision=RoadCuts.revision;
+    if(packedRevision===RoadCuts.edgeRevision)return holes;
+    packedRevision=RoadCuts.edgeRevision;
     holes=new Float32Array(8*sites.length);
     let i=0;
     for(const s of sites){
@@ -132,6 +132,29 @@ const RoadRubble=(()=>{
     const patch={group,points,mesh};
     patches.push(patch);deform(patch);
   }
+  // Excavation always emits indexed, non-degenerate triples with packed XYZ.
+  // Match THREE.computeVertexNormals face order and round each sum to Float32.
+  function patchNormals(g){
+    const p=g.attributes.position.array,index=g.index.array;
+    if(!g.attributes.normal)g.setAttribute('normal',new THREE.BufferAttribute(new Float32Array(p.length),3));
+    const n=g.attributes.normal.array;
+    n.fill(0);
+    for(let i=0;i<index.length;i+=3){
+      const a=3*index[i],b=3*index[i+1],c=3*index[i+2];
+      const ux=p[c]-p[b],uy=p[c+1]-p[b+1],uz=p[c+2]-p[b+2];
+      const vx=p[a]-p[b],vy=p[a+1]-p[b+1],vz=p[a+2]-p[b+2];
+      const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
+      n[a]+=x;n[a+1]+=y;n[a+2]+=z;
+      n[b]+=x;n[b+1]+=y;n[b+2]+=z;
+      n[c]+=x;n[c+1]+=y;n[c+2]+=z;
+    }
+    for(let i=0;i<n.length;i+=3){
+      const x=n[i],y=n[i+1],z=n[i+2];
+      const scale=1/(Math.sqrt(x*x+y*y+z*z)||1);
+      n[i]=x*scale;n[i+1]=y*scale;n[i+2]=z*scale;
+    }
+    g.attributes.normal.needsUpdate=true;
+  }
   function deform(patch){
     const g=patch.mesh.geometry,pos=g.attributes.position;
     for(let i=0;i<patch.points.length;i++){
@@ -147,7 +170,7 @@ const RoadRubble=(()=>{
       // Hide the unbroken perimeter under the original paving.
       pos.setY(i,rise?y-patch.mesh.position.y+lift*rise+hop-.16*(1-rise):-.18);
     }
-    pos.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();
+    pos.needsUpdate=true;patchNormals(g);g.computeBoundingSphere();
     if(patch.group.every(s=>s.age>=.52))patch.points=null;
   }
   function discard(patch){

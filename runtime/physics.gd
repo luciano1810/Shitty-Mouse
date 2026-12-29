@@ -150,13 +150,15 @@ func _scenery(data: Array, player_pos: Vector3) -> void:
 	var dirty = false
 	var far_budget = 16
 	for a in data:
-		var center = Vector3(a[0],a[1],a[2])
-		var size = Vector3(a[3],a[4],a[5]).max(Vector3(.018,.018,.018))
 		var key = _solid_key(a)
 		if shapes.has(key):
 			remain[key] = shapes[key]
 			continue
-		if remain.has(key) or not center.is_finite() or not size.is_finite():
+		if remain.has(key):
+			continue
+		var center = Vector3(a[0],a[1],a[2])
+		var size = Vector3(a[3],a[4],a[5]).max(Vector3(.018,.018,.018))
+		if not center.is_finite() or not size.is_finite():
 			continue
 		# Always add nearby colliders immediately; pace distant (>7m) additions so
 		# entering a 300-collider downtown block never stalls Jolt in one frame.

@@ -1,7 +1,7 @@
 // 归属和米制空间索引。合批按连续顶点区间绑定原对象，动态物品只更新所占网格。
 const PartIndex = (() => {
   'use strict';
-  const bins=new Map(),catalog=new Map();
+  const bins=new Map(),dynamicBins=new Map(),catalog=new Map();
   const cell=(x,z)=>x+2048*z;
   let current=null,serial=0;
   const searchable=[];
@@ -83,6 +83,12 @@ const PartIndex = (() => {
         let bag=bins.get(key);
         if(!bag)bins.set(key,bag=[]);
         bag.push(o);
+        // Actor probes only need registered groups. Keep damage queries on the full list.
+        if(o.family==='dynamic'){
+          let groups=dynamicBins.get(key);
+          if(!groups)dynamicBins.set(key,groups=[]);
+          groups.push(o);
+        }
       }
   }
   function attach(o,body){
@@ -107,6 +113,11 @@ const PartIndex = (() => {
         const idx=bag.indexOf(o);
         bag.splice(idx,1);
         if(!bag.length)bins.delete(k);
+        if(o.family==='dynamic'){
+          const groups=dynamicBins.get(k);
+          groups.splice(groups.indexOf(o),1);
+          if(!groups.length)dynamicBins.delete(k);
+        }
       }
     const name=o.family+'/'+o.type;
     const count=catalog.get(name)-1;
@@ -118,11 +129,12 @@ const PartIndex = (() => {
     for(const o of pending)add(o);
     pending.clear();
   }
-  function collect(x0,z0,x1,z1,scope,include,result){
+  function collect(x0,z0,x1,z1,scope,include,result,dynamicOnly=false){
+    const index=dynamicOnly?dynamicBins:bins;
     const s=++serial;
     for(let j=Math.floor(z0/6);j<=Math.floor(z1/6);j++)
       for(let i=Math.floor(x0/6);i<=Math.floor(x1/6);i++){
-        const bag=bins.get(cell(i,j));
+        const bag=index.get(cell(i,j));
         if(!bag)continue;
         for(const o of bag){
           if(o.checked===s || o.broken || o._hidden || (o.scope||'street')!==scope)continue;

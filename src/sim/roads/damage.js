@@ -1,7 +1,15 @@
 // 路面沉降、桥面缺口和桥板的运动状态。高度和断口查询均使用实际标高。
 const RoadCuts=(()=>{
-  let revision=0;
-  const sites=[];
+  // Curbs and route closures only use the footprint. Ground height also changes
+  // during the final settling phase, after the footprint has stopped growing.
+  let revision=0,edgeRevision=0;
+  const sites=[],bridges=[];
+  // Only front and sink move. Keep a conservative broad phase for the common
+  // case of sampling intact ground well away from all the craters.
+  let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
+  function outside(x,z,pad=0){
+    return x<minX-pad||x>maxX+pad||z<minZ-pad||z>maxZ+pad;
+  }
   const {clamp01,smooth01:smooth}=CityMath;
   function noise(i,j){
     const f=Math.sin(i*34.57+j*17.71)*43758.5453;
@@ -24,6 +32,7 @@ const RoadCuts=(()=>{
   }
   // 车身坐标可能已经随地面沉到坑底。按同一条不规则坑沿和本层高度区间判断。
   function craterAt(x,z,y){
+    if(outside(x,z))return null;
     for(const s of sites){
       if(s.bridge||y>s.y+.4||y<s.y-s.depth-.4)continue;
       if(craterDistance(s,x,z)<s.front)return s;
@@ -31,11 +40,12 @@ const RoadCuts=(()=>{
     return null;
   }
   function near(x,z,pad){
+    if(outside(x,z,pad))return false;
     for(const s of sites)if(!s.bridge&&Math.abs(x-s.x)<1.2*s.r+pad&&Math.abs(z-s.z)<1.2*s.r+pad)return true;
     return false;
   }
   function height(x,z,y){
-    if(y==null)return y;
+    if(y==null||outside(x,z))return y;
     let h=y;
     for(const s of sites){
       if(Math.abs(y-s.y)>.4)continue;
@@ -49,15 +59,14 @@ const RoadCuts=(()=>{
     return Math.abs(u*s.dx+v*s.dz)<s.r&&Math.abs(v*s.dx-u*s.dz)<s.half;
   }
   function gap(x,z,y){
-    for(const s of sites)if(s.bridge&&Math.abs(y-s.y)<1.9){
+    for(const s of bridges)if(Math.abs(y-s.y)<1.9){
       if(inside(s,x,z))return s;
     }
     return null;
   }
   function crossing(b){
     let low=true,high=true;
-    for(const s of sites){
-      if(!s.bridge)continue;
+    for(const s of bridges){
       const d=b.along(s.x,s.z);
       if(d<=0||d>=b.length)continue;
       const p=b.point(d);
@@ -69,8 +78,14 @@ const RoadCuts=(()=>{
     return {bridge:b,upper:!low};
   }
   function insert(s){
-    revision++;
+    revision++;edgeRevision++;
     sites.push(s);
+    if(s.bridge)bridges.push(s);
+    else{
+      const r=1.2*s.r+.01;
+      minX=Math.min(minX,s.x-r);maxX=Math.max(maxX,s.x+r);
+      minZ=Math.min(minZ,s.z-r);maxZ=Math.max(maxZ,s.z+r);
+    }
   }
   function crater(x,y,z,r,depth){
     return {x,y,z,dx:noise(x,z)*6.28,dz:noise(z,x)*6.28,r,depth,age:0,front:.2,sink:.04};
@@ -80,7 +95,9 @@ const RoadCuts=(()=>{
     if(dt>0)for(const s of sites)if(!s.bridge&&s.age<.52){
       s.age=Math.min(.52,s.age+dt);
       // Fast excavation under the expanding fireball, slower settling behind it.
-      s.front=1-.8*(1-clamp01(s.age/.34))**3;
+      const front=1-.8*(1-clamp01(s.age/.34))**3;
+      if(front!==s.front)edgeRevision++;
+      s.front=front;
       s.sink=.04+.96*smooth(s.age/.52);
       changed=true;
     }
@@ -110,6 +127,11 @@ const RoadCuts=(()=>{
     }
     return parts;
   }
-  function reset(){sites.length=0;revision++;}
-  return {sites,near,reset,get revision(){return revision;},insert,crater,craterAt,height,gap,inside,crossing,settle,bridgeCut,slabs,distance,profile,smooth,noise};
+  function reset(){
+    sites.length=bridges.length=0;
+    minX=minZ=Infinity;maxX=maxZ=-Infinity;
+    revision++;edgeRevision++;
+  }
+  return {sites,near,reset,get revision(){return revision;},get edgeRevision(){return edgeRevision;},
+    insert,crater,craterAt,height,gap,inside,crossing,settle,bridgeCut,slabs,distance,profile,smooth,noise};
 })();

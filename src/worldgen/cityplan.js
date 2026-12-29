@@ -271,7 +271,10 @@ function createCityPlan(region, deeds, lotsSource, planning, options){
       pierGrid[j]=i+1; reserved[j]=1; districtGrid[j]=p.id==='pier-heron'?village:quay;
     }
   });
-  function pierAt(x,y) { return piers[pierGrid[indexAt(x,y)]-1] || null; }
+  function pierAt(x,y) {
+    const id=pierGrid[indexAt(x,y)];
+    return id?piers[id-1]:null;
+  }
   let surfaces;
   function walkHeightAt(x,y) {
     if(region&&x>=696&&x<740&&y>=543&&y<569){

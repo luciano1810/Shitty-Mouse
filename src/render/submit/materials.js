@@ -15,7 +15,12 @@ function surfaceUpload(gpu,world){
       const mip=canvas||(img.png||t.isDataTexture||t.isCanvasTexture)&&t.generateMipmaps;
       __bridge(3,a.id,img.width,img.height,data,+t.flipY,+!!img.png,+!!mip);
       a.version=t.version;
-      if(t._releaseCanvas)releaseInk(img);
+      if(t._releaseCanvas){
+        // Static sign atlases aren't repainted. On the portable host the
+        // bridge has already copied the RGBA bytes from the Skia canvas.
+        if(canvas)t.image={width:img.width,height:img.height};
+        else releaseInk(img);
+      }
       if(t0)gpu.coldUploadMs+=performance.now()-t0;
     }
     return a.id;

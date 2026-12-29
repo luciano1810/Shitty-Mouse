@@ -37,7 +37,10 @@ function scenePrewarm({texture,material,warm},{geometry,batch}){
         }
         return;
       }
-      if(focus&&!o.isInstancedMesh&&!o.userData.farLOD){
+      // The large solid park batches are city-wide landmarks. A camera kick
+      // or a turn can reveal dozens at once. Upload the same persistent buffers
+      // alongside the skyline, without adding them to the visible draw list.
+      if(focus&&!o.isInstancedMesh&&!o.userData.farLOD&&!o._plotBounds){
         if(!g.boundingSphere)g.computeBoundingSphere();
         const bs=g.boundingSphere;
         const radius=bs.radius*o.matrixWorld.getMaxScaleOnAxis();

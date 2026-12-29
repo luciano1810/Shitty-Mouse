@@ -1,7 +1,7 @@
 // 同一栋普通楼的三种细节等级共享楼体、门洞和损毁状态。
 function standardExteriors(city,details,syncOpenings){
   const state={
-    chunks:new Map(),byId:new Map(),buildings:[],opaque:[],signAtlases:[],billAtlases:[],
+    chunks:new Map(),byId:new Map(),buildings:[],flickering:[],opaque:[],signAtlases:[],billAtlases:[],
     indoorId:null,time:0,chunkT:0,details,detailDirty:true,shadowDirty:false,
     lastCamX:0,lastCamZ:0,lastCamY:0,lastLevel:-1,farDirty:false
   };

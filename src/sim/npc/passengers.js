@@ -136,10 +136,13 @@ function railPassengers(queries){
       }
       return best;
     }
+    const carProperty={enumerable:true,configurable:true,get(){return Passengers.riding(this.actor);}};
     function person(bag){
       const id=people.length;
       const p={id,bag:bag || (id%4===2?'rail:'+id:null),phase:id*2.399,swing:0,walk:0,sit:0,
-        stage:'waiting',get car(){return Passengers.riding(this.actor);},yaw:0};
+        stage:'waiting'};
+      Object.defineProperty(p,'car',carProperty);
+      p.yaw=0;
       people.push(p);
       return p;
     }
@@ -420,8 +423,9 @@ function railPassengers(queries){
     reset();
 
     function locate(p,x,y,z,yaw,speed,dt,fast=false){
+      const car=p.car;
       if(fast && p.placed){
-        if(!p.car){p.surge=0;p.brace=0;}
+        if(!car){p.surge=0;p.brace=0;}
         p.idleTime=speed<.12?p.idleTime+dt:0;
         p.yaw=yaw;p.x=x;p.y=y;p.z=z;p.pace=speed;
         p.walk=clamp(speed/1.26);
@@ -429,10 +433,10 @@ function railPassengers(queries){
       }
       const k=p.placed?1-Math.exp(-dt*10):1;
       // 楼梯上按水平步幅和坡度抬脚，车速和轨道坡度不算乘客自己在爬坡。
-      const distance=p.placed && !p.car?Math.hypot(x-p.x,z-p.z):speed*dt;
-      const grade=p.placed && !p.car && distance>.002?(y-p.y)/distance:0;
+      const distance=p.placed && !car?Math.hypot(x-p.x,z-p.z):speed*dt;
+      const grade=p.placed && !car && distance>.002?(y-p.y)/distance:0;
       p.grade+=(Math.max(-.65,Math.min(.65,grade))-p.grade)*k;
-      if(!p.car){p.surge*=1-k;p.brace=0;}
+      if(!car){p.surge*=1-k;p.brace=0;}
       p.idleTime=speed<.12?p.idleTime+dt:0;
       humanStride(p.actor,Math.min(distance,dt*3.8),dt,p.grade);
       p.yaw=p.placed?angle(p.yaw,yaw,k):yaw;

@@ -25,6 +25,17 @@ function request() {
 function write(buf) {
   for (let at=0; at<buf.length;) at+=fs.writeSync(1, buf, at, buf.length-at);
 }
+// A single static mesh or texture can span several MiB. Send its original
+// views synchronously, so they can be reused immediately after bridge().
+function writeViews(views) {
+  let first=0;
+  while (first<views.length) {
+    let n=fs.writevSync(1,first?views.slice(first):views);
+    if (!n) throw new Error('Tide pipe closed');
+    while (first<views.length && n>=views[first].length) n-=views[first++].length;
+    if (n) views[first]=views[first].subarray(n);
+  }
+}
 function flush() {
   if (end === 4) return;
   packet.writeUInt32LE(end-4);
@@ -40,20 +51,30 @@ function send(code,args) {
     size+=4+(args[i]?.byteLength||8);
   }
   if (end+size>packet.length) flush();
-  const large=size+4>packet.length;
-  const buf=large?Buffer.allocUnsafe(size+4):packet;
-  let pos=end;
-  buf[pos++]=code;buf[pos++]=args.length;
+  const views=size+4>packet.length?[]:null;
+  let pos=end, start=0;
+  packet[pos++]=code;packet[pos++]=args.length;
   for (const field of args) {
     const bytes=field?.byteLength||0;
-    pos=buf.writeUInt32LE(bytes,pos);
+    pos=packet.writeUInt32LE(bytes,pos);
     if (bytes) {
-      buf.set(new Uint8Array(field.buffer,field.byteOffset,bytes),pos);
-      pos+=bytes;
-    } else pos=buf.writeDoubleLE(typeof field==='number'?field:0,pos);
+      const data=new Uint8Array(field.buffer,field.byteOffset,bytes);
+      if (views) {
+        views.push(packet.subarray(start,pos),data);
+        start=pos;
+      } else {
+        packet.set(data,pos);
+        pos+=bytes;
+      }
+    } else pos=packet.writeDoubleLE(typeof field==='number'?field:0,pos);
   }
-  if (large) {buf.writeUInt32LE(size);write(buf);}
-  else end=pos;
+  if (views) {
+    packet.writeUInt32LE(size);
+    if (start<pos) views.push(packet.subarray(start,pos));
+    writeViews(views);
+  } else {
+    end=pos;
+  }
 }
 function bridge(code,...args) {
   if (code===0) return clock.now();
@@ -76,7 +97,8 @@ function bridge(code,...args) {
   }
   if (code===5) args[0]=args[0].subarray(0,args[1]);
   send(code,args);
-  if (code===8 || code===11) flush();
+  // Let Godot consume the draw list while JS prepares the HUD and physics snapshot.
+  if (code===5 || code===8 || code===11) flush();
   if (code===11) return read(1)[0]===1;
 }
 function boot() {

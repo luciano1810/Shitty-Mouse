@@ -15,8 +15,7 @@ function facadeLamps(state){
   }
 
   function updateFlicker(dt){
-    for (const b of state.buildings){
-      if (!b.flickers.length) continue;
+    for (const b of state.flickering){
       if (b.lod !== 0 || !b.lod0 || !b.lod0.visible || !b.shell.visible) continue;
       for (const f of b.flickers){
         f.timer -= dt;

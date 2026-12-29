@@ -232,6 +232,7 @@ function facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fron
       b.shellTriangles+=faces*(o.isInstancedMesh?o.count:1);
     });
     b.lod0Built = true;
+    if(b.flickers.length)state.flickering.push(b);
     syncOpenings(b.id,b.lod0);
     return b.lod0;
   }
