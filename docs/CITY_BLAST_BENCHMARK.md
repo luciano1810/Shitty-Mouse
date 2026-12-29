@@ -12,6 +12,15 @@
 
 基准通过脚本驱动角色和镜头，角色保持无敌。只有进入路线时定位一次。模拟步长固定，Godot 以真实经过时间计时，帧数不锁定在 60 FPS。计时包含首帧和全部爆炸帧，加载时间单独记录在 `ready_ms`。路线开始前的临时工程复制、编辑器资源导入不计入该值。
 
+## 画面模式
+
+`perf/city-blast` 默认按街面相机的像素焦距和最近包围盒距离选择远景。可在启动时传 `--full-detail` 保留原来的几何细节，例如 `"$GODOT" --path . -- --full-detail`。该开关仅对本次运行生效，保留两种模式共有的 CPU 和资源管理优化。单独的 `perf/city-blast-exact` 分支保留引入远景调整前的实现。
+
+- 远景公园仅在完整静态批次中省略短而窄的面，保留原顶点、法线、颜色和材质编号。街屋细杆在远处合并筛选，标牌、灯泡、屋顶与首层实墙继续绘制。
+- 距离下限为 110 米。分辨率更高或镜头拉近时切换点更远。距地面 5 至 14 米间逐渐恢复整城细节。室内、地下、过场、正交检查、极高画质和光追视图不使用这一档简化。
+- 破坏和复原仍写入完整的源几何。受损或已改色批次回退到原模型。路面破口附近保留原来的材质裁切，完整墙面可以继续遮挡远处的街具。
+- 这两种模式都不会下调渲染分辨率、阴影尺寸、爆炸粒子或模拟频率。远景小物的轮廓可能发生变化，需用下面的截图测试评估。
+
 ## 复测
 
 从仓库根目录执行。将环境变量 `GODOT` 指向 Godot 4.8 编辑器可执行文件或 Mac 的 Godot.app。先安装 `tools` 的依赖并完成项目导入。在 Linux 和 Windows 上还要按桌面构建说明准备 `engine`。下面以 Linux 为例。
@@ -32,10 +41,12 @@ node --test tools/checks/test_city_reports.cjs
 在优化版的仓库根目录执行下面任一命令即可自动对照。基线必须是已在本地的、带同一套基准的可信 Git 修订。工具从 Git 归档提取对照版的原生库和脚本，在临时目录使用本机已安装的引擎。优化版直接读取当前工作区。默认各测两次，顺序为对照、优化、优化、对照。图像和提交核对默认各跑一次。`runs.json` 记录版本、参数和顺序。
 
 ```sh
-python3 tools/checks/profile_city_pair.py --baseline bench/city-blast --capture verification/rendered
-python3 tools/checks/profile_city_pair.py --baseline bench/city-blast --cpu-only --runs 3 --capture verification/cpu
-python3 tools/checks/profile_city_pair.py --baseline bench/city-blast --trace-only --capture verification/submissions
-python3 tools/checks/profile_city_pair.py --baseline bench/city-blast --visual-only --all-frames --capture verification/pixels
+python3 tools/checks/profile_city_pair.py --baseline bench/city-blast --compare-lod --capture verification/rendered
+python3 tools/checks/profile_city_pair.py --baseline bench/city-blast --compare-lod --cpu-only --runs 3 --capture verification/cpu
+python3 tools/checks/profile_city_pair.py --baseline bench/city-blast --compare-lod --trace-only --capture verification/submissions
+python3 tools/checks/profile_city_pair.py --baseline bench/city-blast --compare-lod --visual-only --all-frames --capture verification/pixels
+# 关闭新增远景档位，并严格比较逐帧提交
+python3 tools/checks/profile_city_pair.py --baseline bench/city-blast --trace-only --full-detail --capture verification/strict
 ```
 
 配对计时通过工作量校验后会生成 `comparison.json`。其中 `runs` 保留每轮成绩和加载时间，`all` 汇总全部帧，`blast` 汇总每次指定爆炸开始的 30 帧。两组的 `speedup` 都按大于 1 表示改善来计算。吞吐量和 1% low 用优化版除以对照版，P99、标准差和变异系数用对照版除以优化版。离散度为零时相应倍数记为 `null`。`rate_unit` 会区分实际帧率与无窗口模拟步数。
@@ -47,13 +58,13 @@ python3 tools/checks/profile_city_pair.py --baseline bench/city-blast --visual-o
 python3 tools/checks/profile_city.py --blast-route --capture ../verification/before
 # 优化工程
 python3 tools/checks/profile_city.py --blast-route --capture ../verification/after
-node tools/checks/compare_city.cjs ../verification/before ../verification/after
+node tools/checks/compare_city.cjs --compare-lod ../verification/before ../verification/after
 ```
 
 比较工具按帧汇总多轮原始时间，也会单独输出每次指定爆炸开始的 30 帧。示例中每版各有两轮。
 
 ```sh
-node tools/checks/compare_city.cjs --summary-json ../verification/comparison.json ../verification/a1 ../verification/a2 -- ../verification/b1 ../verification/b2
+node tools/checks/compare_city.cjs --compare-lod --summary-json ../verification/comparison.json ../verification/a1 ../verification/a2 -- ../verification/b1 ../verification/b2
 ```
 
 计时文件是 `report.json`。总吞吐量等于帧数除以总耗时。1% low 用最慢的 1% 帧的平均耗时取倒数，帧数向上取整。P99 用排序后下标为 `floor(0.99 × 帧数)` 的帧耗。稳定性同时看 1% low、P99、帧耗标准差、变异系数（标准差除以均值）和峰值。一次 360 帧测试的 1% low 只覆盖 4 帧，建议在同一设备重复测试。工具会拒绝帧数、爆炸事件或逐帧提交三角形数、刚体数、活动刚体数、静态部件数不同的城市穿行测试。
@@ -80,13 +91,13 @@ python3 tools/checks/profile_city.py --blast-route --visual-only --capture ../ve
 # 优化工程
 python3 tools/checks/profile_city.py --blast-route --trace-only --capture ../verification/trace-b
 python3 tools/checks/profile_city.py --blast-route --visual-only --capture ../verification/image-b
-node tools/checks/compare_city.cjs ../verification/trace-a ../verification/trace-b
-node tools/checks/compare_city.cjs ../verification/image-a ../verification/image-b
+node tools/checks/compare_city.cjs --compare-lod ../verification/trace-a ../verification/trace-b
+node tools/checks/compare_city.cjs --compare-lod ../verification/image-a ../verification/image-b
 ```
 
-提交核对逐帧检查相机、绘制顺序、矩阵、几何内容、实例、骨骼、材质、贴图和游戏状态摘要。网格和材质按实际内容比较，允许预上传引起的资源编号变化。它覆盖整条路线，不能单独证明 GPU 像素一致。
+不传 `--compare-lod` 时，提交核对逐帧检查相机、绘制顺序、矩阵、几何内容、实例、骨骼、材质、贴图和游戏状态摘要。网格和材质按实际内容比较，允许预上传引起的资源编号变化。它覆盖整条路线，不能单独证明 GPU 像素一致。
 
-截图取第 40、60、66、85、165、171、190、270、276、295、359 帧。比较解码后的 RGBA，每个通道允许的差值均为零。不同的画面、场景状态、图形设置或缺失的截图都会导致校验失败。通过抽帧只能证明这组设备、画质和取样画面一致。
+截图取第 40、60、66、85、165、171、190、270、276、295、359 帧。严格模式比较解码后的 RGBA，每个通道允许的差值均为零。不同的画面、场景状态、图形设置或缺失的截图都会导致校验失败。通过抽帧只能证明这组设备、画质和取样画面一致。
 
 ### 评估远景细节的取舍
 
@@ -104,7 +115,7 @@ node tools/checks/compare_city.cjs --compare-lod --summary-json verification/pix
 
 ```sh
 python3 tools/checks/profile_city.py --blast-route --visual-only --skip-pso-probes --split-host --all-frames --timeout 42000 --capture ../verification/full-a
-node tools/checks/compare_city.cjs ../verification/full-a ../verification/full-b
+node tools/checks/compare_city.cjs --compare-lod ../verification/full-a ../verification/full-b
 ```
 
 分步回放保留原始网格、实例、材质、贴图、姿态和每个绘制命令的顺序。原生端必须对每次动态网格更新给出与录制相同的应答。回放仅消费当前临时工程生成的私有数据，结束后清理。回放不重新执行 JS 对实时输入或物理反馈的响应，因此要配合独立的提交核对及常规计时测试使用。
