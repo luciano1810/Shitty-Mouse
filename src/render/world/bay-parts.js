@@ -131,7 +131,7 @@ function bayParts(root,chunks,cityPart){
       if(mesh.material.tideSurface?.window)mesh._windowBounds=bounds;
       const decor=hasHouses&&!walls&&!bin.lamp&&bin.detail;
       const rods=!shape&&!bin.lamp&&!bin.pier&&!bin.detail;
-      chunks.push({mesh,walls,decor,rods,bounds:bounds.expandByScalar(shape?.padding||.001),
+      chunks.push({mesh,walls,decor,rods,staticBox:!shape||!!templateBox,bounds:bounds.expandByScalar(shape?.padding||.001),
         sweepBounds:hasHouses?bounds.clone().expandByScalar(14):null});
     }
     if(leafy.length){

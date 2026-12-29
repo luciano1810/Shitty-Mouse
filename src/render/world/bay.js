@@ -29,13 +29,17 @@ function bayScene(city,{roads,fixtures,cityPart,inMerge,railway}){
     if(Tide.fullDetail)return;
     for(const b of chunks)if(b.rods&&b.beams===undefined)b.beams=bayBeamLod(b.mesh,b.walls);
   }
-  function select(list,view,camera){
+  function select(list,view,camera,cutAt=null){
     // 标牌、门架和站房都按实际几何范围判断，跨区的立柱和轨道不能因细长而被截掉。
     for(const b of list){
       const mesh=b.mesh,bounds=sweeping&&b.sweepBounds?b.sweepBounds:b.bounds;
       mesh.visible=view.intersectsBox(bounds)&&!VISIBILITY3.covered(bounds,camera);
-      if(!mesh.visible||(!b.decor&&!b.beams))continue;
-      const intact=!sweeping&&!mesh.instanceMatrix.version&&!mesh.instanceColor?.version&&!BuildingCuts.pierced(mesh);
+      if(!mesh.visible||(!b.staticBox&&!b.decor&&!b.beams))continue;
+      const intact=!sweeping&&!mesh.instanceMatrix?.version&&!mesh.instanceColor?.version&&!BuildingCuts.pierced(mesh);
+      // 有破口才需要区分。完整静态远景没有路面裁切，也超出凹凸细节的 26 米范围。
+      // 按相机和本次显隐判断，不能改写对象永久的 roadSurface 标记。
+      if(b.staticBox)mesh._uncutView=cutAt&&intact&&bounds.distanceToPoint(camera.position)>32&&
+        !cutAt(bounds)?camera:null;
       if(b.decor&&intact&&VISIBILITY3.distant(bounds,camera,b,4.5,40))mesh.visible=false;
       const beam=b.beams;
       if(beam)mesh._farBeams=intact&&beam.matrices===mesh.instanceMatrix&&beam.colors===mesh.instanceColor&&
@@ -45,9 +49,9 @@ function bayScene(city,{roads,fixtures,cityPart,inMerge,railway}){
   function cull(view,camera,cutAt=null){
     // 先选出侧墙，其他段可以复用它们的遮挡。完整细节模式沿用原来的单次筛选。
     if(Tide.fullDetail)select(chunks,view,camera);
-    else select(wallChunks,view,camera);
+    else select(wallChunks,view,camera,cutAt);
     addWalls(camera,cutAt);
-    if(!Tide.fullDetail)select(scenery,view,camera);
+    if(!Tide.fullDetail)select(scenery,view,camera,cutAt);
   }
   function addWalls(camera,cutAt){
     // 所有街屋先完成本帧显隐。仅用实际提交的首层实心侧墙遮住后方街具，

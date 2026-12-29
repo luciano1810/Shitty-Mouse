@@ -70,7 +70,7 @@ function sceneSubmission(world){
       mesh=lod.id;len=lod.count;
     }else mesh=geometry(g,mode,slot,from,len,useColor,instCount?gpu.frame:0);
     const e=batch(instances,g,slot,mesh,instCount,matrices,colors,channels);
-    let road=roadSurface(o,m);
+    let road=roadSurface(o,m)&&o._uncutView!==nowCamera;
     if(road&&o._groundPatch&&o._wbox&&!Tide.fullDetail&&!instCount&&!g.attributes.position.version)
       road=world.roadTouches(o._wbox);
     const mat=material(m,useColor,o.renderOrder||0,!!colors,feathered(g,m,useColor),road,windowPass);
