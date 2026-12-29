@@ -128,10 +128,11 @@ function sceneSubmission(world){
         const pixels=innerHeight*.5*nowCamera.projectionMatrix.elements[5]*.115/depth;
         cast=cast&&pixels*o._fineHardware>.115*4;
       }
-      o._boxFlags=boxFlags(o._wbox,cast,eye,r,r*r,1/Math.max(.1,frustum[28]));
+      const scenery=!!(o._plotBounds||o._kitBaked)&&!g.attributes.position.version;
+      o._boxFlags=boxFlags(o._wbox,cast,eye,r,r*r,1/Math.max(.1,frustum[28]),scenery);
       if(o._boxFlags===2&&o._plotBounds&&!g.attributes.position.version&&o.matrixWorld.equals(identity)){
         for(const box of o._plotBounds)
-          if(frustumBox(box)&&!VISIBILITY3.streetCovered(box,nowCamera))return true;
+          if(frustumBox(box)&&!VISIBILITY3.streetCovered(box,nowCamera,true))return true;
         return false;
       }
       return o._shadowOnly?!!(o._boxFlags&1):!!o._boxFlags;
@@ -228,8 +229,8 @@ function sceneSubmission(world){
     return castBox.distanceToPoint(camPos)<=shR?1:0;
   }
   // 2 可见，1 可投影，4 只投影。遮挡测试不改变材质、碰撞或源网格。
-  function boxFlags(box,cast,cam,range,range2,invSunY){
-    const seen=frustumBox(box)&&!VISIBILITY3.covered(box,nowCamera);
+  function boxFlags(box,cast,cam,range,range2,invSunY,scenery=false){
+    const seen=frustumBox(box)&&!VISIBILITY3.covered(box,nowCamera,scenery);
     if(!cast)return seen?2:0;
     const state=cellBoxCast(box,cam,cam.x,cam.y,cam.z,range,range2,invSunY);
     if(seen)return state?3:2;
@@ -364,7 +365,7 @@ function sceneSubmission(world){
     if(o._cullSphere&&!o._moving&&!o._cb3Building?.collapsing&&!force&&!o.matrixWorldNeedsUpdate){
       const cs=frameMat?viewSphere.copy(o._cullSphere).applyMatrix4(frameMat):o._cullSphere;
       if(!sphereVisible(cs,o._cullCast!==false))return;
-      if(o._streetBounds&&!frameMat&&VISIBILITY3.streetCovered(o._streetBounds,nowCamera))return;
+      if(o._streetBounds&&!frameMat&&VISIBILITY3.streetCovered(o._streetBounds,nowCamera,true))return;
     }
     // Three's node type is fixed. Visibility, materials, geometry, LOD and
     // shadow flags are still checked on every visit, including after damage.

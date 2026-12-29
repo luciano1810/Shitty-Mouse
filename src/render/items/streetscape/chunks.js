@@ -115,7 +115,8 @@ function fixtureChunks(signal,items,catalog,signs,kit){
     const pixels=innerHeight*.5*camera.projectionMatrix.elements[5];
     for(const ch of chunkList){
       const {bounds,group,detailed,distant}=ch;
-      group.visible=view.intersectsBox(bounds)&&!VISIBILITY3.covered(bounds,camera);
+      // 广告牌、树冠和灯泡必须跟支撑物整组切换。
+      group.visible=view.intersectsBox(bounds)&&!VISIBILITY3.covered(bounds,camera,true);
       if(!group.visible)continue;
       // 小于约五像素/米才换截面。受损、修复或改色后交回原批次，避免出现完好的替身。
       const depth=camera.isOrthographicCamera?1:Math.max(1,bounds.distanceToPoint(camera.position));

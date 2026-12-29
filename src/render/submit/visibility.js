@@ -273,7 +273,34 @@ const VISIBILITY3=(()=>{
     writeWall(2,z0,z1,x0,x1,y0,y1);
     writeWall(3,-z1,-z0,x0,x1,y0,y1);
   }
-  function behindWalls(side,near,far,left,right,low,high){
+  // 远处的静态景物可能只从两栋楼之间露出一条细缝。按列累计包围盒
+  // 没被墙挡住的投影，不能把连续露出的屋顶或开阔地上的小物一并删掉。
+  function sliver(base,start,end,near,left,right,lo,hi){
+    const x=Math.max(0,left,-right);
+    const distance=Math.sqrt(near*near+x*x),limit=Math.max(160,projection/5);
+    if(distance<=limit)return false;
+    const fade=Math.min(1,(distance-limit)/80);
+    const columns=end-start,height=hi-lo;
+    // 横向每列约为 projection/scale 像素。至少一半投影被真实墙面挡住，
+    // 余量限制为小块或极细的带状区域。更高分辨率会自动收紧这两个条件。
+    const budget=Math.min(.5*columns*height,
+      fade*Math.max(360*scale/projection,4*columns)/projection);
+    let exposed=0;
+    for(let i=base+start;i<base+end;i++){
+      let gap=height;
+      if(near>depth[i]){
+        let a=bottom[i],b=top[i];
+        if(highTop[i]>0&&near>highDepth[i]&&b>highBase[i]&&a<highTop[i]){
+          a=Math.min(a,highBase[i]);b=Math.max(b,highTop[i]);
+        }
+        gap=Math.max(0,height-Math.max(0,Math.min(b,hi)-Math.max(a,lo)));
+      }
+      exposed+=gap;
+      if(exposed>budget||gap*projection>14)return false;
+    }
+    return true;
+  }
+  function behindWalls(side,near,far,left,right,low,high,scenery){
     if(near<1)return false;
     const start=Math.floor(scale*left/(left<0?near:far));
     const end=Math.ceil(scale*right/(right>0?near:far));
@@ -281,23 +308,26 @@ const VISIBILITY3=(()=>{
     const lo=low/(low<0?near:far),hi=high/(high>0?near:far);
     const base=side*width+half;
     for(let i=base+start;i<base+end;i++){
-      if(near<=depth[i])return false;
-      if(lo>bottom[i]&&hi<top[i])continue;
-      if(!projection||!highTop[i]||near<=highDepth[i])return false;
-      if(lo>highBase[i]&&hi<highTop[i])continue;
-      if(top[i]<=highBase[i]||highTop[i]<=bottom[i]||
-          lo<=Math.min(bottom[i],highBase[i])||hi>=Math.max(top[i],highTop[i]))return false;
+      if(near>depth[i]){
+        if(lo>bottom[i]&&hi<top[i])continue;
+        if(projection&&highTop[i]&&near>highDepth[i]){
+          if(lo>highBase[i]&&hi<highTop[i])continue;
+          if(top[i]>highBase[i]&&highTop[i]>bottom[i]&&
+              lo>Math.min(bottom[i],highBase[i])&&hi<Math.max(top[i],highTop[i]))continue;
+        }
+      }
+      return !!(scenery&&projection&&sliver(base,start,end,near,left,right,lo,hi));
     }
     return true;
   }
-  function streetCovered(box,eye){
+  function streetCovered(box,eye,scenery=false){
     if(!hasWalls||camera!==eye||enclosure)return false;
     const {min:a,max:b}=box,p=cameraPoint;
     const x0=a.x-p.x-.05,x1=b.x-p.x+.05,z0=a.z-p.z-.05,z1=b.z-p.z+.05;
     const low=a.y-p.y-.05,high=b.y-p.y+.05;
     if(Math.abs(x0+x1)>Math.abs(z0+z1))
-      return x0>0?behindWalls(0,x0,x1,z0,z1,low,high):behindWalls(1,-x1,-x0,z0,z1,low,high);
-    return z0>0?behindWalls(2,z0,z1,x0,x1,low,high):behindWalls(3,-z1,-z0,x0,x1,low,high);
+      return x0>0?behindWalls(0,x0,x1,z0,z1,low,high,scenery):behindWalls(1,-x1,-x0,z0,z1,low,high,scenery);
+    return z0>0?behindWalls(2,z0,z1,x0,x1,low,high,scenery):behindWalls(3,-z1,-z0,x0,x1,low,high,scenery);
   }
   function plane(xAxis,sign,d,u0,u1,v0,v1){
     if(d<1||d>135||u1-u0<1||v1-v0<1)return;
@@ -322,10 +352,10 @@ const VISIBILITY3=(()=>{
     if(z0>0)plane(false,1,z0,x0,x1,y0,y1);
     else if(z1<0)plane(false,-1,-z1,x0,x1,y0,y1);
   }
-  function covered(box,eye){
+  function covered(box,eye,scenery=false){
     if(eye!==camera)return false;
     if(enclosure&&outsideView(box))return true;
-    if(streetCovered(box,eye))return true;
+    if(streetCovered(box,eye,scenery))return true;
     if(!count&&!decks.length)return false;
     const lo=box.min,hi=box.max,p=cameraPoint;
     for(const s of decks)if(behindSlab(s,lo,hi,p))return true;

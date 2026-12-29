@@ -36,7 +36,9 @@ function bayScene(city,{roads,fixtures,cityPart,inMerge,railway}){
       // 每次写入只会递增版本。已编辑的原批次不会再选中预热副本，
       // 放开它和实例句柄的引用，临时遮挡、涌浪和相机切换则保留。
       if(b.beams&&(b.beams.matrices.version||b.beams.colors.version))mesh._farBeams=b.beams=null;
-      mesh.visible=view.intersectsBox(bounds)&&!VISIBILITY3.covered(bounds,camera);
+      // 可用来遮挡别人的墙体、扫掠中的桥梁和受损批次须通过完整的可见性测试。
+      const scenery=!b.walls&&!sweeping&&!mesh.instanceMatrix?.version&&!mesh.instanceColor?.version;
+      mesh.visible=view.intersectsBox(bounds)&&!VISIBILITY3.covered(bounds,camera,scenery);
       if(!mesh.visible||(!b.staticBox&&!b.decor&&!b.beams))continue;
       const intact=!sweeping&&!mesh.instanceMatrix?.version&&!mesh.instanceColor?.version&&!BuildingCuts.pierced(mesh);
       // 有破口才需要区分。完整静态远景没有路面裁切，也超出凹凸细节的 26 米范围。

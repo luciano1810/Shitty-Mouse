@@ -410,6 +410,25 @@ function checkStreetWalls(){
   assert(!check(box(10,-2,-.3),high)); // A real vertical gap is never bridged.
   vis.beginFrame(eye,view,800);vis.wall(low);
   assert(!vis.streetCovered(target,eye)); // No stale wall after damage.
+
+  // Only the opt-in scenery pass may omit a tiny strip of a distant object.
+  // A low wall covering empty sky, an open plaza and a tall skyline stay visible.
+  const ledge=box(30,-2,.61),far=box(400,-2,10);
+  const behind=(focal,wall,target,enabled=true)=>{
+    vis.beginFrame(eye,view,focal);
+    vis.wall(wall);
+    return vis.streetCovered(target,eye,enabled);
+  };
+  assert(behind(800,ledge,far));
+  assert(!behind(800,ledge,far,false));
+  assert(!behind(0,ledge,far));
+  assert(!behind(3200,ledge,far));
+  assert(!behind(800,ledge,box(130,-1,3)));
+  assert(!behind(800,ledge,box(400,-2,28)));
+  assert(!behind(800,ledge,box(400,-2,2,25)));
+  assert(!behind(800,box(30,-3,-1),far));
+  vis.beginFrame(eye,view,800);
+  assert(!vis.streetCovered(far,eye,true));
 }
 
 function checkBayCover(){
