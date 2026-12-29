@@ -24,7 +24,7 @@ node tools/checks/city_buffers.cjs
 node tools/checks/city_motion.cjs
 ```
 
-对照分支 `bench/city-blast` 的 `06a3a91` 基于上游 `0c469b1`，只增加测量工具和测试路线。优化分支为 `perf/city-blast`。两版各自使用与其配套的 `bin` 和 `native/desktop.cjs`。更新 Linux 和 Windows 工程后需重新运行桌面构建脚本，确保本机的 `engine/desktop.cjs` 也同步。
+对照分支 `bench/city-blast` 的 `0261d88` 基于上游 `0c469b1`，增加测量工具和测试路线，并合入 `fix/hidpi-ui-minimap` 的 `d5773c0`。优化分支 `perf/city-blast` 合入了相同的两笔修复。两边使用相同的原生像素文字、小地图和结局徽章。两版各自使用与其配套的 `bin` 和 `native/desktop.cjs`。更新 Linux 和 Windows 工程后需重新运行桌面构建脚本，确保本机的 `engine/desktop.cjs` 也同步。
 
 本次提供重建后的 Linux 与 Windows x86-64 桥接库。仓库中的 Apple Silicon 动态库仍为上游版本，能运行脚本和着色器改动。要在 macOS 上同时使用 C++ 改动，请在优化版根目录执行 `bash tools/build/build_bridge.sh`。macOS 使用 JavaScriptCore，桌面 Node 的进程间通信和垃圾回收参数只适用于 Linux 和 Windows。
 
@@ -98,8 +98,10 @@ node tools/checks/compare_city.cjs ../verification/full-a ../verification/full-b
 
 - **首次进入街区**　公园的大块静态几何在加载城市时和天际线一起上传。镜头转向时可直接使用，代价是加载阶段传输更多数据，较早占用显存。重复法线和顶点色按原始 32 位值连续存储，修改时才展开。材质编号以无符号字节保存，提交前恢复为原来的浮点值。
 - **日常帧**　复用可见性、投影和模型装配的临时缓冲，减少静态几何的重复检查。保留逐帧相机、骨骼、阴影、材质和破坏更新。车辆沿用原先的更新频率，寻路复用同一次搜索中的障碍查询结果。
+- **人车密集区**　车位按固定顺序初始化属性，邻车查询复用相邻网格的引用。每帧仍按原顺序更新各个网格的车辆和行人。行人的固定部件在烘焙时共享只读模板，各角色的最终顶点、骨骼、材质、尺寸和随机序列独立。
 - **爆炸帧**　按坑沿变化更新道路材质，用保守边界过滤与破口无关的像素。重叠路坑的顶点按原顺序计算沉降，在法线归一化时同步更新包围球半径。保留原始烟火卡片、碎片、热浪和连锁破坏。
 - **原生提交**　减少大网格的中间复制和管道写入。Godot 收到绘制队列后即可处理，脚本同时继续整理界面和物理数据。着色器沿用原材质组合，对最终不产生贡献的分支提前退出。
+- **实例和阴影**　对超过 96 个槽且连续复用的批次缓存世界坐标包围盒，每槽约 24 字节。实例重传、网格范围或世界矩阵改变都会触发重算。相机与阴影的可见性仍逐帧独立判断。加载界面的预热物体按窗口宽高比排列，让末尾的路面开孔和线条探针也进入镜头。
 - **重返街区**　当实例临时隐藏、脚本先回收旧材质时，主画面和阴影实例分别保留各自绑定的材质，直到更换绑定或释放实例。回归检查覆盖隐藏后更新网格、复用同一实例和单独提交阴影的批次。
 
 ## 其他回归检查
@@ -110,6 +112,7 @@ node tools/checks/verify_plans.cjs
 node tools/checks/simulation.cjs
 node tools/checks/verify_wildlife.cjs
 python3 tools/checks/check_material_lifetime.py
+python3 tools/checks/check_instance_bounds.py
 c++ -std=c++17 -O2 tools/checks/road_bounds.cpp -o /tmp/tide-road-bounds
 /tmp/tide-road-bounds
 ```
