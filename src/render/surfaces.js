@@ -52,33 +52,42 @@ const SURFACE3 = (function(){
     // 按三角形面积分配细小的毛束。根跟随躯干几何，尖端向后倾斜并随湿度贴伏。
     const g=mesh.geometry,{position:p,normal:n,color:c}=g.attributes,index=g.index;
     const at=i=>index?index.getX(i):i;
-    const area=[],a=new THREE.Vector3(),b=a.clone(),d=a.clone(),vec=a.clone();
+    const a=new THREE.Vector3(),b=a.clone(),d=a.clone(),vec=a.clone();
     const countT=(index?.count||p.count)/3;
+    const area=new Float64Array(countT);
     let total=0;
     for(let i=0;i<countT;i++){
       a.fromBufferAttribute(p,at(3*i));b.fromBufferAttribute(p,at(3*i+1)).sub(a);
-      d.fromBufferAttribute(p,at(3*i+2)).sub(a);total+=b.cross(d).length();area.push(total);
+      d.fromBufferAttribute(p,at(3*i+2)).sub(a);total+=b.cross(d).length();area[i]=total;
     }
-    const points=[],colors=[],normals=[],tips=[],random=rng3(8031);
+    // Each hair contributes exactly two vertices. Keep the sampling math
+    // in doubles and round once when writing the final attribute streams.
+    const points=new Float32Array(count*6),colors=new Float32Array(count*6);
+    const normals=new Float32Array(count*6),tips=new Float32Array(count*6),random=rng3(8031);
+    function blend(t,target,i0,i1,i2,w0,w1,w2){
+      return target.fromBufferAttribute(t,i0).multiplyScalar(w0)
+        .addScaledVector(vec.fromBufferAttribute(t,i1),w1)
+        .addScaledVector(vec.fromBufferAttribute(t,i2),w2);
+    }
     for(let i=0;i<count;i++){
       let lo=0,hi=countT-1;const r=random()*total;
       while(lo<hi){const mid=(lo+hi)>>1;if(area[mid]<r)lo=mid+1;else hi=mid;}
       const u=Math.sqrt(random()),v=random();
-      const blend=(t,target)=>target.fromBufferAttribute(t,at(lo*3)).multiplyScalar(1-u)
-        .addScaledVector(vec.fromBufferAttribute(t,at(lo*3+1)),u*(1-v))
-        .addScaledVector(vec.fromBufferAttribute(t,at(lo*3+2)),u*v);
-      blend(p,a);blend(n,b).normalize();blend(c,d).multiplyScalar(.73+random()*.52);
+      const i0=at(lo*3),i1=at(lo*3+1),i2=at(lo*3+2),w0=1-u,w1=u*(1-v),w2=u*v;
+      blend(p,a,i0,i1,i2,w0,w1,w2);
+      blend(n,b,i0,i1,i2,w0,w1,w2).normalize();
+      blend(c,d,i0,i1,i2,w0,w1,w2).multiplyScalar(.73+random()*.52);
       const l=length*(.46+.66*random());
       const drift=(random()-.5)*.53;
-      for(const k of [0,1]){
-        points.push(a.x,a.y,a.z);normals.push(b.x,b.y,b.z);
-        colors.push(d.x,d.y,d.z);
-        tips.push(k*l,k*l*drift,i/count);
+      for(let k=0;k<2;k++){
+        const j=i*6+k*3;
+        a.toArray(points,j);b.toArray(normals,j);d.toArray(colors,j);
+        tips[j]=k*l;tips[j+1]=k*l*drift;tips[j+2]=i/count;
       }
     }
     const geo=new THREE.BufferGeometry();
     for(const [name,arr] of Object.entries({position:points,color:colors,normal:normals,tip:tips}))
-      geo.setAttribute(name,new THREE.Float32BufferAttribute(arr,3));
+      geo.setAttribute(name,new THREE.BufferAttribute(arr,3));
     const mat=new THREE.LineBasicMaterial({transparent:true,depthWrite:false,vertexColors:true});
     apply(mat,'guardHair',true);
     const hairs=new THREE.LineSegments(geo,mat);

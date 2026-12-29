@@ -42,13 +42,22 @@ const ProfileLevels=(()=>{
   // Reuse work arrays across first sightings. MeshKit.indices copies each
   // completed prefix to a tightly sized 16- or 32-bit stream owned by the LOD.
   let index=new Uint32Array(0),vertices=new Uint32Array(0);
+  let shifts=new Int32Array(0),ids=new Uint32Array(0);
   function compact(source,ranges,far){
     const n=source.attributes.position.count;
-    const shifts=new Int32Array(n),ids=new Uint32Array(n);
+    if(vertices.length<n){
+      vertices=new Uint32Array(n);
+      shifts=new Int32Array(n);
+      ids=new Uint32Array(n);
+    }else{
+      // Unprofiled parts keep their original indices. No vertex has a
+      // destination in this band until it belongs to a surviving triangle.
+      shifts.fill(0,0,n);
+      ids.fill(0,0,n);
+    }
     for(const {base,shape} of ranges)shifts.set(template(shape,far),base);
     const src=source.index.array;
     if(index.length<src.length)index=new Uint32Array(src.length);
-    if(vertices.length<n)vertices=new Uint32Array(n);
     let written=0,count=0;
     function id(i){
       if(!ids[i]){

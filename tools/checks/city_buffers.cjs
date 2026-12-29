@@ -64,7 +64,8 @@ function checkPipe(){
 
 const ctx=vm.createContext({});
 for(const file of ['vendor/three.min.js','src/core/math.js','src/sim/roads/damage.js','src/render/submit/lod.js',
-  'src/render/roads/damage.js','src/render/visibility.js','src/worldgen/parts.js']){
+  'src/render/roads/damage.js','src/render/visibility.js','src/worldgen/parts.js',
+  'src/render/kit.js','src/render/submit/profiles.js']){
   vm.runInContext(source(file),ctx,{filename:file});
 }
 const {THREE,RoadCuts:cuts,RoadRubble:rubble,PartIndex:parts,actorVisibility}=vm.runInContext(
@@ -205,9 +206,37 @@ function checkInstances(){
   }
 }
 
+function checkLevelScratch(){
+  const {MeshKit,ProfileLevels}=vm.runInContext('({MeshKit,ProfileLevels})',ctx);
+  const box=new THREE.BoxGeometry(1,2,3);
+  const packed=parts=>{
+    const g=MeshKit.bake(parts,()=>new THREE.Color(),0);
+    ProfileLevels.attach(g,parts,'skin');
+    return g;
+  };
+  const large=packed([{g:new THREE.SphereGeometry(2,32,20)}]);
+  const first=large.lods[1].geometry;
+  const saved=first.index.array.slice();
+  // The leading box has no ring. After a larger round mesh it must still
+  // use the original vertices, with no stale shifts or destination IDs.
+  const small=packed([{g:box},{g:new THREE.SphereGeometry(1,12,8)}]);
+  const far=small.lods[2].geometry;
+  for(let i=0;i<box.index.count;i++){
+    const a=far.index.getX(i),b=box.index.getX(i);
+    for(const get of ['getX','getY','getZ'])
+      assert.equal(far.attributes.position[get](a),box.attributes.position[get](b));
+  }
+  large.lods[2].geometry;
+  assert.deepEqual(first.index.array,saved);
+  small.attributes.position.setX(box.index.getX(0),7);
+  small.attributes.position.needsUpdate=true;
+  assert.equal(small.lods[2].geometry.attributes.position.getX(far.index.getX(0)),7);
+}
+
 checkPipe();
 checkCraters();
 checkIndex();
 checkCamera();
 checkInstances();
+checkLevelScratch();
 console.log('City buffers, crater normals, spatial index, camera and instance probes passed.');

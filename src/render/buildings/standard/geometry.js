@@ -13,20 +13,26 @@ function facadeGeometry(options){
     this.idx = [];
     this.n = 0;
   }
-  function grow(old,length){
-    const out=new Float32Array(length);
-    out.set(old);
-    return out;
+  // A street loads several facades at once. Only recycle a bucket's
+  // superseded arrays, never its live contents or the packed output.
+  const spare=new Map();
+  function grow(bucket){
+    const n=bucket.n,cap=n*2||128;
+    let data=spare.get(cap);
+    if(data)spare.delete(cap);
+    else data={pos:new Float32Array(cap*3),nor:new Float32Array(cap*3),
+      uv:new Float32Array(cap*2),col:new Float32Array(cap*3)};
+    if(n){
+      data.pos.set(bucket.pos);data.nor.set(bucket.nor);
+      data.uv.set(bucket.uv);data.col.set(bucket.col);
+      // At most one block per power of two, under 1.4 MiB in total.
+      if(n<=16384)spare.set(n,{pos:bucket.pos,nor:bucket.nor,uv:bucket.uv,col:bucket.col});
+    }
+    bucket.pos=data.pos;bucket.nor=data.nor;bucket.uv=data.uv;bucket.col=data.col;
   }
   Bucket.prototype.vert = function(x, y, z, nx, ny, nz, u, v, r, g, b){
     const i=this.n*3,j=this.n*2;
-    if(i===this.pos.length){
-      const count=this.n*2||128;
-      this.pos=grow(this.pos,count*3);
-      this.nor=grow(this.nor,count*3);
-      this.uv=grow(this.uv,count*2);
-      this.col=grow(this.col,count*3);
-    }
+    if(i===this.pos.length)grow(this);
     this.pos[i]=x;this.pos[i+1]=y;this.pos[i+2]=z;
     this.nor[i]=nx;this.nor[i+1]=ny;this.nor[i+2]=nz;
     this.uv[j]=u;this.uv[j+1]=v;
