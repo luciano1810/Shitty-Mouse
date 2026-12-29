@@ -120,11 +120,13 @@ function fixtureChunks(signal,items,catalog,signs,kit){
       // 小于约五像素/米才换截面。受损、修复或改色后交回原批次，避免出现完好的替身。
       const depth=camera.isOrthographicCamera?1:Math.max(1,bounds.distanceToPoint(camera.position));
       const coarse=pixels/depth<(ch.coarse?6:5)&&detailed.every(intact);
-      if(coarse===ch.coarse)continue;
-      ch.coarse=coarse;
+      // 只省略极远处的街具实例，独立的信号灯、灯泡和招牌仍然更新和绘制。
+      const small=coarse&&VISIBILITY3.distant(bounds,camera,ch,3.6,32);
+      if(coarse===ch.coarse&&small===!!ch.small)continue;
+      ch.coarse=coarse;ch.small=small;
       if(ch.bulbs)ch.bulbs.geometry=coarse?kit.bases().sphere0:mats.bulbShape;
       for(const mesh of detailed)mesh.visible=!coarse;
-      for(const mesh of distant)mesh.visible=coarse;
+      for(const mesh of distant)mesh.visible=coarse&&!small;
     }
   }
 

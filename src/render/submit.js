@@ -350,7 +350,7 @@ function sceneSubmission(world){
       else if(o.geometry.lods&&!o._tideWheels)ModelProjection.draw(o,nowCamera,drawMesh,sphereVisible,enclosed?null:frustumSphere);
       else if(enclosed&&kind===INSTANCED&&o.count>1&&!o._tideWheels&&!o._tideTrs&&!o.geometry.lods)
         ModelProjection.visibleInstances(o,drawMesh,sphereVisible);
-      else drawMesh(o,o.geometry);
+      else drawMesh(o,o.geometry,o._farBeams||o);
     }
   }
   // Mirror Object3D.updateMatrixWorld while submitting. Hidden subtrees pay

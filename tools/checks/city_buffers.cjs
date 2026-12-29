@@ -326,6 +326,31 @@ function checkParkStreams(){
   assert(bytes(normal.array).equals(bytes(expected[0])));
 }
 
+function checkBeamProjection(){
+  const beam=vm.runInContext(source('src/render/world/bay-parts.js')+'\nbayBeamLod',ctx);
+  const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial(),36);
+  const items=[];
+  for(let i=0;i<mesh.count;i++){
+    const m=new THREE.Matrix4().makeRotationY(i/10);
+    const scale=i%6===0?[2,4,.08]:i%6===1?[.08,.09,7]:[.06,.05,.52];
+    m.scale(new THREE.Vector3(...scale)).setPosition(i,i*.1,i*.2);
+    mesh.setMatrixAt(i,m);
+    mesh.setColorAt(i,new THREE.Color(i/100,.5,1));
+    items.push({m:m.elements,streetWall:i===10});
+  }
+  const copy=beam(mesh,items);
+  const order=Array.from({length:mesh.count},(_,i)=>i).filter(i=>i%6<2||i===10);
+  assert.equal(copy.count,order.length);
+  for(const attr of ['instanceMatrix','instanceColor']){
+    const {array,itemSize}=mesh[attr];
+    const expected=order.flatMap(i=>Array.from(array.slice(i*itemSize,(i+1)*itemSize)));
+    assert.deepEqual(Array.from(copy[attr].array),expected);
+    assert.notEqual(copy[attr].array.buffer,array.buffer);
+  }
+  assert.equal(beam(mesh,items.slice(0,20)),null);
+  assert.equal(beam(mesh,items.map(it=>({...it,streetWall:true}))),null);
+}
+
 function checkParkDistance(){
   const vis=vm.runInContext('VISIBILITY3',ctx),eye=new THREE.PerspectiveCamera(),slot={};
   const box=new THREE.Box3(new THREE.Vector3(120,-1,-10),new THREE.Vector3(400,4,10));
@@ -477,6 +502,7 @@ checkCamera();
 checkInstances();
 checkParkStreams();
 checkParkDistance();
+checkBeamProjection();
 checkSharedShapes();
 checkPackedUV();
 checkLevelScratch();

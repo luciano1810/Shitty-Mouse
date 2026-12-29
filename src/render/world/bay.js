@@ -1,6 +1,6 @@
 // 街屋、海堤、桥梁和站场共享滨海场景的分块与视锥。
 function bayScene(city,{roads,fixtures,cityPart,inMerge,railway}){
-  const shells=tenementShells(),chunks=[],seaBridges=[],wallChunks=[];
+  const shells=tenementShells(),chunks=[],seaBridges=[],wallChunks=[],scenery=[];
   let root,body,luminous,shoreJoins;
   function build(){
     if(root)return root;
@@ -14,7 +14,7 @@ function bayScene(city,{roads,fixtures,cityPart,inMerge,railway}){
     streetTenements(city,kit,shells,roads,fixtures);
     accessGantries(city,kit,roads,inMerge);
     railway(kit);
-    for(const b of chunks)if(b.walls)wallChunks.push(b);
+    for(const b of chunks)(b.walls?wallChunks:scenery).push(b);
     update(0,{});
     return root;
   }
@@ -24,12 +24,27 @@ function bayScene(city,{roads,fixtures,cityPart,inMerge,railway}){
     luminous.color.setScalar(.37+.72*DAY3.view.lamps);
     sweeping=!!state.wave;
   }
-  function cull(view,camera,cutAt=null){
+  function select(list,view,camera){
     // 标牌、门架和站房都按实际几何范围判断，跨区的立柱和轨道不能因细长而被截掉。
-    for(const b of chunks){
+    for(const b of list){
       const mesh=b.mesh,bounds=sweeping&&b.sweepBounds?b.sweepBounds:b.bounds;
       mesh.visible=view.intersectsBox(bounds)&&!VISIBILITY3.covered(bounds,camera);
+      if(!mesh.visible||(!b.decor&&!b.beams))continue;
+      const intact=!sweeping&&!mesh.instanceMatrix.version&&!mesh.instanceColor?.version&&!BuildingCuts.pierced(mesh);
+      if(b.decor&&intact&&VISIBILITY3.distant(bounds,camera,b,4.5,40))mesh.visible=false;
+      const beam=b.beams;
+      if(beam)mesh._farBeams=intact&&beam.matrices===mesh.instanceMatrix&&beam.colors===mesh.instanceColor&&
+        mesh.count===beam.matrices.count&&VISIBILITY3.distant(bounds,camera,b,4.4)?beam:null;
     }
+  }
+  function cull(view,camera,cutAt=null){
+    // 先选出侧墙，其他段可以复用它们的遮挡。完整细节模式沿用原来的单次筛选。
+    if(Tide.fullDetail)select(chunks,view,camera);
+    else select(wallChunks,view,camera);
+    addWalls(camera,cutAt);
+    if(!Tide.fullDetail)select(scenery,view,camera);
+  }
+  function addWalls(camera,cutAt){
     // 所有街屋先完成本帧显隐。仅用实际提交的首层实心侧墙遮住后方街具，
     // 不让同一批次的屋顶、窗框和承重墙互相剔除。
     // bay 材质也接收道路破口。排除与破口相交的整批街墙，保留其他街区的遮挡。

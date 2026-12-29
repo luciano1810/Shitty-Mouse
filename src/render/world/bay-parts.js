@@ -1,3 +1,25 @@
+// 只复制实心方梁中需要绘制的实例，保留侧墙、立柱、长梁和较宽的面。
+// 省略的短杆在远景下横截面不足一像素。原数组仍用于近景、拾取和破坏。
+function bayBeamLod(mesh,items){
+  if(items.length<24)return null;
+  const keep=[];
+  for(let i=0;i<items.length;i++){
+    const {m,streetWall}=items[i];
+    const x=m[0]**2+m[1]**2+m[2]**2,y=m[4]**2+m[5]**2+m[6]**2,z=m[8]**2+m[9]**2+m[10]**2;
+    if(streetWall||Math.max(x,y,z)>=5**2||Math.max(Math.min(x,y),Math.min(y,z),Math.min(x,z))>=.18**2)
+      keep.push(i);
+  }
+  if(!keep.length||keep.length>items.length*.75)return null;
+  const matrices=mesh.instanceMatrix,colors=mesh.instanceColor;
+  const matrix=new Float32Array(keep.length*16),color=new Float32Array(keep.length*3);
+  for(let j=0;j<keep.length;j++){
+    const i=keep[j];
+    for(let k=0;k<16;k++)matrix[j*16+k]=matrices.array[i*16+k];
+    for(let k=0;k<3;k++)color[j*3+k]=colors.array[i*3+k];
+  }
+  return {matrices,colors,count:keep.length,instanceMatrix:{array:matrix},instanceColor:{array:color}};
+}
+
 // 同一批次里保存模型、破坏归属和轨道/楼栋对应的实例索引。
 function bayParts(root,chunks,cityPart){
   const unit=52,leafy=[],mode={shell:null};
@@ -104,7 +126,10 @@ function bayParts(root,chunks,cityPart){
       const hasHouses=bin.items.some(it=>it.shell);
       mesh.userData.buildingShell=hasHouses&&!bin.detail&&!bin.lamp;
       if(mesh.material.tideSurface?.window)mesh._windowBounds=bounds;
-      chunks.push({mesh,walls,bounds:bounds.expandByScalar(shape?.padding||.001),
+      const decor=hasHouses&&!walls&&!bin.lamp&&(bin.detail||
+        /^street-roof-(cooler|turbine|louvers|garden|solar|nursery)$/.test(shape?.name));
+      const beams=!Tide.fullDetail&&!shape&&!bin.lamp&&!bin.pier&&!bin.detail?bayBeamLod(mesh,bin.items):null;
+      chunks.push({mesh,walls,decor,beams,bounds:bounds.expandByScalar(shape?.padding||.001),
         sweepBounds:hasHouses?bounds.clone().expandByScalar(14):null});
     }
     if(leafy.length){
