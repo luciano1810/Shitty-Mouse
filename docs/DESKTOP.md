@@ -49,6 +49,10 @@ cmake --build ../tide-build --config Release --target tide
 
 「显示与帧率」中可调渲染比例和动态分辨率。配合时域重建使用时，100% 用于原分辨率抗锯齿，降低实际渲染比例后才进行放大。FSR 锐度仅在 FSR 2.2 下可调。[Godot 4.8 的分辨率缩放模式](https://docs.godotengine.org/en/4.8/classes/class_viewport.html#enum-viewport-scaling3dmode)
 
+菜单文字、状态栏和室外小地图按窗口的实际像素绘制，不受 3D 渲染比例影响。使用 4K 屏幕时，可在「显示与帧率」中选择「无边框全屏」跟随桌面分辨率。调整窗口大小时，界面会自动适配，小地图显示的街区范围保持不变。
+
+开发时可运行 `godot --resolution 3840x2160 -- --verify --ui --map-only`，检查街道小地图、放大后的全城地图和切回游戏后的像素密度。截图与检查结果保存在 `verification/ui-r4/`。
+
 普通版使用屏幕空间反射和间接光照。离开画面的物体可能无法参与反射。
 
 动物造型只参考照片的特征，参见 [黑白花枝鼠](https://commons.wikimedia.org/wiki/File:Lyonblackandwhitehoodedrat.jpg)、[卡皮巴拉](https://commons.wikimedia.org/wiki/File:Gfp-capybara.jpg) 和 [金丝熊](https://commons.wikimedia.org/wiki/File:Mesocricetus_auratus_-pet_hamster-8a.jpg)。选角图由游戏模型渲染。

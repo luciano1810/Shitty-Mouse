@@ -33,6 +33,14 @@ func setup(host) -> void:
 	if not OS.has_feature("editor") and game.runtime.has_method(&"macos_left_edges"):
 		mac_mouse=MacMouse.new()
 	make_paper()
+	resized.connect(_sync_font_scale)
+	_sync_font_scale()
+
+func _sync_font_scale() -> void:
+	# Godot's automatic font sampling can't see draw_set_transform() in plane().
+	# Let the viewport own the glyph cache so it releases old sizes on resize.
+	var zoom=page_scale(PICKER_PAGE if modal=="choose" else PAGE)
+	get_viewport().oversampling_override=maxf(1.,pixel_scale(zoom))
 
 func _process(dt: float) -> void:
 	if pad:
@@ -74,6 +82,7 @@ func present(info: Dictionary) -> void:
 			state="choose"
 	if modal!=state:
 		modal=state
+		_sync_font_scale()
 		pad.modal_changed()
 		drag={}
 		gesture=-1
@@ -137,7 +146,7 @@ func _draw_silhouette_loading(pct: float,status: String,elapsed: float,alpha: fl
 	var a=clampf(alpha,0.,1.)
 	if a<=.001:
 		return
-	var zoom=minf(size.x/PAGE.x,size.y/PAGE.y)
+	var zoom=page_scale()
 	var origin=(size-PAGE*zoom)*.5
 	var poster_px=Rect2(origin+Vector2(350.,0.)*zoom,Vector2(900.,900.)*zoom)
 	var bg=Color("#0c2928",a)
@@ -182,15 +191,15 @@ func _draw() -> void:
 		_draw_silhouette_loading(game.launch_progress,game.launch_label,game.launch_elapsed,1.)
 		return
 	if game.rt_waiting:
-		draw_rect(Rect2(Vector2.ZERO,size),DEEP)
-		var zoom=minf(size.x/PAGE.x,size.y/PAGE.y)
+		draw_rect(Rect2(Vector2.ZERO,size),Color("#0c2928"))
+		var zoom=page_scale()
 		plane((size-PAGE*zoom)*.5,zoom)
-		draw_texture_rect(BOOT_POSTER,Rect2(Vector2.ZERO,PAGE),false)
+		draw_texture_rect(BOOT_POSTER,Rect2(350,0,900,900),false)
 		box(Rect2(515,726,570,76),INK,8)
 		center("正在准备光追场景…",Rect2(515,726,570,76),30,GOLD)
 		return
 	if panel=="aftermath" and data.mode=="over":
-		var zoom=minf(size.x/PAGE.x,size.y/PAGE.y)
+		var zoom=page_scale()
 		plane((size-PAGE*zoom)*.5,zoom)
 		button(Rect2(1350,38,205,57),"返回理赔单",["panel",""],false,22)
 		pad.overlay()
