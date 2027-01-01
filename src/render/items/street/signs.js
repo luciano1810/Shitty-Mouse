@@ -1,11 +1,8 @@
 function streetSigns(kit,STREET){
   const {PI, _e, _m4, _p, _q, _s, initPoolMesh} = kit;
-  /* =========================================================
-     街边立式招牌：MAP 里没有 sign 物件，但“招牌摇摆”需要一个
-     真的能动的东西。这里在人行道空地生成 8~12 块自发光招牌，
-     双柱、双面搪瓷字牌和方位箭头各共用一批，爆点和大风只改矩阵。
-     ========================================================= */
-  const SIGNS = { group: null, list: [], mesh: null, geo: null, t: 0, total: 0 };
+  // 老城导向牌的双柱锚在路面。仅近处冲击会让柱顶短暂挠曲。
+  const SIGNS = { group: null, list: [], mesh: null, geo: null, total: 0 };
+  let flexing=false;
 
   // 一张图集按原牌面的 3:1 排版。双面各自排字，背面不镜像。
   function lettering(){
@@ -98,7 +95,7 @@ function streetSigns(kit,STREET){
       }
       return true;
     };
-    /* 每个街区先保证一块：爆点落在任意街角附近都能看到招牌摇摆 */
+    // 优先在街区转角布置导向牌。
     if (CITY.blocksX && CITY.blocksY){
       for (let bi = 0; bi < CITY.blocksX.length; bi++){
         for (let bj = 0; bj < CITY.blocksY.length; bj++){
@@ -153,73 +150,59 @@ function streetSigns(kit,STREET){
       SIGNS.list.push({
         x: f.x + 0.5, z: f.y + 0.5,
         yaw: (seed * 4 | 0) * PI / 2 + (seed - 0.5) * 0.25,
-        amp: 0, t: 0, phase: seed * PI * 2,
-        base: 0.0
+        flexX:0, flexZ:0, elapsed:0
       });
       const entry=SIGNS.list[i];
       entry.arrows=bearing(entry,targets);
       entry.arrows.forEach((m,j)=>m.setPosition((j%2?1:-1)*.251,1.88+.30*(j>>1),(j%2?1:-1)*.101));
     }
     SIGNS.mesh = mesh; SIGNS.geo = geo; SIGNS.group = grp; SIGNS.total = chosen.length;
-    SIGNS.update(0.016, 0, true);
+    sync(0,true);
     return grp;
   }
 
-  SIGNS.shakeNear = function(x, z, r, power){
-    if (!SIGNS.list.length) return;
-    let hit = 0;
-    for (let i = 0; i < SIGNS.list.length; i++){
-      const s = SIGNS.list[i];
-      const d = Math.hypot(s.x - x, s.z - z);
-      if (d <= r + 0.9){
-        const k = 1 - Math.min(1, d / Math.max(0.1, r + 0.9));
-        s.amp = Math.min(0.34, s.amp + 0.08 + k * 0.24 * Math.min(1.5, power || 1));
-        s.t = 0;
-        hit++;
-      }
-    }
-    /* 冲击波也会传到最近的招牌：哪怕爆点边上没有立牌，
-       最近的两块也该轻轻晃一下，不能“炸完招牌纹丝不动” */
-    if (!hit){
-      let a = null, b = null, da = 1e9, db = 1e9;
-      for (let i = 0; i < SIGNS.list.length; i++){
-        const s = SIGNS.list[i];
-        const d = Math.hypot(s.x - x, s.z - z);
-        if (d < da){ b = a; db = da; a = s; da = d; }
-        else if (d < db){ b = s; db = d; }
-      }
-      if (a && da < 26){ a.amp = Math.min(0.22, a.amp + 0.045 + 0.02 * Math.min(1.5, power || 1)); a.t = 0; }
-      if (b && db < 26){ b.amp = Math.min(0.18, b.amp + 0.030 + 0.014 * Math.min(1.5, power || 1)); b.t = 0; }
+  SIGNS.shakeNear = function(x,z,r,power){
+    if(!(r>0 && power>0))return;
+    for(const s of SIGNS.list){
+      const dx=s.x-x,dz=s.z-z,d=Math.hypot(dx,dz);
+      if(d>=r)continue;
+      // 受力方向取自爆点。最大斜率限制在 0.004，牌顶位移不超过 11 毫米。
+      const slope=.004*(1-d/r)*Math.min(1,power);
+      s.flexX=slope*(d>0?dx/d:Math.sin(s.yaw));
+      s.flexZ=slope*(d>0?dz/d:Math.cos(s.yaw));
+      s.elapsed=0;
+      flexing=true;
     }
   };
 
-  SIGNS.update = function(dt, wind, force){
-    if (!SIGNS.mesh || !SIGNS.list.length) return;
-    const ws = wind ? Math.hypot(wind.x || 0, wind.y || 0) : 0;
-    const gust = Math.min(0.10, ws * 0.010);
-    let any = false;
-    for (let i = 0; i < SIGNS.list.length; i++){
-      const s = SIGNS.list[i];
-      if (!force && s.amp < 0.0004 && gust < 0.003) continue;
-      s.t += dt;
-      s.amp *= Math.exp(-dt * 0.75);
-      if (s.amp < 0.0003) s.amp = 0;
-      const swing = Math.sin(s.t * 5.4 + s.phase) * s.amp +
-                    Math.sin(s.t * 1.6 + s.phase * 1.7) * gust;
-      _p.set(s.x, 0, s.z);
-      _q.setFromEuler(_e.set(swing * 0.75, s.yaw, swing * 0.52));
+  function sync(dt,force){
+    if(!SIGNS.mesh||(!force&&!flexing))return;
+    flexing=false;
+    for(let i=0;i<SIGNS.list.length;i++){
+      const s=SIGNS.list[i];
+      if(!force&&!s.flexX&&!s.flexZ)continue;
+      s.elapsed+=dt;
+      if(s.elapsed>=.55)s.flexX=s.flexZ=0;
+      else if(s.flexX||s.flexZ)flexing=true;
+      _p.set(s.x,0,s.z);
+      _q.setFromEuler(_e.set(0,s.yaw,0));
       _s.set(1, 1, 1);
       _m4.compose(_p, _q, _s);
+      // 只改变竖向基向量。两端底脚保持原位，板、字和箭头共用同一矩阵。
+      const response=s.flexX||s.flexZ?Math.sin(25*s.elapsed)*Math.exp(-10*s.elapsed):0;
+      _m4.elements[4]=s.flexX*response;
+      _m4.elements[6]=s.flexZ*response;
       (s.center??=new THREE.Vector3()).set(0,2.18,0).applyMatrix4(_m4);
       SIGNS.mesh.setMatrixAt(i, _m4);
       SIGNS.plates.setMatrixAt(i,_m4);
       for(let j=0;j<6;j++)SIGNS.arrows.setMatrixAt(i*6+j,faceTransform.multiplyMatrices(_m4,s.arrows[j]));
-      any = true;
     }
-    if(any)for(const mesh of [SIGNS.mesh,SIGNS.plates,SIGNS.arrows])mesh.instanceMatrix.needsUpdate=true;
-  };
+    for(const mesh of [SIGNS.mesh,SIGNS.plates,SIGNS.arrows])mesh.instanceMatrix.needsUpdate=true;
+  }
+  SIGNS.update=dt=>sync(dt,false);
 
   function build(objs){
+    flexing=false;
     SIGNS.list.length=0;
     SIGNS.mesh=SIGNS.group=SIGNS.plates=SIGNS.arrows=null;
     return buildSignRig(objs);

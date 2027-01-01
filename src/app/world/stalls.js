@@ -256,7 +256,7 @@ const TideStreetEcology=(()=>{
   function update(dt){
     if(!(dt>0)||!G.running||G.over)return;
     const available=!rat.bayTunnel&&!G.inBuilding&&!G.floor&&!TideSewer.active();
-    if(root)root.visible=available;
+    if(root)root.visible=WorldManager.streetVisible()&&!rat.bayTunnel&&!TideSewer.active();
     if(!available){rat.underCover=false;return;}
 
     if (G.t - lastScan >= BUDGET.scanInterval) {

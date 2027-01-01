@@ -4,11 +4,11 @@ function contactRays(world){
   const {terrain,near,candidates,solidTile,atTile,cell}=world;
   // 鼠能钻过的桌面、椅面和矮架下沿。相机必须在净空以内跟随。
   // 跳到车顶/桌面之上时，下方物体不再算头顶净空。
-  function clearance(x,z){
+  function clearance(x,z,radius){
     if(!world.ready() || rat.deck || rat.stairway || G.inBuilding?.riding ||
         world.railActive())return Infinity;
     const base=terrain(x,z,G.floor),curY=base+(rat.jumpY||0);
-    const mouse=world.body(),r=mouse.waist+.036;
+    const mouse=world.body(),r=radius??(mouse.waist+.036);
     const minCeil=curY+mouse.height-.03;
     near(x-r,z-r,x+r,z+r,minCeil,curY+1.08);
     let top=Infinity;

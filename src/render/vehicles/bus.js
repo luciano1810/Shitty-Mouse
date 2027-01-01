@@ -82,7 +82,13 @@ function buildBusGeo(){
     box(trim,shell,x,.469,z,.29,.045,.296);
     addPart(trim,cushion,c,x,seatTop-.078,z+.017);
     addPart(trim,back,shell,x,.51,z-.127,-.137);
-    addPart(trim,boxG(.243,.242,.041),c,x,.679,z-.121,-.137);
+    addPart(trim,FORM3.bevel(.243,.242,.041,.017),c,x,.679,z-.121,-.137);
+    for(const s of [-1,1]){
+      addPart(trim,boxG(.007,.193,.005),seat.priority?'#efc288':'#85b7ae',
+        x+s*.092,.679,z-.099,-.137);
+      trim.at(-1).finish=SURFACE3.codes.cloth;
+    }
+    box(trim,rubber,x,.508,z+.156,.231,.01,.012);
     if(seat.priority){
       // 在椅背两面标出爱心，从前门和后门走来都能认出。
       for(const face of [-1,1]){

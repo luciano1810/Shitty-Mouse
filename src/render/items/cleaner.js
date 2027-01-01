@@ -34,6 +34,15 @@ const CleanerModels=(()=>{
       form(FORM3.bevel(.132,.008,.055,.004),seal,.131,.151,0);
       for(let i=0;i<3;i++)cyl(i===1?light:steel,.09+i*.041,.157,0,.012,.005);
       if(!near)return;
+      // Double-action start key and a ring inset in the scanner cap.
+      coat('metal',()=>form(RIG.torusG(.042,.0025,4,24),rim,-.104,.209,0,0,0,Math.PI/2));
+      coat('rubber',()=>cyl(seal,-.104,.21,0,.034,.004));
+      for(const s of [-1,1]){
+        const a=.21*s;
+        coat('glass',()=>box(ink,.313*Math.cos(a),.112,.313*Math.sin(a),.009,.022,.043,-a));
+        coat('metal',()=>box(steel,.311*Math.cos(a),.126,.311*Math.sin(a),.009,.004,.052,-a));
+      }
+      coat('metal',()=>form(RIG.torusG(.016,.0016,4,16),steel,.131,.16,0,0,0,Math.PI/2));
       for(const r of [.239,.253])form(RIG.torusG(r,.0024,5,40),r>.24?rim:steel,0,.149,0,0,0,Math.PI/2);
       // Duct slots and a recessed lid catch. The service cover splits around the scanner.
       for(const s of [-1,1]){
@@ -50,13 +59,16 @@ const CleanerModels=(()=>{
   function build(id){
     const body=housing(id,0);
     body.geometry.lods??=[100,32,0].map((pixels,i)=>({pixels,geometry:i?housing(id,i).geometry:body.geometry}));
-    const brush=mesh('边刷',(box,cyl)=>{
+    const brush=mesh('边刷',(box,cyl,dot,form,coat)=>{
       cyl(ink,0,0,0,.038,.018);
       for(let j=0;j<3;j++){
         const a=j*Math.PI*2/3;
         for(const s of [-1,0,1]){
           const k=a+s*.103;
-          box(s?seal:0x38bba5,.077*Math.cos(k),-.002,.077*Math.sin(k),.119,.009,.009,-k);
+          coat('rubber',()=>box(s?seal:0x38bba5,.067*Math.cos(k),-.001,.067*Math.sin(k),.093,.008,.008,-k));
+          const bend=k+.27;
+          coat('rubber',()=>box(s?seal:0x38bba5,.11*Math.cos(k)+.014*Math.cos(bend),-.004,
+            .11*Math.sin(k)+.014*Math.sin(bend),.032,.006,.006,-bend));
         }
       }
     });

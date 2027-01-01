@@ -78,6 +78,9 @@ function surfaceUpload(gpu,world){
       u[24]=core.normal;u[25]=core.rough;u[26]=core.ao;u[27]=core.family;
     }
     if(feather)u[21]=1;
+    // Fur uses signed width (mm) and local snout length (m). Skin uses a ring count.
+    if(core?.fibreMM){u[22]=core.fibreMM;u[23]=core.snout||0;}
+    if(core?.tailBands)u[22]=core.tailBands;
     if(un.halfArc){u[20]=un.progress.value;u[21]=un.phase.value;u[22]=un.halfArc.value;u[23]=un.suction.value;}
     if(type===18)u[3]=.64;
     if(core?.plan)core.plan.area.toArray(u,24);
@@ -108,9 +111,20 @@ function surfaceUpload(gpu,world){
     if(core?.gutter)u[23]=1;
     if(core?.puddle)u[23]=2;
     if(core?.wear&&!map)u[23]=5;
+    if(core?.curtainWall)u[23]=6;
+    if(core?.lobbyPane)u[23]=1;
+    if(core?.housePanel)u[23]=7;
     if(core?.window){
       u[23]=3;
       u[24]=core.window.clear;u[25]=core.window.opaque;
+      // 正常街宽内首层橱窗保持本色，仍在原来的距离切回不透明批次。
+      u[26]=windowPass===3?OPEN_ROOM_FADE.clear:Math.min(8,core.window.opaque-.5);
+      u[27]=windowPass===3?OPEN_ROOM_FADE.opaque:core.window.opaque;
+    }
+    // Reserve the extended near pass for the old house's four clear panes.
+    // Sliding door glass follows the same curve without an instance batch.
+    if(core?.courtyard&&(!core.window||windowPass===3)){
+      u[23]=2;u[24]=OPEN_ROOM_FADE.clear;u[25]=OPEN_ROOM_FADE.opaque;
     }
     if(windowPass===1){
       // 地标保留各自的玻璃颜色、粗糙度和夜间灯光，仅渐变透明度。

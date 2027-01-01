@@ -785,11 +785,11 @@
       out.materials[label]=(out.materials[label]||0)+used;
     });
     for(const b of c.bridges){
-      const step=b.length/Math.ceil(b.length/1.38);
-      for(let i=0;i<Math.round(b.length/step);i++){
-        const s=(i+.5)*step,y=(b.height(s-step/2-.016)+b.height(s+step/2+.016))/2;
+      const {step,sections,overlap}=b;
+      for(let i=0;i<sections;i++){
+        const s=(i+.5)*step,y=(b.height(s-step/2-overlap)+b.height(s+step/2+overlap))/2;
         for(const side of [-1,1])for(const off of [-.7,.075,.85]){
-          if(off>0 && Math.min(s,b.length-s)<RoadDesign.bridgeJoint(b))continue;
+          if(off>0 && !b.onSpan(s))continue;
           const {x,z}=b.point(s,side*(b.roadWidth/2+off));
           out.bridges++;
           check(x,z,y+(off<0?0:off<.142?.113:.105),at(x,z),b.id);

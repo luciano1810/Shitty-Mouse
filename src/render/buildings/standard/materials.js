@@ -36,7 +36,7 @@ function facadeMaterials(state){
         side: THREE.FrontSide, fog: true, toneMapped: false
       }));
     }
-    for (const type of ['glass', 'brick', 'concrete', 'metal', 'neon']){
+    for (const type of ['glass', 'brick', 'stone', 'concrete', 'metal', 'neon']){
       for (let v = 0; v < 4; v++){
         const lc = type==='glass'?0xabbabd:0xc4c3bd;
         const m = new THREE.MeshStandardMaterial({
@@ -46,7 +46,7 @@ function facadeMaterials(state){
           metalness: type === 'metal' ? 0.24 : (type === 'glass' ? 0.08 : 0.02)
         });
         // 中景窗格的材质响应与近景幕墙、金属板和砌体一致。
-        const finish=type==='glass'?'glass':type==='metal'?'metal':type==='brick'?'stone':'plaster';
+        const finish=type==='glass'?'glass':type==='metal'?'metal':(type==='brick'||type==='stone')?'stone':'plaster';
         SURFACE3.apply(m,finish);
         m.tideSurface.facade={pitch:0,strip:v};
         mats.lod1[type + ':' + v] = m;

@@ -517,7 +517,9 @@ const TIDE_JET=(()=>{
       k.box(0,.008,72.6,.823,.012,21.78,0x2f4e61,'cloth');
       k.box(0,.008,60.38,3.139,.012,2.59,0x66818a,'stone');
       k.box(0,.014,61.697,3.06,.012,.056,cold,'metal');
-      k.box(0,2.282,71.145,2.009,.136,25.247,0xf6f3e7,'stone');
+      // A moulded liner has transverse joints at the bin pitch, not masonry courses.
+      k.box(0,2.282,71.145,2.009,.136,25.247,0xf6f3e7,'matte');
+      for(let j=0;j<=10;j++)k.box(0,2.213,62.392+j*2,1.37,.003,.012,0xbfc7c6,'rubber');
       const bin=FORM3.bevel(.648,.321,1.983,.046);
       for(const side of [-1,1]){
         cabinLining(k,side);
@@ -535,6 +537,8 @@ const TIDE_JET=(()=>{
             k.piece(bin,new THREE.Matrix4(),0xdfe5df,'gloss');
             k.box(-side*.324,-.073,0,.016,.07,.269,0x657c89,'metal');
             k.box(-side*.335,-.057,0,.026,.029,.205,pale,'metal');
+            k.box(-side*.323,.032,0,.008,.018,1.83,0x388b90,'gloss');
+            k.box(-side*.325,-.078,.098,.009,.011,.028,0x68c7a7,'matte');
           },0,-.246*side);
         }
         for(let i=0;i<19;i++){

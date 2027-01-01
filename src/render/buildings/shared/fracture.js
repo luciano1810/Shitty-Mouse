@@ -1,22 +1,62 @@
 // 断墙和楼板共用近处断面实例。尺寸取自结构边界，随机外观只依赖坐标与层号。
 const BreachTrim=(()=>{
-  let trim,glass,dirty=false,lastLayer='',trimX=0,trimZ=0;
+  let trim,glass,dirty=false,lastLayer='',trimX=0,trimZ=0,eyeX=0,eyeZ=0;
   const shells=new WeakMap(),scars=new Map(),windows=facadeViews();
   let lastDamage=0,lastOpenings=[],otherFloor=null;
+  // 门扇单独受损不会创建墙洞或可通行格。只让观察点参与可见楼层选择。
+  const brokenDoors=new Map();
+  function shatter(b){
+    if(!b.floors?.length||b.production!=='standard')return;
+    const h={...BuildingDoors.threshold(b),base:0,lv:0};
+    brokenDoors.set(b,h);
+    windows.damage(b);
+    dirty=true;
+  }
+  function resetOpenings(){brokenDoors.clear();windows.reset();dirty=true;}
   function shell(b,near,source){
     windows.register(b,near?source:null);
     if(near)shells.set(b,source);else shells.delete(b);
-    if(BuildingDamage.states.has(b.id))dirty=true;
+    if(BuildingDamage.states.has(b.id)||brokenDoors.has(b))dirty=true;
   }
   // The street camera only needs the closest exposed rooms. Read a private
   // damage snapshot, never mount an interactive floor or allocate its contacts.
   const glimpses=new Map();
   let dress;
   function furnish(paint){dress=paint;}
-  function reveal({rec,level,openings,landing}){
+  // 地面软影、踢脚线和灯槽是共享网格。仅收短越界的实例，保留室内一端和原模板。
+  const localBox=new THREE.Box3(),worldBox=new THREE.Box3(),instance=new THREE.Matrix4();
+  function fitInstances(mesh,{x0,x1,z0,z1}){
+    const g=mesh.geometry;
+    if(!g.boundingBox)g.computeBoundingBox();
+    localBox.copy(g.boundingBox);
+    for(const {geometry} of g.lods||[]){
+      if(!geometry.boundingBox)geometry.computeBoundingBox();
+      localBox.union(geometry.boundingBox);
+    }
+    const e=instance.elements;
+    function fit(axis,a,b,lo,hi){
+      if(a>=lo&&b<=hi)return;
+      const start=Math.max(a,lo),end=Math.min(b,hi);
+      const scale=(end-start)/(b-a);
+      for(let i=axis;i<12;i+=4)e[i]*=scale;
+      e[12+axis]=start+(e[12+axis]-a)*scale;
+    }
+    for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,instance);
+      const {min,max}=worldBox.copy(localBox).applyMatrix4(instance);
+      if(min.x>=x0&&max.x<=x1&&min.z>=z0&&max.z<=z1)continue;
+      if(max.x<=x0||min.x>=x1||max.z<=z0||min.z>=z1)instance.makeScale(0,0,0);
+      else{
+        fit(0,min.x,max.x,x0,x1);
+        fit(2,min.z,max.z,z0,z1);
+      }
+      mesh.setMatrixAt(i,instance);
+    }
+  }
+  function reveal({rec,level,openings,landing,street}){
     const b=rec.b;
     const plan=AssetDamage.roomPlan(FloorPlans.generate(b,level),()=>{});
-    const root=new THREE.Group(),k=new TIDE_KIT.Kit(root,0);
+    const root=new THREE.Group(),k=street||plan.skyline?null:new TIDE_KIT.Kit(root,0);
     root.name='wreck:room:'+b.id+':'+level;
     root.position.y=openings[0].base;
     const floor=rec.structure?.floors[level];
@@ -26,7 +66,11 @@ const BreachTrim=(()=>{
     const solid=(x,z)=>grid[z]?.[x]==='#'&&!(atrium&&x>=atrium.x&&x<atrium.x+atrium.w&&
       z>=atrium.y&&z<atrium.y+atrium.h);
     const f=level-(b.streetLevel||0);
-    const tier=shells.get(b)?.windowView?.tiers?.find(t=>f>=t.floor0&&f<t.floor1);
+    const shell=shells.get(b);
+    const tier=shell?.windowView?.tiers?.find(t=>f>=t.floor0&&f<t.floor1);
+    // 只限定街景副本。按本层外墙留出 5 毫米，避免背板与墙面共面。
+    const walls=shell?.wallBounds||(tier&&FacadeShape.polyBBox(tier.poly));
+    if(walls)plan.previewBounds={x0:walls.x0+.005,x1:walls.x1-.005,z0:walls.z0+.005,z1:walls.z1-.005};
     // Never truncate continuous flooring at the furniture draw distance.
     // Small plans also keep their far partitions so the next room cannot
     // appear empty behind a doorway. Loss of the underlying slab wins.
@@ -48,7 +92,15 @@ const BreachTrim=(()=>{
       return true;
     }));
     const pal=FloorPlans.PROGRAMS[plan.program];
-    if(!plan.skyline)for(let j=1;j<plan.h-1;j++)for(let i=1;i<w-1;i++){
+    // 上层隔墙由单独的模型批次生成，端部与压条同样止于退台墙面。
+    function partition(x,y,z,w,h,d,col,kind){
+      const r=plan.previewBounds;
+      if(!r)return k.box(x,y,z,w,h,d,col,kind);
+      const l=Math.max(x-w/2,r.x0),t=Math.max(z-d/2,r.z0);
+      const u=Math.min(x+w/2,r.x1),v=Math.min(z+d/2,r.z1);
+      k.box((l+u)/2,y,(t+v)/2,u-l,h,v-t,col,kind);
+    }
+    if(k)for(let j=1;j<plan.h-1;j++)for(let i=1;i<w-1;i++){
       const x=x0+i+.5,z=y0+j+.5;
       if(!within(x,z))continue;
       if(solid(i,j)){
@@ -56,27 +108,34 @@ const BreachTrim=(()=>{
         for(const across of [true,false]){
           if(across?!side&&end:!end)continue;
           const a=across?1:.2,c=across?.2:1;
-          k.box(x,1.5,z,a,3,c,pal.wall,'plaster');
-          if(side!==end)partitionDecor(plan,x,z,across,(u,y,v,w,h,d,col,kind)=>k.box(u,y,v,w,h,d,col,kind));
-          k.box(x,.092,z,a+.023,.184,c+.023,0x674737,'wood');
-          k.box(x,2.83,z,a+.069,.125,c+.069,0xe2c69c);
+          partition(x,1.5,z,a,3,c,pal.wall,'plaster');
+          if(side!==end)partitionDecor(plan,x,z,across,partition);
+          partition(x,.092,z,a+.023,.184,c+.023,0x674737,'wood');
+          partition(x,2.83,z,a+.069,.125,c+.069,0xe2c69c);
         }
       }
     }
-    k.finish();
+    k?.finish();
     const partitions=root.children.map(m=>m.geometry);
     // 上层跨脱落时，本层仍可留住工位，但失去吊点的灯具和天花不能留在空中。
     const above=rec.structure?.floors[level+1];
     const ceiling=(x,z)=>within(x,z)&&!above?.gap(x,z)&&!above?.cleared(x,z);
-    const release=dress?.(root,plan,ceiling,within,furnished,landing,openings);
+    const release=dress?.(root,plan,ceiling,within,furnished,landing,openings,street);
     root.userData.release=()=>{
       release?.();
       for(const g of partitions)g.dispose();
     };
-    root.traverse(m=>{m.castShadow=false;m.raycast=()=>{};});
+    root.traverse(m=>{
+      m.castShadow=false;m.raycast=()=>{};
+      if(plan.previewBounds&&m.isInstancedMesh)fitInstances(m,plan.previewBounds);
+    });
     return root;
   }
+  // 普通门厅在街上只接管交互。透过窗、碎门和墙洞始终看同一份街景。
+  const sharedStreet=b=>b.production==='standard'&&!b.liveInterior&&!b.planningHall&&!b.complex&&b.kind!=='parking';
+  let streetLobby=null;
   function rooms(nearby,inside,portal){
+    streetLobby=null;
     const keep=new Set(),floors=new Map();
     if(!inside)for(const row of nearby){
       const {h,rec,d}=row,b=rec.b;
@@ -84,7 +143,7 @@ const BreachTrim=(()=>{
       if(h.hp||!shells.has(b)||h.slab&&!h.bay)continue;
       // 整跨脱落会注销原墙洞。楼板断边朝向缺口，仍可用同一视线规则装配保留下来的房间。
       const street=b.streetLevel||0,level=h.slab?h.level:h.lv+street;
-      if(level<street||level===street&&portal?.id===b.id||!b.floors[level]||b.floors[level].mezzanine)continue;
+      if(level<street||level===street&&portal?.id===b.id&&!sharedStreet(b)||!b.floors[level]||b.floors[level].mezzanine)continue;
       const id=b.id+':'+level;
       // 不能因相邻楼层更近而删掉仍可见的第四个破口。
       if(!floors.has(id))floors.set(id,{rec,level,openings:[]});
@@ -94,12 +153,23 @@ const BreachTrim=(()=>{
          Math.abs(q.cx-h.cx)+Math.abs(q.cz-h.cz)<4))continue;
       openings.push(h);
     }
-    if(!inside)windows.expose((b,level,panes)=>{
-      if(level===(b.streetLevel||0)&&portal?.id===b.id)return;
+    function expose(b,level,panes){
+      if(level===(b.streetLevel||0)&&portal?.id===b.id&&!sharedStreet(b))return;
       const id=b.id+':'+level;
       if(!floors.has(id))floors.set(id,{rec:states.get(b.id)||{b,revision:0},level,openings:[]});
       floors.get(id).openings.push(...panes);
-    });
+    }
+    if(!inside){
+      windows.expose(expose);
+      for(const [b,h] of brokenDoors)if(h.shown)expose(b,b.streetLevel||0,[h]);
+      // 完好门也可能打开。没有窗的楼同样需要室内，避免跨门时出现空帧。
+      const b=portal?.building;
+      if(b&&sharedStreet(b)&&shells.has(b)){
+        const level=b.streetLevel||0;
+        if(!brokenDoors.has(b))expose(b,level,[portal]);
+        streetLobby=b;
+      }
+    }
     // 开敞楼梯可直接望到下一层。梯段启用前借用窗景缓存，接管后同一层只显示一次。
     if(inside?.building?.planningHall){
       const b=inside.building,rec=states.get(b.id)||{b,revision:0};
@@ -111,8 +181,12 @@ const BreachTrim=(()=>{
       }
     }
     for(const [id,row] of floors){
-      const holes=row.openings.map(h=>[h.cx,h.cz,h.nx,h.nz].join(',')).sort().join('/');
-      const key=[id,row.rec.revision,AssetDamage.roomDamage(),holes,row.landing].join(':');
+      const b=row.rec.b;
+      const street=sharedStreet(b)&&row.level===(b.streetLevel||0);
+      // 小户型一次画全层，视线从一扇窗移至另一扇时不用重建家具或灯具。
+      row.street=street;
+      const holes=street&&b.w*b.d<=256?'':row.openings.map(h=>[h.cx,h.cz,h.nx,h.nz].join(',')).sort().join('/');
+      const key=[id,row.rec.revision,AssetDamage.roomVersion(id),holes,row.landing].join(':');
       keep.add(key);
       if(!glimpses.has(key)){
         const group=reveal(row);
@@ -255,16 +329,29 @@ const BreachTrim=(()=>{
     if(!trim)return;
     const inside=G.inBuilding;
     const showing=inside?.building?.planningHall?transfer?.level??null:null;
-    const visible=windows.select(!inside&&scope==='street'?camera:null)||showing!==otherFloor;
+    const outside=!inside&&scope==='street';
+    let visible=windows.select(outside?camera:null)||showing!==otherFloor;
+    // 只遍历本局碎门。以镜头而非鼠的位置判断，进出范围留出余量。
+    for(const [b,h] of brokenDoors){
+      const shell=shells.get(b);
+      const eye=outside&&camera.position;
+      const shown=outside&&!!shell&&!shell.ruined&&!shell.replaced&&!states.get(b.id)?.ruined&&
+        (portal?.id===b.id||((eye.x-h.cx)*h.nx+(eye.z-h.cz)*h.nz>-.6&&
+          (eye.x-h.cx)**2+(eye.z-h.cz)**2+(eye.y-1.2)**2<(h.shown?23:21)**2));
+      if(shown!==h.shown){h.shown=shown;visible=true;}
+    }
     otherFloor=showing;
     const damage=AssetDamage.roomDamage(),roomChanged=lastDamage!==damage;
     lastDamage=damage;
+    // 命中处的裂纹和断面仍跟随角色。街景镜头独立移动时也要保留镜头附近的破口。
     const px=rat.x/TILE,pz=rat.y/TILE;
-    if(!dirty && scope===lastLayer && (!states.size || Math.abs(px-trimX)+Math.abs(pz-trimZ)<2)){
+    const cx=outside?camera.position.x:px,cz=outside?camera.position.z:pz;
+    if(!dirty && scope===lastLayer && (!states.size ||
+        Math.abs(px-trimX)+Math.abs(pz-trimZ)<2&&Math.abs(cx-eyeX)+Math.abs(cz-eyeZ)<2)){
       if(visible||roomChanged)rooms(lastOpenings,inside,portal);
       return;
     }
-    trimX=px;trimZ=pz;
+    trimX=px;trimZ=pz;eyeX=cx;eyeZ=cz;
     dirty=false;lastLayer=scope;trim.count=0;
     glass?.clear();
     const mat=new THREE.Matrix4(),scale=new THREE.Vector3(),c=new THREE.Color();
@@ -274,7 +361,7 @@ const BreachTrim=(()=>{
       function collect(h,limit){
         const [x,z]=rec.b.airport&&!inside?TerminalFrame.at(h.cx,h.cz):[h.cx,h.cz];
         const dy=h.base-(inside?rec.structure?.floors[inside.level]?.base??h.base:0);
-        const d=(px-x)**2+(pz-z)**2+dy*dy;
+        const d=Math.min((px-x)**2+(pz-z)**2,(cx-x)**2+(cz-z)**2)+dy*dy;
         if(d<limit*limit)nearby.push({rec,h,d});
       }
       if(rec.structure)for(const floor of rec.structure.floors){
@@ -446,5 +533,6 @@ const BreachTrim=(()=>{
     rooms([],true);
     dirty=true;
   }
-  return {build,update,invalidate,hide,shell,furnish};
+  return {build,update,invalidate,hide,shell,furnish,shatter,resetOpenings,sharedStreet,exposeGround:windows.damage,groundOpen:windows.isDamaged,
+    showsLobby:b=>streetLobby===b};
 })();

@@ -37,8 +37,9 @@ const OldFixtures=(()=>{
     if(state.scene&&!G.inBuilding)damage.blast({x:p.x,z:p.z,floor,R:radius,power,t:G.t});
   }
   function update(dt){
-    const near=!G.inBuilding&&rat.x<142*TILE&&rat.y<138*TILE;
-    model.update(dt,near);
+    const inRange=rat.x<142*TILE&&rat.y<138*TILE;
+    const near=!G.inBuilding&&inRange;
+    model.update(dt,near,inRange&&WorldManager.streetVisible());
     if(!G.inBuilding)damage.update(dt,near);
     loose.update(dt,G.weather.wind,near);
     if(near)fx.update(dt,G.weather.wind);

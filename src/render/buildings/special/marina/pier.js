@@ -40,6 +40,12 @@ function marinaPier(assets,lightBar){
           const wall=[m.axis+dir*3.37,5.844,port.land+.47];
           const rib=at(dir===-1?0:12,b);
           k.beam(wall,rib,.026,bronze);
+          // Ferrules close the exposed ends of the suspension rod.
+          for(const [tip,other] of [[wall,rib],[rib,wall]]){
+            const end=tip.map((value,i)=>value+(other[i]-value)*.062);
+            k.beam(tip,end,.051,blue);
+            k.beam(end,end.map((value,i)=>value+(other[i]-value)*.014),.057,bronze);
+          }
           k.ellipse(...rib,.17,.16,.18,blue,'metal');
         }
       });

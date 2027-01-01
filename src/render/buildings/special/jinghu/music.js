@@ -33,6 +33,9 @@ const MusicHall=(()=>{
     k.box(u,2.62,-.125,w,.59,.45,pine);
     k.box(u,2.32,-.125,w+.05,.047,.47,brass,'metal');
     k.box(u,2.293,-.174,w-.29,.019,.18,glow,'emit');
+    // Brass return under the enamel lintel, with a recessed light channel.
+    for(const edge of [-.28,-.068])k.box(u,2.289,edge,w-.18,.031,.031,bronze,'metal');
+    for(const s of sides)k.box(u+s*(w*.5-.101),2.304,-.174,.082,.085,.24,brass,'metal');
     for(const s of sides)k.box(u+s*(w/2-.079),2.62,-.125,.037,.55,.461,brass,'metal');
     k.sign(u,2.62,.112,w-.265,.528,title,'',0,'#123846','#fff0c8',null);
     k.sign(u,2.62,-.362,w-.265,.528,exit,'',pi,'#125144','#f7ffef',null);

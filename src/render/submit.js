@@ -55,8 +55,8 @@ function sceneSubmission(world){
     if(!m||!m.visible||m.opacity===0||len<(mode?2:3))return;
     if(!instCount&&m.transparent&&(m.tideSurface?.window||o._facadePane)){
       // 整幢合批按包围盒最近点判断，临界区域仍由像素距离控制，避免侧看时跳变。
-      const limit=m.tideSurface?.window?.opaque??WINDOW_FADE.opaque;
-      windowPass=o._wbox?.distanceToPoint(nowCamera.position)>=limit?2:o._facadePane?1:0;
+      const limit=o._openGround?OPEN_ROOM_FADE.opaque:m.tideSurface?.window?.opaque??WINDOW_FADE.opaque;
+      windowPass=o._wbox?.distanceToPoint(nowCamera.position)>=limit?2:o._openGround?3:o._facadePane?1:0;
     }
     const useColor=vertexPaint(g,m);
     // A visible mesh is part of this frame even on a cold camera cut. Only
@@ -108,6 +108,14 @@ function sceneSubmission(world){
       }
       const eye=nowCamera.position,r=frustum[30];
       let cast=o.castShadow;
+      // Test against the nearest point in the whole block. Keep the coarse
+      // silhouette independent of the fine pass, and add hysteresis on approach.
+      if(o._detailWidth){
+        const depth=nowCamera.isOrthographicCamera?1:Math.max(1,o._wbox.distanceToPoint(eye));
+        const projected=innerHeight*.5*nowCamera.projectionMatrix.elements[5]*o._detailWidth/depth;
+        o._detailVisible=projected>=(o._detailVisible ? .82 : 1);
+        if(!o._detailVisible)return false;
+      }
       if(o._fineHardware){
         // 紧固件的可见性取最近端投影。远处不再为细小螺栓发起级联阴影绘制。
         const depth=nowCamera.isOrthographicCamera?1:Math.max(1,o._wbox.distanceToPoint(eye));
@@ -197,7 +205,18 @@ function sceneSubmission(world){
     fall.set(frustum[27],frustum[28],frustum[29]).multiplyScalar(-span);
     castBox.min.copy(center);castBox.max.copy(center);
     castBox.expandByPoint(fall.add(center)).expandByScalar(r);
-    return castBox.distanceToPoint(cam)<=frustum[30] && frustumBox(castBox);
+    return inRange(castBox,cam,frustum[30]) && frustumBox(castBox);
+  }
+  // A swept shadow box only needs a range comparison. Skip the square
+  // root, and reject before touching the remaining axes where possible.
+  function inRange(box,eye,r){
+    const a=box.min,b=box.max;
+    const dx=Math.max(0,a.x-eye.x,eye.x-b.x);
+    if(dx>r)return false;
+    const dz=Math.max(0,a.z-eye.z,eye.z-b.z);
+    if(dz>r)return false;
+    const dy=Math.max(0,a.y-eye.y,eye.y-b.y);
+    return dx*dx+dy*dy+dz*dz<=r*r;
   }
   function cellBoxCast(wb,camPos,camX,camY,camZ,shR,shR2,invSunY){
     const mn=wb.min,mx=wb.max;
@@ -211,7 +230,7 @@ function sceneSubmission(world){
     if(d2>maxD*maxD)return 0;
     fall.set(frustum[27]*-travel,frustum[28]*-travel,frustum[29]*-travel);
     castBox.copy(wb).translate(fall).union(wb);
-    return castBox.distanceToPoint(camPos)<=shR?1:0;
+    return inRange(castBox,camPos,shR)?1:0;
   }
   // 2 可见，1 可投影，4 只投影。遮挡测试不改变材质、碰撞或源网格。
   function boxFlags(box,cast,cam,range,range2,invSunY){
@@ -279,7 +298,7 @@ function sceneSubmission(world){
         c._boxFlags=flags;
         const casts=!!(flags&1);
         c.last=gpu.frame;c.renderOrder=o.renderOrder;c.castShadow=casts;
-        c.roadSurface=isRoad;c._facadePane=o._facadePane;
+        c.roadSurface=isRoad;c._facadePane=o._facadePane;c._openGround=o._openGround;
         send(c,VISIBILITY3.compact(c,g),o.material,0,0,0,c.count,o.matrixWorld,0,null,null,3,casts?1:0);
       }
     }
@@ -430,7 +449,12 @@ function sceneSubmission(world){
       Tide.submitTimings=[ts1-ts0,ts2-ts1,gpu.coldUploadMs];
       if(Tide.triSample)Tide.lastTriSample=Tide.triSample;
     }
-    const env={matrix:v,fov:cam.fov,near:cam.near,far:cam.far,light:sun?.intensity??1.8,
+    // Keep the full outdoor reach. Concentrate only the first cascade on the
+    // house while the lens is indoors, with a transition across the threshold.
+    const homeShadow=scene===R3.scene&&!G.inBuilding&&!sewer?
+      THREE.MathUtils.smoothstep(Math.min(v[12]-HX(0),HX(25)-v[12],v[14]-HY(0),HY(15.5)-v[14],2.7-v[13],v[13]+.9),0,1):0;
+    const env={matrix:v,fov:cam.fov,near:cam.near,far:cam.far,homeShadow,light:sun?.intensity??1.8,
+      reflectors:!sewer&&scene===R3.scene&&!s.underground?StreetExposure.reflectors(CITY3D,v[12],v[14],G.t):[],
       direct:sun?.color?.toArray()||[1,.92,.75],hemi:hemi?.color?.toArray()||[1,.9,.86],
       horizon:DAY3.horizon.toArray(),top:DAY3.zenith.toArray(),dir:s.key.toArray(),solar:s.sun.toArray(),
       ambient:ambient?.color?.toArray()||[1,.87,.73],fog:scene.fog?.color.toArray()||[.6,.8,.92],density:scene.fog?.density||0,

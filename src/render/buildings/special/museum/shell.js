@@ -127,6 +127,8 @@ function museumShell(api,design){
   }
   if((Math.abs(x-1)>11||z>.2&&Math.abs(x)>8)&&lintel>sill+.12)
    box(P.bronze,x*.956,(sill+lintel)/2,z*.909,.068,lintel-sill+.09,.396,ang+.26)
+  if((Math.abs(x-1)>11||z>.2&&Math.abs(x)>8)&&lintel>sill+.12)
+   for(const y of [sill,lintel])box(P.wood,x*.956,y,z*.909,.085,.048,.404,ang+.26)
   if(brow>e+.18&&(Math.abs(x)>11||j%3===0))box(P.bronze,x*.954,(e+brow)/2,z*.906,.064,brow-e+.24,.267,ang-.29)
  }
  // Flat lettering on the near-straight western return. The shell relief is modelled, not a decal.

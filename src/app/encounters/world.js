@@ -166,10 +166,10 @@ const WorldEncounters=Encounters.register({
   }
   function update(dt){
     if(!EncounterScene.visible(root,dt,!driveway()))return;
-    const t=now();
+    const t=now(),street=WorldManager.streetVisible();
+    for(const o of outdoorEvts)if(o.mesh)o.mesh.visible=street&&!o.part?.broken&&!EncounterFleet.cleared(o);
     // 室内奇遇调度（覆盖 7 大类室内建筑）
     if(G.inBuilding){
-      for(const o of outdoorEvts)if(o.mesh)o.mesh.visible=false;
       const ikey=roomKey();
       if(ikey!==lastIndoorKey){
         lastIndoorKey=ikey;
@@ -191,7 +191,6 @@ const WorldEncounters=Encounters.register({
         else tickOne(indoorEvt,dt);
       }
     }else{
-      for(const o of outdoorEvts)if(o.mesh)o.mesh.visible=!G.floor&&!o.part?.broken;
       if(!G.floor&&allowed()){
         const maxOut=activeTheme().maxOutdoor||MAX_OUTDOOR;
         if(outdoorEvts.length<maxOut&&t>=nextOutT&&api.streetReady()){

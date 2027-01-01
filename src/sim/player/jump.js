@@ -22,7 +22,9 @@ function jumpMotion({slam,canRatJump,queryCarSupport,inSewerPipe,takeoff,land,ru
       return;
     }
     const sup = queryCarSupport(rat.jumpY || 0, rat.jumpVy || 0);
-    if (sup && (rat.onCar || (rat.jumpVy || 0) <= 0.6 && (rat.jumpY || 0) <= sup.top + 0.08)){
+    // 从叠箱或桌沿走向低一级的物体时保留下落过程。车顶仍跟随车身。
+    const follow=rat.onCar&&(!rat.onPlatform||!sup?.platform);
+    if (sup && (follow || (rat.jumpVy || 0) <= 0.6 && (rat.jumpY || 0) <= sup.top + 0.08)){
       if ((rat.jumpVy || 0) <= 0.15){
         const wasAir = !rat.onCar && (rat.jumpY || 0) > sup.top + 0.04;
         rat.jumpY = sup.top;

@@ -89,6 +89,11 @@ function sceneLightSubmission(world){
       if(b.windowPane){
         if(!DAY3.view.lamps)continue;
         const p=b.windowPane;
+        // The pane's bounding slab is a cheap rejection before the
+        // oriented rectangle and the finite strip are both evaluated.
+        const reach=WINDOW_FADE.opaque+Math.abs(p.inset||0)+p.w*.5;
+        if(Math.abs(eye.x-p.cx)>reach||Math.abs(eye.z-p.cz)>reach||
+          Math.abs(eye.y-p.cy)>WINDOW_FADE.opaque+p.h*.5)continue;
         const depth=(eye.x-p.cx)*p.nx+(eye.z-p.cz)*p.nz+(p.inset||0);
         const side=Math.max(0,Math.abs((eye.x-p.cx)*p.nz-(eye.z-p.cz)*p.nx)-p.w*.5);
         const rise=Math.max(0,Math.abs(eye.y-p.cy)-p.h*.5);
@@ -114,7 +119,7 @@ function sceneLightSubmission(world){
     let available=4;
     const selected=[];
     for(const row of bars){
-      if(row.b.windowPane){
+      if(row.b.windowPane||row.b.streetRoom){
         if(!available)continue;
         available--;
       }

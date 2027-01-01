@@ -47,11 +47,11 @@ function facadeShadows(state,geometry){
         const p=c.parts[j],b=p.b;
         const active=!b.ruined&&!b.indoor&&!b.replaced;
         // 有破口或正在倾倒的外墙由当前可见模型投影。原地块的直立阴影同时撤下。
-        const cast=active&&b.lod<2&&(b.collapsing||
+        const cast=active&&b.lod<2&&(b.frameCast||b.collapsing||
           BuildingCuts.pierced(b.lod===0?b.frameWall:b.lod1));
         if(b.frameWall)b.frameWall.castShadow=cast&&b.lod===0;
         if(b.lod1)b.lod1.castShadow=cast&&b.lod===1;
-        b.group._cullCast=cast;
+        b.group._cullCast=cast||active&&b.lod===0;
         const show=active&&!cast;
         if(p.show!==show){p.show=show;change=true;}
       }

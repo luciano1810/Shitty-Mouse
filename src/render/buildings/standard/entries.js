@@ -1,5 +1,5 @@
 function facadeEntries(state,geometry,panels){
-  const {boxC, cylBetween, facadeQuad}=geometry;
+  const {boxC, cylBetween}=geometry;
   const {addSignBoard}=panels;
   const {shade, warmWhite} = ColorHex;
   function addEntry(b, W, M, WIN, N, S, e){
@@ -8,7 +8,6 @@ function facadeEntries(state,geometry,panels){
     const pz = (u, d) => z + e.dz * u / e.len + e.nz * d;
     W.opening(e,b.front.left,1.19,1.84,2.38);
     const {frame}=BuildingDoors.doorSpec(b.raw);
-    facadeQuad(M,px(0,-.096),1.19,pz(0,-.096),e.nx,e.nz,1.84,2.38,null,0x19252a,1);
     for(const s of [-1,1])
       boxC(M,px(s*.951,.087),1.2,pz(s*.951,.087),.066,2.4,.19,frame,1,e.rot);
 
@@ -23,6 +22,18 @@ function facadeEntries(state,geometry,panels){
     // 门廊以挑梁和金属封边承托，下方留出原有的滑门净高。
     if(width>1.2){
       const frameColor=shade(b.style.trim,.56);
+      // Folded fascia, dark gasket below the exposed hem and panel seams
+      // aligned with the supports. Keep the original fascia envelope.
+      const joints=Math.max(2,Math.ceil(width/(civic?1.46:house?1.07:1.26)));
+      for(let i=1;i<joints;i++){
+        const u=width*(i/joints-.5);
+        boxC(M,px(u,projection*.48),canopy-.066,pz(u,projection*.48),
+          .017,.008,projection*.88,frameColor,.61,e.rot);
+      }
+      boxC(M,px(0,projection-.04),canopy-.094,pz(0,projection-.04),
+        width-.043,.022,.039,frameColor,.46,e.rot);
+      boxC(M,px(0,projection+.022),canopy+.032,pz(0,projection+.022),
+        width,.018,.014,b.style.trim,1,e.rot);
       for(const side of [-1,1]){
         const u=side*(width*.5-.079);
         boxC(M,px(u,projection*.51),canopy-.087,pz(u,projection*.51),
@@ -45,6 +56,8 @@ function facadeEntries(state,geometry,panels){
     if (civic){
       for (const s of [-1, 1]){
         boxC(W, px(s * 1.79, 0.145), 1.25, pz(s * 1.79, 0.145), 0.34, 2.5, 0.36, b.style.trim, 0.78, e.rot);
+        for(const y of [.31,2.42])
+          boxC(M,px(s*1.79,.145),y,pz(s*1.79,.145),.352,.047,.372,b.style.trim,.46,e.rot);
         boxC(N, px(s * 1.79, 0.34), 2.08, pz(s * 1.79, 0.34), 0.13, 0.36, 0.06, b.style.lit, 1, e.rot);
       }
     }

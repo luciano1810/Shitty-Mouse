@@ -34,6 +34,8 @@ function wanxinliArcade(kit){
     oval(clay,x,y,z,.423,.58,.423,12);
     for(const s of [-1,1]){
       cyl(gold,x,y+s*.278,z,.109,.062);
+      cyl(ink,x,y+s*.241,z,.139,.017);
+      cyl(brass,x,y+s*.21,z,.157,.012);
       cyl(light,x,y+s*.149,z,.188,.031);
     }
     cyl(gold,x,y-.394,z,.02,.166);

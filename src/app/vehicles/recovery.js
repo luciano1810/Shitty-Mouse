@@ -4,7 +4,7 @@ const Response3=(()=>{
   const world={
     elevatedAt,scene:()=>R3.scene,walkHeightAt:VehicleRoad.street,
     surface,footprint:FlatbedModel.footprint,
-    started:()=>G3.started,outdoor,
+    started:()=>G3.started,outdoor,streetVisible:WorldManager.streetVisible,
     gap:(...args)=>RoadDamage.gap(...args),
     hasFire:(x,z,base)=>TideFire.hotAt(x,base,z,'street',3.1),
     water:(x,z)=>CITY3D.isSea(x,z),

@@ -151,7 +151,7 @@ const ActorModels=(()=>{
       const room=roomLayers.get(o),pitch=room?.plan.program==='pitch',complete=room?.complete&&!room.plan.stadium;
       const fromStreet=streetSet?.has(o);
       const base=o.eventNpc?.seatAnchor?.y??o.deckY??room?.plan.floorY??
-        (fromStreet?CITYGAME.groundYAt(o.x,o.y):floor);
+        (fromStreet?itemLift.get(o)??CITYGAME.groundYAt(o.x,o.y):floor);
       let mdl = map.get(o);
       const hidden = shouldHide && shouldHide(o);
       let d = 0;
@@ -268,14 +268,14 @@ const ActorModels=(()=>{
           // 骑手随车座升降，避免单独采样路沿高度或复用上一帧的地面高度。
           y=o.vehicleSeat.y;
         } else if (fromStreet){
-          y=base+(o.prankLift||0);
+          y=(o.jetLift||base)+(o.prankLift||0);
         } else {
           y = yBaseFor(o);
         }
       }
       const bounce=(map===tracked.foods||map===tracked.items)?Comedy.jiggle(o):0;
       mdl.group.position.set(w3x(o.x), y+bounce, w3z(o.y));
-      if(map===tracked.items&&(!room||room.state===G))CONTACT3.item(o,mdl.solids,y);
+      if(map===tracked.items&&!fromStreet&&(!room||room.state===G))CONTACT3.item(o,mdl.solids,y);
       // 人和车辆经过镜头时照常由近裁面裁切，不能按脚底到相机的距离整组隐藏。
       if (!complete && (map===tracked.items || map===tracked.poops || map===tracked.foods) &&
           R3.camera && mdl.group.position.distanceTo(R3.camera.position)<.22)mdl.group.visible=false;
@@ -451,13 +451,12 @@ const ActorModels=(()=>{
     const streetRange=BAYRAIL.active()?(Tide.strictVerify?26:14):30;
     // 临街层借用门外同一批演员，过门前后共用骨架、动作和投影阈值。
     // 机场室内另有局部坐标系，高层仍由街景实例接管。
-    const here=G.inBuilding,building=here?.building;
-    const atStreet=building&&!building.airport&&here.level===(building.streetLevel??0);
+    const atStreet=G.inBuilding&&WorldManager.streetVisible();
     const nearby=n=>(n.x-rat.x)**2+(n.y-rat.y)**2<=(streetRange*TILE)**2;
     const street=atStreet?WorldManager.streetActors():null;
     const outside=street?street.npcs.filter(nearby):[];
     const owners=street?street.owners.filter(n=>!n.floor&&n.state!=='sleep'&&nearby(n)):[];
-    const streetSet=outside.length||owners.length?new Set([...outside,...owners]):null;
+    const streetSet=street?new Set([...outside,...owners]):null;
     BusPassengers.append(outside,streetRange);
     // 站厅、街门和梯口都只读模拟层已挂载的同一个邻室。过门时对象本身不变。
     const gallery=WorldManager.concourse();
@@ -473,6 +472,14 @@ const ActorModels=(()=>{
     function both(key,local=G[key]){
       for(const state of adjacent)if(state[key]?.length)local=local.concat(state[key]);
       return local;
+    }
+    // 板车上的附着物、摊位食物和路边掉落物随原件绘制，不写入房间的物品接触表。
+    function streetProps(key,local){
+      const list=both(key,local);
+      if(!street)return list;
+      const extras=street[key].filter(o=>!o.floor&&nearby(o));
+      for(const o of extras)streetSet.add(o);
+      return extras.length?list.concat(extras):list;
     }
     const place=roomLayers.size?roomHeight:yOf;
     // 只扩展绘制名单，门外行人的碰撞和互动仍归街面。
@@ -492,15 +499,15 @@ const ActorModels=(()=>{
         gallery?.complete?(c.deckY??gallery.plan.floorY):0:yOf,hideUpstairs);
     // 车流已统一由 CL3 以 InstancedMesh 渲染，不再用 G.cars 逐车建模。
     const stains=G.inBuilding || rat.stairway?G.poops.concat(CITYGAME.transitPiles()):G.poops;
-    syncList(both('poops',stains), tracked.poops, StainModel.createPoop, 26, place, hideUpstairs);
+    syncList(streetProps('poops',stains), tracked.poops, StainModel.createPoop, 26, place, hideUpstairs,streetSet);
     CONTACT3.beginItems();
-    syncList(both('items'), tracked.items, EquipmentModel.createItem, 26, place, hideUpstairs);
+    syncList(streetProps('items'), tracked.items, EquipmentModel.createItem, 26, place, hideUpstairs,streetSet);
     if(ratModel)ratModel.group.visible=!TIDE_DISTRICT.fatal()&&!TIDE_CAPSIZE.fatal()&&!CONTACT3.inCover();
     syncList(both('owners',owners.length?G.owners.concat(owners):G.owners), tracked.owners,
       o=>RIGHUMAN.createOwner(o,toolGround), 34, place, hideUpstairs,streetSet);
     const p=G.pursuit;
     syncList(PATROL3.visible(p), tracked.pursuers, PURSUIT_ART.create, 42, yOf, hideUpstairs);
-    syncList(both('foods'), tracked.foods, newFood, 22, place, hideUpstairs);
+    syncList(streetProps('foods'), tracked.foods, newFood, 22, place, hideUpstairs,streetSet);
   };
 
   api.preparePlayer=()=>{

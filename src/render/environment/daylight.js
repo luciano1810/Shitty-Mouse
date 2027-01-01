@@ -18,8 +18,11 @@ const DAY3=(()=>{
     cloud:0, district:districtColor, indoor:0, underground:false, flash:0, wet:0, rain:0, runoff:0, light:0};
   function orient(){
     const a=(CityTime.hour-6)*Math.PI/12, h=Math.sin(a);
-    solar.set(Math.cos(a),h*.87,.493*h).normalize();
-    const t=solar.y;
+    // Lower winter arc over the bay. Rotate sun disc, sky, reflections
+    // and shadow direction together, leaving the city's lamp clock intact.
+    const east=Math.cos(a),south=.848*h;
+    solar.set(.8660254*east-.5*south,.53*h,.5*east+.8660254*south).normalize();
+    const t=h*.87;
     view.day=ease(-.16,.30,t);
     view.dusk=ease(-.27,.025,t)*(1-ease(.04,.43,t));
     view.gold=ease(-.06,.09,t)*(1-ease(.12,.58,t));
@@ -67,13 +70,17 @@ const DAY3=(()=>{
       .lerp(color(0x95a7be),veil*.94).lerp(color(0x986957),hot*.62);
     horizon.copy(color(0x273753)).lerp(color(0xd6edfa),day).lerp(color(0xff9960),d*(1-.72*s.cloud))
       .lerp(color(0xc2cdd7),veil*.85).lerp(color(0xd89b73),hot*.64);
-    solarColor.copy(color(CityTime.hour<12?0xffb468:0xff8752)).lerp(color(0xfff3d8),1-g);
+    solarColor.copy(color(CityTime.hour<12?0xffab64:0xff8752)).lerp(color(0xffefd4),1-g)
+      .lerp(color(0xffd0af),.42*day*sunlit);
     m.fogColor.lerp(horizon,day*.92+(1-day)*(.38+.58*d)).lerp(districtColor,.016*outside*(1-day));
     m.fogDensity*=mix(1,.78,day);
-    m.hemiSky.lerp(color(0xb6caf1),.40).lerp(color(0x9ecaff),day).lerp(color(0xb6bacd),veil*.84);
+    m.hemiSky.lerp(color(0xb6caf1),.40).lerp(color(0xa6caff),day).lerp(color(0xb6bacd),veil*.84);
     m.hemiGround.lerp(color(0x705862),.14).lerp(color(0xcdad92),day*.83);
-    m.ambientColor.lerp(color(0xa7c5f0),.38).lerp(color(0xf1f6ff),day*.92);
-    m.hemiSky.lerp(districtColor,.055*(1-day)).lerp(color(0xffc1a0),warmth*.29);
+    m.ambientColor.lerp(color(0xa7c5f0),.38).lerp(color(0xefedff),day*.92);
+    // Keep the skylight cool opposite the sun. Warm low-angle light returns
+    // from the ground, strongest in the open and subdued under a cloud layer.
+    m.hemiSky.lerp(districtColor,.055*(1-day)).lerp(color(0xc8c3df),warmth*.23);
+    m.ambientColor.lerp(color(0xffc6ad),warmth*.16*outside);
     // 夜间漫反射保留墙面和角色轮廓。阴天的散射已计入天气表。
     const nightFill=(1-day)*(1-s.cloud);
     m.hemiSky.lerp(color(0xffebd7),.19*room*(1-day));
@@ -82,13 +89,24 @@ const DAY3=(()=>{
     m.ambientIntensity=mix(m.ambientIntensity+.10,.38,day)+room*(.18+.17*(1-day))+.10*nightFill;
     // 日月交替时先收掉直射，避免同一束光在地平线两端翻转。
     m.moonColor.lerp(solarColor,ease(-.025,.025,solar.y));
-    const direct=2.02*sunlit*(.46+.54*Math.max(0,solar.y));
+    const direct=2.43*sunlit*(.59+.41*Math.max(0,solar.y));
     const moon=m.moonIntensity*(1-.76*s.cloud)*(.72+.28*Math.max(0,-solar.y));
-    m.moonIntensity=1.33*(solar.y>0?direct:moon)*ease(.012,.155,Math.abs(solar.y))*(1-.67*room);
+    m.moonIntensity=1.33*(solar.y>0?direct:moon)*ease(.012,.155,Math.abs(solar.y))*(1-room*(.67-.43*day*sunlit));
     if(s.underground){
       m.moonIntensity=0;
       m.hemiSky.copy(color(0xb4cadb));m.ambientColor.copy(color(0xf5ece1));
       m.hemiIntensity=.78;m.ambientIntensity=.42;
+    }
+    if(!s.underground){
+      // Daylight openings retain a cool indirect component inside. Keep the
+      // night floor of the lighting curve independent of the street lamps.
+      m.ambientIntensity+=room*day*(.22+.17*s.cloud);
+      m.hemiIntensity+=day*(room*.12-.12*outside*sunlit);
+      // A cooler open shade separates the trunk from the canopy. Keep
+      // skin, pale stone and timber out of the overbright yellow band.
+      solarColor.lerp(color(0xffdcc0),.23*outside*day*sunlit);
+      m.moonColor.lerp(solarColor,outside*day);
+      m.ambientIntensity-=.045*outside*day*sunlit;
     }
     s.light=m.moonIntensity;
     m.exposure=underground?1.09:mix(1.09+.16*(m.exposure-1),1.01,day)+.044*d+.045*room;

@@ -93,16 +93,35 @@ function worksBridges(layout,materials,fixtures){
   function genUnderSkate(s) {
     var L = s.L, S = s.S;
     s.ground('paving');
-    /* 后侧 Quarter pipe */
-    var qw = L - 0.9;
-    if(s.free(L/2,S-.88,qw,1.5))CITYPARTS.group('skateRamp',()=>{
-      s.wedgeV(L/2,S-.92,qw,1.35,LOT_Y,1.39-LOT_Y,'#6a6f70');
-      s.box(L/2,S-.22,qw,.16,1.32,.1,'#8f9697');
-      const copt=axisOpt(s,'u'); copt.seg=8; copt.family='metal';
-      s.cylC(L/2,S-.23,.08,1.4,qw,C.steelXL,copt);
-      // 背板紧贴坡道高端，涂鸦随坡道一起破坏。
-      s.box(L/2,S-.225,qw*.8,.04,.3,.65,'#3c5f7a');
-      for(let g=0;g<3;g++)s.box(L/2-qw*.28+g*qw*.28,S-.19,.24,.03,.4+(g%2)*.2,.26,[C.orange,C.yellow,C.teal][g]);
+    const trim={trim:true,family:'metal'},across={...trim,...axisOpt(s,'u'),seg:10};
+    // 沿短轴分段，护边按每段斜长与倾角贴合。碰撞高度由 wedgeV 同步写入。
+    const width=L-.9;
+    if(s.free(L/2,S-.88,width,1.5))CITYPARTS.group('skateRamp',()=>{
+      const n=8,d=1.35/n;
+      const rise=t=>LOT_Y+(1.39-LOT_Y)*t*(.49+.51*t);
+      const lanes=Math.max(1,Math.round(width/2.35));
+      for(let i=0;i<n;i++){
+        const a=rise(i/n),b=rise((i+1)/n),v=S-1.595+d*(i+.5);
+        s.wedgeV(L/2,v,width,d,a,b-a,i===n-1?C.steel:'#7b909a');
+        if(i)s.box(L/2,v,width,d,0,a,C.steel,trim);
+        const theta=Math.atan2(b-a,d),length=Math.hypot(b-a,d);
+        const tilt=s.along?{...trim,rx:-theta}:{...trim,rz:theta};
+        for(let j=0;j<=lanes;j++){
+          const edge=j===0||j===lanes;
+          s.boxC(.54+(width-.18)*j/lanes,v,edge?.14:.038,length,(a+b)/2+.01,.012,
+            edge?(i%2?C.orangeL:C.white):C.dark,tilt);
+        }
+      }
+      s.box(L/2,S-.222,width,.081,0,1.365,C.steel);
+      s.cylC(L/2,S-.239,.058,1.401,width,C.steelXL,across);
+      for(let i=0;i<lanes;i++){
+        const u=.45+(i+.5)*width/lanes;
+        s.box(u,S-.173,width/lanes-.11,.026,.121,1.064,'#204258',trim);
+        for(const k of [-1,1]){
+          fixtures.bar3(s,u+k*.43,S-.15,.45,u,S-.15,.849,.107,C.teal);
+          fixtures.bar3(s,u+k*.43,S-.15,.714,u,S-.15,1.113,.078,C.yellowL);
+        }
+      }
     },'works');
     /* 中央 Funbox / 台子 */
     var fu = L * 0.48, fv = 2.15;
@@ -111,16 +130,27 @@ function worksBridges(layout,materials,fixtures){
       const lid=s.box(fu,fv,1.85,1.2,.65,.08,C.steelXL,{family:'metal'});
       s.top(lid,fu,fv,1.85,1.2,.73);
       s.wedge(fu-1.2625,fv,.675,1.1,LOT_Y,.73-LOT_Y,'#686d70');
-      s.box(fu,fv-.57,1.55,.04,.16,.2,C.teal);
-      s.box(fu-.25,fv-.57,.45,.04,.38,.14,C.yellow);
-      s.box(fu+.3,fv-.57,.55,.04,.4,.12,C.orange);
+      for(const k of [-1,1]){
+        s.box(fu,fv+k*.56,1.695,.033,.071,.538,C.steel,trim);
+        s.cylC(fu,fv+k*.596,.036,.725,1.848,C.steelXL,across);
+        for(let i=-3;i<=3;i++)s.box(fu+.209*i,fv+k*.584,.128,.017,.198,.257,
+          i%2?C.teal:C.yellowL,s.along?{...trim,rz:-.36}:{...trim,rx:.36});
+      }
     },'works');
-    /* 栏杆 */
-    var ru = 1.35, rv = 3.1;
-    s.box(ru, rv, 2.0, 0.08, 0.48, 0.08, C.steelXL, { family: 'metal' });
-    for (var p = -1; p <= 1; p += 2) s.box(ru + p * 0.9, rv, 0.07, 0.07, 0.04, 0.48, C.steel, { family: 'metal' });
-    /* 小坡道 */
-    if(s.free(1.15,.95,1.5,1.1))s.wedgeV(1.15,.95,1.5,1.1,LOT_Y,.59-LOT_Y,'#6f7476');
+    if(s.free(1.35,3.1,2,.24))CITYPARTS.group('rail',()=>{
+      s.cylC(1.35,3.1,.046,.521,2,C.steelXL,across);
+      for(const u of [.45,2.25]){
+        s.cyl(u,3.1,.041,.04,.48,C.steel,{family:'metal'});
+        s.box(u,3.1,.174,.235,.021,.041,C.steel,trim);
+        s.cyl(u,3.1,.044,.118,.12,C.orangeL,trim);
+        s.cylC(u,3.1,.049,.521,.176,C.yellowL,across);
+      }
+    },'works');
+    if(s.free(1.15,.95,1.5,1.1))CITYPARTS.group('skateRamp',()=>{
+      s.wedgeV(1.15,.95,1.5,1.1,LOT_Y,.59-LOT_Y,'#76858e');
+      s.cylC(1.15,1.488,.029,.586,1.51,C.steelXL,across);
+      for(const u of [.47,1.83])fixtures.bar3(s,u,.42,.034,u,1.48,.59,.056,C.yellowL);
+    },'works');
     /* 标牌 / 灯 */
     s.sign(L * 0.5, 0.38, 1.35, 1.6, 0.8, '-v', SIGN.skate);
     s.box(L * 0.5 - 0.7, 0.38, 0.08, 0.08, 0.03, 1.2, C.steel, { family: 'metal' });

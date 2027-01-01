@@ -108,7 +108,7 @@ function oldTownScene({kit,fx},partition,building,doorState){
     for(const floor of [0,1]){
       const make=EntryPanels.houseKit(floor,floor?ATTIC_H:WALL_H);
       for(const door of doorState.levels[floor]){
-        const group=make();
+        const group=make(floor===0&&door.across&&door.z===HY(15)+.5);
         group.rotation.y=door.across?0:Math.PI/2;
         group.position.set(door.x,floor*FLOOR1_Y,door.z);
         root.add(group);
@@ -185,6 +185,7 @@ function oldTownScene({kit,fx},partition,building,doorState){
       if(!list)continue;
       for(const t of list){
         if(!floor.cleared(t.x+.5,t.y+.5)&&!floor.exposed(t.x,t.y))continue;
+        if(t.parlour)t.parlour.visible=false;
         facades.remove(t);
         windows.shatterWindowsAtTile(t);
         weather.hideRoofSnow(t);

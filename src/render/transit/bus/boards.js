@@ -1,7 +1,7 @@
 // 只为近处站台保留双面屏。远处的箱体、支架由街具实例批次绘制。
 function busStationBoards(S){
   const slots=[],surface=new THREE.PlaneGeometry(1.03,.565);
-  let tick=-1;
+  let tick=-1,lastX=Infinity,lastZ=Infinity;
   function build(){
     const cv=inkCanvas(640,352),map=new THREE.CanvasTexture(cv);
     map.encoding=THREE.sRGBEncoding;
@@ -48,12 +48,15 @@ function busStationBoards(S){
     if(calls.length<3)label(st.id+'   潮湾公交',18,319,27,400,'#84b4ae');
     slot.map.needsUpdate=true;
   }
-  return function update(force){
-    if(!S.playerRef)return;
+  return function update(force,eye=S.playerRef){
+    if(!eye)return;
+    const {x,z}=eye;
     const now=Math.floor(S.simTime*4);
-    if(!force&&tick===now&&!slots.some(slot=>slot.group.visible&&slot.stop.broken))return;
-    tick=now;
-    const {x,z}=S.playerRef;
+    // A jump between streets must replace the set of visible screens even
+    // when the next timetable refresh is still a fraction of a second away.
+    if(!force&&tick===now&&CityMath.dist2(x,z,lastX,lastZ)<4&&
+       !slots.some(slot=>slot.group.visible&&slot.stop.broken))return;
+    tick=now;lastX=x;lastZ=z;
     let n=0;
     for(const st of S.sites.busStops){
       if(st.broken||CityMath.dist2(x,z,st.x,st.z)>24*24)continue;

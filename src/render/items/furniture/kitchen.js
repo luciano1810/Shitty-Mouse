@@ -66,13 +66,22 @@ function kitchenModels({C, FURN, PI, cabinetShell, emitter, fridgeSize, shadowAl
   FURN.island = function(K){
     const L=Math.min(1.72,K.L-.14),D=Math.min(.915,K.S-.14),H=.9;
     shadowAlong(K,L*1.24,D*1.3);
-    K.lbox(L, D, H - 0.06, C.wood, 0, 0, (H - .06) / 2);
-    K.lbox(L + 0.05, D + 0.05, 0.07, C.concreteL, 0, 0, H);
+    // The working side has doors, the seating side has fixed framed panels and a recessed toe kick.
+    K.lbox(L-.104,D-.106,.108,C.woodD,0,0,.054,{fin:'wood'});
+    K.lbox(L,D,.744,C.wood,0,0,.468,{fin:'wood'});
+    K.lbox(L+.05,D+.05,.07,C.concreteL,0,0,H,{fin:'stone'});
+    const bays=Math.max(2,Math.round(L/.57)),pitch=(L-.064)/bays;
+    for(let i=0;i<bays;i++){
+      const u=(i-(bays-1)/2)*pitch;
+      inset(K,pitch-.019,.654,.018,0x784e37,u,.476,-D/2-.002);
+      inset(K,pitch-.052,.607,.018,0xb98959,u,.476,-D/2-.011);
+    }
+    for(const y of [.124,.824])inset(K,L-.012,.038,.022,C.woodD,0,y,-D/2-.009);
     inset(K,L-.018,.045,D-.02,0x805132,0,H-.045,0);
     inset(K,L-.065,.071,.048,0x573a29,0,.045,D/2-.018);
     for (let i = 0; i < 2; i++){
       const u=(i?1:-1)*L*.23;
-      K.lbox(L*.42,.02,H-.18,C.woodL,u,D/2-.005,(H-.18)/2+.02);
+      K.lbox(L*.42,.02,.708,C.woodL,u,D/2-.005,.466,{fin:'wood'});
       const front=D*.5+.012;
       inset(K,L*.352,.528,.021,0x98663d,u,.408,front);
       inset(K,L*.321,.473,.021,0xb88754,u,.408,front+.013);
@@ -81,8 +90,16 @@ function kitchenModels({C, FURN, PI, cabinetShell, emitter, fridgeSize, shadowAl
     }
     K.lbox(0.34, 0.24, 0.03, C.woodD, -L * .15, 0.02, H + 0.03);
     for(let j=-1;j<=1;j++)inset(K,.053,.004,.208,j===0?0xb58153:0x9e673f,-L*.15+j*.057,H+.047,.02);
-    K.cyl(0.10, 0.22, C.glass, L * .18, H + 0.12, 0, { seg: 8 });
-    K.ico(0.06, C.red, L * .18, H + 0.26, 0, { low: true });
+    // A flared glazed fruit bowl with a recessed foot and rolled lip.
+    const bowl=FORM3.loft('y',[[0,.064,.064],[.014,.064,.064],[.03,.103,.103],
+      [.078,.146,.146],[.093,.15,.15],[.096,.139,.139],[.079,.13,.13],[.034,.074,.074]],18);
+    const cx=K.alongX?L*.18:0,cz=K.alongX?0:L*.18;
+    K.form(bowl,0x65969b,cx,H+.035,cz,'ceramic');
+    for(let j=0;j<3;j++){
+      const a=j*2*PI/3+.32,px=cx+.062*Math.cos(a),pz=cz+.062*Math.sin(a);
+      K.ico(.061,[C.red,0xd89a39,0xa3b651][j],px,H+.137,pz,{sy:.92,fin:'gloss'});
+      K.cyl(.004,.025,C.woodD,px,H+.199,pz,{seg:6,rz:.27,fin:'wood'});
+    }
   };
 
   const grate=new THREE.TorusGeometry(.091,.0066,5,18).rotateX(PI/2);

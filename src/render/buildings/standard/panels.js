@@ -34,6 +34,17 @@ function facadePanels(geometry){
       fx - rx * hw, fY - 0.22, fz - rz * hw,
       0, 0, 1, 1, c[0] * 0.45, c[1] * 0.45, c[2] * 0.45, 0, -1, 0
     );
+    // The old canopy had no end faces. Close them before installing the
+    // folded hem and the two wall plates on the same damage owner.
+    for(const side of [-1,1]){
+      const x=rx*hw*side,z=rz*hw*side;
+      const front=[fx+x,fY,fz+z],back=[bx+x,bY,bz+z];
+      const [a,d]=side>0?[back,front]:[front,back];
+      bucket.quad(...a,...d,d[0],d[1]-.22,d[2],a[0],a[1]-.22,a[2],
+        0,0,1,1,c[0]*.73,c[1]*.73,c[2]*.73,rx*side,0,rz*side);
+      boxC(bucket,bx+x*.84,bY-.705,bz+z*.84,.106,.15,.085,0x37454a,.88,Math.atan2(nx,nz));
+    }
+    boxC(bucket,fx,fY-.20,fz,w,.042,.043,hex,.62,Math.atan2(nx,nz));
     /* 斜撑（细杆） */
     for (const side of [-1, 1]){
       const sx = bx + side * rx * hw * 0.84, sz = bz + side * rz * hw * 0.84;

@@ -265,6 +265,28 @@
           if(body.tow?.align===1 && !body.towed){
             shell.getMatrixAt(0,pose);
             assert.ok(Math.abs(pose.elements[13]-body.tow.y)<.001&&body.tow.y>body.deckY+.1,kind+' shell must ride on the flatbed');
+            if(kind==='sedan'&&!lifted){
+              const truck=R3.scene.getObjectByName('service:flatbed');
+              const refresh=()=>{Response3.update(1/30);WRECK3.update(0);};
+              G.inBuilding={id:'truck-check',level:0,building:{}};
+              try{
+                refresh();
+                assert.ok(truck.visible&&truck.parent.visible&&shell.visible&&shell.count,'门内应同时看到板车和载荷');
+                const inside=new THREE.Matrix4();
+                shell.getMatrixAt(0,inside);
+                assert.ok(inside.equals(pose),'门内观察不改变载荷姿态');
+                G.inBuilding.level=1;
+                refresh();
+                assert.ok(!truck.parent.visible&&!shell.visible,'换层时板车与载荷一同隐藏');
+                G.inBuilding.level=0;
+                refresh();
+                assert.ok(truck.parent.visible&&shell.visible,'回到临街层后恢复原车和载荷');
+              }finally{
+                G.inBuilding=null;
+                Response3.update(0);
+                WRECK3.update(0);
+              }
+            }
             lifted=true;
           }
           if(!body.towed)assert.ok(shell.visible && car.active,kind+' disappeared before cleanup');

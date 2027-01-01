@@ -11,7 +11,7 @@ const CITYIMPACT=(function(){
   const models=new WeakMap();
   const retire=b=>ImpactModels.retire(models.get(b),b.train);
   const near=p=>Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)<78;
-  const trainVisible=p=>!G.inBuilding&&!G.floor&&(Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)<148||CL3.inView(p.x,p.z,p.y));
+  const trainVisible=p=>WorldManager.streetVisible()&&(Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)<148||CL3.inView(p.x,p.z,p.y));
   const view=impactEffects(near);
   const scatter=(...args)=>view.scatter(time,...args);
   const render=(part,smoke,debris)=>view.render(time,wrecks,part,smoke,debris);

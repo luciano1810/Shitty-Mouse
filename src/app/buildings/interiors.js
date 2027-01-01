@@ -5,14 +5,14 @@ const CI3=(()=>{
   const {buildThinEnvelope,buildWalls,buildDoorFrames}=interiorWalls(kit);
   const {buildFloor,buildCeiling,ceilingPanels}=interiorFloors(kit);
   const {buildAtrium,mallFountain}=interiorAtrium(kit,CONTACT3);
-  const {buildLanding,buildStairs}=interiorStairs(kit);
+  const {buildLanding,buildStairs,streetStairs}=interiorStairs(kit);
   const {buildLiftShaft,buildElevatorRig}=interiorElevator(kit);
   const {addLights,lightLayout,windowLights}=interiorLights(buildThinEnvelope,ceilingPanels);
   const {buildFurnitureSteps}=roomFurniture(kit,OldFixtures,CONTACT3,roomProps(kit));
 
   // A breached street facade has no mounted room. Keep the same floor
   // finishes and instance transforms, with a small cut around the opening.
-  BreachTrim.furnish((root,plan,visible,supported,furnished,landing,openings)=>{
+  BreachTrim.furnish((root,plan,visible,supported,furnished,landing,openings,street)=>{
     const owned={geos:[],texs:[],mats:[]},batch=new Batch();
     kit.ensureGeo();
     if(plan.skyline){
@@ -34,8 +34,28 @@ const CI3=(()=>{
       buildLiftShaft(plan,batch);
       buildLanding(plan.lift,batch);
     }
-    if(plan.ceiling)ceilingPanels(plan,batch,windowLights(plan,root,openings),visible);
-    root.add(finishBatch(batch,'wreck:finishes',owned));
+    if(street){
+      // 外墙和窗扇由楼壳持有。隔断、门套、井道和灯具按室内尺寸合批，不登记碰撞。
+      if(!plan.meta.thinWalls||!plan.atrium&&plan.doors.length){
+        buildWalls(plan,batch,null,supported);
+        buildDoorFrames(plan,batch,supported);
+      }
+      const s=plan.flight;
+      if(s&&supported(s.x,(s.front+s.back)/2))streetStairs(plan,batch,s);
+      if(plan.lift&&supported(plan.lift.x,plan.lift.z)){
+        buildLiftShaft(plan,batch);
+        buildLanding(plan.lift,batch);
+      }
+    }
+    if(plan.ceiling){
+      const put=street?(x,z,height,range,power,gate,owner,outdoor,dx,dz)=>{
+        const bar=LIGHT3.bar(root,plan.x0+x,height,plan.y0+z,dx,dz,power,null,owner,height+.35);
+        bar.color=FloorPlans.PROGRAMS[plan.program].light;
+        bar.streetRoom=true;
+      }:windowLights(plan,root,openings);
+      ceilingPanels(plan,batch,put,visible,street);
+    }
+    root.add(finishBatch(batch,'wreck:finishes',owned,plan.previewBounds));
     const steps=buildFurnitureSteps(plan,owned,null,furnished);
     let item;
     do item=steps.next();while(!item.done);

@@ -226,7 +226,7 @@ const CITYDAMAGE=(()=>{
   function update(dt){
     const elapsed=G.running && G3.started && !G.over && !G3.paused?Math.max(0,dt):0;
     if(elapsed){
-      CITYBREACH.update(elapsed);
+      CITYBREACH.update(elapsed,true);
       StructuralFalls.update();
       DamageUtilities.update(elapsed);
       stepPoops(elapsed);

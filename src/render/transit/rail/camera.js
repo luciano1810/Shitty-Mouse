@@ -251,13 +251,9 @@ function railCamera({session,pos,inConcourse,inVestibule,liftAt,musicWall,street
       }else if(f<1)targetHeight=origin+(targetHeight-origin)*f;
       targetRange=Math.max(.055,Math.min(arm,targetRange*f));
     }
-    // 只有真正看向上坡或站在梯段上时才需要踏步净空。平地贴墙时逐渐抬高。
+    // 只为实际的上坡预留踏步净空，贴墙时不再主动抬高镜头。
     const clearance=rise+.76*CityMath.smooth01(rise/.38);
-    if(landing){
-      const close=CityMath.smooth01((1.05-arm)/.8);
-      targetHeight=Math.max(clearance,CityMath.lerp(targetHeight,Math.max(1.04,targetHeight),close));
-      targetAim=CityMath.lerp(targetAim,hero.body.height*.72,close);
-    }
+    if(landing)targetHeight=Math.max(clearance,targetHeight);
     const view=session.previousView??={pos:now.clone(),q:cam.quaternion.clone(),time:0};
     if(view.range==null){
       view.range=clamp(Math.hypot(view.pos.x-x,view.pos.z-z),.055,3);
@@ -290,6 +286,8 @@ function railCamera({session,pos,inConcourse,inVestibule,liftAt,musicWall,street
       aim=eye+(aim-eye)*safe;
     }
     now.set(x+fx*renderRange,base+elevation,z+fz*renderRange);
+    // 平层收臂比高度阻尼更快，按实际距离同步瞄准点，保持步行时的视线。
+    if(landing&&!flight&&!rise)aim=elevation-(walk.height-walk.aim)*renderRange/walk.range;
     const ahead=walk.ahead*renderRange/walk.range;
     cam.lookAt(x-fx*ahead,base+aim,z-fz*ahead);
     view.pos.copy(now);view.q.copy(cam.quaternion);view.time=0;view.branch=!!s.entry||!!hub?._wellSpace;

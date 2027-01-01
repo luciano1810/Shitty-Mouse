@@ -48,6 +48,7 @@ function standardExteriors(city,details,syncOpenings){
     const selectFacade=facadeProfiles();
     for(const b of state.buildings){
       // 专属建筑不在这个列表内。通用外壳中的预设高楼、展馆、中庭和楼冠也保留原样。
+      b.exposure=StreetExposure.survey(city,b.raw);
       b.farCap=skylineFeature(b);
       b.generatedRoof=!b.farCap&&!b.landmark&&!b.highrise&&!b.raw.liveInterior&&!b.raw.complex;
       if(b.generatedRoof&&b.tiers.length===1&&b.kind!=='parking'&&b.kind!=='factory'&&

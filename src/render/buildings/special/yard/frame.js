@@ -8,7 +8,12 @@ function yardFrame(kit){
       box(0,y+.994,0,length,.072,.062,red);
       box(0,y+.557,0,length,.051,.052,white);
       const n=Math.ceil(length/2.06);
-      for(let k=0;k<=n;k++)box(length*(k/n-.5),y+.539,0,.066,1.07,.066,red);
+      for(let k=0;k<=n;k++){
+        const u=length*(k/n-.5);
+        box(u,y+.539,0,.066,1.07,.066,red);
+        box(u,y+.029,0,.135,.046,.081,steel);
+        box(u,y+.991,0,.108,.088,.079,ink);
+      }
       for(let k=.42;k<length-.14;k+=1.1)
         box(k-length/2,y+.994,0,.337,.074,.064,white);
       if(owned)solid(0,0,length,.082,y,1.042);

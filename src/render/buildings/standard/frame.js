@@ -120,7 +120,16 @@ function facadeFrame(b,W,WIN,geometry){
     function panel(l,r,low,high,pier=false){
       const width=r-l,h=high-low,u=(l+r)*.5,cy=(low+high)*.5;
       if(width<.001||h<.001)return;
-      facadeQuad(W,x(u,0),cy,z(u,0),e.nx,e.nz,width,h,null,color,pier?.94:1);
+      // Keep the original pier width and colour. Split the last few cm
+      // below the actual slab so the reveal follows setbacks and openings.
+      const split=high===top && h>.21 ? top-Math.min(.157,h*.39) : high;
+      const gain=pier ? .94 : 1;
+      facadeQuad(W,x(u,0),(low+split)*.5,z(u,0),e.nx,e.nz,width,split-low,null,color,gain);
+      if(split<high){
+        const rgb=col3(color,gain);
+        facadeQuad(W,x(u,0),(split+top)*.5,z(u,0),e.nx,e.nz,width,top-split,null,color);
+        for(let i=0;i<12;i++)W.col[W.col.length-12+i]=rgb[i%3]*(i<6?1:.63);
+      }
       // 只用真实绘制的首层实墙。沿开口两端内缩，斜墙不能用外包框代替。
       if(!f&&width>.35&&h>.45&&(!e.nx||!e.nz)){
         const a=new THREE.Vector3(Math.fround(x(l+.03,0)),low+.03,Math.fround(z(l+.03,0)));
@@ -151,8 +160,24 @@ function facadeFrame(b,W,WIN,geometry){
       panel(l,r,high,top);
       for(const s of [-1,1]){
         const at=s<0?l:r;
-        facadeQuad(W,x(at,thickness/2),(low+high)*.5,z(at,thickness/2),-s*tx,-s*tz,
-          thickness,high-low,null,trim,.63);
+        // A small rolled lip inside the window cut. The door, sill and
+        // pane anchors stay put. Upper floors keep a single shaded return.
+        const bevel=f<3 && low>y+.025 && r-l>.3 ? .018 : 0;
+        const mid=(low+high)*.5;
+        if(bevel){
+          const k=Math.SQRT1_2;
+          facadeQuad(W,x(at-s*bevel*.5,bevel*.5),mid,z(at-s*bevel*.5,bevel*.5),
+            (e.nx-s*tx)*k,(e.nz-s*tz)*k,bevel*Math.SQRT2,high-low,null,trim,.89);
+        }
+        const depth=(thickness+bevel)*.5;
+        facadeQuad(W,x(at-s*bevel,depth),mid,z(at-s*bevel,depth),-s*tx,-s*tz,
+          thickness-bevel,high-low,null,trim,.76);
+        for(let j=W.n-4;j<W.n;j++){
+          const i=j*3;
+          const recess=(x(at,0)-W.pos[i])*e.nx+(z(at,0)-W.pos[i+2])*e.nz;
+          const light=(recess>depth ? .67 : 1)*(j>=W.n-2 ? .82 : 1);
+          W.col[i]*=light;W.col[i+1]*=light;W.col[i+2]*=light;
+        }
       }
       if(low>y+.025)boxC(W,x(u,thickness*.34),low-.018,z(u,thickness*.34),
         r-l,.036,thickness*1.36,trim,.86,e.rot);

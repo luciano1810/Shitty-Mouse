@@ -22,6 +22,7 @@ function humanBody(look,owner,seed,seedOff){
   /* ---------- 新外观字段（旧 look 缺字段时全部有默认） ---------- */
   const GW = clamp(num(look.girth, 1), 0.72, 1.42);        // 胖瘦
   const topKind = look.top || (stripes ? 'shirt' : (apron ? 'apron' : 'tee'));
+  const courierCoat=topKind==='jacket'&&look.hatKind==='helmet';
   const pattern = look.pattern || (stripes ? 'stripe' : 'solid');
   const patCol = hexOf(look.patternColor, '#e8e0d0');
   const accent = hexOf(look.accent, '#d8d0c0');
@@ -80,7 +81,9 @@ function humanBody(look,owner,seed,seedOff){
         const ridge=amount*(.65*wave+.64*pinch)*Math.sin(t*Math.PI);
         p.setXYZ(v,p.getX(v)+Math.cos(a)*rx*ridge,h,p.getZ(v)-Math.sin(a)*rz*ridge);
         const seam=j===0||j===sides/2;
-        const k=.96+2.2*ridge+.046*Math.sin(a*3+.21*i)-.17*(i===0)-.126*seam;
+        const turn=Math.cos(a*2+phase*.42);
+        const k=.96+2.2*ridge+.035*Math.sin(a*3+.21*i)-.17*(i===0)-.126*seam
+          +.042*turn*Math.sin(t*Math.PI)-.058*(i===1);
         c.setXYZ(v,k,k,k);
       }
     }
@@ -196,7 +199,7 @@ function humanBody(look,owner,seed,seedOff){
   addPart(torso,garment(torsoRows,12,.69,topKind==='suit'?.018:.034,seedOff),shirt);
   // 左右肩窝过渡球面：把躯干肩线柔和包进大臂三角肌，消除手臂与上身之间的竖直暗缝
   for (const s of [-1, 1]){
-    addPart(torso, sphG(1, 10, 7), shirt, s * (SW * 0.462), 0.492, 0, 0, 0, -s * 0.14, 0.074 * armW, 0.063, 0.070 * armW);
+    addPart(torso, sphG(1, 10, 7), shirt, s * (SW * 0.462), 0.492, 0, 0, 0, -s * 0.14, 0.071 * armW, 0.059, 0.069 * armW);
   }
   const {panel,strip,stitch,band,button}=tailored(torso,torsoRows,12);
   const pair=(color,edges,lift)=>{
@@ -272,6 +275,11 @@ function humanBody(look,owner,seed,seedOff){
     }
   }else if(topKind==='jacket'){
     band(.014,.052,shadeHex(shirt,.77),.005);
+    if(courierCoat){
+      band(.072,.048,'#213846',.007);
+      band(.397,.031,'#d9e4da',.009);
+      strip('#213846',0,.064,.065,.53,.013);
+    }
     addPart(torso,loft('y',[[.501,.1,.087],[.559,.081,.069],[.576,.074,.064]],14,.84),shadeHex(shirt,.82));
     pair(lightShirt,[[.036,.015,.122],[.438,.012,.125],[.552,.42,.611]],.006);
     pair(shadeHex(shirt,.72),[[.114,.397,.528],[.159,1.147,1.342],[.18,1.263,1.37]],.006);
@@ -396,10 +404,12 @@ function humanBody(look,owner,seed,seedOff){
     [.147,.097*temple,.104],[.17,.097*temple,.101],[.199,.081*temple,.088],[.22,.056,.061],[.232,.012,.017]
   ],14,.91,(i,x,y)=>{
     const cheek=Math.abs(x),face=Math.max(0,-y);
-    const shadows=(i===5||i===6)?.22*face:0;
+    // Keep the socket under the eyebrow, taper it toward the bridge.
+    const orbit=1-Math.min(1,Math.abs(cheek-.32)*2.45);
+    const shadows=(i===5?.195:i===6?.12:0)*face*(.39+.61*orbit);
     const stubble=beard==='stubble'&&i<4?(1-i*.19)*.46:0;
     const k=1-shadows-stubble-.15*(i<2)-.058*cheek;
-    const blush=(i===4?.155:i===3?.068:0)*cheek*face;
+    const blush=(i===4?.122:i===3?.091:i===5?.044:0)*cheek*face;
     return [k+blush,k-blush,k-blush];
   });
   addPart(head,skull,skin);
@@ -682,8 +692,13 @@ function humanBody(look,owner,seed,seedOff){
     const parts = [];
     const edge=shortSleeve?-.172:-.27;
     addPart(parts,loft('y',[[edge,.047,.05],[edge+.024,.046,.049],[-.116,.052,.058],
-      [-.055,.058,.066],[-.009,.062,.067,-s*.006],[.026,.054,.060,-s*.014],[.048,.032,.038,-s*.022]],
+      [-.055,.059,.065],[-.009,.063,.067,-s*.006],[.023,.059,.064,-s*.014],[.044,.045,.047,-s*.026],[.052,.028,.032,-s*.038]],
       12,.87),shirt,0,0,0,0,0,0,armW,1,armW);
+    if(courierCoat){
+      const cuff=loft('y',[[-.168,.048,.052],[-.161,.051,.055],[-.119,.055,.061],[-.113,.052,.058]],12,.87);
+      addPart(parts,cuff,'#d6e6dc',0,0,0,0,0,0,armW,1,armW);
+      addPart(parts,cylG(.051*armW,.05*armW,.012,12),'#24475b',0,-.166,0);
+    }
     // 三角肌圆润肩帽：与躯干肩窝自然互嵌，摆臂/举手都不断开
     addPart(parts,sphG(1,10,8),shirt,-s*.014,.004,0,0,0,0,.066*armW,.060,.068*armW);
     if(shortSleeve)addPart(parts,loft('y',[[-.28,.044,.046],[-.226,.043,.046],[-.156,.045,.044]],10),

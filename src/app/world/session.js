@@ -40,6 +40,11 @@ const WorldManager=(()=>{
   const background=['npcs','owners','cats','cars','foods','poops','items','fires',...clocks];
   const local = arrays.concat(clocks,['owner','wokeHouse','lampOn','lampGlow','fireGlow','wallHp']);
   const streetActors=()=>outdoor || G;
+  // 仅供绘制。临街层与街面共用世界坐标，碰撞、交互和调度仍按 layer() 隔离。
+  function streetVisible(){
+    const here=G.inBuilding,b=here?.building;
+    return !G.floor&&(here?!!b&&!b.airport&&here.level===(b.streetLevel??0):!BAYRAIL.active());
+  }
   function roomActors(id,level){
     const key=id+':'+level;
     if(currentFloor===key)return G;
@@ -370,5 +375,5 @@ const WorldManager=(()=>{
       }
       updateNPCs(dt,true);
   }
-  return {busClosures,layer,layerHeight,groundAt,standingHeight,playerBase,playerSurface,reset,update,enter,leave,previewCats,inside:()=>!!outdoor,streetActors,roomActors,usesEntry,contactNpcs,addVehicle,removeVehicle,tickOutdoor,onStreet,refreshConcourse,releaseConcourse,windowViews,concourse:()=>concourse};
+  return {busClosures,layer,layerHeight,groundAt,standingHeight,playerBase,playerSurface,reset,update,enter,leave,previewCats,inside:()=>!!outdoor,streetVisible,streetActors,roomActors,usesEntry,contactNpcs,addVehicle,removeVehicle,tickOutdoor,onStreet,refreshConcourse,releaseConcourse,windowViews,concourse:()=>concourse};
 })();

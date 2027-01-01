@@ -1,4 +1,4 @@
-function seatingModels({C, FURN, PI, book, chair, lampShade, mug, shadowAlong}){
+function seatingModels({C, CONTACT3, FURN, PI, book, chair, lampShade, mug, shadowAlong}){
   FURN.desk = function(K){
     const L=Math.min(K.L-.14,1.82),D=Math.min(K.S-.12,.665),H=.756;
     shadowAlong(K,L*1.18,D*1.35);
@@ -35,6 +35,10 @@ function seatingModels({C, FURN, PI, book, chair, lampShade, mug, shadowAlong}){
     K.lbox(.586,.052,.343,C.black,mon,back+.209,H+.289);
     K.lbox(.559,.006,.314,0x5a7885,mon,back+.238,H+.294,{fin:'gloss'});
     K.lbox(.404,.135,.017,C.metalD,mon,back+.469,H+.009);
+    K.lbox(.028,.005,.004,0x79cfb9,mon+.232,back+.236,H+.131,{fin:'gloss'});
+    K.lbox(.231,.006,.011,0x91bbbe,mon-.112,back+.242,H+.395,{fin:'gloss'});
+    for(let i=0;i<5;i++)K.lbox(.258-(i%3)*.057,.005,.009,0x80a1ac,
+      mon-.10-(i%3)*.0285,back+.242,H+.346-i*.031,{fin:'gloss'});
     for(let i=0;i<5;i++)K.lbox(.384,.019,.006,C.black,mon,back+.42+i*.024,H+.019);
   };
   FURN.chair = function(K){chair(K,0,0,-1);};
@@ -45,7 +49,11 @@ function seatingModels({C, FURN, PI, book, chair, lampShade, mug, shadowAlong}){
 
   FURN.stool = function(K){
     const r = Math.min(K.w, K.h) * 0.26;
-    K.cyl(r, 0.05, C.woodL, 0, 0.55, 0, { seg: 10 });
+    // 自定义旋压凳面不经过基础圆柱的自动碰撞登记。
+    const b=K.b;
+    CONTACT3.record(b._cur||b.collider,b.ox,b.oz,2*r,2*r,b.oy+.524,b.oy+.575,0,true);
+    K.form(FORM3.loft('y',[[.524,r*.91,r*.91],[.538,r,r],[.563,r,r],[.575,r*.937,r*.937]],20),C.woodL,0,0,0,'wood');
+    K.form(RIG.torusG(r*.7+.008,.011,5,18).clone().rotateX(PI/2),C.metalD,0,.213,0,'metal');
     for (let i = 0; i < 3; i++){
       const a = i / 3 * PI * 2;
       K.cyl(0.03, 0.55, C.woodD, Math.cos(a) * r * .7, 0.27, Math.sin(a) * r * .7, { seg: 5, rx: Math.sin(a) * .12, rz: -Math.cos(a) * .12 });

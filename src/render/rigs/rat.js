@@ -28,7 +28,7 @@ const RIGRAT = (function(){
     const rig=id==='rat'?buildRat(root,pose):RIGPETS.build(id,root,pose,scene);
     const {bodyMesh,headPivot,fitTail}=rig;
     for(const mesh of rig.soles)mesh.userData.sole=true;
-    const shell=[bodyMesh,...[id+':face','jaw','nose'].map(n=>headPivot.getObjectByName(n))].filter(o=>o?.geometry);
+    const shell=[rig.contact,...[id+':face','jaw','nose'].map(n=>headPivot.getObjectByName(n))].filter(o=>o?.geometry);
     const stride=id==='rat'?1:HERO3.get(id).stepRate;
 
     /* ---- 实例状态 ---- */
@@ -460,7 +460,7 @@ const RIGRAT = (function(){
     }
 
     return makeModel(root, update, {
-      preview, playOnce, playing, poseId, reactInfo, fitTail, feet:{soles:rig.soles,anchors:rig.anchors,shell},
+      preview, playOnce, playing, poseId, reactInfo, fitTail, feet:{soles:rig.soles,anchors:rig.anchors,shell,coat:pose.getObjectByName(id+':coat')},
       /* 外部（交互/验收）也能显式触发一次落地压扁，power 0..1 */
       land(power){ landAmp = clamp(num(power, 0.8), 0.2, 1); landT = 0.12; },
       actionIds(){ return ACTIONS.map(a => a.id); }

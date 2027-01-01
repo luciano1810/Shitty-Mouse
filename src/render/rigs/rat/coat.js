@@ -11,13 +11,16 @@ const RatCoat=(()=>{
 
   function mount(pose,headPivot){
     const bodyMesh=FancyRatModels.mesh('hoodedCoat'),headMesh=FancyRatModels.mesh('blueMask');
-    bodyMesh.name='rat:coat';
     headMesh.name='rat:face';
-    SURFACE3.coat(bodyMesh,.0034,3400);
-    SURFACE3.coat(headMesh,.0028,2200);
-    pose.add(bodyMesh,headPivot);
+    bodyMesh.visible=headMesh.visible=false;
+    bodyMesh.name='rat:contact';
+    bodyMesh.userData.furLength=.010;
+    headMesh.userData.furLength=.0068;
+    const pivot=new THREE.Group();
+    pose.add(pivot,headPivot);
+    pivot.add(bodyMesh);
     headPivot.add(headMesh);
-    return bodyMesh;
+    return {pivot,bodyMesh,headMesh};
   }
   return {mount,sat,tint,rgb,whiteHex,hoodCol,hoodDeep,light,bellyTint};
 })();

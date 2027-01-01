@@ -106,6 +106,14 @@ tide_sky_phase={
 "type": "float",
 "value": 0.0
 }
+tide_lots={
+"type": "sampler2D",
+"value": ""
+}
+tide_lot_count={
+"type": "float",
+"value": 0.0
+}
 tide_bars={
 "type": "sampler2D",
 "value": ""

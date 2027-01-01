@@ -1,6 +1,6 @@
 function parkSports(cityPart,plan,kit,paving,fixtures,gardens,batch){
   const {WX, WZ, Y_DECAL, Y_LINE, Y_PATH, fits, freeRect}=plan;
-  const {C, PAL, blob, flatQuad, hash2, quad}=kit;
+  const {C, PAL, blob, hash2, quad}=kit;
   const {arcL, bx, bxC, cylL, grassBase, lineL, paintRect, paintTile, rotBoxL, topL, tread}=paving;
   const {barrelAt, benchAt, chainFence, hedgeSeg, lampAt, parkLampAt, treeAt, vRing}=fixtures;
   const {perimeter, rampL}=gardens;
@@ -336,64 +336,118 @@ function parkSports(cityPart,plan,kit,paving,fixtures,gardens,batch){
         if (hash2(u, v) > 0.72) paintRect(u, v, Math.min(u + 3, L), Math.min(v + 3, S), C(PAL.concreteD));
       }
     }
-    /* 涂鸦地贴 */
-    const gcol = [PAL.pink, PAL.teal, PAL.yellow, PAL.orange, PAL.purple];
-    for (let i = 0; i < 4; i++) {
-      const u = .7 + batch.random() * (L - 2), v = 1 + batch.random() * (S - 2);
-      const c = C(gcol[i % gcol.length]);
-      const w0 = 0.5 + batch.random() * 0.6;
-      if(!freeRect(u-.2,v,u+1.2,v+.9,batch.plot.noPave||null))continue;
-      flatQuad(batch.detail.mark, [WX(u, v), WZ(u, v)], [WX(u + 1.2, v + 0.3), WZ(u + 1.2, v + 0.3)],
-        [WX(u + 0.9, v + 0.9), WZ(u + 0.9, v + 0.9)], [WX(u - 0.2, v + 0.6), WZ(u - 0.2, v + 0.6)], Y_DECAL, c);
-      void w0;
+    const {pad,wire,rail}=kit.model(0,0);
+    const steel=C(PAL.metal),dark=C('#20364a'),sun=C('#ffbd3d'),mint=C('#33c6ab'),white=C(PAL.white);
+    const mark=batch.detail.mark;
+    // 滑板形场标。边界与车道交叠的地块跳过地贴。
+    for(let i=0;i<4;i++){
+      const u=1.1+batch.random()*(L-2.2),v=.8+batch.random()*(S-1.6),r=.14+batch.random()*.08;
+      if(!freeRect(u-1,v-.43,u+1,v+.43,batch.plot.noPave||null))continue;
+      const c=[mint,white,sun,dark][i];
+      for(const k of [-1,1]){
+        lineL(u-.56,v+r*k,u+.56,v+r*k,.049,c,Y_DECAL);
+        const start=k>0?-Math.PI/2:Math.PI/2;
+        arcL(u+.56*k,v,r,.049,c,start,start+Math.PI,Y_DECAL);
+        lineL(u+.39*k,v-r-.079,u+.39*k,v+r+.079,.072,c,Y_DECAL);
+        lineL(u+.127*k-.06,v-.09,u+.127*k+.06,v+.09,.082,c,Y_DECAL);
+      }
     }
-    /* 四分之一管：北侧 */
+    // 由缓入陡，分段端点同时决定踏面、落脚高度、喷漆和包边。
     const endV=Math.min(S*.55,3.2);
-    if (S >= 4 && freeRect(1,.5,3.52,endV)) {
-      const h = Math.min(2.0, S * 0.4);
-      const seg = 4;
+    if(S>=4&&freeRect(1,.5,3.52,endV)){
+      const h=Math.min(2,S*.4,batch.plot.cap-.06),seg=10;
+      const x=i=>1+2.48*i/seg,rise=i=>h*(i/seg)*(.73+.27*i/seg);
       CITYPARTS.group('skateRamp',()=>{
-        for (let i = 0; i < seg; i++) {
-          rampL(1.0+i*.62,.5,1.0+(i+1)*.62,endV,h*i/seg,h/seg,0,i%2?PAL.concrete:PAL.concreteD);
+        const mid=(.5+endV)/2,span=endV-.5;
+        for(let i=0;i<seg;i++){
+          const a=x(i),b=x(i+1),lo=rise(i),hi=rise(i+1);
+          rampL(a,.5,b,endV,lo,hi-lo,0,i<2?'#82919b':'#a1adb0');
+          const paint=(l,r,L,R,col)=>quad(mark,[WX(a,l),lo+.007,WZ(a,l)],[WX(a,r),lo+.007,WZ(a,r)],
+            [WX(b,R),hi+.007,WZ(b,R)],[WX(b,L),hi+.007,WZ(b,L)],col);
+          for(const k of [-1,1]){
+            const edge=mid+k*(span/2-.084);
+            paint(edge-.071,edge+.071,edge-.071,edge+.071,i%2?dark:mint);
+            if(i>=2&&i<=7){
+              const offset=.28*Math.abs(i-5),next=.28*Math.abs(i-4);
+              const l=mid+k*offset,r=mid+k*next;
+              paint(l-.057,l+.057,r-.057,r+.057,k>0?dark:sun);
+            }
+            // 侧板随坡道封边，下缘连续到地面。
+            const z=mid+k*(span/2+.004);
+            if(i>0)quad(mark,[WX(a,z),.035,WZ(a,z)],[WX(b,z),.035,WZ(b,z)],
+              [WX(b,z),hi-.071,WZ(b,z)],[WX(a,z),lo-.071,WZ(a,z)],dark);
+            if(i>=3)wire(i%2?mint:sun,.036,[[a+.022,.096,z+k*.025],[b-.015,lo-.145,z+k*.025]],6);
+          }
         }
-        bx(3.43,.5,3.52,endV,h-.06,.085,C(PAL.metalB));
-        // 压条沿坡顶横向布置，涂鸦四个顶点都贴着斜面。
-        const paint=(u,v)=>[WX(u,v),(u-1)*h/(seg*.62)+.004,WZ(u,v)];
-        const v1=Math.min(endV-.08,2.4);
-        quad(batch.detail.mark,paint(1.05,1.4),paint(1.05,v1),paint(3.2,v1),paint(3.2,1.4),C(PAL.purple));
+        for(const z of [.508,endV-.008]){
+          wire(steel,.021,Array.from({length:seg+1},(_,i)=>[x(i),rise(i),z]));
+        }
+        bx(3.435,.5,3.52,endV,h-.062,.072,dark);
+        wire(steel,.044,[[3.47,h,.49],[3.47,h,endV+.01]],12);
+        pad(dark,3.487,h*.47,mid,.02,h*.864,span-.074,.006,false);
+        for(let j=-2;j<=2;j++){
+          const z=mid+j*span*.17;
+          pad(steel,3.504,h*.47,z,.025,h*.84,.04,.005,false);
+          for(const y of [.16,h*.8])pad(sun,3.521,y,z,.012,.055,.055,.003,false);
+        }
       },'park');
     }
     /* 碗池：抬起的池沿 + 四面内坡 */
     if (L >= 8 && S >= 5 && freeRect(L-4.4,S-3.6,L-.9,S-.9)) {
       const bu0 = L - 4.4, bu1 = L - 0.9, bv0 = S - 3.6, bv1 = S - 0.9;
-      const rimH = 0.55;
-      tread(bu0,bv0,bu1,bv0+.28,rimH,C(PAL.concreteD));
-      tread(bu0,bv1-.28,bu1,bv1,rimH,C(PAL.concreteD));
-      tread(bu0,bv0+.28,bu0+.28,bv1-.28,rimH,C(PAL.concreteD));
-      tread(bu1-.28,bv0+.28,bu1,bv1-.28,rimH,C(PAL.concreteD));
-      const iu0 = bu0 + 0.3, iu1 = bu1 - 0.3, iv0 = bv0 + 0.3, iv1 = bv1 - 0.3;
-      rampL(iu0, iv0, iu0 + 1.0, iv1, 0, 0.34, 0, PAL.concrete,true);
-      rampL(iu1 - 1.0, iv0, iu1, iv1, 0, 0.34, 0, PAL.concrete);
-      rampL(iu0, iv0, iu1, iv0 + 0.9, 0, 0.3, 1, PAL.concreteD,true);
-      rampL(iu0, iv1 - 0.9, iu1, iv1, 0, 0.3, 1, PAL.concreteD);
-      topL(iu0 + 1.0, iv0 + 0.9, iu1 - 1.0, iv1 - 0.9, Y_PATH, C(PAL.concreteD));
+      const rimH=.55;
+      CITYPARTS.group('skateRamp',()=>{
+        tread(bu0,bv0,bu1,bv0+.28,rimH,dark);
+        tread(bu0,bv1-.28,bu1,bv1,rimH,dark);
+        tread(bu0,bv0+.28,bu0+.28,bv1-.28,rimH,dark);
+        tread(bu1-.28,bv0+.28,bu1,bv1-.28,rimH,dark);
+        const l=bu0+.28,r=bu1-.28,t=bv0+.28,b=bv1-.28;
+        // 内坡在转角相交；落脚查询取两个方向中较高的一面。
+        for(let i=0;i<5;i++){
+          const a=i/5,d=(i+1)/5,y=.51*a*a,h=.51*d*d-y;
+          const col=i===4?'#197f86':i===3?'#44c5ae':'#90a6b6';
+          rampL(l+1-d,t,l+1-a,b,y,h,0,col,true);
+          rampL(r-1+a,t,r-1+d,b,y,h,0,col);
+          rampL(l,t+.9*(1-d),r,t+.9*(1-a),y,h,1,col,true);
+          rampL(l,b-.9*(1-a),r,b-.9*(1-d),y,h,1,col);
+        }
+        topL(l+1,t+.9,r-1,b-.9,Y_PATH,C(PAL.concreteD));
+        wire(steel,.034,[[l,.55,t],[r,.55,t],[r,.55,b],[l,.55,b],[l,.55,t]],10);
+        for(const v of [bv0+.134,bv1-.134])for(let i=0;i<14;i++)
+          pad(i%2?mint:white,bu0+.125+.25*i,.554,v,.235,.009,.173,.002,false);
+      },'park');
     }
     /* 台阶 + 扶手 */
     const su=Math.min(4.6,L-2.35),sv=.9;
     if (L>=6 && S>=3 && (L<8||S>=6) && freeRect(su,sv,su+2.2,sv+1.35)) {
-      for (let i = 0; i < 3; i++) {
-        tread(su,sv+i*.45,su+2.2,sv+(i+1)*.45,.16*(i+1),C(PAL.concrete));
-      }
-      bxC(su + 0.1, sv + 0.6, 0.08, 0.08, 0.32, 1.08, C(PAL.metalD));
-      bxC(su + 0.1, sv + 1.3, 0.08, 0.08, 0.48, 0.92, C(PAL.metalD));
-      bx(su + 0.05, sv + 0.55, su + 0.15, sv + 1.35, 1.4, 0.06, C(PAL.metalB));
+      CITYPARTS.group('skateRamp',()=>{
+        for(let i=0;i<3;i++){
+          const v=sv+i*.45,y=.16*(i+1);
+          tread(su,v,su+2.2,v+.45,y,C('#969fa1'));
+          pad(dark,su+1.1,y-.044,v,2.195,.082,.014,.003,false);
+          pad(sun,su+1.1,y,v+.024,2.19,.015,.062,.004,false);
+          for(const k of [-1,1])pad(steel,su+1.1+k*.82,y+.004,v+.173,.026,.01,.232,.002,false);
+        }
+        const u=su+.1;
+        for(const [v,y] of [[.6,.32],[1.3,.48]]){
+          pad(dark,u,y+.015,sv+v,.147,.029,.14,.009,false);
+          rail(steel,.036,[[u,y,sv+v],[u,1.14+v*.2,sv+v]]);
+        }
+        rail(sun,.043,[[u,1.25,sv+.55],[u,1.41,sv+1.35]],10);
+      },'park');
     }
-    /* 栏杆 */
-    if (L >= 5) {
-      const ru = 1.0, rv = S - 1.1;
-      bxC(ru, rv, 0.09, 0.09, 0, 0.85, C(PAL.metalD));
-      bxC(ru + 2.4, rv, 0.09, 0.09, 0, 0.85, C(PAL.metalD));
-      bx(ru, rv - 0.04, ru + 2.4, rv + 0.04, 0.8, 0.07, C(PAL.yellow));
+    if(L>=5&&freeRect(.89,S-1.24,3.51,S-.96)){
+      const v=S-1.1;
+      CITYPARTS.group('rail',()=>{
+        for(const x of [1,3.4]){
+          pad(dark,x,.037,v,.214,.062,.269,.013,false);
+          rail(steel,.044,[[x,.035,v],[x,.835,v]]);
+          pad(sun,x,.198,v,.096,.138,.096,.012,false);
+          for(const k of [-1,1])pad(steel,x,.075,v+.094*k,.028,.019,.028,.005,false);
+        }
+        rail(steel,.046,[[.96,.838,v],[3.44,.838,v]],12);
+        for(const k of [-1,1])wire(mint,.049,[[2.2+k*.873,.838,v],[2.2+k*1.142,.838,v]],12);
+      },'park');
     }
     /* 灯 */
     lampAt(L - 0.7, 0.7, 4.6, { cool: true });

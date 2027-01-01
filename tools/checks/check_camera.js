@@ -44,10 +44,16 @@
   G.shake=0;
   const base=6,cam=new THREE.PerspectiveCamera(55,1.6,.052,100);
   let top=Infinity;
+  const obstacles=[];
+  const rays=contactRays({
+    ready:()=>true,body:()=>HERO3.active.body,terrain:()=>0,railActive:()=>false,
+    wallHeight:()=>Infinity,plan:()=>null,solidTile:()=>false,near(){},candidates:obstacles
+  });
+  const shelf={kind:'bookshelf'};
   const rig=chaseCamera({
-    contacts:{ready:false,active:()=>false,clearance:()=>Infinity},
+    contacts:{ready:false,active:o=>o===shelf,bounds:()=>null,clearance:rays.clearance},
     ground:()=>base,layerHeight:()=>base,ceiling:()=>top,ownSpace:()=>false,
-    carried:()=>false,sewer:{active:()=>false},fraction:()=>1,aim(){},finish(){}
+    carried:()=>false,sewer:{active:()=>false},fraction:rays.cameraFraction,aim(){},finish(){}
   });
   rig.init(cam);
   rig.yaw=0;
@@ -85,4 +91,69 @@
     close(eye.distanceTo(cam.position),0,'车厢内缩放');
     close(dir.distanceTo(cam.getWorldDirection(new THREE.Vector3())),0,'车厢内俯仰');
   }
+
+  // 斜退到两墙交界，停留后走出。每帧核对最终视线，覆盖极短距离的仰视。
+  const direction=()=>cam.getWorldDirection(new THREE.Vector3());
+  const {x,z}=pivot,edge=.18,pad=ScreenProjection.lensRadius(cam);
+  obstacles.push(ContactMath.shape(null,x+edge+.5,z,1,8,0,4),
+    ContactMath.shape(null,x,z+edge+.5,8,1,0,4));
+  rig.yaw=Math.PI/4;
+  rig.setZoom(2.45);
+  for(const pitch of [.42,-.2]){
+    rig.pitch=pitch;
+    rat.x=(x-2)*TILE;rat.y=(z-2)*TILE;
+    rig.snap();rig.update(dt);
+    const dir=direction(),range=rig.walkFrame().range;
+    for(let i=0;i<320;i++){
+      const offset=clamp(Math.max(50-i,i-120)*.04,0,2);
+      rat.x=(x-offset)*TILE;rat.y=(z-offset)*TILE;
+      rig.update(dt);rig.finishFrame();
+      close(dir.distanceTo(direction()),0,'进出墙角保持视线');
+      assert.ok(cam.position.x+pad<=x+edge+1e-6&&cam.position.z+pad<=z+edge+1e-6,'墙角近裁面越界');
+      if(i===120)assert.ok(rig.walkFrame().range<.2,'墙角收近');
+    }
+    assert.ok(Math.abs(rig.walkFrame().range-range)<.001,'离开墙角恢复距离');
+  }
+  obstacles.length=0;
+  rat.x=x*TILE;rat.y=z*TILE;
+  rig.pitch=.42;
+  const dir=shot(2.45);
+  Object.assign(shelf,{x:x+.5,y:z,w:1,h:2});
+  MAP[G.floor].objs.push(shelf);
+  for(let i=0;i<60;i++){
+    rig.update(dt);
+    close(dir.distanceTo(direction()),0,'贴近书架保持视线');
+  }
+  assert.ok(cam.position.x<x+.5,'镜头停在书架前方');
+  MAP[G.floor].objs.pop();
+
+  // 梯厅还会二次裁切镜头，收近第一帧也不能改俯角。
+  const lobby=railCamera({
+    session:{active:{mode:'lobby',st:{id:'test'},a:0,b:0,level:0,y:base}},
+    city:{stationIndex:{hubOf:()=>({facing:{x:0,z:1},stairSide:1})}},
+    inConcourse:()=>false,inVestibule:(s,a,b)=>Math.max(a,b)<.3,
+    liftAt:()=>null,contactFrame:()=>null
+  });
+  rig.snap();
+  for(let i=0;i<60;i++){
+    rig.update(dt);lobby.frame(cam,dt,rig);
+    close(dir.distanceTo(direction()),0,'梯厅墙角保持步行视线');
+    assert.ok(cam.position.x<x+.3&&cam.position.z<z+.3,'梯厅镜头留在墙内');
+  }
+
+  // 路灯挡住视线时只收近。经过长椅边缘时，身体余量不能触发钻底镜头。
+  rig.yaw=0;
+  const street=shot(2.45);
+  obstacles.push(ContactMath.shape(null,x,z+.55,.14,.14,0,3,0,true));
+  for(let i=0;i<45;i++){
+    rig.update(dt);rig.finishFrame();
+    close(street.distanceTo(direction()),0,'贴近路灯保持视线');
+    assert.ok(cam.position.z+pad<=z+.48+1e-6,'镜头穿过灯柱');
+  }
+  obstacles[0]=ContactMath.shape(null,x+.35,z,.5,1.6,.4,.48);
+  close(rays.clearance(x,z),.4,'身体仍检查长椅边缘');
+  close(street.distanceTo(shot(2.45)),0,'从长椅旁经过不压低镜头');
+  rat.x=(x+.35)*TILE;
+  rig.snap();rig.update(dt);
+  assert.ok(cam.position.y+pad<base+.4,'钻到长椅下仍保留净空');
 })();

@@ -319,6 +319,7 @@ function facadeFar(state,materials,geometry,features,roofs){
       const accents=[0x8bb6ae,0xdca776,0x899eae,0xedd5ba,0x9ba782,0xbb8a74];
       col.setHex(mixHex(tint,accents[(b.seed>>>6)%accents.length],.32));
       const body=b.farBatch.mesh;
+      StreetExposure.tint(b.exposure,b.exposure.mean*.145,col);
       body.setColorAt(b.bodySlot,col);
       body.setMatrixAt(b.bodySlot,hidden);
       if(b.farParts)for(const item of b.farParts){

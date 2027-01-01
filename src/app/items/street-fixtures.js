@@ -33,7 +33,7 @@ const CITYACT=(()=>{
   const recById = new Map();
 
   const {activities,TYPE_BY_KEY}=StreetCatalogue;
-  const {C,baseGeo,materials,buildRec,disposeGroup}=fixtureModels(CONTACT3);
+  const {C,baseGeo,materials,buildRec,disposeGroup,cartGear}=fixtureModels(CONTACT3);
   const {ownParticles,emit,ring,floatText,updateOwnParticles,clearParticles,spawnDebris,updateDebris,clearDebris}
     =fixtureEffects(()=>scene,baseGeo);
   const {startAnim,resetPivot,updateAnim}=fixtureMotion(CONTACT3.syncFixture,emit);
@@ -47,14 +47,57 @@ const CITYACT=(()=>{
   /* =========================================================
      室外构建
      ========================================================= */
+  // A storefront cell can straddle the raised back edge of the pavement.
+  // Work in metres before creating the target, render group and contact bodies.
+  function fitCart(c,key){
+    const {track,offset,radius}=cartGear(key);
+    const cs=Math.cos(c.rot),sn=Math.sin(c.rot);
+    const ground=(x,z)=>CITYGAME.groundYAt(x*TILE,z*TILE);
+    let best;
+    // Keep the original spot on level ground. Otherwise move towards the
+    // pavement in short increments without entering traffic or a doorway.
+    for(let i=0;i<=30;i++){
+      const x=c.x+.5+sn*i*.03,z=c.y+.5+cs*i*.03;
+      if(i&&STREET_SPACE.clearway(x,z))break;
+      const seats=[];
+      let valid=true,low=Infinity,high=ground(x,z);
+      for(const side of [-1,1])for(const face of [-1,1]){
+        const u=x+cs*side*track+sn*face*offset,v=z-sn*side*track+cs*face*offset;
+        if(i&&(city.buildingAt(u,v)||CR3.carriageAt(u,v,-2,.095)))valid=false;
+        // A tyre touching the higher side of a kerb needs clearance under
+        // its curved tread as well as under its lowest point.
+        let top=ground(u,v);
+        low=Math.min(low,top);
+        for(const edge of [-1,1]){
+          const a=u+sn*edge*.019,b=v+cs*edge*.019;
+          const shoulder=ground(a,b);
+          low=Math.min(low,shoulder);
+          top=Math.max(top,shoulder);
+          for(const s of [-1,1])for(const d of [.065,.145]){
+            const rise=radius-Math.sqrt(radius*radius-d*d);
+            top=Math.max(top,ground(a+cs*d*s,b-sn*d*s)-rise);
+          }
+        }
+        high=Math.max(high,top);
+        seats.push(top);
+      }
+      if(!valid)break;
+      const spread=high-low;
+      if(!best||spread<best.spread-.001)best={x,z,high,spread,seats};
+      if(spread<.004)break;
+    }
+    return best?.spread<=.035?best:null;
+  }
   function ensureOutdoor(){
     if (outdoorBuilt || !scene) return;
     outdoorBuilt = true;
-    const list = planOutdoor();
+    const list = planOutdoor(fitCart);
     for (const c of list){
-      const px = (c.x + 0.5) * TILE, py = (c.y + 0.5) * TILE;
-      const rec = makeRec(c.type, c.variant, px, py, c.rot, CITYGAME.groundYAt(px,py), false, null);
+      const feet=c.feet;
+      const px=(feet?.x??c.x+.5)*TILE,py=(feet?.z??c.y+.5)*TILE;
+      const rec=makeRec(c.type,c.variant,px,py,c.rot,feet?.high??CITYGAME.groundYAt(px,py),false,null);
       if (!rec) continue;
+      if(feet)rec.wheelOffsets=feet.seats.map(h=>h-feet.high);
       // 实物在接近该街坊时创建，远处只保留它的位置和冷却状态。
       outdoorRecs.push(rec);
       outdoorTargets.push(rec.target);
@@ -663,7 +706,7 @@ const CITYACT=(()=>{
   api.emitFx = function(rec, color, count, power, kind){ emit(rec, color, count, power, kind); };
 
   api.debugPlan = function(){
-    const list = planOutdoor();
+    const list = planOutdoor(fitCart);
     const byDistrict = {}, byType = {};
     for (const c of list){
       byDistrict[c.district] = (byDistrict[c.district] || 0) + 1;

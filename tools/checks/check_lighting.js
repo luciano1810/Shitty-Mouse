@@ -91,6 +91,28 @@
         anchored=new V(0,-.5,0).applyMatrix4(matrix).distanceTo(p)<.001;
     }
     assert.ok(anchored,'玩家抬升时雾锥两端仍应在灯头和路面');
+    if(b===samples[0]){
+      // 商场临街层并非数组的第 0 层。天气切成室内时仍应使用同一盏路灯。
+      G.inBuilding={id:'lamp-check',level:2,building:{streetLevel:2}};
+      at(22,{...clear,indoor:true});
+      update(p);
+      assert.ok(glow.visible&&selected(b),'门内应保留灯罩和路灯照明');
+      close(selected(b).intensity,power);
+      CITYPARTS.remove(b.owner);
+      update(p);
+      assert.ok(!selected(b),'门内也应看到灯柱损坏后熄灯');
+      CITYPARTS.reset();
+      at(12,{...clear,indoor:true});
+      update(p);
+      assert.ok(!glow.visible&&!selected(b),'晴天不补夜灯');
+      G.inBuilding.level=1;
+      at(22,{...clear,indoor:true});
+      update(p);
+      assert.ok(!selected(b),'地下层不分配街灯');
+      G.inBuilding=null;
+      at(22);
+      update(p);
+    }
     if(b.ground>4){
       update(new V(b.x,0,b.z));
       assert.ok(!selected(b),'桥下不应分配桥面路灯');

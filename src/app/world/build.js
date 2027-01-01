@@ -52,7 +52,8 @@ function mountCity(space,scene){
       view.mount('skyline:'+building.id,SKYLINE3.build(building));
       continue;
     }
-    addGroup(building.design,shells.get(building.id));
+    const model=shells.get(building.id)(scene,city);
+    view.mount(building.design,StreetExposure.landmark(city,building,model));
     if(building.airport){
       addGroup('airfield',TIDE_AIRFIELD.build);
       addGroup('islands',TIDE_ISLES.build);

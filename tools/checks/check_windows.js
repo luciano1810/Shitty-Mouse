@@ -46,7 +46,30 @@
     assert.ok(!m.map&&m.transparent&&m.opacity>0&&m.opacity<.4&&!m.depthWrite);
     assert.equal(m.side,THREE.DoubleSide);
   }
-  function inspect(b,row,mesh){
+  function checkRoomBounds(room,wall){
+    const transform=new THREE.Matrix4(),box=new THREE.Box3();
+    let checked=0;
+    room.updateMatrixWorld(true);
+    room.traverse(m=>{
+      if(!m.isMesh)return;
+      for(let i=0;i<(m.isInstancedMesh?m.count:1);i++){
+        if(m.isInstancedMesh){
+          m.getMatrixAt(i,transform);
+          if(!transform.getMaxScaleOnAxis())continue;
+          transform.premultiply(m.matrixWorld);
+        }else transform.copy(m.matrixWorld);
+        for(const {geometry:g} of m.geometry.lods||[m]){
+          if(!g.boundingBox)g.computeBoundingBox();
+          const {min,max}=box.copy(g.boundingBox).applyMatrix4(transform);
+          assert.ok(min.x>wall.x0&&max.x<wall.x1&&min.z>wall.z0&&max.z<wall.z1,
+            room.name+' '+m.name+' 越过外墙 '+JSON.stringify(box));
+          checked++;
+        }
+      }
+    });
+    assert.ok(checked>0);
+  }
+  function inspect(b,row,mesh,wall=null){
     clearPane(mesh);
     const {cx,cy,cz,nx,nz}=row.panes[Math.floor(row.panes.length/2)];
     const id=b.id+':'+row.level,room='wreck:room:'+id;
@@ -60,9 +83,15 @@
     }
     const original=mesh.material;
     // 室内模型先就绪，再开始透光。调头远离时也要一直保留到完全遮住。
+    let checkedRoom=null;
     for(const d of [WINDOW_FADE.opaque+.2,8,6,4,2]){
       look(d);
-      assert.ok(scene.getObjectByName(room)?.getObjectByName('ci3:furniture-group'),id+' 接近 '+d);
+      const current=scene.getObjectByName(room);
+      assert.ok(current?.getObjectByName('ci3:furniture-group'),id+' 接近 '+d);
+      if(wall&&current!==checkedRoom){
+        checkRoomBounds(current,wall);
+        checkedRoom=current;
+      }
     }
     const preview=scene.getObjectByName(room);
     assert.ok(preview?.getObjectByName('ci3:furniture-group'),id+' 挂载对应楼层');
@@ -97,6 +126,26 @@
     const row=streetWindowRows(b,shell).find(r=>r.level===(market?0:1));
     inspect(b,row,shell.find(it=>it.mesh.name.startsWith('bay:street-pane:')).mesh);
   }
+  // 实际街屋，包含两种朝向的洗手池镜背及竖放的餐边柜。量外墙而非地契。
+  for(const [id,level] of [['north-quay-0',0],['north-quay-0',1],['north-quay-7',0],['infill-0004',0]]){
+    const b=CITY3D.getBuilding(id),shell=CBAY.shellFor(id);
+    const row=streetWindowRows(b,shell).find(r=>r.level===level);
+    const wall={x0:b.x0+.05,x1:b.x1+.95,z0:b.y0+.05,z1:b.y1+.95};
+    inspect(b,row,shell.find(it=>it.mesh.name.startsWith('bay:street-pane:')).mesh,wall);
+  }
+  // 未做街景收边的原始模板也必须把花盆摆在柜面上。
+  for(const [w,d] of [[1,2],[2,1]]){
+    const box=new THREE.Box3().setFromObject(OldFixtures.template('sideboard',w,d,false));
+    const short=w===1?'x':'z';
+    assert.ok(box.min[short]>-.3&&box.max[short]<.3&&box.max.y>1.1);
+  }
+  {
+    const b=CB3.buildingAt('bld-downtown-034');
+    const row=CB3.windowRows(b.id,4+(b.raw.streetLevel||0))[0];
+    const tier=b.tiers.find(t=>t.floor0<=4&&t.floor1>4);
+    assert.ok(tier.inset>0);
+    inspect(b.raw,row,b.shell.windowView.pane,FacadeShape.polyBBox(tier.poly));
+  }
   // 同一帧复用玻璃，检查真正送给 Godot 的透明位、颜色和破口数据。
   const gpu={frame:1,track:(kind,entry)=>entry},surfaces=surfaceUpload(gpu,{});
   function upload(m,pass){
@@ -107,6 +156,10 @@
   assert.notEqual(near.id,far.id);
   assert.ok((near.flags&1)&&!(far.flags&1)&&far.prev[3]===1&&far.prev[23]===3);
   assert.strictEqual(upload(m,0),near);
+  const exposed=upload(m,3);
+  assert.deepEqual(Array.from(exposed.prev.slice(24,28)),
+    [WINDOW_FADE.clear,WINDOW_FADE.opaque,OPEN_ROOM_FADE.clear,OPEN_ROOM_FADE.opaque]);
+  assert.ok((exposed.flags&1)&&exposed.id!==near.id);
   const tinted=windowGlass(null);
   assert.equal(upload(tinted,1).prev[23],4);
   assert.equal(upload(tinted,0).prev[23],0);
@@ -132,6 +185,9 @@
   assert.deepEqual(split(0),[[0,0],[20,2],[40,2]]);
   assert.deepEqual(split(20),[[20,0],[0,2],[40,2]]);
   assert.deepEqual(split(100),[[0,2],[20,2],[40,2]]);
+  group._openPanes=new Set([0]);
+  assert.deepEqual(split(12),[[20,0],[40,2],[0,3]],'同批次只有受损户的窗延迟遮蔽');
+  group._openPanes.clear();
   group.setMatrixAt(1,mat.makeScale(0,0,0));group.instanceMatrix.needsUpdate=true;
   assert.deepEqual(split(0),[[0,0],[40,2]]);
   const area=CITY3D.allBuildings.filter(b=>b.district==='downtown'&&b.production==='standard'&&

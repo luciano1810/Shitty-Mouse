@@ -61,7 +61,8 @@ function sceneBuffers(gpu){
           const k=tip[i];
           const nx=normal.array[i],ny=normal.array[i+1],nz=normal.array[i+2];
           // Project fur flow onto the tangent plane so hairs wrap smoothly around the rump instead of poking radially out.
-          const fx=0,fy=-.24,fz=-1;
+          const leg=a.skinIndex?tip[i+2]:0,drift=tip[i+1]/(k||1);
+          const fx=.5*drift,fy=-.24-.76*leg+.67*drift,fz=-1+.91*leg;
           const d=fx*nx+fy*ny+fz*nz;
           const tx=fx-d*nx,ty=fy-d*ny,tz=fz-d*nz;
           const tl=Math.hypot(tx,ty,tz)||1;

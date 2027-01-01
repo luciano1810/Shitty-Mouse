@@ -142,6 +142,10 @@ function cityFrame(space,entry,passage,landing,journey,stairs,transfer){
     profile?.mark('c.cr3');
     // 电梯、楼梯和街边入口也会改变窗外楼群的视点。封闭地下层保持休眠。
     if(!enclosed&&!inT1)CB3.update(dt,eye,street);
+    // 先确定本帧门洞和外壳，再选择唯一可见的房间。交互、碰撞仍使用门厅本身。
+    CITYBREACH.updateView();
+    if(space.preview&&BreachTrim.sharedStreet(space.preview.building))
+      space.preview.built.group.visible=!BreachTrim.showsLobby(space.preview.building);
     profile?.mark('c.cb3');
     CP3.update(dt);
     profile?.mark('c.cp3');
@@ -153,7 +157,7 @@ function cityFrame(space,entry,passage,landing,journey,stairs,transfer){
     profile?.mark('c.water_green');
     const transferPlan=space.climb?.plan||space.ride?.plan;
     const lobby=space.preview?.plan.liveInterior||space.preview?.building.jinghu?space.preview.plan:null;
-    CITYACT.update(dt,{player:p,indoor,showStreet:current?.plan.liveInterior&&(!insideBay||current.level===current.building.streetLevel),
+    CITYACT.update(dt,{player:p,indoor,showStreet:WorldManager.streetVisible()||current?.plan.liveInterior&&!insideBay,
       previewPlan:(transferPlan?.liveInterior||transferPlan?.stadium)&&transferPlan!==current?.plan?transferPlan:adjacent?.plan||lobby,
       warmPlan:!indoor&&!space.preview?space.staged?.plan:null});
 

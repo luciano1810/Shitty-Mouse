@@ -69,7 +69,9 @@ const TideIndoorSystems=(()=>{
         best={top,moving:false,platform:a.slot==null?a:ctx.plan.slots[a.slot]};
     }
     for (const o of ctx.plan.objs) {
-      if (o.broken||o.fixtureName) continue;
+      // 有承重零件的家具由本层碰撞索引承接。只给没有模型踏面的
+      // 旧模板保留估算高度，避免在椅背、桌边或叠箱间隙上悬空。
+      if(o.broken||o.thrown||o._hidden||o.fixtureName||CONTACT3.bounds(o)?.hasTop)continue;
       const topY = (FURNITURE_TOP[o.kind]||0)-rise;
       if (topY<=0) continue;
       const hw=(o.w||1)/2,hd=(o.h||1)/2;

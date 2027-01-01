@@ -6,9 +6,9 @@ function streetFurniture(S, contact) {
   const _colArrival = () => (_colArrival._c ??= new THREE.Color(0x8fffe0));
   const _colIdleSign = () => (_colIdleSign._c ??= new THREE.Color(0xffd68a));
   const _colIdlePool = () => (_colIdlePool._c ??= new THREE.Color(0x5a8aa8));
-  const arrivals=busStationBoards(S);
+  S.arrivals=busStationBoards(S);
   function writeStreetFurniture(forceStatic){
-    arrivals(forceStatic);
+    S.arrivals(forceStatic);
     const m = S.meshes;
     let brokenBench = 0, brokenStop = 0, anyArrival = false;
     for (let i = 0; i < S.benches.length && i < MAX_BENCH; i++) if (S.benches[i].broken) brokenBench++;
@@ -86,9 +86,10 @@ function streetFurniture(S, contact) {
   function buildStreetFurniture(group){
     const geos = S.meshes.pedGeo;
     const benchMat = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.69,metalness:.075});
-    SURFACE3.apply(benchMat,'wood',true);
+    SURFACE3.apply(benchMat,'mixedProp',true);
     const benchMesh = new THREE.InstancedMesh(geos.bench, benchMat, MAX_BENCH);
     benchMesh.name = 'life-bench';
+    benchMesh.castShadow=benchMesh.receiveShadow=true;
     benchMesh.frustumCulled = false;
     benchMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     benchMesh.count = 0;
@@ -117,6 +118,15 @@ function streetFurniture(S, contact) {
         boxGeo(.138,.065,.005,0xe6b640,side*-.384,1.707-i*.139,side*.064),
         boxGeo(.441,.024,.005,0x729a96,0,1.707-i*.139,side*.064));
     }
+    // End clamps and a rain lip are part of the existing near sign mesh.
+    for(const side of [-1,1]){
+      poleParts.push(boxGeo(.025,.59,.139,0x394b50,side*.529,1.609,0));
+      for(const y of [1.35,1.87]){
+        poleParts.push(cylGeo(.016,.147,8,0xbab598,0,0,0,false)
+          .rotateX(PI*.5).translate(side*.493,y,0));
+      }
+    }
+    poleParts.push(boxGeo(1.108,.018,.204,0x213639,0,1.953,0));
     const poleGeo = mergeGeos(poleParts);
     const far=mergeGeos([cylGeo(.045,2.38,6,0x41474d,0,1.19,0,false),
       boxGeo(.62,.38,.06,0x273f4a,0,2.34,0),boxGeo(1.09,.635,.112,0x203439,0,1.607,0)]);
@@ -126,6 +136,7 @@ function streetFurniture(S, contact) {
     SURFACE3.apply(poleMat,'metal',true);
     const poleMesh = new THREE.InstancedMesh(poleGeo, poleMat, MAX_STOPS);
     poleMesh.name = 'busstop-pole';
+    poleMesh.castShadow=poleMesh.receiveShadow=true;
     poleMesh.frustumCulled = false;
     poleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     poleMesh.count = 0;

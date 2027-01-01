@@ -98,6 +98,11 @@ function facadeMid(state,geometry,materials,crowns,roofs){
       const w=b.w-2*Math.max(3,Math.floor(b.w*.32)),d=b.d-2*Math.max(3,Math.floor(b.d*.32));
       detail(cx,Y+.32,cz,w+.7,.6,d+.7,0xb28c57);
       detail(cx,Y+.62,cz,w+.24,.2,d+.24,0x4c939b);
+      // Low apron and gasket follow the original flat skylight, below its top.
+      for(const s of [-1,1]){
+        detail(cx+s*(w*.5+.197),Y+.628,cz,.114,.062,d+.542,iron);
+        detail(cx,Y+.628,cz+s*(d*.5+.197),w+.28,.062,.114,iron);
+      }
       for(let i=0;i<=w;i+=2)detail(cx-w*.5+i,Y+.76,cz,.095,.12,d+.22,iron);
       for(let j=0;j<=d;j+=2)detail(cx,Y+.76,cz-d*.5+j,w+.22,.12,.095,iron);
     }else if(b.style.roof==='saw'){
@@ -190,6 +195,7 @@ function facadeMid(state,geometry,materials,crowns,roofs){
 
     // 屋顶设备和外挑构件与外墙合批，但不参与窗格着色。
     for(let i=flatStart;i<bucket.n;i++)bucket.uv[i*2]=-1;
+    StreetExposure.bucket(b.exposure,bucket.pos,bucket.nor,bucket.col,.86);
     const g=buildingGeometry(bucket);
     const {strip}=FacadeLayout.windowProfile(b);
     const mat=state.mats.lod1[b.style.facade+':'+strip]||state.mats.lod1['concrete:0'];

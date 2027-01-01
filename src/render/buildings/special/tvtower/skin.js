@@ -67,7 +67,8 @@ function tvTowerSkin({deck,roof,tip}){
    // In the lobby three panels give way to the original east entrance.
    function windows(lo,hi,door=false){
     const a=door?step:0, b=door?tau-2*step:tau, cols=(door?180:192)/(playable?2:1)
-    band(frame,lo,lo+.115,0,a,b,cols)
+    band(frame,lo,lo+.088,0,a,b,cols)
+    band(silver,lo+.088,lo+.115,0,a,b,cols)
     band(glass,lo+.115,hi-.16,0,a,b,cols)
     band(frame,hi-.16,hi,0,a,b,cols)
     for(let i=0;i<48;i++){

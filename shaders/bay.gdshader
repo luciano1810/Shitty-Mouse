@@ -46,17 +46,40 @@ void sky(){
         cover+=.08;
     }
     // Soft-edged masses with a bright lip and a blue-grey underside.
-    float lift=cover+climate_c.y*.43;
+    // Denser blue at low elevations in clear air, fading to the existing
+    // horizon colour at the sea line and to the weather palette under cloud.
+    float air=climate_c.x*(1.-climate_c.y)*smoothstep(.01,.33,altitude);
+    c*=mix(vec3(1.),vec3(.36,.68,1.03),air);
+    // A lower bank of cumulus faces the observer instead of stretching into
+    // a flat ceiling. Its volume is shaded across the projected light axis.
+    vec2 billow=dir.xz*vec2(7.2,6.3)+dir.y*vec2(-6.8,5.2)+phase_c*vec2(.005,.001);
+    float bank=clouds(billow)+.24*clouds(billow*2.91+7.31);
+    float height_gate=smoothstep(.002,.052,altitude)*(1.-smoothstep(.085,.36,altitude));
+    float sides=clouds(billow*5.4+bank*.89);
+    float mound=(bank*.68+.193+.129*(sides-.5))*height_gate;
+    float lift=max(cover-.019+.067*(sides-.5),mound)+climate_c.y*.43;
     float k=smoothstep(.572,.612,lift)*smoothstep(.02,.18,altitude);
     float solar=max(0.,dot(dir,sun_c));
     float lunar=max(0.,dot(dir,-sun_c));
     float low=1.-smoothstep(.02,.43,sun_c.y);
     vec3 sunlight=mix(vec3(1.,.91,.77),vec3(1.,.47,.16),low);
-    float forward_glow=pow(solar,10.)*.17+pow(solar,106.)*.68;
+    float forward_glow=pow(solar,6.)*.35+pow(solar,57.)*.74+pow(solar,256.)*1.33;
     vec3 vapour=mix(horizon_c*1.25+vec3(.035),horizon_c*.61,climate_c.y);
-    vapour*=mix(1.26,.82,smoothstep(.682,.718,lift));
-    vapour+=vec3(.12,.078,.043)*climate_c.x*(1.-smoothstep(.625,.68,lift));
-    c*=mix(vec3(1.),vec3(.83,1.06,1.12),climate_c.x*(1.-climate_c.y));
+    // Sample towards the sun on the same cloud layer for a directional silver
+    // lining. The sky and reflection cubemap share the large light/shade break.
+    float upsun=clouds(uv+sun_c.xz*.28);
+    float face_sun=layer-upsun;
+    if(mound>cover-.027){
+        face_sun=bank-.115-clouds(billow+sun_c.xz*.37);
+    }
+    float lip=smoothstep(-.04,.22,face_sun)*(1.-smoothstep(.62,.79,lift));
+    float underside=smoothstep(.605,.795,lift+.086*(upsun-.5));
+    float side_light=smoothstep(.01,.32,face_sun+.14*(sides-.5));
+    vapour*=mix(vec3(1.08,1.13,1.17),vec3(.34,.49,.73),max(underside,.56*(1.-side_light)));
+    vapour+=sunlight*side_light*climate_c.x*(1.-climate_c.y)*vec3(.23,.16,.076);
+    float lining=(1.-smoothstep(.59,.633,lift))*smoothstep(.51,.60,lift);
+    vapour+=sunlight*climate_c.x*(.06+.91*lip+.49*lining)*(1.-.79*climate_c.y);
+    c*=mix(vec3(1.),vec3(.75,1.01,1.19),climate_c.x*(1.-climate_c.y));
     vapour+=sunlight*forward_glow*climate_c.x*(1.-.74*climate_c.y);
     c=mix(c,vapour,k*.95);
     c+=sunlight*forward_glow*climate_c.x*(1.-k);

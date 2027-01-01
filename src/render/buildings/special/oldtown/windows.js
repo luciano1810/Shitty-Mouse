@@ -15,6 +15,13 @@ function oldTownWindows(OUTDOOR,isWallChar,fx){
       if (!row) continue;
       for (let x = 1; x < WORLD_W - 1; x++){
         if (!isWallChar(row[x])) continue;
+        // High south-facing lights under the terrace. They use the same
+        // pane registry, shatter state and destruction path as street windows.
+        if(y===HY(15)&&x>=HX(20)&&x<=HX(23)){
+          items.push({x,y,d:dirs[0],r:.142,wy:1.36,wx:x+.5,wz:y+.54,
+            nx:0,nz:1,shattered:false,idx:items.length,parlour:true});
+          continue;
+        }
         // 老宅的墙饰单独生成，不叠加街区的外窗。
         if (x >= HOUSE.dx && x <= HOUSE.dx + HOUSE.iw &&
             y >= HOUSE.dy && y <= HOUSE.dy + 17) continue;
@@ -63,6 +70,8 @@ function oldTownWindows(OUTDOOR,isWallChar,fx){
     if(!items.length)return;
     const base=new THREE.InstancedMesh(new THREE.PlaneGeometry(.62,.86),windowGlass(),items.length);
     base.name='w3:windows';
+    base.material.tideSurface.courtyard=true;
+    base._openPanes=new Set(items.filter(it=>it.parlour).map(it=>it.idx));
     base._windowBounds=new THREE.Box3();
     base.frustumCulled=false;
     const broken=new THREE.InstancedMesh(shards(),new THREE.MeshStandardMaterial({

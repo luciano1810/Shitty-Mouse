@@ -25,7 +25,12 @@ function facadeLevels(state,options,detail,far){
       b.lod1.visible = false;
     }
     if((b.lod===0)!==(lod===0)&&b.kind!=='parking')BreachTrim.shell(b.raw,lod===0,b.shell);
-    if(b.lod!==lod&&(b.collapsing||b.group._cullCast||BuildingCuts.pierced(b.lod1)))state.shadowDirty=true;
+    // Near the player the solid hull would seal every real opening. Reuse
+    // the detailed shell for the closest addresses, with distance hysteresis.
+    const frameCast=lod===0&&!!b.frameWall&&b._dist<(b.frameCast?22:17);
+    if(b.frameCast!==frameCast||b.lod!==lod&&(b.collapsing||b.group._cullCast||BuildingCuts.pierced(b.lod1)))
+      state.shadowDirty=true;
+    b.frameCast=frameCast;
     b.lod = lod;
   }
 
@@ -87,7 +92,8 @@ function facadeLevels(state,options,detail,far){
         }
       }
       if(lod===0&&!b.indoor){
-        b._lod0Score=d-(b.lod===0?4:0);
+        // 同档预算内优先保留有实际破口的临街首层，不提高近景楼数上限。
+        b._lod0Score=d-(b.lod===0?4:0)-(d<=19&&BreachTrim.groundOpen(b.raw)?9:0);
         lod0Cands.push(b);
         continue;
       }

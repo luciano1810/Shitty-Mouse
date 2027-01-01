@@ -164,47 +164,217 @@ function fixtureModels({capture,captureModel,fixture,releaseFixture,record}){
     return {pool:v};
   }
 
+  const snackGear={track:.62,offset:.45,radius:.201};
+  const grillGear={track:.674,offset:.404,radius:.201};
+  const cartGear=key=>key==='seafood'||key==='skewer'?grillGear:snackGear;
+  function cartWheels(rec,P,kit,ink,steel,trim,brass){
+    const {part,cyl,box}=kit,{track,offset,radius}=cartGear(rec.variant.key);
+    const tyre=RIG.cachedGeo('stall:tyre',()=>FORM3.loft('z',[
+      [-.044,.157,.157],[-.036,.186,.186],[-.019,radius,radius],[.019,radius,radius],
+      [.036,.186,.186],[.044,.157,.157]],28));
+    const disc=RIG.cachedGeo('stall:hub',()=>new THREE.CylinderGeometry(1,1,1,24));
+    let index=0;
+    for(const s of [-1,1])for(const t of [-1,1]){
+      const x=s*track,z=t*offset,y=radius+(rec.wheelOffsets?.[index++]??0);
+      // On uneven paving each short axle has its own bracket under the sill.
+      box(x,(.288+y)/2,z-t*.095,.061,.288-y,.052,ink,'metal');
+      cyl(x,y,z-.049*t,.032,.145,ink,Math.PI/2);
+      record(P.solid,x,z,2*radius,.088,y-radius,y+radius);
+      part('metal',tyre,0x242730,x,y,z,1,1,1,0,0,0);
+      const hub=(d,r,h,c)=>part('metal',disc,c,x,y,z+d*t,r,h,r,Math.PI/2,0,0);
+      hub(.041,.135,.019,steel);
+      hub(.053,.097,.012,trim);
+      hub(.065,.043,.022,brass);
+    }
+  }
+  // 两种热食摊共用轮架和折篷。只登记车身、台面、支撑杆、轮子和雨篷。
+  function grillCart(rec,P){
+    const fish=rec.variant.key==='seafood';
+    const kit=retailKit(P),{part,box,cyl,oval,tube,print,light}=kit;
+    const ink=0x192736,cream=0xffebbd,brass=0xf0af49,steel=0xb5cace;
+    const paint=fish?0x146b7b:0xab3223,dark=fish?0x143f56:0x592224;
+    const wood=0x986239,hot=0xfa7737;
+    record(P.solid,0,0,1.72,.82,.084,.986);
+    record(P.solid,0,0,1.8,.91,.979,1.075);
+    record(P.solid,-.186,.03,1.201,.58,1.061,1.227);
+    record(P.solid,0,-.031,1.87,1.062,1.9,2.13);
+    cartWheels(rec,P,kit,ink,steel,dark,brass);
+    box(0,.556,0,1.688,.824,.788,dark);
+    box(0,.178,0,1.724,.085,.822,ink,'metal');
+    box(0,1.005,0,1.804,.106,.908,wood,'wood');
+    box(0,1.065,0,1.81,.028,.913,steel,'metal');
+    for(const k of [-1,1]){
+      const x=.831*k;
+      record(P.solid,x,-.348,.065,.065,1.045,2.055);
+      cyl(x,1.565,-.348,.031,1.033,steel);
+      tube(ink,.019,[[x,1.679,-.349],[x,1.952,.259],[x,1.958,.44]]);
+      box(x,1.995,-.018,.06,.058,1.021,ink,'metal',.14);
+      box(k*.851,.602,0,.032,.655,.706,paint);
+      for(let j=0;j<5;j++)box(k*.871,.65+j*.043,0,.016,.019,.437,ink,'metal');
+      box(0,.636,k*.402,1.567,.534,.032,paint);
+      for(const y of [.392,.875])box(0,y,k*.421,1.528,.016,.012,brass,'metal');
+      for(let j=0;j<3;j++)print(k*(.477+j*.083),.641,.423,.04,.248,cream,-.34);
+      // 纸灯笼和吊线
+      const lx=k*.736;
+      cyl(lx,1.88,.269,.008,.186,ink);
+      oval(lx,1.681,.269,.093,.148,.093,fish?cream:hot);
+      for(const y of [1.536,1.824])cyl(lx,y,.269,.05,.028,ink);
+      for(let j=-2;j<=2;j++)cyl(lx,1.681+j*.047,.095-.01*Math.abs(j),.007,brass);
+      light(lx,1.673,.363,.023,.105,fish?0xffab52:0xffcd6a);
+    }
+    for(let i=0;i<11;i++){
+      const x=(i-5)*.17,c=i%2?cream:paint;
+      box(x,2.048,-.029,.171,.053,1.063,c,'cloth',.14);
+      box(x,1.922,.49,.171,.114,.036,c,'cloth');
+      oval(x,1.867,.49,.085,.045,.018,c);
+    }
+    box(0,1.951,.191,1.29,.046,.077,ink,'metal');
+    box(0,1.923,.191,1.205,.018,.056,cream,'glow');
+    box(0,1.56,-.338,1.65,.038,.139,wood,'wood');
+    for(let i=0;i<5;i++){
+      const x=.209+i*.124;
+      cyl(x,1.679,-.324,.048,.196,i%2?hot:cream);
+      cyl(x,1.794,-.324,.026,.039,ink);
+      print(x,1.672,-.274,.062,.074,i%2?cream:paint);
+    }
+    const badge=(x,y,z,w,h,c,r=0)=>print(x,y,z,w,h,c,r,true);
+    box(-.294,1.144,.04,.989,.131,.594,ink,'metal');
+    box(-.294,1.213,.04,1.008,.04,.611,steel,'metal');
+    box(-.294,1.232,.04,.964,.022,.571,0x39404a,'metal');
+    for(const x of [-.625,-.506,-.387]){
+      cyl(x,1.147,.349,.039,.034,steel,Math.PI/2);
+      print(x,1.147,.369,.009,.047,ink,.25);
+    }
+    box(.525,1.123,.043,.531,.089,.575,fish?0x76bac4:wood);
+    if(fish){
+      // 正面的鱼形珐琅标，冰盘里的整鱼和铁板上的鱿鱼。
+      badge(.033,.635,.429,.49,.241,cream);
+      for(const k of [-1,1]){
+        badge(-.251,.637+k*.051,.43,.179,.081,cream,-k*.68);
+        print(.025,.635+k*.14,.428,.108,.059,brass,k*.33);
+      }
+      badge(.171,.653,.433,.034,.034,ink);
+      for(let j=0;j<3;j++)print(-.075+.064*j,.63,.435,.02,.127,paint,.27);
+      for(let i=0;i<14;i++)box(.317+.068*(i%7),1.18,i<7?-.163:.252,.066,.044,.076,
+        i%2?cream:0xa3d5de,'glass',.23,i*.51);
+      for(let j=0;j<3;j++){
+        const z=-.084+.126*j;
+        oval(.538,1.211,z,.154,.057,.061,j===1?0xe4854e:0x6197a8);
+        for(const k of [-1,1])oval(.363,1.221,z+k*.025,.055,.018,.033,steel);
+        oval(.638,1.247,z+.029,.013,.013,.013,ink);
+        const x=-.611+j*.308;
+        oval(x,1.281,-.042,.099,.051,.159,0xf3c291);
+        for(let i=0;i<4;i++){
+          const t=x+(i-1.5)*.041;
+          tube(0xd78051,.014,[[t,1.28,.066],[t,1.269,.161],[t+.032,1.259,.207],[t+.022,1.262,.247]]);
+          box(x,1.327,-.101+.044*i,.122,.008,.012,0xb96838,'solid',0,-.12);
+        }
+      }
+    }else{
+      // 炭火在格栅下方。两种肉串穿插青椒和葱段，签尾伸出台面。
+      for(const k of [-1,0,1]){
+        print(k*.164,.624,.429,.015,.399,cream,-.36);
+        for(let j=0;j<3;j++)print(k*.164+(j-1)*.029,.631+(j-1)*.078,.434,.124,.055,j===1?brass:cream,-.36);
+      }
+      for(let i=0;i<9;i++)light(-.706+.1*i,1.145,.34,.054,.016,hot);
+      for(let i=0;i<12;i++)box(-.74+.081*i,1.251,.047,.012,.018,.565,steel,'metal');
+      for(let i=0;i<7;i++){
+        const x=-.692+.132*i;
+        cyl(x,1.296,.124,.009,.68,cream,Math.PI/2);
+        for(let j=0;j<5;j++){
+          const veg=(j+i)%3===0;
+          box(x,1.299,-.147+.089*j,.091,.078,veg?.047:.081,veg?(i%2?0x80a83a:cream):
+            ((j+i)%2?0xb84422:0xed8335),'solid',.11,((j+i)%3-1)*.21);
+          if(!veg)box(x,1.339,-.147+.089*j,.053,.004,.011,0x71251c,'solid',0,.15);
+        }
+      }
+      for(let i=0;i<3;i++){
+        const x=.358+i*.165;
+        cyl(x,1.287,.043,.069,.228,[hot,cream,paint][i]);
+        cyl(x,1.413,.043,.052,.028,ink);
+        cyl(x,1.457,.043,.017,.066,brass);
+        print(x,1.3,.115,.082,.077,ink);
+        print(x,1.3,.117,.052,.034,cream);
+      }
+    }
+    return {pool:rec.variant.tint};
+  }
+
   function buildFoodStall(rec, P){
-    const v = rec.variant.tint, s = P.solid, g = P.glow;
-    // 车体
-    s.box(1.72, 0.92, 0.82, 0, 0.52, 0, C.body);
-    s.box(1.80, 0.08, 0.90, 0, 1.02, 0, C.wood2);
-    s.box(1.30, 0.10, 0.55, 0, 1.08, 0, 0x2a2018);
-    // 炉子与锅
-    s.box(0.62, 0.16, 0.40, -0.26, 1.18, 0.02, C.ink);
-    g.box(0.48, 0.06, 0.30, -0.26, 1.29, 0.02, rec.variant.key === 'coffee' ? 0xff9a4a : 0xff6b2a);
-    s.cyl(0.17, 0.18, 0.30, 1.22, 0.05, 0x3a3f42);
-    s.cyl(0.14, 0.04, 0.30, 1.32, 0.05, 0x1a1e20);
-    // 烤串 / 煎饼 / 咖啡 / 海鲜 的区分
-    if (rec.variant.key === 'skewer'){
-      for (let i = 0; i < 6; i++) s.cyl(0.018, 0.42, -0.42 + i * 0.09, 1.34, -0.02, 0x8a5a32, 6, 0, Math.PI / 2, 0);
-      for (let i = 0; i < 6; i++) s.box(0.05, 0.06, 0.06, -0.42 + i * 0.09, 1.36, 0.06, 0xc86a3a);
-    } else if (rec.variant.key === 'pancake'){
-      s.cyl(0.22, 0.03, -0.26, 1.34, 0.02, 0xd9a85a, 12);
-      s.cyl(0.10, 0.04, -0.26, 1.37, 0.02, 0xffce6a, 10);
-    } else if (rec.variant.key === 'coffee'){
-      s.box(0.34, 0.26, 0.26, -0.26, 1.40, 0.02, C.metal);
-      s.box(0.26, 0.10, 0.20, -0.26, 1.30, 0.10, 0x1b1d20);
-      for (let i = 0; i < 3; i++) s.cyl(0.05, 0.12, 0.30 + i * 0.11, 1.18, 0.15, C.cream);
-    } else {
-      s.box(0.50, 0.10, 0.34, -0.26, 1.35, 0.02, 0x39454a);
-      for (let i = 0; i < 4; i++) s.box(0.07, 0.05, 0.18, -0.42 + i * 0.10, 1.40, 0.02, 0xe8c8a8);
+    if(['seafood','skewer'].includes(rec.variant.key))return grillCart(rec,P);
+    const v=rec.variant.tint,coffee=rec.variant.key==='coffee',pancake=rec.variant.key==='pancake';
+    const kit=retailKit(P),{box,cyl,print,oval,tube}=kit;
+    const half=Math.PI/2,ink=0x213040,steel=0xb0c2c4,brass=0xe0ae68,trim=0x4b6479;
+    // Keep a continuous gameplay proxy. The recessed chassis clears both pairs of wheels.
+    record(P.solid,0,0,1.72,.82,.06,.98);
+    record(P.solid,0,0,1.80,.90,.98,1.06);
+    record(P.solid,0,0,1.30,.55,1.06,1.34);
+    record(P.solid,0,-.04,1.85,1.05,1.91,2.11);
+    box(0,.614,0,1.704,.739,.79,C.body,'metal');
+    box(0,.256,0,1.718,.073,.805,ink,'metal');
+    box(0,1.02,0,1.8,.08,.90,C.wood2,'wood');
+    box(0,1.068,0,1.813,.021,.904,steel,'metal');
+    cartWheels(rec,P,kit,ink,steel,trim,brass);
+    for(const s of [-1,1]){
+      record(P.solid,s*.84,-.34,.055,.055,1.06,2.06);
+      cyl(s*.84,1.577,-.34,.026,1.05,steel);
+      tube(ink,.02,[[s*.84,1.699,-.34],[s*.84,1.992,.173],[s*.84,1.968,.46]]);
+      box(s*.84,2.015,-.04,.052,.047,1.051,steel,'metal',.106);
+      box(s*.858,.616,0,.018,.639,.633,trim,'metal');
+      for(let i=0;i<6;i++)box(s*.874,.441+i*.054,0,.024,.025,.445,ink,'metal',.09);
+      for(const t of [-1,1]){
+        box(s*.397,.633,.398*t,.775,.609,.018,ink,'metal');
+        box(s*.397,.628,.41*t,.749,.574,.019,C.body,'metal');
+        box(s*.124,.843,.433*t,.143,.028,.031,steel,'metal');
+        box(s*.81,.642,.398*t,.037,.685,.039,steel,'metal');
+      }
+      box(s*.276,1.931,.421,.022,.164,.028,ink,'metal');
     }
-    // 雨棚
-    for (let i = 0; i < 5; i++){
-      s.box(0.37, 0.06, 1.05, -0.74 + i * 0.37, 2.02, -0.04, i % 2 ? C.cream : v, 0, 0, 0.10);
+    for(let i=-2;i<=2;i++){
+      const c=i%2?C.cream:v;
+      box(.37*i,2.05,-.04,.371,.047,1.061,c,'cloth',.106);
+      box(.37*i,1.953,.484,.37,.09,.026,c,'cloth');
+      oval(.37*i,1.911,.484,.185,.046,.013,c);
     }
-    s.box(1.86, 0.05, 0.06, 0, 1.96, 0.47, C.ink);
-    s.cyl(0.035, 1.02, -0.84, 1.50, -0.34, C.metal);
-    s.cyl(0.035, 1.02, 0.84, 1.50, -0.34, C.metal);
-    // 招牌
-    g.box(0.88, 0.18, 0.035, 0, 1.80, 0.44, v);
-    s.box(0.94, 0.24, 0.05, 0, 1.80, 0.41, C.ink);
-    // 轮子
-    for (const dx of [-0.62, 0.62]){
-      s.cyl(0.20, 0.08, dx, 0.22, 0.38, 0x15191c, 8, 0, 0, Math.PI / 2);
+    box(0,1.803,.441,.946,.222,.043,ink,'metal');
+    box(0,1.803,.469,.883,.177,.022,v,'glow');
+    // A cup or a griddle pictogram on the fascia, registered to the serving side.
+    print(0,1.817,.483,.144,.077,ink);
+    print(0,1.757,.483,.196,.014,ink);
+    if(coffee){
+      print(.078,1.818,.484,.069,.056,ink,0,true);
+      print(.078,1.818,.485,.034,.031,v,0,true);
+      for(const x of [-.27,-.21,.21,.27])print(x,1.799,.483,.034,.067,trim,-.54,true);
     }
-    addPool(P.group, v, 2.8, 0.02);
+    box(-.265,1.12,.009,.666,.084,.411,ink,'metal');
+    if(coffee){
+      box(-.265,1.329,-.104,.53,.35,.161,trim,'metal');
+      box(-.265,1.463,.017,.565,.141,.334,steel,'metal');
+      box(-.265,1.465,.186,.502,.09,.013,ink,'metal');
+      for(const x of [-.42,-.237]){
+        cyl(x,1.37,.087,.067,.052,brass);
+        cyl(x,1.323,.087,.016,.04,steel);
+        cyl(x,1.221,.087,.059,.113,C.cream);
+        cyl(x,1.28,.087,.051,.008,0x613725);
+        cyl(x,1.464,.203,.027,.022,brass,half);
+      }
+      tube(steel,.009,[[-.056,1.408,.118],[-.018,1.361,.142],[-.018,1.198,.174]]);
+      cyl(-.259,1.601,-.035,.103,.153,0x654332);
+      cyl(-.259,1.686,-.035,.111,.018,ink);
+    }else{
+      cyl(-.265,1.173,.009,.221,.029,0x393f42);
+      cyl(-.265,1.194,.009,.207,.016,ink);
+      if(pancake)for(let j=0;j<3;j++)cyl(-.26+j*.004,1.218+j*.027,.009,.163-j*.006,.027,j%2?0xe9a448:0xf7c379);
+      tube(steel,.014,[[-.44,1.177,.089],[-.531,1.186,.149],[-.681,1.213,.243]]);
+    }
+    cyl(.231,1.182,-.062,.157,.203,steel);
+    oval(.231,1.289,-.062,.165,.044,.165,trim);
+    cyl(.231,1.35,-.062,.04,.041,ink);
+    for(const s of [-1,1])box(.231+s*.178,1.219,-.061,.075,.034,.051,ink);
+    for(let i=0;i<3;i++){
+      cyl(.185+i*.116,1.156,.199,.049,.155,C.cream);
+      cyl(.185+i*.116,1.235,.199,.053,.016,brass);
+    }
     return { pool: v };
   }
 
@@ -223,19 +393,48 @@ function fixtureModels({capture,captureModel,fixture,releaseFixture,record}){
     return { pool: C.green };
   }
 
-  function buildMailbox(rec, P){
-    const s = P.solid, g = P.glow;
-    s.box(0.54, 0.70, 0.44, 0, 0.66, 0, 0x2c4a63);
-    s.sphere(0.27, 0, 1.01, 0, 0x2c4a63);
-    s.box(0.44, 0.04, 0.02, 0, 0.88, 0.225, 0x0d1418);
-    s.box(0.62, 0.05, 0.50, 0, 0.31, 0, 0x1a252c);
-    s.box(0.06, 0.26, 0.06, -0.20, 0.15, 0, C.metal);
-    s.box(0.06, 0.26, 0.06, 0.20, 0.15, 0, C.metal);
-    g.box(0.20, 0.12, 0.02, 0, 0.72, 0.23, C.warm);
-    g.box(0.44, 0.03, 0.02, 0, 1.06, 0.22, C.amber);
-    s.box(0.30, 0.16, 0.03, 0, 0.52, 0.23, 0x10202a);
-    addPool(P.group, C.amber, 1.5, 0.02);
-    return { pool: C.amber };
+  function buildMailbox(rec,P){
+    const {box,cyl,print,part,light,tube}=retailKit(P);
+    const body=0x14587a,trim=0xf3b955,navy=0x0e2b40,cream=0xffedca;
+    record(P.solid,0,0,.62,.5,.276,.347);
+    record(P.solid,0,0,.55,.46,.346,1.24);
+    box(0,.312,0,.62,.067,.5,navy,'metal');
+    box(0,.355,0,.563,.024,.455,trim,'metal');
+    box(0,.681,0,.54,.634,.438,body);
+    // 筒形拱顶与两道压筋，正面投信口带挡雨檐。
+    const roof=new THREE.CylinderGeometry(1,1,1,24);
+    part('solid',roof,body,0,.987,0,.271,.442,.253,Math.PI/2,0,0);
+    for(const t of [-1,1]){
+      record(P.solid,t*.2,0,.069,.07,.015,.301);
+      box(t*.2,.167,0,.067,.276,.073,navy,'metal');
+      box(t*.2,.031,0,.114,.062,.343,navy,'metal');
+      box(t*.2,.246,0,.082,.043,.089,trim,'metal');
+      const arc=[];
+      for(let i=0;i<=16;i++)arc.push([.272*Math.cos(i*Math.PI/16),.987+.253*Math.sin(i*Math.PI/16),t*.189]);
+      tube(trim,.009,arc);
+      box(.269*t,.665,0,.013,.51,.352,navy);
+      box(.277*t,.666,0,.012,.479,.318,body);
+      for(let j=0;j<3;j++)box(.285*t,.71-j*.037,0,.007,.012,.205,trim,'metal');
+    }
+    box(0,.951,.227,.467,.103,.026,navy);
+    box(0,1.016,.25,.491,.031,.1,trim,'metal',.19);
+    box(0,.953,.243,.38,.044,.011,C.ink);
+    light(0,.921,.245,.348,.008,trim);
+    box(0,.611,.221,.45,.418,.019,navy);
+    box(0,.611,.235,.418,.384,.02,body);
+    for(const y of [.49,.73])cyl(-.205,y,.253,.016,.077,trim);
+    cyl(.154,.571,.25,.033,.019,trim,Math.PI/2);
+    print(.154,.571,.261,.008,.03,navy);
+    print(0,.719,.247,.226,.138,cream);
+    for(const k of [-1,1]){
+      print(.053*k,.744,.25,.133,.013,body,k*.604);
+      print(.076*k,.68,.249,.078,.009,body,-k*.695);
+    }
+    box(-.028,.536,.25,.224,.098,.012,cream);
+    for(let i=0;i<3;i++)print(-.028,.557-i*.022,.258,.166-i*.02,.008,i?navy:0xc34734);
+    RetailModels.word(print,'POST',0,1.116,.224,.076,cream);
+    addPool(P.group,C.amber,1.5,.02);
+    return {pool:C.amber};
   }
 
   function buildParcel(rec, P){
@@ -336,27 +535,18 @@ function fixtureModels({capture,captureModel,fixture,releaseFixture,record}){
     return { pool: C.amber };
   }
 
-  function buildPhone(rec, P){
-    const s = P.solid, g = P.glow, glass = P.glass;
-    s.box(0.94, 0.12, 0.94, 0, 0.06, 0, 0x20282d);
-    for (const dx of [-0.42, 0.42]) for (const dz of [-0.42, 0.42]){
-      s.box(0.08, 2.18, 0.08, dx, 1.18, dz, 0x2c3a42);
+  function buildPhone(rec,P){
+    record(P.solid,0,0,.95,.94,0,.14);
+    record(P.solid,0,0,1,1,2.17,2.5);
+    for(const k of [-1,1]){
+      record(P.solid,0,.42*k,.91,.08,.14,2.17);
+      record(P.solid,-.42,.42*k,.08,.08,.14,2.17);
     }
-    s.box(1.00, 0.12, 1.00, 0, 2.28, 0, 0x20282d);
-    s.box(0.98, 0.20, 0.06, 0, 2.40, 0.46, 0x2c3a42);
-    g.box(0.80, 0.12, 0.02, 0, 2.40, 0.50, C.warm);
-    glass.box(0.76, 1.90, 0.03, 0, 1.20, 0.44, 0xcfe8f0);
-    glass.box(0.76, 1.90, 0.03, 0, 1.20, -0.44, 0xcfe8f0);
-    glass.box(0.03, 1.90, 0.80, 0.44, 1.20, 0, 0xcfe8f0);
-    // 话机
-    s.box(0.28, 0.46, 0.20, -0.18, 1.28, -0.28, 0x1a2226);
-    s.box(0.16, 0.30, 0.06, -0.18, 1.30, -0.16, C.ink);
-    s.box(0.22, 0.06, 0.06, -0.18, 1.50, -0.28, 0x9aa4a8);
-    g.box(0.12, 0.06, 0.02, 0.12, 1.62, -0.30, C.cyan);
-    s.box(0.30, 0.06, 0.30, 0.10, 0.96, -0.20, 0x2a343a);
-    s.box(0.04, 0.86, 0.04, 0.10, 0.53, -0.20, C.metal);
-    addPool(P.group, C.warm, 2.2, 0.02);
-    return { pool: C.warm };
+    record(P.solid,.42,0,.08,.8,.14,2.17);
+    record(P.solid,0,-.248,.615,.292,.93,1.905);
+    RetailModels.phone(retailKit(P),0xb52c2c);
+    addPool(P.group,C.warm,2.2,.02);
+    return {pool:C.warm};
   }
 
   function buildATM(rec,P){
@@ -444,29 +634,63 @@ function fixtureModels({capture,captureModel,fixture,releaseFixture,record}){
     return {pool:C.cyan};
   }
 
-  function buildPiano(rec, P){
-    const s = P.solid, g = P.glow;
-    s.box(1.36, 0.78, 0.58, 0, 0.80, -0.10, C.wood);
-    s.box(1.44, 0.08, 0.64, 0, 1.22, -0.10, C.wood2);
-    s.box(1.30, 0.16, 0.30, 0, 1.06, 0.26, 0x1a1210);
-    for (let i = 0; i < 12; i++){
-      s.box(0.085, 0.03, 0.22, -0.50 + i * 0.091, 1.05, 0.26, C.cream);
+  function buildPiano(rec,P){
+    const {box,cyl,light,tube,print}=retailKit(P);
+    const oak=0x7e4027,walnut=0x49221c,black=0x21171b,gilt=0xe0ac5e,ivory=0xffefd2;
+    record(P.solid,0,-.128,1.36,.539,.055,1.29);
+    record(P.solid,0,.268,1.398,.314,.64,.805);
+    box(0,.683,-.132,1.346,1.182,.51,walnut,'wood');
+    box(0,1.292,-.127,1.433,.067,.586,oak,'wood');
+    box(0,1.251,-.119,1.405,.021,.555,gilt,'metal');
+    box(0,.136,-.114,1.39,.1,.558,oak,'wood');
+    for(const [y,h] of [[.414,.401],[1.046,.312]]){
+      box(0,y,.126,1.179,h,.034,black,'wood');
+      box(0,y,.144,1.148,h-.033,.024,oak,'wood');
+      box(0,y,.159,1.098,h-.077,.012,walnut,'wood');
     }
-    for (let i = 0; i < 8; i++){
-      if (i % 7 === 2 || i % 7 === 6) continue;
-      s.box(0.045, 0.05, 0.14, -0.45 + i * 0.11, 1.09, 0.24, 0x0e0c0b);
+    for(const k of [-1,1]){
+      const x=k*.639;
+      record(P.solid,x,.316,.095,.125,.054,.698);
+      box(x,.109,.022,.117,.103,.762,walnut,'wood');
+      box(x,.383,.312,.078,.476,.083,oak,'wood');
+      for(const y of [.194,.566,.621])box(x,y,.312,.094,.023,.099,gilt,'metal');
+      for(const z of [-.322,.331])cyl(x,.056,z,.054,.071,gilt,0,Math.PI/2);
+      box(x,.703,.254,.108,.172,.314,oak,'wood');
+      box(x,.989,.149,.094,.489,.108,oak,'wood');
+      box(x,.994,.206,.026,.422,.014,gilt,'metal');
+      box(k*.67,.705,-.12,.025,.979,.389,oak,'wood');
+      box(k*.684,.704,-.12,.011,.918,.326,walnut,'wood');
     }
-    s.box(1.40, 0.06, 0.20, 0, 1.34, -0.30, C.wood2);
-    s.box(0.06, 0.42, 0.06, -0.58, 0.30, 0.30, C.wood);
-    s.box(0.06, 0.42, 0.06, 0.58, 0.30, 0.30, C.wood);
-    s.box(0.06, 0.70, 0.50, -0.58, 0.48, -0.28, C.wood);
-    s.box(0.06, 0.70, 0.50, 0.58, 0.48, -0.28, C.wood);
-    g.box(1.12, 0.06, 0.02, 0, 1.30, 0.22, C.warm);
-    g.box(0.50, 0.10, 0.02, 0, 1.44, -0.18, C.amber);
-    s.box(0.08, 0.20, 0.08, 0.46, 1.36, -0.10, 0xb08a4a);
-    g.sphere(0.05, 0.46, 1.50, -0.10, 0xffe6ae);
-    addPool(P.group, C.warm, 2.6, 0.02);
-    return { pool: C.warm };
+    for(let i=-2;i<=2;i++)box(i*.282,.686,-.397,.064,1.077,.047,oak,'wood');
+    // 从 A0 到 C8。黑键位于相邻白键之间，B/C 和 E/F 之间留空。
+    box(0,.68,.268,1.393,.083,.326,walnut,'wood');
+    box(0,.715,.429,1.37,.015,.014,gilt,'metal');
+    box(0,.8,.164,1.193,.127,.056,black);
+    box(0,.753,.196,1.167,.024,.012,0xaf2538,'cloth');
+    const pitch=1.162/52;
+    for(let i=0;i<52;i++){
+      const x=(i-25.5)*pitch;
+      box(x,.74,.302,pitch-.0014,.031,.218,ivory);
+      if(i<51&&i%7!==1&&i%7!==4)box(x+pitch/2,.773,.263,.0129,.037,.129,black);
+    }
+    for(const k of [-1,0,1]){
+      box(k*.067,.148,.178,.044,.041,.073,black);
+      box(k*.067,.135,.23,.036,.026,.136,gilt,'metal',.1);
+      box(k*.067,.124,.298,.05,.021,.059,gilt,'metal');
+    }
+    // 黄铜谱架、展开的乐谱夹与遮光琴灯。
+    box(0,.888,.206,.674,.032,.124,oak,'wood');
+    box(0,1.026,.187,.517,.257,.027,black,'wood');
+    for(const k of [-1,1]){
+      box(k*.119,1.026,.206,.231,.24,.012,ivory);
+      for(let j=0;j<3;j++)for(let i=0;i<5;i++)
+        print(k*.119,1.113-j*.073-i*.008,.214,.187,.002,0x775530);
+    }
+    tube(gilt,.012,[[0,1.321,-.063],[0,1.407,-.048],[0,1.456,.03],[0,1.456,.209]]);
+    box(0,1.44,.212,.442,.077,.111,0x175749,'metal');
+    light(0,1.411,.269,.389,.014,C.warm);
+    addPool(P.group,C.warm,2.6,.02);
+    return {pool:C.warm};
   }
 
   function buildNewsstand(rec,P){
@@ -1017,7 +1241,10 @@ function fixtureModels({capture,captureModel,fixture,releaseFixture,record}){
     if(!rec.resident)BUILDERS[rec.type](rec,P);
     if (parts.solid && !parts.solid.empty()){
       const m = kitMesh(parts.solid, parts.solid.uv?MAT.retail:MAT.solid, 'solid');
-      if (m) pivot.add(m);
+      if (m){
+        if(rec.type==='foodStall')m.castShadow=m.receiveShadow=true;
+        pivot.add(m);
+      }
     }
     if (parts.glass && !parts.glass.empty()){
       const m = kitMesh(parts.glass, MAT.glass, 'glass');
@@ -1053,5 +1280,5 @@ function fixtureModels({capture,captureModel,fixture,releaseFixture,record}){
       if(o.isMesh&&!o.geometry.__shared)o.geometry.dispose();
     });
   }
-  return {C,baseGeo,materials,buildRec,disposeGroup};
+  return {C,baseGeo,materials,buildRec,disposeGroup,cartGear};
 }

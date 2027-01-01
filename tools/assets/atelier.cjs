@@ -244,9 +244,18 @@ model('spout',0,[320,106,0],({add,box,lod})=>{
   }
   if(!lod)for(const y of [-.39,.39])add(new T.CylinderGeometry(.064,.064,.013,14),ink,0,y);
 });
-model('condenser',0,[140,46,0],({box,disk,rim,lod})=>{
-  box(0xdddcd1,0,0,0,.79,.53,.408);
-  disk(ink,-.096,0,.21,.216,.018,lod?10:26);
+model('condenser',0,[140,46,0],({box,disk,rim,lod,add})=>{
+  if(lod===2)box(0xdddcd1,0,0,0,.79,.53,.408);
+  else{
+    // Folded sheet-metal lip and removable service cover. All levels share the feet and centre line.
+    box(0xc6ccc6,0,-.008,-.015,.778,.498,.367);
+    box(0x7f9394,0,.234,0,.79,.018,.399);
+    box(0xe9e7db,0,.253,0,.796,.024,.413);
+    box(0xdddcd1,-.118,-.012,.185,.549,.493,.038);
+    box(0xd8d9cd,.275,-.012,.181,.229,.493,.043);
+    box(0x859292,0,-.253,0,.783,.025,.407);
+  }
+  disk(0x1a2e36,-.096,0,.21,.216,.018,lod?16:48);
   if(lod===2)return;
   box(slate,.158,0,.207,.012,.494,.013);
   box(0x328c8d,.247,.159,.212,.123,.048,.016);
@@ -257,7 +266,19 @@ model('condenser',0,[140,46,0],({box,disk,rim,lod})=>{
   }
   disk(aluminium,-.096,0,.237,.054,.025,12);
   if(!lod){
-    for(const r of [.084,.12,.156,.194,.219])rim(aluminium,-.096,0,.241,r,.0055);
+    for(const r of [.078,.109,.14,.171,.202])rim(aluminium,-.096,0,.245,r,.0038,48);
+    rim(slate,-.096,0,.22,.222,.014,48);
+    rim(0xe4e5de,-.096,0,.231,.219,.008,48);
+    disk(slate,-.096,0,.251,.046,.01,28);
+    disk(aluminium,-.096,0,.259,.034,.009,28);
+    for(const side of [-1,1]){
+      for(let i=0;i<11;i++)box(slate,.391*side,-.173+i*.036,-.024,.012,.017,.25);
+      box(ink,.285*side,-.297,0,.084,.016,.336);
+      for(const z of [-.146,.146])add(new T.CylinderGeometry(.017,.023,.046,8),slate,side*.285,-.269,z);
+    }
+    box(aluminium,.26,.094,.211,.147,.026,.014);
+    for(let j=0;j<5;j++)box(ink,.205+j*.023,.094,.22,.017,.006,.005);
+    for(let j=0;j<7;j++)box(0xe3dfcf,.268,-.172+.031*j,.22,.145,.009,.03,0,.36);
     for(let i=0;i<3;i++)box(slate,-.096,0,.234,.43,.009,.008,i*Math.PI/3);
     for(let j=0;j<7;j++)box(slate,.268,-.183+.031*j,.211,.137,.012,.013);
     for(const s of [-1,1])for(const t of [-1,1])disk(slate,s*.37,t*.236,.207,.008,.011,6);

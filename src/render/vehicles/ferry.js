@@ -73,6 +73,11 @@ const TIDE_FERRY_ART=(()=>{
     }
     k.box(0,.693,0,24.55,.418,6.79,hull,'gloss');
     k.box(0,d.y-.055,0,24.55,.11,d.hinge*2,0xb7865f,'wood');
+    for(let row=-19;row<19;row++){
+      const shift=((row+21)%3-1)*1.32;
+      for(let i=-2;i<=2;i++)k.box(4.08*i+shift,d.y+.0002,(row+.5)*.178,
+        .009,.0016,.173,0x785239,'wood');
+    }
     for(let i=-19;i<=19;i++)k.box(0,d.y,i*.178,24.53,.0018,.008,0x805942,'wood');
     for(const s of [-1,1]){
       const edge=3.504*s;
@@ -136,13 +141,24 @@ const TIDE_FERRY_ART=(()=>{
       const x=u+(i-(n-1)/2)*.828,c=level?0xb27948:i%2?0x246070:0x27747f;
       if(level){
         k.section('sill','x',x,y+.405,v,.79,.129,.568,c,'wood');
-        k.box(x,y+.736,v+s*.258,.792,.593,.119,c,'wood',0,s*.11);
+        // Slatted drain-through back, carried by the same two steel stiles.
+        for(const side of [-1,1])
+          k.box(x+.294*side,y+.656,v+s*.306,.043,.745,.053,slate,'metal',0,s*.11);
+        for(let j=0;j<4;j++){
+          const rise=(j-1.5)*.151;
+          k.box(x,y+.736+rise,v+s*(.247+.11*rise),.792,.129,.072,
+            j%2?0xb97d4e:0xa7633d,'wood',0,s*.11);
+        }
       }else{
         k.pad(x,y+.405,v,.79,.129,.568,c);
         k.pad(x,y+.736,v+s*.258,.792,.593,.119,c,s*.11);
         k.pad(x,y+.94,v+s*.219,.49,.156,.102,0xeee8ce,s*.11);
+        for(const side of [-1,1])
+          k.box(x+side*.238,y+.684,v+s*.191,.012,.318,.009,mint,'cloth',0,s*.11);
+        k.box(x,y+.904,v+s*.16,.427,.014,.009,sea,'cloth',0,s*.11);
       }
       k.box(x-.394,y+.586,v-.014*s,.043,.046,.522,steel);
+      k.box(x-.394,y+.611,v-.026*s,.053,.021,.422,level?timber:ink,level?'wood':'rubber');
       k.box(x-.394,y+.503,v+.147*s,.043,.216,.039,steel);
     }
     for(const a of [-1,1])k.box(u+a*w*.364,y+.164,v,.106,.328,.456,slate);
@@ -151,6 +167,14 @@ const TIDE_FERRY_ART=(()=>{
     const {start,end,v,half}=d.climb,h=d.roof-d.y;
     const slab=(l,r,a,b)=>{
       k.box((l+r)/2,d.roof-.103,(a+b)/2,r-l,.206,b-a,0xc8ab80,'wood');
+      // Split at the actual ramp opening, leaving the boarding route clear.
+      const rows=Math.ceil((b-a)/.224),pitch=(b-a)/rows;
+      for(let j=0;j<rows;j++){
+        const z=a+(j+.5)*pitch;
+        if(j)k.box((l+r)/2,d.roof,z-pitch*.5,r-l,.002,.008,0x956542,'wood');
+        for(let x=l+1.14+(j%3)*1.32;x<r-.03;x+=4.38)
+          k.box(x,d.roof,z,.008,.002,pitch-.009,0x956542,'wood');
+      }
       k.box((l+r)/2,d.roof-.17,(a+b)/2,r-l,.168,b-a,hull,'gloss');
     };
     slab(-7.76,7.81,v+half,3.429);
@@ -192,8 +216,9 @@ const TIDE_FERRY_ART=(()=>{
       k.cyl(x,d.roof+1.226,s*2.474,.044,2.48,hull);
     for(let j=0;j<11;j++)for(const s of [-1,1]){
       const x=-5.42+j*.396;
-      k.box(x,d.roof+2.536,s*1.431,.4,.045,2.937,j%2?hull:turq,'matte',0,.084*s);
-      k.box(x,d.roof+2.328,s*2.881,.397,.22,.038,j%2?hull:turq,'matte');
+      k.box(x,d.roof+2.536,s*1.431,.396,.045,2.937,j%2?hull:turq,'cloth',0,.084*s);
+      k.box(x,d.roof+2.328,s*2.881,.397,.22,.038,j%2?hull:turq,'cloth');
+      k.box(x,d.roof+2.234,s*2.902,.396,.018,.006,j%2?mint:sea,'cloth');
     }
   }
 

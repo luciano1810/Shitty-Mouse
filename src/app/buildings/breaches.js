@@ -122,10 +122,13 @@ const CITYBREACH=(()=>{
       Evidence.within(pending.cause,hit,rec.b,h.x,h.z,WallDamage.durability(rec.b),true,fromRat,h.lv,true,{depth:chainDepth});
     }
   }
-  function update(dt=1/60){
+  function update(dt=1/60,deferView=false){
     WallDamage.advance(G.t,resolve);
     StructuralDamage.update();
     falls.advance(dt);
+    if(!deferView)updateView();
+  }
+  function updateView(){
     BreachTrim.update(WorldManager.layer(),Openings.portal,Openings.wallMeshes,Tide.inspectionCamera||R3.camera,
       G.inBuilding?.building?.planningHall?CITYGAME.stairPlan():null);
   }
@@ -139,7 +142,7 @@ const CITYBREACH=(()=>{
     invalidate();
     BreachTrim.hide();
   }
-  return {open,ruined,sync,hit,sweep,impact,heat,update,applyRoom,applyStructure,build,reset,setPortal,
+  return {open,ruined,sync,hit,sweep,impact,heat,update,updateView,applyRoom,applyStructure,build,reset,setPortal,
     prepareMaterials,nearby,entrances,isCollapsing:falls.isCollapsing,
     bearingStatus:b=>WallDamage.status(b,bearingInfo(b)),
     stats:()=>({damaged:states.size,holes:Openings.count,unstable:WallDamage.pending,collapsing:falls.count,

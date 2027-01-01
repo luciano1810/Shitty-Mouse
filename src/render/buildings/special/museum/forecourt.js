@@ -30,6 +30,8 @@ function museumForecourt(api,design){
  for(const [i,[x,z,a]] of [[-.9,-6.56,.24],[.61,-5.73,2.7],[-8.64,-6.69,1.27],[-8.84,-5.92,1.92],[6.98,-6.15,-1.76],[7.99,-6.4,-.65],[20,-6.72,1.4],[-12.99,-6.24,1.4]].entries())figure(x,.1,z,a,[P.sea,P.chalk,P.rust,P.gold,P.ink][i%5],i===3?.66:1)
  for(const [x,z] of design.lamps){
   cyl(P.bronze,x,.444,z,.087,.694);cyl(P.light,x,.77,z,.089,.083)
+  cyl(P.ink,x,.124,z,.118,.054);cyl(P.copper,x,.716,z,.094,.027)
+  cyl(P.bronze,x,.815,z,.098,.019)
  }
 }
 function museumPedestal({playable,P,cos,disk,ball,rod,cyl,gem,sign},fx,fz){

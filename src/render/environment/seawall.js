@@ -2,10 +2,101 @@ function waterfrontEdges(city,kit){
   const observation=TIDE_SITE.wetlandSite;
   const atDeck=(p,r)=>observation.overlaps(p.x,p.z,r);
   const {box,chunks,color,local,panel,plant,post,pt,root,segment,solid,unit}=kit;
-  const woodSlat={name:'bench-slat',material:SURFACE3.apply(
+  const board=FORM3.bevel(2.28,.058,.11,.009).clone().scale(1/2.28,1/.058,1/.11);
+  board.computeBoundingSphere();
+  board.lods=[{pixels:63,geometry:board},{pixels:0,geometry:new THREE.BoxGeometry(1,1,1)}];
+  const woodSlat={name:'bench-slat',geometry:board,castShadow:true,material:SURFACE3.apply(
     new THREE.MeshStandardMaterial({roughness:.79}),'wood')};
   const natural=waterfrontMaterials(city).bank;
   const stones=[0,1,2].map(i=>({name:'bank-stone-'+i,geometry:waterfrontEdges.stone(i),material:natural,padding:.21}));
+  // One unit frame for each repeated waterfront fitting. Orient local X
+  // along the actual curve; local +Z faces the water on the inner loop.
+  const enamel=SURFACE3.apply(new THREE.MeshStandardMaterial({vertexColors:true}),'mixedProp',true);
+  function fitting(name,draw){
+    const levels=[104,40,0].map((pixels,lod)=>{
+      const pieces=[];
+      function add(g,c,x,y,z,rx=0,ry=0,rz=0,finish='metal'){
+        RIG.addPart(pieces,g,c,x,y,z,rx,ry,rz);
+        pieces.at(-1).finish=SURFACE3.codes[finish];
+      }
+      const bar=(c,x,y,z,w,h,d,rz=0)=>add(new THREE.BoxGeometry(w,h,d),c,x,y,z,0,0,rz);
+      draw(add,bar,lod);
+      return {geometry:RIG.bake(pieces),pixels};
+    });
+    const geometry=levels[0].geometry;
+    geometry.computeBoundingSphere();geometry.lods=levels;
+    return {name,geometry,material:enamel,damageGeometry:true,padding:.1,castShadow:true};
+  }
+  // One metre of turf, shared by the whole shore. The medium mesh keeps
+  // the same roots and tips. Below that size only the painted ground remains.
+  function grassPatch(coarse){
+    const position=[],normal=[],color=[],index=[];
+    const noise=t=>.5+.5*Math.sin(t*19.93+7.21*Math.cos(t*7.17));
+    for(let i=0;i<42;i++){
+      if(coarse&&i%3)continue;
+      const x=((i%7)+.5+.74*(noise(i)-.5))/7-.5;
+      const z=(Math.floor(i/7)+.5+.72*(noise(i+53)-.5))/7-.5;
+      const growth=.047+.071*noise(i+197),hue=noise(i+132);
+      for(let j=0;j<(coarse?4:7);j++){
+        const seed=i*13+j,angle=2.4*j+5*noise(i+27);
+        const dx=Math.cos(angle),dz=Math.sin(angle);
+        const h=growth*(.65+.61*noise(seed)),r=.014+.064*noise(seed+104);
+        const w=(coarse ? .016 : .009)+.007*noise(seed+11),n=position.length/3;
+        function vertex(along,up,width,light){
+          position.push(x+along*dx-width*dz,up,z+along*dz+width*dx);
+          normal.push(dx*.38,.925,dz*.38);
+          color.push(.024+light*(.119+.224*hue),.071+light*(.261+.19*hue),.026+light*(.039+.047*hue));
+        }
+        vertex(.008,-.012,-w,0);vertex(.008,-.012,w,0);
+        if(!coarse){
+          vertex(r*.38,h*.56,-w*.71,.45);vertex(r*.38,h*.56,w*.71,.45);
+          index.push(n,n+1,n+2,n+2,n+1,n+3,n+2,n+3,n+4);
+        }else index.push(n,n+1,n+2);
+        vertex(r,h,0,1);
+      }
+    }
+    return MeshKit.geometry({position,normal,color,index});
+  }
+  const grass=grassPatch(false),empty=new THREE.BufferGeometry();
+  empty.setAttribute('position',new THREE.BufferAttribute(new Float32Array(0),3));empty.setIndex([]);
+  grass.lods=[{pixels:106,geometry:grass},{pixels:47,geometry:grassPatch(true)},{pixels:0,geometry:empty}];
+  const grassMat=SURFACE3.apply(new THREE.MeshStandardMaterial({
+    vertexColors:true,side:THREE.DoubleSide,roughness:.93}),'foliage');
+  const petrol=0x293d47;
+  // Bent tube supports fit the existing seat, whose four timber boards
+  // remain separate. The original feet still define the collision envelope.
+  const cradle=fitting('bench-cradle',(add,bar,lod)=>{
+    function bend(path,r){
+      const points=path.map(([y,z])=>new THREE.Vector3(0,y-.5,z));
+      add(FORM3.tube(points,r,lod?5:9),petrol,0,0,0);
+    }
+    if(lod===2){
+      bar(petrol,0,.068,.201,.06,.269,.061);
+      bar(petrol,0,.201,.006,.063,.061,.44);
+      return;
+    }
+    bend([[.457,.21],[.52,.229],[.626,.219],[.676,.193],[.697,.152],
+      [.7,-.12],[.731,-.218],[.792,-.264],[.9,-.29],[.961,-.302]],.032);
+    bend([[.105,.204],[.139,.167],[.284,.103],[.351,.086],[.419,.136],[.45,.211]],.036);
+    bend([[.105,-.204],[.139,-.167],[.284,-.103],[.351,-.086],[.419,-.136],[.45,-.211]],.036);
+    bar(petrol,0,-.195,0,.075,.05,.175);
+    for(const z of [-.169,.169]){
+      bar(0x22393a,0,-.385,z,.166,.045,.136);
+      if(!lod)for(const k of [-1,1])add(RIG.cylG(.012,.012,.016,6),0x90968c,k*.052,-.357,z);
+    }
+  });
+  const buoy=fitting('lifering',(add,bar,lod)=>{
+    const arc=lod===2?12:lod?20:36;
+    add(RIG.torusG(.324,.082,lod?5:9,arc),0xe65c22,0,0,0,0,0,0,'rubber');
+    if(lod===2)return;
+    for(let i=0;i<4;i++){
+      const a=i*Math.PI/2+Math.PI/4;
+      add(new THREE.TorusGeometry(.324,.084,lod?5:9,4,.38),0xffe8b7,0,0,0,0,0,a-.19,'cloth');
+      if(!lod)add(new THREE.TorusGeometry(.427,.012,4,8,1.57),0xe5bf81,0,0,0,0,0,a,'cloth');
+      bar(0xd2b380,.38*Math.cos(a),.38*Math.sin(a),0,.116,.032,.029,a);
+    }
+    for(const k of [-1,1])bar(petrol,k*.09,.302,.098,.046,.205,.059);
+  });
   let joins=0;
   /* 断面沿岸线扫掠。相邻两片共用同一条法向边，消除内侧重叠和外侧楔形缝。
      栏杆、步道、挡墙和草坡都引用这条边，灯具与栏杆柱则按实际弧长排布。 */
@@ -96,7 +187,7 @@ function waterfrontEdges(city,kit){
     const pieces=new Map();
     const material=SURFACE3.apply(new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.86}),'stone');
     let lampAt=3,postAt=0,plantAt=2.2,seatAt=8,capAt=2;
-    let rockAt=0;
+    let rockAt=0,ringAt=10.6;
     for(let i=0;i<count;i++){
       const a=nodes[i],b=nodes[(i+1)%count];
       const x=(a.x+b.x)/2,z=(a.z+b.z)/2;
@@ -130,7 +221,7 @@ function waterfrontEdges(city,kit){
         CITYPARTS.mark(bin,bin.pos.length);
         const n=bin.pos.length/3,tint=color(c);
         const upper=bed?color(bed.tone):tint;
-        if(bed)(bin.shore??=[]).push({first:n,low:bed.low,high:bed.high});
+        if(bed)(bin.shore??=[]).push({first:n,low:bed.low,high:bed.high,kind:bed.kind});
         for(const v of [edge(a,o1,h1),edge(a,o2,h2),edge(b,o1,end1),edge(b,o2,end2)]){
           const col=(bin.pos.length/3-n)%2?upper:tint;
           bin.pos.push(v.x,v.y,v.z);bin.rgb.push(col.r,col.g,col.b);
@@ -175,7 +266,15 @@ function waterfrontEdges(city,kit){
       strip(-.08,.09,.24,.09,'#beb8a9');
       strip(.24,.09,.24,.06,'#766e65');
       const walkEnd=inner?2.75:airSide?1.21:2.14;
-      strip(.24,.06,walkEnd,.06,deck);
+      if(inner){
+        // Narrow inlaid borders follow the actual shoreline, including curved portions.
+        // Darker stone headers run with the curve; leave the centre plain.
+        strip(.24,.06,.43,.06,'#847b6f');
+        strip(.43,.06,.49,.06,'#4a6261');
+        strip(.49,.06,2.5,.06,deck,.06,.06,{tone:'#b7a382',kind:'stone',low:2,high:2});
+        strip(2.5,.06,2.56,.06,'#506567');
+        strip(2.56,.06,walkEnd,.06,'#aa8c70');
+      }else strip(.24,.06,walkEnd,.06,deck);
       strip(.27,.064,.34,.064,port?'#e3b355':'#ded2b3');
       if(old||island==='cape'){
         if(Math.floor(a.s/3)!==Math.floor((a.s+Math.hypot(a.x-b.x,a.z-b.z))/3))
@@ -183,7 +282,51 @@ function waterfrontEdges(city,kit){
       }
       if(inner){
         strip(2.75,.06,2.97,.06,'#d7c999');
-        strip(2.97,.059,5.9,.022,'#397052');
+        // Use the same batch and damage ranges, with an explicit grass finish.
+        strip(2.97,.059,5.9,.022,'#628349',.059,.022,{tone:'#436946',kind:'foliage',low:3,high:4});
+        for(let row=0;row<3;row++){
+          const offset=3.46+row*.97,l=edge(a,offset,0),r=edge(b,offset,0);
+          const dx=r.x-l.x,dz=r.z-l.z,len=Math.hypot(dx,dz);
+          if(len<.14||len>2.6)continue;
+          const seed=a.s*1.63+row*4.7;
+          const yaw=-Math.atan2(dz,dx)+(Math.sin(seed)<0?Math.PI:0);
+          const frame=new THREE.Matrix4().makeRotationY(yaw);
+          frame.scale(new THREE.Vector3(len,.83+.23*Math.cos(seed)+.179*Math.sin(seed*.42),.98));
+          frame.setPosition((l.x+r.x)*.5,.058-.01263*(offset-2.97),(l.z+r.z)*.5);
+          (bin.tufts??=[]).push(frame);
+        }
+        // Low tufts break the turf silhouette at mouse height. Reuse the same
+        // indexed sheet, with two dark roots and two pale tips per bent blade.
+        if(Math.cos(a.s*2.84)>-.16){
+          const grassRoot=color('#345635'),grassTop=color('#bdd578');
+          for(let j=0;j<6;j++){
+            const t=a.s*5.2+j*2.4,along=.32+.18*Math.cos(t);
+            const offset=3.73+.39*Math.sin(a.s*3.1)+.21*Math.sin(t);
+            const h=.112+.048*Math.cos(t*2.14);
+            const blade=(dx,dz,y)=>local(pose(a,edge(a,offset,0)),along+dx,dz,y);
+            const n=bin.pos.length/3;
+            const lean=.065*Math.sin(t);
+            for(const v of [blade(-.024,0,.025),blade(.024,0,.025),
+              blade(lean-.009,.034,h),blade(lean+.015,.047,h+.026)]){
+              const col=bin.pos.length/3<n+2?grassRoot:grassTop;
+              bin.pos.push(v.x,v.y,v.z);bin.rgb.push(col.r,col.g,col.b);
+            }
+            bin.idx.push(n,n+1,n+2,n+2,n+1,n+3);
+            bin.shore.push({first:n,low:0,high:0,kind:'foliage'});
+            if(j<3&&Math.sin(a.s*1.87)>.56){
+              // A few seed heads rooted at the tips of this existing tuft.
+              const tip=blade(lean,.04,h+.022),gold=color(j?'#e4a439':'#ffda62');
+              const start=bin.pos.length/3;
+              for(let i=0;i<4;i++){
+                const t=i*1.5708+j;
+                bin.pos.push(tip.x+.034*Math.cos(t),tip.y+.015*Math.sin(t),tip.z+.032*Math.sin(t));
+                bin.rgb.push(gold.r,gold.g,gold.b);
+              }
+              bin.idx.push(start,start+2,start+1,start,start+3,start+2);
+              bin.shore.push({first:start,low:0,high:0,kind:'matte'});
+            }
+          }
+        }
       }else strip(walkEnd,.06,walkEnd+.08,.015,'#777f7f');
       if(airSide)bin.air=true;
       if(airSide&&a.s>=capAt){
@@ -197,8 +340,29 @@ function waterfrontEdges(city,kit){
           strip(.09,y,.09,y+.066,'#556979');
           strip(.09,y+.066,.18,y+.066,'#a8b5b2');
         }
+        if(inner){
+          // Fold the handrail over on both sides. The original two bands
+          // stay open between posts so the water remains visible at eye level.
+          strip(.077,1.014,.077,1.055,'#754633');
+          strip(.077,1.055,.198,1.055,'#c88a51');
+          strip(.198,1.055,.198,1.014,'#9d633b');
+          strip(.18,.54,.18,.606,'#47606d');
+        }
         if(a.s>=postAt){
-          post(edge(a,.13,0),.08,1.03,.095,'#4e6268',false,true);
+          const foot=edge(a,.13,0);
+          post(foot,.08,1.03,.095,inner?'#244758':'#4e6268',false,true);
+          if(inner){
+            box(foot.x,.144,foot.z,.165,.12,.165,'#203e41');
+            box(foot.x,.229,foot.z,.139,.037,.139,'#698080');
+            box(foot.x,1.07,foot.z,.164,.051,.164,'#345458');
+            box(foot.x,1.1,foot.z,.11,.024,.11,'#83928b');
+            // The hook, line and ring share their own post's damage range.
+            if(a.s>=ringAt){
+              const hub=pose(a,edge(a,.306,0));
+              segment(local(hub,-.5,0,.641),local(hub,.5,0,.641),1,1,0xffffff,false,true,buoy);
+              ringAt=a.s+22.8;
+            }
+          }
           postAt=a.s+2.52;
         }
       });
@@ -225,7 +389,7 @@ function waterfrontEdges(city,kit){
           const along=(d,y,o=0)=>local(pose(a,p),d,o,y);
           // 扶手朝向水侧，背板向陆侧微倾。两只落地脚仍是原有的受力点。
           const back=inner?-1:1,metal='#31484c',wood=Math.cos(a.s)>.15?
-            ['#ae6846','#c98556','#bb754b']:['#af8050','#ce9967','#be8955'];
+            ['#a45c33','#c37c43','#ae6035']:['#af6e40','#c68748','#b9743c'];
           // 与座板和靠背同属一件可毁物，地面至横撑下方保持通透。
           const yaw=Math.atan2(-a.dz,a.dx),rest=along(0,0,back*.248);
           solid(p.x,p.z,2.28,.116,.476,.398,yaw);
@@ -238,16 +402,21 @@ function waterfrontEdges(city,kit){
             const o=back*(.214+.024*i),y=.638+.139*i;
             segment(along(-1.14,y,o),along(1.14,y,o),.053,.122,wood[2-i],false,false,woodSlat);
           }
+          const plank=(u,v,y,o,w,h,tint)=>segment(along(u,y,o),along(v,y,o),w,h,tint,false,true);
+          plank(-1.139,1.139,.455,-back*.22,.048,.04,'#284749');
           for(const k of [-.85,.85]){
+            // Keep the narrow support indexed for damage and contact.
             post(along(k,0),.04,.49,.105,metal);
+            const reach=-back*.5;
+            segment(along(k-reach,.5),along(k+reach,.5),1,1,0xffffff,false,true,cradle);
             segment(along(k,.435,-.24),along(k,.435,.24),.081,.074,metal);
             segment(along(k,.091,-.205),along(k,.091,.205),.15,.052,metal,false,true);
             segment(along(k,.415,back*.225),along(k,.968,back*.329),.061,.057,metal);
-            segment(along(k,.431,-back*.185),along(k,.698,-back*.185),.049,.045,metal,false,true);
-            segment(along(k,.698,-back*.207),along(k,.698,back*.188),.076,.053,metal,false,true);
-            for(const i of [0,2]){
+            segment(along(k,.73,-back*.152),along(k,.73,back*.131),.091,.029,wood[1],false,true,woodSlat);
+            for(const i of [0,1,2]){
               const v=along(k,.638+.139*i,back*(.185+.024*i));
-              box(v.x,v.y,v.z,.027,.027,.027,'#e0bd84',false,true);
+              box(v.x,v.y,v.z,.046,.046,.046,'#80512f',false,true);
+              plank(k-.015,k+.015,v.y,back*(.16+.024*i),.017,.03,'#bfc5bd');
             }
           }
         });
@@ -265,15 +434,25 @@ function waterfrontEdges(city,kit){
             plant(p.x+.4*c,h+.14,p.z+.4*s,.38,.32,'#88a75a');
             return;
           }
-          const bark=s>0?'#715241':'#614838';
+          const bark=s>0?'#74563d':'#604431';
+          // The central shaft keeps the old footprint. Branches now emerge
+          // below the canopy instead of being enclosed in one large crown.
           post(p,0,h,.23,bark);
           for(let i=0;i<3;i++){
             const t=a.s*7.32+i*2.094,u=Math.cos(t),v=Math.sin(t);
             segment(pt(p.x,.37,p.z),pt(p.x+.32*u,.042,p.z+.32*v),.101,.105,bark,false,true);
-            segment(pt(p.x,h*(.46+i*.073),p.z),pt(p.x+.68*u,h-.24,p.z+.68*v),.109,.105,bark,false,true);
+            const fork=pt(p.x+.36*u,h*(.64+i*.059),p.z+.36*v);
+            segment(pt(p.x,h*(.438+i*.073),p.z),fork,.145,.124,bark,false,true);
+            segment(fork,pt(p.x+.92*u,h-.04,p.z+.92*v),.091,.084,bark,false,true);
           }
-          plant(p.x,h,p.z,1.28+.23*c,1.28-.21*c,s>0?'#427553':'#496e46');
-          plant(p.x+.58*c,h+.79,p.z+.58*s,.95,1.09,c>0?'#709852':'#568863');
+          // Branch tips carry smaller sunward sprays, leaving gaps between trees.
+          for(let j=0;j<4;j++){
+            const t=a.s*2.11+j*1.571,r=.936+.19*Math.sin(t*3);
+            plant(p.x+r*Math.cos(t),h+.26+.51*Math.sin(3*t),p.z+r*Math.sin(t),
+              .495+.116*Math.cos(t),.471,j===0?'#98b94d':j===1?'#629c51':j===2?'#3c896a':'#6a9840');
+          }
+          plant(p.x,h,p.z,1.15+.19*c,.967-.185*c,s>0?'#3f8055':'#557a3f');
+          plant(p.x+.58*c,h+.79,p.z+.58*s,.925,.823,c>0?'#709852':'#568863');
           plant(p.x-.85*c,h+.02,p.z-.85*s,.79,.83,'#52804e');
         });
         plantAt=a.s+2.34+Math.sin(a.s)*.85;
@@ -286,12 +465,12 @@ function waterfrontEdges(city,kit){
       }
       let uv;
       if(bin.shore){
-        // 只给天然斜岸写湿痕带。相同批次的挡墙、栏杆和步道仍用原石材。
+        // 天然斜岸写湿痕带，湖岸另标草地和铺装。挡墙、栏杆仍用原石材。
         uv=new Float32Array(bin.pos.length/3*2);
         for(let i=0;i<uv.length;i+=2)uv[i]=SURFACE3.codes.stone;
-        for(const {first,low,high} of bin.shore)for(let i=0;i<4;i++){
+        for(const {first,low,high,kind} of bin.shore)for(let i=0;i<4;i++){
           const j=(first+i)*2;
-          uv[j]=SURFACE3.codes.matte;uv[j+1]=i%2?high:low;
+          uv[j]=SURFACE3.codes[kind||'matte'];uv[j+1]=i%2?high:low;
         }
       }
       const geo=MeshKit.geometry({position:bin.pos,color:bin.rgb,uv,index:bin.idx,box:true,sphere:false});
@@ -299,8 +478,16 @@ function waterfrontEdges(city,kit){
       geo.computeVertexNormals();
       const mesh=new THREE.Mesh(geo,bin.shore?natural:material);
       mesh.name=inner?'bay:lakewalk':'bay:quay';
-      mesh.receiveShadow=true;root.add(mesh);
+      mesh.receiveShadow=true;mesh.castShadow=inner;root.add(mesh);
       chunks.push({mesh,x:(bin.kx+.5)*unit,z:(bin.kz+.5)*unit,bounds:geo.boundingBox,range:bin.air?250:141});
+      if(bin.tufts){
+        const patch=new THREE.InstancedMesh(grass,grassMat,bin.tufts.length);
+        bin.tufts.forEach((m,i)=>patch.setMatrixAt(i,m));
+        patch.name='bay:verge';patch.frustumCulled=false;patch.receiveShadow=true;
+        root.add(patch);
+        chunks.push({mesh:patch,x:(bin.kx+.5)*unit,z:(bin.kz+.5)*unit,
+          bounds:geo.boundingBox.clone().expandByScalar(.26),range:43});
+      }
     }
   }
   function pose(a,p){return {x:p.x,z:p.z,dx:a.dx,dz:a.dz};}

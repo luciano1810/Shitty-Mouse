@@ -129,7 +129,7 @@ function interiorKit(CONTACT3,partFinish){
     this.model(MarketModels.model(id),x,y,z,sx,1,1,yaw);
   };
 
-  function finishBatch(batch, name, owned){
+  function finishBatch(batch, name, owned, bounds=null){
     const mats = ensureMats();
     const group = new THREE.Group();
     group.name = name;
@@ -141,6 +141,14 @@ function interiorKit(CONTACT3,partFinish){
     for (const k in batch.b){
       const b = batch.b[k];
       if (!b.pos.length) continue;
+      // 街景独有的地板、隔断端面和铺毯可延伸到格界。收边只作用于本次生成的顶点。
+      if(bounds){
+        const {x0,x1,z0,z1}=bounds,p=b.pos;
+        for(let i=0;i<p.length;i+=3){
+          p[i]=Math.max(x0,Math.min(x1,p[i]));
+          p[i+2]=Math.max(z0,Math.min(z1,p[i+2]));
+        }
+      }
       const geo=MeshKit.geometry({position:b.pos,normal:b.nor,uv:b.uv,color:b.col});
       CITYPARTS.finish(b,geo.attributes.position,geo.attributes.color,false);
       const mat = k==='floor' ? batch.floorMat : mats[k];

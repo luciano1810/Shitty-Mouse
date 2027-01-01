@@ -46,12 +46,22 @@ function facadeGlazing(options,geometry){
 
       // 带侧壁的竖梃。比完整盒体少一个背面和两个小端盖，玻璃幕墙贯通整段退台。
       const mullion=(u,y,width,height,depth,col,k)=>{
-        detail(u,y,depth,width,height,col,k);
-        const span=depth;
+        // Extruded curtain-wall caps are aluminium, independent of the
+        // backing wall. The narrow face never exceeds the original cover.
+        const head=width*.64;
+        facadeQuad(metalBucket,x(u)+e.nx*depth,y,z(u)+e.nz*depth,
+          e.nx,e.nz,head,height,null,col,k*1.21);
+        const span=depth-.014;
         for(const s of [-1,1]){
           const t=u+s*width*.5;
-          facadeQuad(wallBucket,x(t)+e.nx*span*.5,y,z(t)+e.nz*span*.5,
-            s*e.dx/e.len,s*e.dz/e.len,span,height,null,col,k*.73);
+          const tx=e.dx/e.len,tz=e.dz/e.len;
+          facadeQuad(metalBucket,x(t)+e.nx*span*.5,y,z(t)+e.nz*span*.5,
+            s*tx,s*tz,span,height,null,col,k*.69);
+          const shoulder=(width-head)*.5,diagonal=Math.hypot(.014,shoulder);
+          const q=t-s*shoulder*.5;
+          facadeQuad(metalBucket,x(q)+e.nx*(depth-.007),y,z(q)+e.nz*(depth-.007),
+            (.014*s*tx+shoulder*e.nx)/diagonal,(.014*s*tz+shoulder*e.nz)/diagonal,
+            diagonal,height,null,col,k*.88);
         }
       };
       // 壁柱在入口层起于楣梁上方。
@@ -63,8 +73,8 @@ function facadeGlazing(options,geometry){
           const u = 0.18 + (e.len - 0.36) * i / ribs;
           const mid=(bottom+tier.y1)*.5,height=tier.y1-bottom-.08;
           if(glass || ribbon)mullion(u,mid,.071,height,.146,b.style.trim,.64);
-          else detail(u,mid,.04,metal?.042:increment===2?.16:.068,height,
-            metal?b.style.accent:b.style.trim,.48);
+          else if(metal)mullion(u,mid,.042,height,.04,b.style.accent,.48);
+          else detail(u,mid,.04,increment===2?.16:.068,height,b.style.trim,.48);
         }
       }
       const darkTrim = shade(b.style.base, 0.54);
@@ -132,6 +142,12 @@ function facadeGlazing(options,geometry){
                 z(u)+e.nz*.055,w*.79,1,1,yaw);
           }
           if(!glass&&!balcony&&!industrial&&f<3){
+            // Cap flashing projects beyond the sash. The return shades the top reveal.
+            const head=wy+h*.5,span=Math.min(step-.024,w+.142);
+            boxC(metalBucket,x(u)+e.nx*.089,head+.048,z(u)+e.nz*.089,
+              span,.028,.19,b.style.trim,.91,e.rot);
+            facadeQuad(metalBucket,x(u)+e.nx*.184,head+.015,z(u)+e.nz*.184,
+              e.nx,e.nz,span,.038,null,b.style.trim,.58);
             wallBucket.fittings.place(AtelierModels.model('sash'),x(u)+e.nx*.013,wy,z(u)+e.nz*.013,
               w,h,1,Math.atan2(e.nx,e.nz));
             continue;

@@ -110,7 +110,11 @@ function islandModel(root){
     pts.push(x,y,z);
     const mix=Math.max(0,Math.min(1,(y-.03)/12));
     const col=low.clone().lerp(high,mix).multiplyScalar(1+Math.min(1,(y-.03)*2)*(-.07+.07*Math.sin(x*.54+z*.23)+.065*rand(i+n*j)));
-    colors.push(col.r,col.g,col.b);
+    // A sheltered hollow retains cooler vegetation. Use the same hill as
+    // the collision surface, so the shading follows the actual ridgelines.
+    const bowl=(hillY(x-2,z)+hillY(x+2,z)+hillY(x,z-2)+hillY(x,z+2))*.25-y;
+    const valley=Math.max(0,Math.min(1,bowl*1.6))*Math.min(1,mix*12);
+    colors.push(col.r*(1-.28*valley),col.g*(1-.125*valley),col.b*(1+.16*valley));
     if(!i||!j)continue;
     const v=i+n*j;
     if([v,v-1,v-n,v-n-1].some(u=>pts[3*u+1]>.03001))indices.push(v-n-1,v-1,v,v-n-1,v,v-n);

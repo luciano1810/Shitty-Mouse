@@ -9,12 +9,13 @@ const SKYLINE3=(()=>{
       transparent:partition,opacity:partition?.35:1,depthWrite:!partition});
     if(lamp||glass)m.emissive.setHex(lamp?0xffd09a:kind==='warmPane'?0xffbf79:kind==='coolPane'?0x879ed4:0x70543a);
     if(lamp||glass)m.emissiveIntensity=lamp?.2:0;
+    if(glass)SURFACE3.apply(m,'glass').tideSurface.curtainWall=true;
     if(!lamp&&!glass&&!partition)SURFACE3.apply(m,kind==='leaf'?'foliage':kind,true);
     m.__keep=true;
     materials.set(kind,m);
     return m;
   }
-  function draw(group,batches,site,owned,plan,preview=false){
+  function draw(group,batches,site,owned,plan,preview=false,exposure=null){
     for(const [kind,b] of Object.entries(batches)){
       const g=new THREE.BufferGeometry();
       for(let i=0;i<b.p.length;i+=3){
@@ -22,8 +23,27 @@ const SKYLINE3=(()=>{
         // Lift the street lobby and its floor finishes above the terrain mesh.
         if(plan?.surfaceY)b.p[i+1]=SkylinePlan.finishY(plan,b.p[i+1]);
       }
+      if(exposure&&kind!=='light'&&kind!=='leaf'){
+        const glass=material(kind).tideSurface?.curtainWall;
+        StreetExposure.bucket(exposure,b.p,b.n,b.rgb,glass?.53:.88);
+      }
       for(const [name,values] of [['position',b.p],['normal',b.n],['color',b.rgb]])
         g.setAttribute(name,new THREE.Float32BufferAttribute(values,3));
+      // The draft emits window quads bottom-left, top-left, top-right, bottom-right.
+      // Derive a stable blind position per pane. Leave caps and railings unmarked.
+      if(material(kind).tideSurface?.curtainWall){
+        const uv=new Float32Array(b.p.length/3*2);
+        for(let j=0;j<b.i.length;){
+          const first=b.i[j],start=j;
+          while(j<b.i.length&&b.i[j]===first)j+=3;
+          if(j-start!==6)continue;
+          const q=first*3;
+          if(b.p[q+4]-b.p[q+1]<.7||Math.abs(b.n[q+1])>.38)continue;
+          const seed=1+Math.floor(hash(first,site.floors+17)*7);
+          uv.set([seed,0,seed,1,seed+.5,1,seed+.5,0],first*2);
+        }
+        g.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+      }
       g.setIndex(b.i);
       if(owned)owned.geos.push(g);
       const mesh=new THREE.Mesh(g,material(kind));
@@ -52,6 +72,28 @@ const SKYLINE3=(()=>{
     }
     return best;
   }
+  // Fold a narrow sill from each existing shop-height pane. Using the actual
+  // endpoints preserves tapered towers, curved lobbies and cut-out entrances.
+  function glazingStops(k,key){
+    const widths={exchange:.047,dawn:.031,galaxy:.036,iron:.052,civic:.044,
+      bay:.039,gate:.046,marine:.034,moon:.037};
+    const depth=widths[key]??.035;
+    for(const name of ['glass','warmPane','coolPane']){
+      const batch=k.batches[name];
+      if(!batch)continue;
+      const {p,n,i}=batch;
+      for(let j=0;j<i.length;){
+        const start=j,first=i[j],a=3*first;
+        while(j<i.length&&i[j]===first)j+=3;
+        if(j-start!==6||p[a+1]>10||p[a+4]-p[a+1]<.85||Math.abs(n[a+1])>.28)continue;
+        const end=a+9;
+        if(Math.abs(p[a+1]-p[end+1])>.02||Math.hypot(p[a]-p[end],p[a+2]-p[end+2])<.45)continue;
+        const at=(q,h,t)=>[p[q]+n[a]*t,p[q+1]+h,p[q+2]+n[a+2]*t];
+        k.face(0x283c43,[at(a,0,depth),at(a,.031,depth),at(end,.031,depth),at(end,0,depth)],'metal');
+        k.face(0x98abae,[at(a,.031,depth),at(a,.047,0),at(end,.047,0),at(end,.031,depth)],'metal');
+      }
+    }
+  }
   function build(b){
     const {site,plans,frames}=SkylinePlan.get(b),{id}=b;
     const group=new THREE.Group();
@@ -60,7 +102,8 @@ const SKYLINE3=(()=>{
       f===0||plans[f].decks.length||part.open.length?SkylinePlan.openings(SkylinePlan.layout(b,f),part):[]});
     SkylineDraft.facades[site.key](k,site);
     SkylineDraft.street(k,site,SkylineDraft.layout);
-    draw(group,k.batches,site);
+    glazingStops(k,site.key);
+    draw(group,k.batches,site,null,null,false,StreetExposure.survey(CITY3D,b));
     models.set(id,{group,walls:group.children.slice()});
     BreachTrim.shell(b,true,group);
     const spec=EntryPanels.model(b),door=new THREE.Group();
@@ -184,7 +227,7 @@ const SKYLINE3=(()=>{
     const dusk=DAY3.view?.lamps||0;
     if(materials.has('glass'))materials.get('glass').emissiveIntensity=.23*dusk;
     for(const name of ['warmPane','coolPane'])if(materials.has(name))materials.get(name).emissiveIntensity=.57*dusk;
-    if(materials.has('light'))materials.get('light').emissiveIntensity=.18+.78*dusk;
+    if(materials.has('light'))materials.get('light').emissiveIntensity=.62+.63*dusk;
   }
   return {build,room,update,root:id=>models.get(id)?.group,walls:id=>models.get(id)?.walls||[]};
 })();

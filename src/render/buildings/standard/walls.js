@@ -260,7 +260,7 @@ function interiorWalls({mixHex,shade,ensureGeo}){
     return false;
   }
 
-  function buildWalls(plan,shell,sideBatch){
+  function buildWalls(plan,shell,sideBatch,interiorOnly=null){
     const g = plan.grid, w = plan.w, h = plan.h;
     const pal = PROGRAMS[plan.program];
     const roof = plan.program === 'roof';
@@ -269,6 +269,7 @@ function interiorWalls({mixHex,shade,ensureGeo}){
         if (g[y][x] !== '#') continue;
         const edge=isOuterWall(plan,x,y);
         const outer = edge && !plan.meta.thinWalls;
+        if(interiorOnly&&(outer||!interiorOnly(plan.x0+x+.5,plan.y0+y+.5)))continue;
         let batch=shell;
         if(outer&&sideBatch){
           if(y===0||y===h-1)batch=sideBatch(plan.x0,plan.y0+(y?h:0),0,y?-1:1);
@@ -286,7 +287,7 @@ function interiorWalls({mixHex,shade,ensureGeo}){
              既没有柱缝，也不会变成 1 格厚的碉堡墙。 */
           // 薄外墙与隔断端部同格时共享墙板破坏记录，不能覆盖可从街面穿入的外墙。
           if(edge && BuildingDamage.open(plan.buildingId,plan.level,plan.x0+x,plan.y0+y))continue;
-          batch.partition=(edge&&plan.panels.get((plan.x0+x)+','+(plan.y0+y)))||
+          batch.partition=interiorOnly?null:(edge&&plan.panels.get((plan.x0+x)+','+(plan.y0+y)))||
             recordPanel(plan,plan.x0+x,plan.y0+y,false);
           const col = shade(mixHex(pal.wall,0xe7dfd2,.43), 1.00 + ((x * 7 + y * 3) % 5) * 0.009);
           const lw=g[y][x-1]==='#'||plan.doors.some(d=>d.axis==='h'&&d.gy===y&&d.gx+d.w===x);
@@ -445,7 +446,7 @@ function interiorWalls({mixHex,shade,ensureGeo}){
   }
 
   // 和轿厢、楼梯共用净口尺寸。楼梯洞口退入围板中线，既避免楼板切面与井壁内侧共面闪烁，也不留边缝。
-  function buildDoorFrames(plan,batch){
+  function buildDoorFrames(plan,batch,visible=null){
     const pal = PROGRAMS[plan.program];
     const prog = plan.program || '';
     const isWood = prog === 'apartment' || prog === 'hotel' || prog === 'restaurant';
@@ -456,6 +457,7 @@ function interiorWalls({mixHex,shade,ensureGeo}){
     const fin = isWood ? 'rough' : 'metal';
     const headerAccent = isInd ? 0xd4aa3a : isLuxury ? 0xc8a862 : shade(frame, 0.85);
     for (const d of plan.doors){
+      if(visible&&!visible(d.x,d.y))continue;
       const across=d.axis==='h',span=(across?d.w:d.h)||1;
       const trim=(col,t,y,width,height,depth,finish='rough')=>batch.box(col,across?width:depth,
         height,across?depth:width,d.x+(across?t:0),y,d.y+(across?0:t),finish);

@@ -75,7 +75,7 @@ const StoryKit = (()=>{
     owner._removed=true;
     EventNPCs.clear(owner);
   }
-  // 章节现场首次接近时挂载。临时进楼只隐藏布景，结束章节或中断才撤掉原班演员。
+  // 章节现场首次接近时挂载。临街层保留布景，结束章节或中断才撤掉原班演员。
   function outdoor(site,build,populate,radius=120){
     const stage={owner:null,view:null,sync,clear,get actors(){return EventNPCs.actors(stage.owner);}};
     function clear(){
@@ -92,7 +92,7 @@ const StoryKit = (()=>{
         if(R3.scene)stage.view=build(site,CITYGAME.groundYAt(x,y));
         populate(opts=>spawnStreet(stage.owner,opts));
       }
-      if(stage.view)stage.view.root.visible=outside;
+      if(stage.view)stage.view.root.visible=WorldManager.streetVisible();
       return outside;
     }
     return stage;

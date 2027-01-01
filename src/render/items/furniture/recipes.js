@@ -84,7 +84,7 @@ function furnitureModels(kit,CONTACT3){
   }
 
   restModels({C, FURN, PI, cabinetShell, dim, shadowAlong});
-  seatingModels({C, FURN, PI, book, chair, lampShade, mug, shadowAlong});
+  seatingModels({C, CONTACT3, FURN, PI, book, chair, lampShade, mug, shadowAlong});
   decorModels({C, FURN, PI, lampShade, roundProfile});
   kitchenModels({C, FURN, PI, cabinetShell, emitter, fridgeSize, shadowAlong});
   shopModels({C, FURN, dim});

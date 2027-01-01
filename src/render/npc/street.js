@@ -129,8 +129,31 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
       rail(.071,.045,.421,0x383a40,side,.666,.004);
       for(const z of [-.185,.129])rail(.1,.022,.098,0x252931,side,.011,z);
     }
-    const bench=mergeGeos(rails.map(p=>paintGeo(FORM3.bevel(p.w,p.h,p.d,.009)
-      .clone().translate(p.x,p.y,p.z).toNonIndexed(),p.color)));
+    // The steel supports no longer inherit timber grain. Detail is baked
+    // into the same instance, leaving the authored contact rails untouched.
+    function benchLevel(near){
+      const list=[];
+      const add=(g,c,kind)=>{
+        const mesh=paintGeo(g.toNonIndexed(),c),uv=mesh.attributes.uv;
+        for(let i=0;i<uv.count;i++)uv.setXY(i,SURFACE3.codes[kind],0);
+        list.push(mesh);
+      };
+      rails.forEach((p,i)=>{
+        const g=near?FORM3.bevel(p.w,p.h,p.d,.009).clone():new THREE.BoxGeometry(p.w,p.h,p.d);
+        add(g.translate(p.x,p.y,p.z),p.color,i<7?'wood':'metal');
+      });
+      if(near)for(const x of [-.676,.676]){
+        for(const p of rails.slice(0,7)){
+          const seat=p.y<.5;
+          const bolt=new THREE.CylinderGeometry(.011,.014,.006,7);
+          if(!seat)bolt.rotateX(Math.PI*.5);
+          add(bolt.translate(x,p.y+(seat ? .025 : 0),p.z+(seat?0:.022)),0xb4afa0,'metal');
+        }
+      }
+      return MeshKit.merge(list,{withColor:true,withUV:true,dispose:true});
+    }
+    const bench=benchLevel(true);
+    bench.lods=[{geometry:bench,pixels:89},{geometry:benchLevel(false),pixels:0}];
     // 远街居民保留相同肩宽、腰线、发际线和足底。每条肢体沿用本帧姿态。
     // 人物投影小于 25 像素才合并鞋底、五官和衣领。
     const distancePair=(body,distant)=>{

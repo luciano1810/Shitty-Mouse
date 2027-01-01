@@ -2,6 +2,27 @@ function roomFurniture({Batch,finishBatch},OldFixtures,CONTACT3,{dedicated,build
   const matrix=new THREE.Matrix4();
   const streetModels={car:'parkedcar',bench:'bench',crate:'crate'};
   const furnitureTemplates=new Map();
+  // 只在首次隔窗展示时量一次整套模板，包含子节点偏移、五金及各档网格。
+  // 在拆成材质批次之前整件平移，避免柜体与柜门、镜子与托架分离。
+  const footprints=new WeakMap();
+  function footprint(template){
+    let box=footprints.get(template);
+    if(box)return box;
+    box=new THREE.Box3();
+    const part=new THREE.Box3();
+    template.traverse(m=>{
+      // 地面软影和溢光往往比柜子宽，不能用来推移柜子。
+      if(!m.isMesh||m.material.isMeshBasicMaterial&&m.material.transparent)return;
+      function include(g){
+        if(!g.boundingBox)g.computeBoundingBox();
+        box.union(part.copy(g.boundingBox).applyMatrix4(m.matrixWorld));
+      }
+      include(m.geometry);
+      for(const lod of m.geometry.lods||[])if(lod.geometry!==m.geometry)include(lod.geometry);
+    });
+    footprints.set(template,box);
+    return box;
+  }
   function furnitureTemplate(kind,w,h,streetModel,retail=false){
     const key=(retail?'retail:':'')+(streetModel?'street:'+streetModel:kind)+'|'+w+'|'+h;
     let template=furnitureTemplates.get(key);
@@ -35,7 +56,7 @@ function roomFurniture({Batch,finishBatch},OldFixtures,CONTACT3,{dedicated,build
       if (o.broken || o.core || o.fixture || o.kind === 'elevator' || o.kind === 'stairs') continue;
       if(!visible)o.fragments=[];
       const w = Math.max(1, o.w || 1), h = Math.max(1, o.h || 1);
-      const x=o.seatX??o.centerX??o.x+w/2,z=o.seatZ??o.centerZ??o.y+h/2;
+      let x=o.seatX??o.centerX??o.x+w/2,z=o.seatZ??o.centerZ??o.y+h/2;
       if(visible&&!visible(x,z))continue;
       const streetModel=streetModels[o.kind];
       const kind=o.kind==='planter'?'plantbig':o.kind==='chair'&&o.desk!=null?'casterChair':o.kind;
@@ -47,6 +68,12 @@ function roomFurniture({Batch,finishBatch},OldFixtures,CONTACT3,{dedicated,build
           const model=template.userData.bake.collider;
           OldFixtures.placeEmitter(o,model,x,z);
           CONTACT3.room(plan).object(o,model,x,z,!!o.flip);
+        }else if(plan.previewBounds){
+          const {x0,x1,z0,z1}=plan.previewBounds,{min,max}=footprint(template);
+          // 翻转是绕 Y 轴转半圈。退台过窄时不把放不下的家具挤到另一面墙外。
+          if(max.x-min.x>x1-x0||max.z-min.z>z1-z0)continue;
+          x=Math.max(x0+(o.flip?max.x:-min.x),Math.min(x,x1+(o.flip?min.x:-max.x)));
+          z=Math.max(z0+(o.flip?max.z:-min.z),Math.min(z,z1+(o.flip?min.z:-max.z)));
         }
         let list=used.get(template);
         if(!list)used.set(template,list=[]);
@@ -96,7 +123,7 @@ function roomFurniture({Batch,finishBatch},OldFixtures,CONTACT3,{dedicated,build
       });
     }
     if(ownCount){
-      group.add(finishBatch(batch, 'ci3:own-furniture', owned));
+      group.add(finishBatch(batch, 'ci3:own-furniture', owned,plan.previewBounds));
       yield;
     }
     yield* instances.build(group,false,owned);

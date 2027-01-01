@@ -4,7 +4,7 @@ const TideStory=createStory({chapters:storyScenes,StoryKit,StoryRoutes,archive:S
   TideBoard,BAYRAIL,CITYUI,UI3,breaking:CITY_NEWS.breaking,Senses});
 
 const stageServices={C3,Claims,StoryKit,TideStory,UI3,StoryRoutes,BAYRAIL};
-const PressConference=createPressConference({...stageServices,CITYGAME,R3,TideBoard});
+const PressConference=createPressConference({...stageServices,CITYGAME,R3,TideBoard,WorldManager});
 StoryKit.register(PressConference,{kinds:['pressConference'],priority:5,marker:false});
 
 const OpeningScene=createOpeningScene({

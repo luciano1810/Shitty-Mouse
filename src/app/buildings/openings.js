@@ -28,10 +28,14 @@ const Openings=(()=>{
       SKYLINE3.root(b.id)?.getObjectByName('entry-skyline')?.traverse(m=>aperture(m,cut));
       return;
     }
-    const cut=BuildingCuts.box(px+nx*.14,pz+nz*.14,.043,2.275,nx?.3:1.06,nx?1.06:.3);
+    // 同一裁切贯穿背衬、卷帘底杆、门扇和双面五金，保留固定侧板和门楣。
+    const cut=BuildingCuts.box(px,pz,.01,2.28,nx?.58:1.08,nx?1.08:.58);
     shattered.set(b.id,cut);
+    BreachTrim.shatter(b);
     const model=CB3.buildingAt(b.id);
     if(model?.entryInstance)aperture(model.entryInstance.mesh,cut);
+    // 中景楼身是实心盒。只切本楼的中景网格，避免墙皮出现在碎门后面。
+    if(model?.lod1&&b.kind!=='parking')aperture(model.lod1,cut);
     for(const m of model?.shell?.children||[])if(m.name.startsWith('entry-'))aperture(m,cut);
     for(const {mesh} of CBAY.shellFor(b.id)||[])if(mesh.name.startsWith('bay:entry-'))aperture(mesh,cut);
   }
@@ -40,7 +44,7 @@ const Openings=(()=>{
   }
   function sync(id,root){
     const rec=states.get(id);
-    const lobby=portal?.id===id;
+    const lobby=portal?.id===id&&!portal.staticEntry;
     // 远处受损的楼房首次装配近景时也要应用局部楼板破口。
     if(rec?.structure&&!rec.ruined&&rec.b.production==='standard'){
       const slab=root.getObjectByName('cb3-wall:'+id);
@@ -109,13 +113,17 @@ const Openings=(()=>{
     }
   }
   // 只有当前可见大堂临时切开静态门面。门洞与永久破口分开登记，关门不会补墙。
-  function setPortal(b,door){
-    if(portal && b?.id===portal.id)return;
+  function setPortal(b,door,moving=true){
+    // 街上接近破口只启用交互。闭门和碎门继续显示原实例，连门框、灯和损伤都不切换。
+    const entryOnly=!!b&&!G.inBuilding&&BreachTrim.sharedStreet(b);
+    const staticEntry=entryOnly&&!moving;
+    if(portal&&b?.id===portal.id&&entryOnly===portal.entryOnly&&staticEntry===portal.staticEntry)return;
     if(portal?.skyDoor)portal.skyDoor.visible=true;
     if(portal)unpatch(portal);
     portal=null;invalidate();
     if(!b || ruined(b.id))return;
-    portal={...door,door:true,openDeck:CB3.buildingAt(b.id)?.kind==='parking',id:b.id,meshes:new Set()};
+    portal={...door,building:b,entryOnly,staticEntry,base:0,door:true,openDeck:CB3.buildingAt(b.id)?.kind==='parking',id:b.id,meshes:new Set()};
+    if(staticEntry)return;
     if(b.skyline){
       // 外壳已经有真实的三米宽门洞。近景只用同尺寸活动门替换静态门扇。
       portal.skyDoor=SKYLINE3.root(b.id)?.getObjectByName('entry-skyline');
@@ -211,6 +219,7 @@ const Openings=(()=>{
     }
     if(cut){
       if(level===(b.streetLevel||0)&&!b.airport&&!b.marina){
+        if(b.production==='standard')BreachTrim.exposeGround(b);
         // 倒下的外墙沿原门槛进出。地块内部仍归室内，不能在街层穿入剩余半栋。
         for(let z=region.z0;z<region.z1;z++)for(let x=region.x0;x<region.x1;x++){
           if(x!==b.x0&&x!==b.x1&&z!==b.y0&&z!==b.y1)continue;
@@ -235,6 +244,7 @@ const Openings=(()=>{
       if(restore)restores.push(restore);
     }
     if(!lv&&!b.marina){
+      if(b.production==='standard')BreachTrim.exposeGround(b);
       if(!b.airport)clearTile(h.x,h.z);
       if(h.facets)passages.push(...h.facets);
       else passages.push(h);
@@ -284,6 +294,7 @@ const Openings=(()=>{
   function reset(){
     setPortal(null);
     shattered.clear();
+    BreachTrim.resetOpenings();
     BuildingCuts.reset();
     for(const rec of states.values())if(rec.ruined){
       if(!rec.b.legacy){CB3.ruin(rec.b.id,false);CBAY.ruin(rec.b.id,false);}

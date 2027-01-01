@@ -66,7 +66,8 @@ function lobbyPreview(space){
       space.view.addRoom(space.preview.built);
       space.view.setIndoorVisible(true);
     }
-    if(!b.newBay)CITYBREACH.setPortal(b,space.doorState.opening);
+    if(!b.newBay)CITYBREACH.setPortal(b,space.doorState.opening,
+      (b.skyline||space.doorState.k>0)&&!space.view.doorRig.leafOwner?.broken);
     return true;
   }
   function updateApertures(){

@@ -96,6 +96,7 @@ src/sim/buildings/ruins.js
 src/app/physics/contact.js
 src/render/surfaces.js
 src/render/rigs/kit.js
+src/render/rigs/pelt.js
 src/render/rigs/pets.js
 src/render/rigs/rat/motion.js
 src/render/rigs/rat/coat.js
@@ -420,6 +421,7 @@ src/render/buildings/standard/roof/crowns.js
 src/render/buildings/standard/roof/terraces.js
 src/render/buildings/standard/roof/landmarks.js
 src/render/world/spacing.js
+src/render/buildings/shared/exposure.js
 src/render/buildings/standard/profiles.js
 src/render/buildings/standard/roof/layout.js
 src/render/buildings/standard/roof/drying.js

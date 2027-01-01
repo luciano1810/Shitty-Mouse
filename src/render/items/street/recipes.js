@@ -636,17 +636,117 @@ function streetModels(kit,CONTACT3,registerOverhang){
     K.box(.146,.295,.123,C.red,.125,.622,-.123,{ry:-.21});
   };
 
-  STREET.garden = function(K){
-    const w = K.w - 0.10, d = K.h - 0.10;
-    K.box(w, 0.34, d, C.wood, 0, 0.17, 0);
-    K.box(w - 0.12, 0.06, d - 0.12, C.dirt, 0, 0.35, 0);
-    for (let i = 0; i < 4; i++){
-      K.cyl(0.10, 0.30, C.green, -w / 3 + (i % 2) * w * 0.66, 0.48, (i < 2 ? -1 : 1) * d * 0.22, { seg: 5 });
-      K.ico(0.12, C.greenL, -w / 3 + (i % 2) * w * 0.66, 0.66, (i < 2 ? -1 : 1) * d * 0.22, { sy: .8, low: true });
+  // 出生院内可以翻找的木花池。木沿和泥土承重，柔软的花叶只进静态渲染批次。
+  STREET.garden=function(K){
+    const w=K.w-.10,d=K.h-.10,soil=.336;
+    K.shadow(w*1.22,d*1.36);
+    K.box(w-.15,.065,d-.15,C.woodD,0,.0325,0);
+    K.box(w-.096,.265,d-.096,C.woodD,0,.188,0);
+    K.box(w-.115,.026,d-.115,C.dirt,0,soil-.013,0,{fin:'stone'});
+    for(const s of [-1,1]){
+      // 两层拼板，内衬在接缝处露出。压顶比泥面高四厘米。
+      for(const y of [.114,.259]){
+        K.box(w-.084,.137,.055,C.wood,0,y,s*(d/2-.041));
+        K.box(.055,.137,d-.143,C.wood,s*(w/2-.041),y,0);
+      }
+      K.box(w,.05,.091,C.woodL,0,.351,s*(d/2-.0455));
+      K.box(.091,.05,d-.182,C.woodL,s*(w/2-.0455),.351,0);
+      for(const t of [-1,1]){
+        const x=t*(w/2-.054),z=s*(d/2-.051);
+        K.box(.09,.301,.09,C.board,x,.176,z);
+        for(const y of [.109,.265])K.ico(.012,C.metalD,x,y,z+s*.045,{sz:.45,low:true,fin:'metal'});
+      }
     }
+    const rx=w/2-.114,rz=d/2-.114;
+    for(let i=0;i<63;i++){
+      const x=(K.r()*2-1)*rx,z=(K.r()*2-1)*rz;
+      K.ico(.009+.016*K.r(),[0x593923,0x846047,0x473127,0xa27c55][i%4],x,soil,z,
+        {sx:1.38,sy:.39,sz:.73,ry:K.r()*PI,low:true,fin:'stone'});
+    }
+    gardenFlowers(K,soil,rx,rz);
   };
 
-  // 旧城双柱灯箱。风摆牌和可抛出的原件共用一套骨架，保留原有的接触包络。
+  // 与公园花带沿用同样的放射状花瓣，近看有折脊、卷边与背面。
+  function gardenFlowers(K,soil,rx,rz){
+    const position=[],color=[],index=[],rgb=new Map(),{cos,sin}=Math;
+    function vertex(x,y,z,hex,k){
+      if(!rgb.has(hex))rgb.set(hex,new THREE.Color(hex).convertSRGBToLinear());
+      const c=rgb.get(hex);
+      color.push(c.r*k,c.g*k,c.b*k);
+      position.push(x,y,z);
+      return position.length/3-1;
+    }
+    // 每一片由三列顶点组成。背面独立法线，避免从鼠眼高度看穿花冠。
+    function blade(x,y,z,a,length,width,rise,arch,hex,petal=false,tilt=0,lean=0){
+      const c=cos(a),s=sin(a);
+      for(const back of [false,true]){
+        for(let j=0;j<=3;j++){
+          const u=j/3,span=width*(petal?[.13,.77,1,.62]:[.055,.83,1,.025])[j];
+          for(let i=-1;i<=1;i++){
+            const t=u*length-(petal&&j===3&&i?.007:0),side=i*span;
+            const dx=c*t-s*side,dz=s*t+c*side;
+            const fold=i?0:span*(petal?-.26:.32);
+            const h=y+rise*u+arch*4*u*(1-u)+fold-dz*tilt+dx*lean;
+            const shade=(petal?.63+.39*u:.36+.61*u)*(i===0?1.12:i===1?.88:1);
+            const v=vertex(x+dx,h,z+dz,hex,shade*(back?.72:1));
+            if(i>-1&&j){
+              if(back)index.push(v-4,v-1,v-3,v-1,v,v-3);
+              else index.push(v-4,v-3,v-1,v-1,v-3,v);
+            }
+          }
+        }
+      }
+    }
+    function flower(x,z,h,r,a,hex){
+      const dx=cos(a)*.061,dz=sin(a)*.061,top=soil+h;
+      const tilt=.24+.48*K.r(),lean=cos(a)*.48;
+      // 茎从叶丛深处伸到花盘下，花盘和花瓣共享倾角。
+      for(let j=0;j<6;j++){
+        const b=j*PI*.4,u=.006*cos(b),v=.006*sin(b);
+        vertex(x+u,soil,z+v,0x447037,.55);
+        const n=vertex(x+u+dx,top,z+v+dz,0x719346,1);
+        if(j)index.push(n-3,n-2,n-1,n-1,n-2,n);
+      }
+      for(const side of [-1,1]){
+        const t=side>0?.54:.36;
+        blade(x+dx*t,soil+h*t,z+dz*t,a+side*1.5,.089,.024,.045,.021,0x78a447);
+      }
+      x+=dx;z+=dz;
+      const petals=hex===cream?9:6;
+      for(let j=0;j<petals;j++)
+        blade(x,top,z,a+j*2*PI/petals,r*(.91+.14*K.r()),r*2.05/petals,r*.33,-r*.072,hex,true,tilt,lean);
+      const hub=vertex(x,top+r*.255,z,0xffcf4b,1);
+      for(let j=0;j<=10;j++){
+        const b=j*PI*.2,u=cos(b)*r*.29,v=sin(b)*r*.29;
+        const n=vertex(x+u,top+r*.086-v*tilt+u*lean,z+v,0xe99024,j%2?.8:1);
+        if(j)index.push(hub,n,n-1);
+      }
+    }
+    const cream=0xfff2ce,coral=0xf26854,apricot=0xffae49;
+    const greens=[0x47814d,0x76a447,0x92b64c,0x397245,0x5c993f];
+    // 前低后高的三丛花，中间留下可见的翻土空隙。
+    const plants=[
+      [-.81,-.46, .255,cream],[-.55,-.21,.32,coral],[-.66,.43,.185,apricot],
+      [-.35,.31,.24,coral],[-.18,-.53,.285,cream],[.045,-.42,.205,cream],
+      [.33,-.54,.29,apricot],[.51,.03,.245,coral],[.755,-.29,.33,coral],
+      [.76,.46,.19,cream],[.36,.48,.178,cream]
+    ];
+    for(const [u,v,h,hex] of plants){
+      const x=u*rx,z=v*rz,phase=K.r()*PI*2;
+      for(let j=0;j<10;j++){
+        const a=phase+j*2.4;
+        const long=j<6;
+        blade(x,soil-.006,z,a,(long?.14:.065)+K.r()*.087,.034+.027*K.r(),
+          h*(long?.11+.27*K.r():.43+.28*K.r()),.035+.051*K.r(),greens[(j+Math.floor(phase))%greens.length]);
+      }
+      flower(x,z,h,.073+.021*K.r(),phase,hex);
+    }
+    const g=MeshKit.geometry({position,color,index,sphere:false});
+    g.computeVertexNormals();
+    K.form(g,0xffffff);
+  }
+
+  // 旧城双柱灯箱。导向牌和可抛出的原件共用一套骨架，保留原有的接触包络。
   let marker;
   function markerModel(){
     if(marker)return marker;

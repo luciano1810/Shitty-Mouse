@@ -17,12 +17,13 @@ const TideFire=(()=>{
   function nearby(){
     const scope=WorldManager.layer(),x=rat.x/TILE,z=rat.y/TILE;
     const near=[];
-    for(const f of G.fires){
-      if(f.scope!==scope)continue;
+    const street=G.inBuilding&&WorldManager.streetVisible()?WorldManager.streetActors().fires:null;
+    for(const f of street?.length?G.fires.concat(street):G.fires){
+      if(f.scope!==scope&&!(street&&f.scope==='street'))continue;
       const d=(x-f.x/TILE)**2+(z-f.y/TILE)**2;
       if(d>34*34)continue;
       const gain=clamp(Math.min((G.t-f.born)*4+.22,f.life*.65),.06,1);
-      const extent=WRECK3.flameExtent(f.x/TILE,f.y/TILE,f.base,scope,clamp(f.r/19,.6,2.4));
+      const extent=WRECK3.flameExtent(f.x/TILE,f.y/TILE,f.base,f.scope,clamp(f.r/19,.6,2.4));
       near.push({d,row:[f.id,f.x/TILE,f.base,f.y/TILE,extent,gain]});
     }
     return near.sort((a,b)=>a.d-b.d).slice(0,24).map(a=>a.row);

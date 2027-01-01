@@ -155,6 +155,11 @@ function facadeGeometry(options){
       // 中景外墙按真实开间计数。负值标记同批次里的屋顶和非窗构件。
       if (uvMode === 'plain' || (uvMode === 'facade' && f >= 4)){
         u0=u1=-1;
+        if(f===4&&uvMode==='facade'){
+          // Negative U reserves the roof. V and the U offset are metric
+          // distances along the deck, regardless of tier size or setback.
+          u0=-2;u1=-2-sz;v0=0;v1=sx;
+        }
       } else if (uvMode === 'facade'){
         u1=windowBays(building,f<2?sx:sz);
         // 退台中心与远景实例的原点相同。灯位相位用整数，切档时不会重新选灯。

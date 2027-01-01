@@ -117,6 +117,136 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
     return out;
   }
 
+  // The five sections of the TV wall are separate wall mountings. A hole takes
+  // its own fittings and light with it. The floor and door track stay clear.
+  function dressParlour(tiles,group){
+    const {Kit,branch}=TIDE_KIT;
+    const oak=0x713c29,edge=0xb46e3a,brass=0xd9974a,ink=0x183336,linen=0xffdf9c;
+    for(const tile of tiles){
+      if(tile.window?.parlour){
+        const sash=branch(group,'parlour:sash',tile.x+.5,tile.window.wy,tile.y+.5);
+        tile.parlour=sash;
+        const k=new Kit(sash,0);
+        for(const side of [-1,1]){
+          for(const face of [-1,1]){
+            k.box(.329*side,0,.114*face,.066,.924,.058,oak,'wood');
+            k.box(0,.447*side,.114*face,.722,.052,.058,oak,'wood');
+          }
+          k.box(0,.425*side,0,.641,.02,.218,edge,'wood');
+          // Recessed liners and glazing stops sit within the existing opening.
+          k.box(.306*side,0,0,.014,.84,.205,oak,'wood');
+          k.box(.293*side,0,.022,.016,.833,.029,edge,'wood');
+          k.box(0,.408*side,.022,.57,.015,.029,edge,'wood');
+        }
+        k.box(0,-.485,-.038,.837,.054,.362,edge,'wood');
+        k.box(0,.159,0,.622,.029,.055,oak,'wood');
+        k.box(0,0,0,.022,.859,.055,oak,'wood');
+        k.finish();
+        continue;
+      }
+      if(tile.y!==HY(8))continue;
+      const bay=tile.x-HX(19);
+      if(bay<0||bay>4)continue;
+      const mount=branch(group,'parlour:'+bay,tile.x+.5,0,tile.y+.5+tile.d*.5+.013);
+      tile.parlour=mount;
+      const k=new Kit(mount,0);
+      const board=(x,y,z,w,h,d,c=oak)=>k.box(x,y,z,w,h,d,c,'wood');
+      const pin=(x,y,z,r,c=brass)=>k.cyl(x,y,z,r,.012,c,'metal',Math.PI/2);
+      function ledge(y){
+        board(0,y,.128,.98,.045,.263);
+        board(0,y+.009,.263,.982,.019,.018,edge);
+        for(const sign of [-1,1]){
+          const x=sign*.329;
+          k.box(x,y-.114,.018,.031,.19,.036,brass,'metal');
+          k.beam([x,y-.202,.024],[x,y-.029,.195],.012,brass);
+        }
+      }
+      function books(x,y,n){
+        const colors=[0xc36741,0x28605f,0xc9a557,0x88312a,0x305064,0xd0b394];
+        for(let i=0;i<n;i++){
+          const w=.066,h=.18+hash(i,17+bay)*.133;
+          const X=x+i*.072,c=colors[(i+bay)%colors.length];
+          k.box(X,y+h/2,.113,w,h,.16,c,'matte');
+          k.box(X,y+h-.007,.117,w-.012,.013,.124,linen,'matte');
+          for(const t of [.14,.78])k.box(X,y+t*h,.195,w-.004,.009,.005,brass,'metal');
+        }
+      }
+      function ivy(x,y,count){
+        k.cyl(x,y+.089,.133,.091,.173,0xdc744a,'ceramic',0,0,1.23);
+        k.cyl(x,y+.17,.133,.119,.029,0xf59f6b,'ceramic');
+        k.cyl(x,y+.187,.133,.099,.01,0x352925,'matte');
+        for(let i=0;i<count;i++){
+          const a=i*2.399,ux=Math.cos(a),uz=Math.sin(a),h=.25+.095*hash(i,5);
+          let p=[x,y+.18,.133];
+          for(let j=0;j<4;j++){
+            const d=.052*(j+1);
+            const q=[x+ux*d,y+h+.076*Math.sin(j*1.19)-.043*j,.144+uz*d*.46+.022*j];
+            k.beam(p,q,.004,0x3a6538,'matte');
+            k.ellipse(...q,.129,.043,.083,[0x36765b,0x699346,0xa0b950][(j+i)%3],'matte',-a,0,.68-.31*j);
+            p=q;
+          }
+          if(uz<.15)continue;
+          const length=5+i%5;
+          for(let j=0;j<length;j++){
+            const side=j%2?1:-1;
+            const q=[p[0]+.024*side,p[1]-.063,.307+.017*Math.sin(j*.73+i)];
+            k.beam(p,q,.004,0x2f673c,'matte');
+            k.ellipse(q[0]+.034*side,q[1],q[2],.083,.131,.03,j%3?0x42794a:0x90b948,'matte',.23*side,0,side*.73);
+            p=q;
+          }
+        }
+      }
+      if(bay<2){
+        ledge(1.637);
+        if(!bay){books(-.05,1.66,6);ivy(-.306,1.66,6);}
+        else{
+          books(-.38,1.66,4);
+          k.cyl(.162,1.746,.128,.111,.17,0x377775,'ceramic',0,0,.82);
+          k.cyl(.162,1.858,.128,.053,.086,0x569486,'ceramic');
+          k.cyl(.162,1.902,.128,.064,.012,brass,'metal');
+        }
+        // A concealed under-shelf lamp grazes the green panelling.
+        k.box(0,1.607,.194,.82,.013,.044,0xffc273,'emit');
+        const light=LIGHT3.bar(mount,0,1.586,.192,.82,0,1.24,null,null,1.91);
+        light.color=0xffae59;light.legacyFloor=0;
+      }else if(bay===2){
+        // Ribbed glass wall lamp on a curved brass arm.
+        pin(0,1.43,.043,.137,ink);
+        pin(0,1.43,.054,.108);
+        k.beam([0,1.43,.05],[0,1.43,.231],.023,brass);
+        k.beam([0,1.41,.231],[0,1.265,.231],.021,brass);
+        k.cyl(0,1.247,.231,.063,.078,ink,'metal');
+        k.cyl(0,1.108,.231,.115,.226,0xffc470,'emit',0,0,1.09);
+        for(const y of [.988,1.22])k.cyl(0,y,.231,.134,.026,brass,'metal');
+        for(let i=0;i<12;i++){
+          const a=i*Math.PI/6;
+          k.beam([.117*Math.sin(a),.998,.231+.117*Math.cos(a)],
+            [.127*Math.sin(a),1.218,.231+.127*Math.cos(a)],.0043,edge);
+        }
+        k.ellipse(0,.985,.231,.218,.077,.218,linen,'emit');
+        const lamp=LIGHT3.fixture(mount,0,1.088,.344,1.86,2.84,false);
+        lamp.color.setHex(0xffac57);
+      }else if(bay===3){
+        // A miniature harbour relief. The sun, headland and sails sit on
+        // different planes, with a narrow shadow gap inside the walnut frame.
+        board(0,1.42,.026,.895,1.089,.054);
+        k.box(0,1.42,.057,.822,1.016,.012,linen,'matte');
+        k.box(0,1.42,.066,.727,.923,.012,0x6fb5b4,'matte');
+        pin(-.136,1.625,.081,.157,0xffac51);
+        const cut=(pts,z,c)=>k.panel(pts.map(([x,y])=>[x,y,z]),[0,0,1],.005,c,'matte');
+        cut([[-.361,1.27],[.361,1.27],[.361,1.62],[-.361,1.358]],.093,0x296264);
+        k.box(0,1.128,.103,.724,.332,.008,0x153f54,'matte');
+        cut([[-.22,1.209],[.178,1.209],[.264,1.258],[-.267,1.258]],.118,0xd96744);
+        cut([[-.206,1.287],[.035,1.287],[.035,1.64]],.118,0xffe3a2);
+        cut([[.057,1.287],[.221,1.287],[.057,1.526]],.118,0xffbc62);
+        for(let i=0;i<9;i++)k.box(.29*Math.sin(i*1.41),1.013+i*.02,.118,.105,.006,.006,0xe5a663,'matte');
+      }else{
+        ledge(1.243);books(-.368,1.267,5);ivy(.216,1.267,8);
+      }
+      k.finish();
+    }
+  }
+
   function computeBlockStyles(){
     BLOCK_STYLE = [];
     for (let bi = 0; bi < CITY.blocksX.length; bi++){
@@ -177,14 +307,14 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
     const wallMat=new THREE.MeshStandardMaterial({map:plaster(),color:0xcbbba8,roughness:.93});
     const houseMat=new THREE.MeshStandardMaterial({color:0xd3c7ad,roughness:.88});
     SURFACE3.apply(wallMat,'plaster');
-    SURFACE3.apply(houseMat,'interior');
+    SURFACE3.apply(houseMat,'interior').tideSurface.housePanel=true;
     const allWalls = collectWalls(MAP[0].grid);
     const inHouse = t => t.x >= HOUSE.dx && t.x <= HOUSE.dx + HOUSE.iw &&
                          t.y >= HOUSE.dy && t.y <= HOUSE.dy + 17;
     const wallTiles = allWalls.filter(t => !inHouse(t));
     const houseWallTiles = allWalls.filter(t => inHouse(t));
     const byCell=new Map(openings.map(it=>[it.y*WORLD_W+it.x,it]));
-    for(const tile of wallTiles)tile.window=byCell.get(tile.y*WORLD_W+tile.x);
+    for(const tile of allWalls)tile.window=byCell.get(tile.y*WORLD_W+tile.x);
     computeBlockStyles();
     applyStyles(wallTiles);
     applyStyles(houseWallTiles);
@@ -213,6 +343,7 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
     }
 
     const street=makeWallSet(wallTiles),house=makeWallSet(houseWallTiles);
+    dressParlour(house.tiles,house.group);
     root.add(street.group,house.group);
     return {street,house,tiles:wallTiles.concat(houseWallTiles)};
   }
@@ -230,6 +361,7 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
       const tile=tiles[i];
       if(tile.dead||isWallChar(grid[tile.y][tile.x]))continue;
       tile.dead=true;
+      if(tile.parlour)tile.parlour.visible=false;
       hideWall(wall,tiles,i);
       if(tile.jambs!=null)for(let j=0;j<3;j++)hideWall(wall,tiles,i,tile.jambs+j);
       if(base)hideWall(base,tiles,i);

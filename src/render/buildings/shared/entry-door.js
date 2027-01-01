@@ -69,13 +69,32 @@ function entryDoor(live=false){
     const leaf=side=>{
       const door=new THREE.Group();
       door.position.set(side*.77,1.51,0);
-      box(leafW,3,.08,glassMat,0,0,0,door);
-      box(.055,.90,.07,accentMat,-side*.66,-.06,.09,door);
-      box(.055,.90,.07,accentMat,-side*.66,-.06,-.09,door);
+      const pane=box(leafW,3,.08,glassMat,0,0,0,door);
+      if(live){
+        // One sheet, so the lobby is composited exactly once. The original
+        // leaf width, contact thickness and breakable owner stay unchanged.
+        pane.geometry=new THREE.PlaneGeometry(1,1);
+        pane.name='entry:lobby-glass';
+        pane.material=SURFACE3.apply(new THREE.MeshStandardMaterial({
+          color:0x558097,roughness:.14,metalness:.06,transparent:true,
+          opacity:.26,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true
+        }),'glass');
+        pane.material.tideSurface.lobbyPane=true;
+      }
+      for(const t of [-1,1]){
+        box(.041,3,.098,frameMat,t*.715,0,0,door);
+        box(1.392,.067,.101,metalLeafMat,0,t*1.46,0,door);
+        box(.042,.9,.044,accentMat,-side*.66,-.06,t*.104,door);
+        for(const y of [-.41,.29])box(.05,.048,.077,metalLeafMat,-side*.66,y,t*.071,door);
+        box(1.38,.018,.009,accentMat,0,-.239,t*.044,door);
+      }
+      box(1.39,.107,.098,metalLeafMat,0,-1.375,0,door);
       box(.1,3,.43,frameMat,side*1.55,1.5,-.155,group);
       group.add(door);
       return door;
     };
+    box(3.2,.066,.18,frameMat,0,3.029,-.031,group);
+    box(3.18,.019,.208,metalLeafMat,0,.009,0,group);
     box(.13,.28,.052,frameMat,1.70,1.14,-.101,group);
     box(.074,.074,.016,accentMat,1.70,1.14,-.069,group);
     variants.skyline={group,left:leaf(-1),right:leaf(1),leafW};
@@ -479,7 +498,7 @@ function entryDoor(live=false){
   }
   function pose(k,lobby=false){
     // 关闭且无可见内景时只画合批门。保留父节点、门扇姿态和实时接触体。
-    active.group.visible=active!==variants.station&&(lobby||k>0||!EntryPanels.registered(rig.building));
+    active.group.visible=active!==variants.station&&(lobby||k>0&&!rig.leafOwner.broken||!EntryPanels.registered(rig.building));
     const {left,right,leafW,slats,bottomBar}=active;
     const visible=!rig.leafOwner.broken;
     left.visible=visible;
@@ -512,8 +531,8 @@ function entryDoor(live=false){
       }
     }
     if(live)showDamage();
-    lampMat.opacity=.69+k*.25;
-    lampMat.color.setHex(k>.6?0xa7f5cd:lampBase);
+    lampMat.opacity=visible?.69+k*.25:.69;
+    lampMat.color.setHex(visible&&k>.6?0xa7f5cd:lampBase);
   }
   return rig;
 }
@@ -600,7 +619,7 @@ const EntryPanels=(()=>{
       active.batches=[];
       for(const joint of [active.group,active.left,active.right,active.bottomBar]){
         if(!joint)continue;
-        const nodes=joint.children.filter(n=>n.isMesh&&n.material!==lamp&&!printed(n)&&!active.slats?.includes(n));
+        const nodes=joint.children.filter(n=>n.isMesh&&n.material!==lamp&&n.name!=='entry:lobby-glass'&&!printed(n)&&!active.slats?.includes(n));
         if(!nodes.length)continue;
         for(const n of nodes){n.updateMatrix();joint.remove(n);}
         const mesh=new THREE.Mesh(nodes[0].geometry,material);
@@ -651,7 +670,7 @@ const EntryPanels=(()=>{
         faces.push({...item,g:low,hardware:true});
       }
     });
-    // 独立内衬要留在碎门裁切范围之后，放大中远景时也不能透出墙体的亮窗。
+    // 只有门组件带内衬。碎门时它和门扇一起裁掉，外壳不再另铺背板。
     const lining={g:new THREE.PlaneGeometry(1.84,2.37),c:0x19252a,finish:SURFACE3.codes.metal,
       m:new THREE.Matrix4().makeTranslation(0,1.185,-.035)};
     if(!b.skyline&&!b.planningHall){parts.push(lining);faces.push(lining);}
@@ -689,22 +708,47 @@ const EntryPanels=(()=>{
       rail(0,.009,s*.063,1.92,.018,.019,spec.accent,'metal');
     }
     rail(0,head+.082,0,2.17,.165,.254,spec.leaf);
-    function leaf(parent){
+    // Keep the interior doors frosted. The two exterior doors share one
+    // clear sheet per moving leaf, fitted to the original glazing rebate.
+    const clear=SURFACE3.apply(new THREE.MeshStandardMaterial({
+      color:0xd4e4e9,transparent:true,opacity:.08,depthWrite:false,
+      side:THREE.DoubleSide,roughness:.1,forceSinglePass:true
+    }),'glass');
+    clear.tideSurface.courtyard=true;
+    const sheet=new THREE.PlaneGeometry(1,1);
+    function leaf(parent,courtyard=false){
       const parts=[];
+      let pane=null;
       for(const child of parent.children){
         const m=child.matrix.clone();
         // 加宽格窗而保留铜拉环的原始直径。
         if(child.userData.finish)m.premultiply(new THREE.Matrix4().makeScale(.997/.517,(head-.038)/2.16,1));
         else m.elements[12]*=.997/.517;
-        parts.push(part(child,spec,m));
+        if(courtyard&&child.userData.finish==='glass'){
+          pane=m;
+        }else parts.push(part(child,spec,m));
       }
-      return RIG.bake(parts);
+      return {solid:RIG.bake(parts),pane};
     }
-    const geos=[RIG.bake(frame),leaf(left),leaf(right)];
-    return ()=>{
+    const surround={solid:RIG.bake(frame)};
+    const inside=[surround,leaf(left),leaf(right)];
+    const outside=floor===0?[surround,leaf(left,true),leaf(right,true)]:inside;
+    return (courtyard=false)=>{
       const group=new THREE.Group();
       group.name='home-door-'+floor;
-      for(const geo of geos)group.add(new THREE.Mesh(geo,material));
+      for(const {solid,pane} of courtyard?outside:inside){
+        const mesh=new THREE.Mesh(solid,material);
+        mesh.receiveShadow=true;
+        mesh.castShadow=courtyard;
+        if(pane){
+          const glass=new THREE.Mesh(sheet,clear);
+          glass.matrixAutoUpdate=false;
+          glass.matrix.copy(pane);
+          glass.matrixWorldNeedsUpdate=true;
+          mesh.add(glass);
+        }
+        group.add(mesh);
+      }
       group.children[1].position.y=group.children[2].position.y=head/2;
       return group;
     };

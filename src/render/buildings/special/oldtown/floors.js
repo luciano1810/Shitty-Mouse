@@ -251,6 +251,12 @@ function oldTownFloors(partition){
     drawGroundCanvas(grid);
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(WORLD_W,WORLD_H),
       new THREE.MeshStandardMaterial({map:texture(groundCanvas),roughness:.62,metalness:.10,color:0xc0c0c4}));
+    // Keep the simulation grid and debris patches intact. Embed the room
+    // coordinates in the render-only plan so the weave crosses tile edges.
+    for(let j=0;j<6;j++)for(let i=0;i<12;i++){
+      const x=HX(13+i),z=HY(9+j);
+      if(grid[z][x]===',')grid[z][x]=256+i+j*16;
+    }
     mount(mesh,grid,0,0,WORLD_W,WORLD_H,0);
     return mesh;
   }

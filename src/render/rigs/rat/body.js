@@ -2,10 +2,10 @@ function buildRat(root,pose){
   const {clamp, sphG, addPart, meshOf, matFur, matGlow, rand}=RIG;
   const S = Math.sin, C = Math.cos, PI = Math.PI;
   const {loft,tube}=FORM3, V=THREE.Vector3;
-  const {sat,tint,rgb,whiteHex,hoodCol,hoodDeep,light,bellyTint}=RatCoat;
+  const {sat,tint,rgb,whiteHex,hoodDeep}=RatCoat;
   const headPivot=new THREE.Group();
   headPivot.position.set(0,.122,.12);
-  const bodyMesh=RatCoat.mount(pose,headPivot);
+  const {pivot:bodyMesh,bodyMesh:contact,headMesh}=RatCoat.mount(pose,headPivot);
   const detail=[],lids=[],ears=[];
 
   // 内收轻巧的奶白下颌，静止时贴合吻部下缘，轮廓软萌干净。
@@ -20,7 +20,7 @@ function buildRat(root,pose){
 
   nose.position.set(0,-.002,.199);
   addPart(wet,loft('y',[[-.0105,.0055,.0045],[-.0052,.0132,.0092],[0,.0162,.0112],
-    [.0052,.0142,.0098],[.0095,.0082,.0056]],24,.92),'#ec9692');
+    [.0052,.0142,.0098],[.0095,.0082,.0056]],24,.92),'#bb6768');
   const curve=(list,pts,r,color)=>{
     const path=new THREE.CatmullRomCurve3(pts.map(a=>new V(...a))).getPoints(10);
     addPart(list,tube(path,path.map((_,i)=>r*(1-.84*i/10)),6),color);
@@ -28,31 +28,35 @@ function buildRat(root,pose){
   for(const s of [-1,1]){
     addPart(wet,sphG(1,12,7),'#9c4d54',s*.0074,.001,.0090,0,s*.34,s*.30,.0036,.0019,.0012);
     addPart(detail,sphG(1,10,6),'#f8ecda',s*.0028,-.023,.174,0,0,0,.0026,.0038,.0024);
-    curve(detail,[[0,-.011,.198],[s*.003,-.017,.194],[s*.012,-.021,.187],[s*.024,-.022,.179]],.0011,'#a37b7e');
-    // 纤细飘逸的银白胡须，从鼓鼓的银白胡须垫向两侧轻柔散开下垂。
-    for(let i=0;i<4;i++){
-      const f=i/3;
-      const z=.162+i*.005,y=-.016+i*.0062,x=.043-i*.0020;
-      const reach=.054*(.90+.14*(1-Math.abs(f-.5)*2));
-      addPart(detail,sphG(1,7,4),'#ac837e',s*x,y,z,0,0,0,.0022,.00165,.002);
-      const rise=reach*(f-.58)*.30;
-      const sweep=-reach*(.20+.16*f);
-      curve(detail,[[s*(x-.003),y,z],[s*(x+.34*reach),y+.24*rise,z+.03*reach+.18*sweep],
-        [s*(x+.70*reach),y+.56*rise-.003,z+.01*reach+.58*sweep],
-        [s*(x+reach),y+rise-.009,z+sweep]],.00105,i%2?'#d6d8de':'#f2f3f7');
+    curve(detail,[[0,-.011,.199],[0,-.018,.197],[s*.009,-.024,.191],[s*.023,-.024,.184]],.00125,'#82474b');
+    // 吻垫上两排错开的毛孔，长触须向前探、短须向下收。
+    for(let i=0;i<7;i++){
+      const f=i/6,z=.168+.006*(i%3),y=-.022+f*.023;
+      const x=[.049,.045,.039][i%3]-.004*Math.abs(f-.48);
+      const reach=.067+.014*S(i*2.4),rise=(f-.51)*.064;
+      const sweep=-reach*(.16+.26*C(i*2.8));
+      addPart(detail,sphG(.0014,7,5),'#855f5a',s*x,y,z);
+      curve(detail,[[s*(x-.004),y,z],[s*(x+.017),y+.48*rise+.003,z+.002],
+        [s*(x+.039),y+.83*rise+.002,z+.38*sweep],[s*(x+reach),y+rise-.007,z+sweep]],
+        i%2?.00074:.00088,i%2?'#c5b5a6':'#f3e9df');
     }
 
-    // 乌黑水灵的大黑豆眼，紧贴蓝灰脸颊，神态机灵乖巧。
+    // 蓝灰面罩在 z=.116、y=.031 处半宽约 .064，眼轴沿眼窝法线。
     const eye=new THREE.Group(),rim=[],iris=[],glints=[];
-    eye.position.set(s*.0535,.031,.115);
+    eye.position.set(s*.060,.031,.116);
     eye.rotation.order='YXZ';
-    eye.rotation.set(-.28,s*.78,-s*.08);
-    addPart(rim,loft('z',[[-.008,.0172,.0158],[0,.0172,.0156],[.0026,.0152,.0140],
-      [.0030,.0138,.0128]],28,.96,(i,x,y)=>tint(rgb('#5b6270'),hoodDeep,.25*i+.25*y)),'#ffffff');
-    addPart(iris,sphG(1,26,16),'#171621',0,0,.0016,0,0,0,.0148,.0144,.0084);
-    addPart(iris,sphG(1,22,14),'#080910',0,.0007,.0038,0,0,0,.0116,.0114,.0070);
-    addPart(glints,sphG(.0034,10,7),'#ffffff',-.0036,.0054,.0096);
-    addPart(glints,sphG(.00145,8,6),'#c8e6f5',.0044,-.0028,.0102);
+    eye.rotation.set(-.39,s*.98,-s*.08);
+    addPart(rim,loft('z',[[-.007,.015,.0146],[-.001,.0146,.0142],[.001,.0133,.0130],
+      [.0015,.012,.0118]],28,.98,(i,x,y)=>tint(rgb('#30303b'),hoodDeep,.44-.38*y)),'#ffffff');
+    addPart(iris,sphG(1,14,10),'#21191a',0,0,.0005,0,0,0,.0132,.0129,.0075);
+    addPart(iris,sphG(1,14,10),'#0e0c12',0,.0007,.0022,0,0,0,.0106,.0106,.0067);
+    // 眼缘压在角膜外圈上，整个眼窝随眨眼收合。
+    curve(rim,[[-.016,-.001,-.001],[-.009,.010,.002],[0,.013,.0025],[.010,.009,.002],[.017,-.001,-.001]],.0019,'#35272a');
+    curve(rim,[[-.015,-.001,0],[-.009,-.010,.002],[0,-.013,.002],[.011,-.008,.001],[.016,0,-.001]],.0013,'#533e3a');
+    curve(rim,[[-.021,.001,-.003],[-.011,.013,.001],[0,.015,.002],[.010,.012,.001],[.020,.001,-.003]],.0027,'#343340');
+    curve(rim,[[-.019,-.002,-.002],[-.010,-.013,.0008],[0,-.015,.001],[.012,-.011,.0004],[.018,-.001,-.002]],.0017,'#423d42');
+    addPart(glints,sphG(.0023,10,7),'#fff6ed',-.0034,.0045,.0071);
+    addPart(glints,sphG(.0011,8,6),'#b7c9dd',.0048,.0028,.0076);
     const sparkle=meshOf(glints,matGlow());
     sparkle.castShadow=false;
     eye.add(meshOf(rim,RIG.matSkin()),meshOf(iris,RIG.matCornea()),sparkle);
@@ -60,24 +64,40 @@ function buildRat(root,pose){
 
     // 娇俏微立的浅粉郁金香花瓣耳，位置偏高偏侧，轻薄透粉。
     const ear=new THREE.Group(),parts=[];
-    ear.position.set(s*.058,.053,.046);
+    ear.position.set(s*.066,.058,.043);
     const shell=loft('z',[
       [-.011,.007,.013,0,.015],[-.009,.021,.028,0,.018],
       [-.004,.030,.037,0,.020],[.0015,.033,.040,0,.021],[.0055,.031,.039,0,.021],
       [.0062,.028,.036,0,.020],[.0035,.025,.032,0,.019],
       [-.0030,.018,.023,0,.016],[-.0065,.009,.011,0,.013]
     ],34,.92,(i,x,y)=>{
-      const outer=tint(rgb('#c8a3a0'),rgb('#e5a8a0'),.42+.50*(y+.36));
-      return tint(outer,rgb('#f5c1b8'),sat((i-2.4)*.50),1.0-.08*sat(i-5)+y*.12);
+      const outer=tint(rgb('#854643'),rgb('#b56a57'),sat(i/4)*.68+.22*y);
+      const rim=tint(outer,rgb('#b77061'),sat((i-3)*.55));
+      return tint(rim,rgb('#502529'),sat((i-4.7)/3)*(.96-.24*y));
     });
     const pinna=shell.attributes.position;
     for(let i=0;i<pinna.count;i++){
       const y=pinna.getY(i);
-      pinna.setXYZ(i,pinna.getX(i)*(.74+4.2*y)+s*y*.16,y,pinna.getZ(i)-1.6*y*y);
+      pinna.setXYZ(i,pinna.getX(i)*(.74+4.2*y)+s*y*.16,y,pinna.getZ(i)-1.6*y*y+.0024*S(82*y)*pinna.getX(i)/.033);
     }
     shell.computeVertexNormals();
-    addPart(parts,shell,'#ffffff',0,0,0,-.18,s*.52,-s*.26);
-    addPart(parts,sphG(1,12,6),'#7a808d',-s*.003,.002,-.004,-.22,s*.44,-s*.20,.009,.008,.008);
+    addPart(parts,shell,'#ffffff',0,0,0,-.35,s*.65,-s*.34);
+    // The folded pink rim reads from the follow camera as well as from the front.
+    const helix=[];
+    for(let i=0;i<=20;i++){
+      const a=-PI*.44+PI*1.88*i/20,y=.021+.039*S(a);
+      helix.push(new V(.031*C(a)*(.74+4.2*y)+s*y*.16,y,.005-1.6*y*y));
+    }
+    addPart(parts,tube(helix,helix.map((_,i)=>.0015+.0018*S(PI*i/20)),6),
+      '#c68a74',0,0,0,-.35,s*.65,-s*.34);
+    // A double-folded rim on the rear of the ear catches the courtyard light
+    // when seen from behind. Keep the ear outline and its rotation unchanged.
+    const backArc=helix.slice(6,15).map(pt=>new V(pt.x*.86,pt.y*.94,pt.z-.011));
+    addPart(parts,tube(backArc,backArc.map((_,i)=>.0008+.0010*S(PI*i/13)),6),
+      '#af6458',0,0,0,-.35,s*.65,-s*.34);
+    const fold=[new V(-s*.004,.003,-.003),new V(-s*.012,.014,.002),
+      new V(-s*.012,.025,.001),new V(-s*.006,.034,-.004),new V(s*.003,.036,-.007)];
+    addPart(parts,tube(fold,[.002,.0033,.0025,.0017,.0004],7),'#9b564d',0,0,0,-.35,s*.65,-s*.34);
     const flap=meshOf(parts,RIG.matSkin());flap.name='ear';
     ear.add(flap);headPivot.add(ear);ears.push(ear);
     const flush=[];
@@ -89,46 +109,41 @@ function buildRat(root,pose){
   headPivot.add(nose,meshOf(detail,RIG.matBody()));
 
   function paw(parts,y,z,k,hind=false){
-    addPart(parts,sphG(1,12,7),'#eca49a',0,y,z,0,0,0,.0165*k,.0095,.022*k);
+    addPart(parts,sphG(1,12,7),'#c07871',0,y,z,0,0,0,.0165*k,.0095,.022*k);
     addPart(parts,sphG(1,10,6),'#d8837f',0,y-.0075,z+.003,0,0,0,.0105*k,.003,.0115*k);
     const edge=hind?2:1.5;
     for(let i=-edge;i<=edge;i++){
       const tip=z+(.028-i*i*.0027)*k,x=i*(hind?.0070:.0075)*k;
-      addPart(parts,sphG(1,8,6),'#f3b2a7',x,y-.0038,tip,0,i*.13,0,.0045*k,.0052,.0112*k);
+      addPart(parts,sphG(1,8,6),'#ca857b',x,y-.0038,tip,0,i*.13,0,.0045*k,.0052,.0112*k);
       addPart(parts,sphG(1,6,4),'#d57971',x,y-.0076,tip+.002,0,i*.13,0,.0034*k,.0016,.0056*k);
       addPart(parts,tube([new V(x,y-.002,tip+.005*k),new V(x*1.10,y-.0024,tip+.0098*k),
         new V(x*1.16,y-.0060,tip+.013*k)],[.0021,.0014,.0004],5),'#f6dfd0');
     }
   }
-  const front=[],rear=[];
+  const front=[],rear=[],limbFur=SURFACE3.groom(matFur(),-1.28);
   for(const s of [-1,1]){
-    const shoulder=new THREE.Group(),elbow=new THREE.Group(),upper=[],lower=[];
+    const shoulder=new THREE.Group(),elbow=new THREE.Group(),lower=[];
     shoulder.position.set(s*.048,.09,.104);
-    // 奶白小前肢从蓝灰披肩下自然伸出，不再有突兀黑袖套。
-    addPart(upper,loft('y',[[-.050,.0145,.0145],[-.039,.017,.0185,0,.003],
-      [-.018,.0215,.024,-s*.003,.003],[.008,.0245,.030,-s*.008,0],[.025,.016,.024,-s*.014,0]],20,1,
-      (i)=>tint(light,hoodCol,sat((i-2.4)*.48))),'#ffffff');
-    shoulder.add(meshOf(upper,matFur()));
     elbow.position.set(0,-.046,-.003);
-    addPart(lower,loft('y',[[-.034,.010,.0115,0,-.007],[-.021,.0125,.0145,0,-.003],
-      [-.007,.0148,.0155],[.009,.0142,.0145]],20),whiteHex);
-    addPart(lower,sphG(1,12,8),whiteHex,0,0,0,0,0,0,.0145,.0145,.015);
     addPart(lower,sphG(1,10,6),'#ebb0a5',0,-.028,.012,-.34,0,0,.0105,.0105,.0135);
     paw(lower,-.033,.019,.95);
-    elbow.add(meshOf(lower,matFur()));
+    elbow.add(meshOf(lower,limbFur));
     shoulder.add(elbow);pose.add(shoulder);front.push({shoulder,elbow});
 
     const hip=new THREE.Group(),hind=[];
     hip.position.set(s*.058,.09,-.122);
-    // 圆润饱满的雪白大腿，上端柔和内收融入胖臀。
-    addPart(hind,loft('y',[[-.079,.0115,.014,0,.014],[-.068,.0155,.018,0,.016],
-      [-.052,.019,.023,-s*.002,.009],[-.034,.025,.030,-s*.005,0],
-      [-.015,.032,.038,-s*.010,-.006],[.012,.036,.047,-s*.017,-.006],[.042,.024,.036,-s*.023,0]],24,1,
-      (i)=>tint(bellyTint,light,sat((i-1)*.28))),'#ffffff');
     addPart(hind,sphG(1,10,6),'#e8a89d',0,-.076,-.013,-.32,0,0,.012,.012,.020);
     paw(hind,-.079,.002,1.16,true);
-    hip.add(meshOf(hind,matFur()));pose.add(hip);rear.push(hip);
+    hip.add(meshOf(hind,limbFur));pose.add(hip);rear.push(hip);
   }
+
+  const legs=[];
+  for(let i=0;i<2;i++){
+    const s=i?1:-1;
+    legs.push({hip:front[i].shoulder,knee:front[i].elbow,s,front:true,a:.046,b:.032},
+      {hip:rear[i],s,front:false,a:.045,b:.033});
+  }
+  HeroPelt.build('rat',pose,bodyMesh,headPivot,contact.geometry,headMesh.geometry,legs);
 
   // 足跟与趾端分别采样，转身、减速时用肩胛和髋部的小幅滑动消除穿地。
   // 摆动腿仍能离地，抬身、翻滚动作不强行吸附到地面。
@@ -156,16 +171,18 @@ function buildRat(root,pose){
   for(let i=0;i<=TN;i++){
     const u=i/TN,k=.86+.18*u+(i%2?.064:-.036);
     tp.push(new V(0,.10,-.195-.43*u));
-    tailR.push(i===TN?.0016:(.0174-.0140*Math.pow(u,.92))*(i%2?1:.985));
+    tailR.push(i===TN?.0016:(.0162-.0136*Math.pow(u,.80))*(i%2?1:.985));
     for(let j=0;j<sides;j++){
       const back=Math.max(0,-S(j*PI*2/sides))*(1-u);
       const scale=k*(.975+.035*rand(i*41+j+8)-.14*back);
-      tints.push(.68*scale,.415*scale,.385*scale);
+      tints.push((.30+.12*u)*scale,(.126+.05*u)*scale,(.11+.052*u)*scale);
     }
   }
   const skin=tube(tp,tailR,sides,true);
   skin.setAttribute('color',new THREE.Float32BufferAttribute(tints,3));
-  const tailMesh=new THREE.Mesh(skin,RIG.matSkin());
+  const tailSkin=RIG.matSkin().clone();
+  tailSkin.tideSurface={...RIG.matSkin().tideSurface,tailBands:106};
+  const tailMesh=new THREE.Mesh(skin,tailSkin);
   tailMesh.name='rat:tail';tailMesh.castShadow=tailMesh.receiveShadow=true;
   tailMesh.frustumCulled=false;pose.add(tailMesh);
   const step=new V(),tailW=new V(),prevW=new V(),stepW=new V(),poseInv=new THREE.Matrix4();
@@ -196,6 +213,21 @@ function buildRat(root,pose){
         tp[i].copy(tailW).applyMatrix4(poseInv);
       }
       prevW.copy(tailW);
+    }
+    // 沿接触线放松曲率。相邻节的凸组合不会把尾巴压入地板。
+    for(let pass=0;pass<5;pass++){
+      step.copy(tp[0]);
+      for(let i=1;i<TN;i++){
+        prevW.copy(tp[i]);
+        tp[i].multiplyScalar(.48).addScaledVector(step,.26).addScaledVector(tp[i+1],.26);
+        tailW.copy(tp[i]).applyMatrix4(pose.matrix);
+        const floor=tailR[i]*thickness+.004;
+        if(tailW.y<floor){
+          tailW.y=floor;
+          tp[i].copy(tailW).applyMatrix4(poseInv);
+        }
+        step.copy(prevW);
+      }
     }
     skin.reshape(tp,thickness);
   }
@@ -262,7 +294,13 @@ function buildRat(root,pose){
     pose.updateMatrix();
     const plant=clamp(1-speedK*4,0,1);
     for(let i=0;i<2;i++){
-      footContact(front[i].shoulder,front[i].elbow,plant);
+      const {shoulder,elbow}=front[i];
+      // 捧食时肘部压低，让爪背留在下巴下方。
+      shoulder.rotation.x+=.49*cur.feed;
+      elbow.rotation.x+=1.19*cur.feed;
+      footContact(shoulder,elbow,plant);
+      shoulder.position.z+=.044*cur.feed;
+      shoulder.position.x*=1-.22*cur.feed;
       footContact(rear[i],null,plant);
     }
 
@@ -272,15 +310,13 @@ function buildRat(root,pose){
     tailB.set(cur.tBRX, cur.tBRY, 0);
     buildTail(clamp(cur.tailPuff,1,1.55),t);
 
-    blob.scale.set(1 + slipK * 0.25 + react.land * 0.20, 1,
-                   1 + slipK * 0.2 + react.land * 0.16);
-    blob.material.opacity = 0.8;
-
-    /* 跑起来时阴影略淡，腾空时缩小 */
-    const air = clamp(cur.by / 0.06, 0, 1);
-    blob.scale.multiplyScalar(1 - air * 0.25);
+    // Plane lies flat after its X rotation. Local Y, not Z, follows the body length.
+    const air = clamp(cur.by / .06, 0, 1);
+    blob.scale.set(.74 + slipK*.24 + react.land*.20, 1.16 + slipK*.20 + react.land*.16, 1);
+    blob.scale.multiplyScalar(1 - air*.18);
+    blob.material.opacity = .86 - .25*air - .07*speedK;
   }
 
   const soles=[...front.map(f=>f.elbow.children[0]),...rear.map(hip=>hip.children[0])];
-  return {bodyMesh,headPivot,tailA,fitTail,apply,soles,anchors:[...front.map(f=>f.shoulder),...rear]};
+  return {bodyMesh,contact,headPivot,tailA,fitTail,apply,soles,anchors:[...front.map(f=>f.shoulder),...rear]};
 }

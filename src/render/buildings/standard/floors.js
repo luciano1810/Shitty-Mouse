@@ -152,7 +152,7 @@ function interiorFloors({C,mixHex,shade,ensureGeo}){
     ceilingPanels(plan,batch);
   }
   // Geometry and layout share the same mask, including the stair and lift cores.
-  function ceilingPanels(plan,batch,put,visible=null){
+  function ceilingPanels(plan,batch,put,visible=null,street=false){
     const {w,h,x0,y0}=plan,border=plan.meta.thinWalls?0:.5;
     const bottom=plan.ceilY-plan.floorY-.005,pal=PROGRAMS[plan.program];
     const plaster=plan.work?0xb4bec6:mixHex(0xeeeae0,pal.wall,.19);
@@ -194,6 +194,21 @@ function interiorFloors({C,mixHex,shade,ensureGeo}){
         }
       }
       return;
+    }
+    if(street){
+      // 楼壳已有结构板，只合并绘制室内同色的下表面。井道和失去支撑的格子保持通透。
+      for(let z=0;z<h;z++){
+        let start=-1;
+        for(let x=0;x<=w;x++){
+          if(x<w&&!inCore(x,z)&&visible(x0+x+.5,y0+z+.5)){
+            if(start<0)start=x;
+          }else if(start>=0){
+            const l=Math.max(start,border),r=Math.min(x,w-border),t=Math.max(z,border),b=Math.min(z+1,h-border);
+            batch.plane(plaster,r-l,b-t,x0+(l+r)/2,bottom,y0+(t+b)/2,Math.PI/2,0,'rough');
+            start=-1;
+          }
+        }
+      }
     }
     const industrial=plan.program==='industrial';
     const trim=industrial?C.metalD:mixHex(plaster,0x7e7563,.4);

@@ -42,7 +42,13 @@ function newBayForecourts(root,cityPart){
       const n=32;
       for(let j=0;j<n;j++){
         const a=j*2*PI/n,u=Math.sin(a),v=Math.cos(a);
-        k.box(u*(r-.24),.425,v*(r-.24),2*(r-.45)*Math.tan(PI/n)-.008,.08,.47,oak[j%3],'wood',a);
+        // Divide the existing seat into radial staves. The inner and outer
+        // edges follow the same angle so the seams stay narrow at the rim.
+        const left=a-PI/n+.003,right=a+PI/n-.003;
+        const corner=(angle,d)=>[Math.sin(angle)*d,.425,Math.cos(angle)*d];
+        k.panel([corner(left,r-.47),corner(left,r-.005),corner(right,r-.005),corner(right,r-.47)],
+          [0,1,0],.08,oak[j%3],'wood');
+        if(!(j%4))k.cyl(u*(r-.135),.464,v*(r-.135),.019,.007,brass);
         if(!(j%2))shrubs(u*(r-.84),v*(r-.84),i+j);
       }
     });

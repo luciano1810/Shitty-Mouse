@@ -61,7 +61,9 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
       }
       mesh._cullSphere=block.expandByScalar(1).getBoundingSphere(new THREE.Sphere());
       mesh._streetBounds=block;
-      mesh._cullCast=false;
+      // Keep sunlit crowns in the same connected shadow space as their trunk.
+      mesh.castShadow=mesh.receiveShadow=true;
+      mesh._cullCast=true;
       group.add(mesh);
     }
     crowns.clear();
@@ -270,9 +272,17 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
       for(const z of [-.19,.148]){
         const pt=P(x,z);
         rotBoxL(pt[0],pt[1],.068,.069,base,z<0?.876:.439,th,leg);
+        const shoe=(a,b)=>{const [q,r]=P(x+a,z+b);return [WX(q,r),base+.016,WZ(q,r)];};
+        const a=shoe(-.061,-.053),b=shoe(-.061,.053),c=shoe(.061,.053),d=shoe(.061,-.053);
+        quad(batch.detail.solid,a,batch.plot.t?d:b,c,batch.plot.t?b:d,shade(leg,.54));
       }
       const pt=P(x,0);
       rotBoxL(pt[0],pt[1],.073,.44,base+.362,.066,th,leg);
+      const q=P(x,.122);
+      rotBoxL(q[0],q[1],.035,.035,base+.46,.164,th,leg);
+      const arm=P(x,-.033);
+      rotBoxL(arm[0],arm[1],.06,.35,base+.618,.024,th,leg);
+      rotBoxL(arm[0],arm[1],.067,.331,base+.642,.018,th,shade(wood,1.04));
     }
     if(batch.plot.arcade)marketService(u,v,th,len,.52,1.02);
   }
@@ -286,7 +296,18 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     const metal = C(PAL.metalD);
     const glow = C(opt.cool ? PAL.glowCool : PAL.glowWarm);
     const x = WX(u, v), z = WZ(u, v);
+    // Keep the same pool of light. Seat the shaft in a cast shoe and
+    // frame the glowing diffuser with a thin, non-emissive rain cap.
     bxC(u, v, 0.16, 0.16, 0, h, metal);
+    const ring=(i,r,y)=>[x+r*Math.cos(i*TAU/8),y,z+r*Math.sin(i*TAU/8)];
+    for(let i=0;i<8;i++){
+      const shell=(r0,h0,r1,h1,tint)=>quad(batch.detail.solid,ring(i,r0,h0),ring(i,r1,h1),
+        ring(i+1,r1,h1),ring(i+1,r0,h0),tint);
+      shell(.16,.005,.133,.313,shade(metal,.74));
+      shell(.133,.313,.081,.371,C(PAL.metalB));
+      shell(.247,h+.383,.244,h+.411,metal);
+      tri(batch.detail.solid,ring(i,.244,h+.411),[x,h+.46,z],ring(i+1,.244,h+.411),metal);
+    }
     bxC(u, v, 0.34, 0.34, h, 0.1, C(PAL.metalB));
     /* 灯头（发光几何，不发真实光） */
     blob(batch.detail.glow, x, z, h + 0.02, 0.24, 0.44, glow);
@@ -304,7 +325,22 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     bxC(u, v, 0.12, 0.12, 0, 2.45, metal);
     bxC(u, v, 0.36, 0.36, 2.42, 0.1, C(PAL.metalB));
     const x = WX(u, v), z = WZ(u, v);
-    blob(batch.detail.glow, x, z, 2.5, 0.28, 0.5, C(PAL.glowWarm));
+    // Octagonal milk-glass lantern. The old contact envelope is unchanged.
+    const brass=C('#d29550'),shell=batch.detail.solid;
+    const ring=(i,r,h)=>[x+Math.cos(i*TAU/8)*r,h,z+Math.sin(i*TAU/8)*r];
+    for(let i=0;i<8;i++){
+      const side=(dst,r0,h0,r1,h1,c)=>quad(dst,ring(i,r0,h0),ring(i,r1,h1),
+        ring(i+1,r1,h1),ring(i+1,r0,h0),c);
+      side(shell,.127,.026,.108,.314,metal);
+      side(shell,.108,.314,.076,.352,brass);
+      side(shell,.182,2.489,.221,2.543,brass);
+      side(batch.detail.glow,.201,2.536,.221,2.84,C(PAL.glowWarm));
+      side(shell,.254,2.837,.254,2.875,metal);
+      side(shell,.254,2.875,.044,2.977,shade(metal,1.35));
+      tri(shell,ring(i,.044,2.977),[x,3,z],ring(i+1,.044,2.977),brass);
+      if(i%2===0)quad(shell,ring(i-.074,.211,2.529),ring(i-.074,.231,2.849),
+        ring(i+.074,.231,2.849),ring(i+.074,.211,2.529),metal);
+    }
     glowDisc(batch.detail.add, x, z, 1.5, 0.12, [0.44, 0.28, 0.1], 11);
   }
 
@@ -372,10 +408,12 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
       for(let i=0;i<9;i++){
         const v=hash2(seed+end,i+16),a=outward+(v-.5)*1.2;
         const [u,y,w]=point(end?len+.096:-.096,(v-.5)*cap.r*1.38,cap.y*(.21+.084*i));
-        leaf(batch.fine(u,w),u,y,w,a,.113+.035*v,.04+.084*v,shade(foliage,.65+.073*i));
+        leaf(batch.detail.close,u,y,w,a,.113+.035*v,.04+.084*v,shade(foliage,.65+.073*i));
       }
     }
-    const shoots=Math.ceil(len*18);
+    // Folded sprays break up the long planar clipped sides. Only the nearby
+    // foliage batch carries these overlapping clusters, never the damage proxy.
+    const shoots=Math.ceil(len*26);
     for(let j=0;j<shoots;j++){
       const a=hash2(j,seed+71),b=hash2(seed+37,j),s=j%2?1:-1;
       const t=len*(j+.05+.9*b)/shoots,seg=t/len*sections,k=Math.floor(seg),f=seg-k;
@@ -383,9 +421,12 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
       const top=contour[k].y*(1-f)+contour[k+1].y*f;
       const flank=j%3!==0,drop=flank?.18+(top-.26)*a:.064+.026*a;
       const [u,y,v]=point(t,s*r*(flank?.946:.59*b),top-drop);
-      const fine=batch.fine(u,v),hue=C(b>.85?PAL.leafWarm:b>.47?PAL.leafB:PAL.leafA);
+      const fine=batch.detail.close,hue=C(b>.85?PAL.leafWarm:b>.47?PAL.leafB:PAL.leafA);
+      const azimuth=Math.atan2(dz,dx)+s*1.57;
+      const spray=shade(foliage,.61+.51*y/h);
+      leaf(fine,u,y,v,azimuth+(a-.5)*.28,.105+.067*a,flank?.035-.091*b:.109+.056*b,spray);
       for(const turn of [-1,1]){
-        const angle=Math.atan2(dz,dx)+s*1.57+turn*(.264+.415*b)+(a-.5)*.65;
+        const angle=azimuth+turn*(.62+.49*b)+(a-.5)*.65;
         leaf(fine,u,y,v,angle,.103+.071*b,flank?.138*a+.059*turn:.095+.079*a,shade(hue,.54+.586*y/h));
       }
     }
@@ -481,14 +522,29 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     const seg = 8, y0 = y - 0.05, yTop = y + 0.38;
     const A = C(opt.a || PAL.red), B = C(opt.b || PAL.white);
     for (let i = 0; i < seg; i++) {
-      const a0 = i / seg * TAU, a1 = (i + 1) / seg * TAU;
-      const p0 = [ca + Math.cos(a0) * r, y0, cz + Math.sin(a0) * r];
-      const p1 = [ca + Math.cos(a1) * r, y0, cz + Math.sin(a1) * r];
-      tri(batch.detail.solid, [ca, yTop, cz], p0, p1, i % 2 ? A : B);
-      /* 垂布 */
-      const q0 = [ca + Math.cos(a0) * r, y0 - 0.18, cz + Math.sin(a0) * r];
-      const q1 = [ca + Math.cos(a1) * r, y0 - 0.18, cz + Math.sin(a1) * r];
-      quad(batch.detail.solid, p0, q0, q1, p1, i % 2 ? shade(A, 0.9) : shade(B, 0.9));
+      // Tensioned fabric between ribs, a folded scallop and contrasting welt.
+      // The canopy stays inside its old footprint and descent height.
+      const cloth=shade(i%2?A:B,1),fine=batch.fine(ca,cz);
+      cloth.finish=SURFACE3.codes.cloth;
+      const at=(t,radius,h)=>{
+        const a=(i+t)*TAU/seg;
+        return [ca+Math.cos(a)*radius*r,h,cz+Math.sin(a)*radius*r];
+      };
+      const apex=[ca,yTop,cz];
+      const rim=t=>at(t,1-.043*Math.sin(Math.PI*t),y0-.033*Math.sin(Math.PI*t));
+      const hip=t=>at(t,.54,y+.234-.027*Math.sin(Math.PI*t));
+      const hem=(t,dy)=>at(t,.99-.043*Math.sin(Math.PI*t),y0-.105-.075*Math.sin(Math.PI*t)+dy);
+      for(let j=0;j<3;j++){
+        const a=j/3,b=(j+1)/3;
+        tri(batch.detail.solid,apex,hip(b),hip(a),shade(cloth,1.08));
+        quad(batch.detail.solid,hip(a),hip(b),rim(b),rim(a),cloth);
+        quad(batch.detail.solid,rim(a),rim(b),hem(b,.019),hem(a,.019),shade(cloth,.86));
+        quad(batch.detail.solid,hem(a,.019),hem(b,.019),hem(b,0),hem(a,0),C('#dba95d'));
+      }
+      const rib=C(PAL.metalB);
+      quad(fine,at(.0,.03,y+.355),at(.026,.03,y+.355),at(.013,.54,y+.207),at(-.013,.54,y+.207),rib);
+      quad(fine,at(-.013,.54,y+.207),at(.013,.54,y+.207),at(.01,1,y0-.017),at(-.01,1,y0-.017),rib);
+      quad(fine,at(0,.03,y-.245),at(0,.529,y+.207),at(0,.545,y+.194),at(0,.03,y-.27),rib);
     }
     cone(batch.detail.solid, ca, cz, 0.09, yTop - 0.02, 0.16, C(PAL.metalB), 5);
   }
@@ -898,8 +954,20 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
   }
   function crateAt(u, v, s, col) {
     if(!fits(u,v,s,s,s*.86)||!roomFor(WX(u,v),WZ(u,v),s*.54,'crate'))return;
-    bxC(u, v, s, s, 0, s * 0.8, C(col || PAL.woodL));
-    bxC(u, v, s * 0.86, s * 0.86, s * 0.8, s * 0.05, C(PAL.woodB));
+    const timber=C(col||PAL.woodL),end=C(PAL.woodB);
+    bxC(u,v,s,s,0,s*.8,shade(timber,.67));
+    bxC(u,v,s*.86,s*.86,s*.8,s*.05,end);
+    const x=WX(u,v),z=WZ(u,v),B=batch.detail.solid;
+    for(let j=0;j<4;j++){
+      const a=j*Math.PI*.5,dx=Math.cos(a),dz=Math.sin(a);
+      const at=(t,y,d)=>[x+s*(dz*t+dx*d),s*y,z+s*(-dx*t+dz*d)];
+      const face=(l,r,b,t,d,c)=>quad(B,at(l,b,d),at(r,b,d),at(r,t,d),at(l,t,d),c);
+      for(let i=0;i<3;i++)face(-.445,.445,.068+i*.226,.28+i*.226,.503,shade(timber,.91+i*.068));
+      for(const u of [-.455,.455])face(u-.044,u+.044,.016,.785,.512,end);
+      const w=j*.21-.414;
+      quad(B,[x+w*s,.853*s,z-.423*s],[x+w*s,.853*s,z+.423*s],
+        [x+(w+.198)*s,.853*s,z+.423*s],[x+(w+.198)*s,.853*s,z-.423*s],shade(timber,.94+.09*(j%2)));
+    }
   }
 
   /* 自行车：两轮 + 车架 + 车把（0.5 格级小件） */
@@ -912,13 +980,14 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     rubber.finish=SURFACE3.codes.rubber;
     const x=WX(u,v),z=WZ(u,v),dx=batch.plot.t?sa:ca,dz=batch.plot.t?ca:sa;
     const paint=[PAL.red,PAL.yellow,PAL.teal,PAL.blue][Math.floor(hash2(31*x,37*z)*4)];
-    const frame=C(paint);
+    const frame=shade(C(paint),1);
+    frame.finish=SURFACE3.codes.gloss;
     const bike=CITYPARTS.current();
     if(bike?.type==='bike')bike.framePaint=paint;
     for(const [t,w,d,low,h,turn] of [[0,1.02,.06,.42,.06,0],[-.18,.72,.05,.6,.05,.32],
         [.34,.5,.05,.5,.42,-.08],[.55,.42,.04,.98,.05,Math.PI/2],[-.32,.26,.12,1.02,.07,0],[.6,.26,.2,.78,.2,0]])
       rotBoxL(...P(t),w,d,low,h,theta+turn,frame,proxy);
-    const B=batch.detail.solid,fine=batch.fine(x,z);
+    const B=batch.detail.solid,fine=batch.detail.close;
     const pt=(a,y,b=0)=>[x+dx*a-dz*b,y,z+dz*a+dx*b];
     function pipe(col,r,a,b,bucket=B,sides=5,caps=false){
       const A=new THREE.Vector3(...pt(...a)),D=new THREE.Vector3(...pt(...b)).sub(A);
@@ -943,24 +1012,44 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
       const a=.52*s;
       const wheel=(t,r,b)=>pt(a+r*Math.cos(t),.315+r*Math.sin(t),b);
       let last;
-      for(let i=0;i<=20;i++){
-        const t=i*TAU/20;
-        const rim=[wheel(t,.26,-.014),wheel(t,.29,-.026),wheel(t,.314,0),
-          wheel(t,.29,.026),wheel(t,.26,.014),wheel(t,.26,-.014)];
-        if(i)for(let j=0;j<5;j++)quad(j===4?fine:B,last[j],last[j+1],rim[j+1],rim[j],j===4?steel:rubber);
-        if(i>1&&i<10){
-          const start=t-TAU/20;
+      const arcs=40;
+      for(let i=0;i<=arcs;i++){
+        const t=i*TAU/arcs;
+        const rim=[wheel(t,.26,-.014),wheel(t,.288,-.024),wheel(t,.309,-.016),
+          wheel(t,.315,0),wheel(t,.309,.016),wheel(t,.288,.024),wheel(t,.26,.014),wheel(t,.26,-.014)];
+        if(i)for(let j=0;j<7;j++)quad(j===6?fine:B,last[j],last[j+1],rim[j+1],rim[j],j===6?steel:rubber);
+        if(i>2&&i<=18){
+          const start=t-TAU/arcs;
           quad(fine,wheel(start,.341,-.039),wheel(t,.341,-.039),wheel(t,.341,.039),wheel(start,.341,.039),dark);
           for(const b of [-.039,.039])quad(fine,wheel(start,.341,b),wheel(t,.341,b),
             wheel(t,.326,b),wheel(start,.326,b),steel);
         }
-        if(i%2===0&&i<20){
-          const side=i%4?.013:-.013;
-          quad(fine,pt(a,.312,-side),pt(a,.319,-side),wheel(t+.015,.269,side),wheel(t-.015,.269,side),steel);
+        if(i){
+          // Bright rim lips on both sides of the tyre. The spokes alternate hub flanges.
+          for(const side of [-1,1]){
+            const start=t-TAU/arcs,b=.019*side;
+            const ends=side>0?[start,t]:[t,start];
+            quad(fine,wheel(ends[0],.261,b),wheel(ends[0],.274,b),
+              wheel(ends[1],.274,b),wheel(ends[1],.261,b),steel);
+          }
+        }
+        if(i&&i%2===0){
+          const side=i%4?.019:-.019,angle=t+(i%4?.53:-.53);
+          quad(fine,wheel(angle-.09,.035,-side),wheel(angle+.09,.035,-side),
+            wheel(t+.009,.264,side),wheel(t-.009,.264,side),steel);
         }
         last=rim;
       }
-      pipe(steel,.036,[a,.315,-.056],[a,.315,.056]);
+      pipe(steel,.028,[a,.315,-.056],[a,.315,.056],B,10);
+      for(const k of [-1,1]){
+        pipe(dark,.041,[a,.315,.026*k],[a,.315,.034*k],fine,12,true);
+        pipe(steel,.02,[a,.315,.051*k],[a,.315,.069*k],fine,6,true);
+        pipe(steel,.006,[a,.315,.046*k],[a-.283,.494,.038*k],fine,4);
+        pipe(steel,.006,[a,.315,.046*k],[a+.267,.516,.038*k],fine,4);
+        pipe(steel,.008,[.52,.315,.046*k],[.667,.76,.083*k],fine,4);
+        pipe(dark,.007,[.476,.765,.078*k],[.471,.928,.117*k],fine,4);
+        pipe(dark,.01,[.472,.928,.117*k],[.472,.928,0],fine,6);
+      }
       for(const k of [-1,1]){
         const axle=[a,.315,k*.047];
         if(s===1)pipe(frame,.018,axle,head);
@@ -978,7 +1067,7 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
       pipe(steel,.014,[-.34,.948,.043*s],[-.17,.948,.018*s],fine);
       for(let j=0;j<5;j++){
         const t=.485+j*.055;
-        pipe(dark,.006,[t,.761,s*.079],[t,.927,s*.117],fine,4);
+        pipe(dark,.006,[t,.761,s*.079],[t,.927,s*.117],j===0||j===4?B:fine,4);
       }
       pipe(dark,.012,[.472,.928,s*.117],[.721,.928,s*.117]);
       pipe(dark,.009,[.477,.766,s*.08],[.71,.766,s*.08]);
@@ -988,8 +1077,23 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     }
     pipe(frame,.027,crank,head);pipe(frame,.023,crank,saddle);pipe(frame,.022,saddle,head);
     pipe(steel,.017,saddle,[-.293,.967]);
-    pipe(rubber,.046,[-.35,.978],[-.225,.973],B,7,true);
-    pipe(rubber,.029,[-.237,.973],[-.143,.968],B,6,true);
+    // Wide rear saddle tapering to a narrow nose. The underside rests on both seat rails.
+    let previous;
+    for(const [a,y,w,h] of [[-.37,.98,.046,.019],[-.338,.983,.084,.036],
+        [-.276,.98,.081,.033],[-.211,.974,.043,.025],[-.145,.97,.023,.021]]){
+      const ring=[];
+      for(let j=0;j<8;j++){
+        const t=j*TAU/8;
+        ring.push(pt(a,y+h*Math.sin(t),w*Math.cos(t)));
+      }
+      for(let j=0;j<8;j++){
+        const k=(j+1)%8;
+        if(previous)quad(B,previous[j],ring[j],ring[k],previous[k],rubber);
+        else tri(B,pt(a,y),ring[j],ring[k],rubber);
+        if(a===-.145)tri(B,pt(a,y),ring[k],ring[j],rubber);
+      }
+      previous=ring;
+    }
     for(let i=0;i<4;i++)pipe(dark,.008,[-.716+i*.117,.709,-.065],[-.716+i*.117,.709,.065],fine,4);
     pipe(C(PAL.red),.032,[-.733,.686],[-.709,.686],fine,8,true);
     pipe(steel,.035,[.412,.987,.094],[.412,1.035,.094],fine,8,true);
@@ -997,8 +1101,18 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     pipe(C(PAL.glowWarm),.028,[.732,.748],[.746,.748],fine,8,true);
     pipe(steel,.023,[.407,.671],[.369,1.003]);
     pipe(dark,.019,[.371,.759],[.694,.759]);
-    pipe(dark,.068,[-.07,.318,-.053],[-.07,.318,.053],fine,10);
-    for(const h of [.267,.358])pipe(rubber,.008,[-.52,.318+(h-.315)*.44,.048],[-.07,h,.048],fine,4);
+    pipe(dark,.039,[-.07,.318,-.053],[-.07,.318,.053],fine,12,true);
+    const link=(i,r,b)=>[-.07+r*Math.cos(i*TAU/24),.318+r*Math.sin(i*TAU/24),b];
+    for(let i=0;i<24;i++){
+      quad(fine,pt(...link(i,.064,.051)),pt(...link(i,.084,.051)),
+        pt(...link(i+1,.084,.051)),pt(...link(i+1,.064,.051)),steel);
+      if(i%4===0)pipe(steel,.009,link(i,.026,.05),link(i,.07,.05),fine,4);
+    }
+    for(const side of [-1,1]){
+      pipe(steel,.029,[-.07,.318,side*.053],[-.07,.318,side*.066],fine,8,true);
+      pipe(dark,.013,[-.07,.318,side*.066],[-.07,.318,side*.073],fine,6,true);
+    }
+    for(const s of [-1,1])pipe(rubber,.006,[-.52,.315+s*.038,.048],[-.07,.318+s*.082,.048],fine,4);
     pipe(dark,.014,[-.138,.31],[-.164,.008,.192]);
     return true;
   }

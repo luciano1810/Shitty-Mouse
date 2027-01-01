@@ -88,13 +88,14 @@ function newBayBuilding({layout,nearestPanel,cityPart,actions,jobs,fixtureAnim})
       k.box(0,2.994,1.18,10.83,.105,2.36,frame);
       for(let j=0;j<15;j++){
         const z=.13+j*.15;
-        k.box(0,2.899,z,10.78,.108,.084,j%3===1?edge:oak);
+        k.box(0,2.899,z,10.78,.108,.084,j%3===1?edge:oak,'wood');
+        for(const s of [-1,1])k.box(5.314*s,2.898,z,.089,.115,.095,frame,'metal');
         if(j===3||j===13)k.box(0,2.837,z,10.61,.018,.061,light,'emit');
       }
       for(const s of [-1,1]){
         const u=3.61*s;
         k.box(u,1.44,.12,3.6,2.88,.21,frame);
-        for(let i=-12;i<=12;i++)k.box(u+i*.143,1.74,.252,.104,2.15,.062,i%3?oak:0xd0975e);
+        for(let i=-12;i<=12;i++)k.box(u+i*.143,1.74,.252,.104,2.15,.062,i%3?oak:0xd0975e,'wood');
         k.box(u,.337,.22,3.59,.67,.176,ink);
         k.box(u,.68,.264,3.59,.036,.148,edge);
         k.box(1.78*s,1.29,.16,.042,2.53,.043,light,'emit');

@@ -45,6 +45,8 @@ function jinghuComplex(city,park,contacts,shell){
             const u=a+i*w/n;
             bar(stone,u,1.59,.154,3.18,.247);
             bar(jade,u,.55,.217,1.1,.29);
+            bar(ink,u,1.107,.205,.028,.277);
+            bar(stone,u,1.141,.201,.039,.268);
             if(l===3&&i<n)for(let j=0;j<9;j++)bar('578181',u+w/n*.5,1.24+j*.16,w/n,.107,.11);
           }
         }

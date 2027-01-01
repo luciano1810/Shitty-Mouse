@@ -71,7 +71,7 @@ function fixtureAssembly(kit,state,CONTACT3,recipes,hinges,lights,trees){
     return group;
   }
 
-  function update(dt,near){
+  function update(dt,near,nearLights){
     state.t+=dt;
     const {wind,wetness:wet}=G.weather;
     const k = Math.sin(state.t * 1.35);
@@ -81,8 +81,8 @@ function fixtureAssembly(kit,state,CONTACT3,recipes,hinges,lights,trees){
     mPool.opacity = spill* (0.66 + 0.05 * k + wet * 0.08)*(.12+.88*lamps);
     mSpill.opacity = spill*(0.38 + 0.05 * k + wet * 0.06)*lamps;
     if(lights.group){
-      lights.pool.visible=lights.pts.visible=lamps>.005;
-      lights.pts.material.opacity=.82*lamps;
+      // 灯头沿用场景泛光，雾锥由实际灯位提供，不再叠加面向镜头的光晕。
+      lights.pool.visible=lamps>.005;
       lights.pool.material.opacity=.24*lamps*spill;
       lights.orb.material.color.setScalar(.32+1.07*lamps);
     }
@@ -91,11 +91,11 @@ function fixtureAssembly(kit,state,CONTACT3,recipes,hinges,lights,trees){
     }
     const glow=floors[1].userData.bake.glowMat;
     if(glow)glow.opacity=.70+.06*Math.sin(state.t*1.6);
+    if(near||nearLights)lights.update(dt);
+    signage.update(dt);
     if(!near)return;
     kit.occlude(street,overhangs,.45);
-    lights.update(dt);
     trees.update(dt,wind);
-    signage.update(dt,wind);
   }
   return {STREET,overhangs,signs:signage,buildStreet,buildInterior,template,update,
     group:(o,floor)=>floor||FURN[o.kind]?floors[floor]:street};

@@ -13,7 +13,12 @@ function restModels({C, FURN, PI, cabinetShell, dim, shadowAlong}){
     K.lbox(L-.042,D-.036,.212,C.cream,t,0,.393,soft);
     K.lbox(L-.046,D-.032,.023,0xb6a991,t,0,.388,soft);
     K.lbox(.093,D+.044,.936,wood,head-.014,0,.47);
-    K.lbox(.058,D-.116,.426,0x866858,head+.04,0,.687,soft);
+    const panels=D>1.26?3:2,space=(D-.116)/panels;
+    for(let i=0;i<panels;i++){
+      const off=(i-(panels-1)/2)*space;
+      K.lbox(.058,space-.009,.426,0x866858,head+.04,off,.687,soft);
+      K.lbox(.008,space*.72,.009,0xac8a6a,head+.071,off,.756,{fin:'cloth'});
+    }
     K.lbox(.118,D+.062,.043,C.woodL,head-.014,0,.954);
     const n=D>1.26?2:1;
     for(let i=0;i<n;i++){
@@ -30,6 +35,11 @@ function restModels({C, FURN, PI, cabinetShell, dim, shadowAlong}){
     }
     K.lbox(L*.107,D+.028,.05,0xc3ab92,t-L*.169,0,.571,soft);
     K.lbox(L*.164,D+.01,.045,0x65626a,t+L*.355,0,.58,soft);
+    // Fold the runner down the mattress ends and carry its two bands around.
+    for(const s of [-1,1]){
+      K.lbox(L*.162,.039,.186,0x65626a,t+L*.355,s*(D/2+.014),.492,soft);
+      for(const e of [-1,1])K.lbox(.012,.005,.143,C.cream,t+L*(.355+.052*e),s*(D/2+.034),.492,{fin:'cloth'});
+    }
     for(const e of [-1,1])K.lbox(.012,D-.065,.004,C.cream,t+L*(.355+.052*e),0,.602);
   };
 
@@ -39,6 +49,9 @@ function restModels({C, FURN, PI, cabinetShell, dim, shadowAlong}){
     shadowAlong(K,L*1.15,D*1.22);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]){
       K.lbox(0.10, 0.10, H, C.metalD, sx * (L / 2 - .06), sz * (D / 2 - .06), H / 2, { fin: 'metal' });
+    }
+    for(const e of [-1,1]){
+      K.lbox(.051,.055,1.229,C.metalD,-L/2+.108+e*.116,D/2-.04,.879,{fin:'metal'});
     }
     /* 两层床板 + 床垫 */
     for (const y of [.29,1.29]){

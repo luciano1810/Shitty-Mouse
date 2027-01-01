@@ -2220,7 +2220,11 @@
       WX.set((sky||view)==='rain'?'rain':'clear',{instant:true});
       drive=report=post=null;
       Tide.fieldShot='';Tide.fieldDone=false;
-      if(routes[subject])routes[subject](view,subject,sky);
+      // The moving train and district event routes also have fixed-camera views.
+      // Dispatch by view so a still does not start a multi-frame interaction.
+      if(subject==='railcar'&&!['junction','crumple'].includes(view))harborShot(subject);
+      else if(subject==='district'&&['mid','far','night','rain','damage','profile','blocks','bays'].includes(view))skyline();
+      else if(routes[subject])routes[subject](view,subject,sky);
       else if(['files','locker','cabinet','wardrobe'].includes(subject))storageShot(subject);
       else if(subject==='premiere')premiereShot();
       else if(subject==='bags'||subject==='cases')pileShot();
@@ -2250,7 +2254,7 @@
       else if(subject==='gallery')galleryShot();
       else if(subject==='collapse')collapseShot();
       else if(subject==='walkpet')walkShot();
-      else if(['span','electric','works','railcar','vessel','jet'].includes(subject))harborShot(subject);
+      else if(['span','electric','works','vessel','jet'].includes(subject))harborShot(subject);
       else if(['gear','fixture','plate'].includes(subject))homeGoods(subject);
       else if(['tumble','hunt','rounds','auto'].includes(subject))streetMotion(subject);
       else if(subject==='market')marketShot(sky);
@@ -2278,7 +2282,6 @@
       }
       else if(subject==='roomglass')paneShot();
       else if(subject==='exposed')exposedOffice();
-      else if(subject==='district')skyline();
       else if(subject==='impact')impact();
       else if(subject==='fan')condenser();
       else if(subject==='bin')litter();

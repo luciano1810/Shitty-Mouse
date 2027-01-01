@@ -92,12 +92,12 @@ const GearBreak=(()=>{
     }
     while(fallen.length>44)fallen.shift().mesh.removeFromParent();
   }
-  function update(dt,scope,px,pz){
+  function update(dt,visible,px,pz){
     for(let i=fallen.length-1;i>=0;i--){
       const c=fallen[i],m=c.mesh;
       c.age+=dt;
       if(c.age>=c.life){m.removeFromParent();fallen.splice(i,1);continue;}
-      m.visible=c.scope===scope&&Math.abs(px-c.x)<25&&Math.abs(pz-c.z)<25;
+      m.visible=visible(c.scope)&&Math.abs(px-c.x)<25&&Math.abs(pz-c.z)<25;
       const t=Math.min(1,c.age/c.duration),b=Math.min(1,Math.max(0,(c.age-c.duration)*7.5));
       const k=t*.91+.09*b;
       const spin=c.spin*Math.sin(t*Math.PI)*.68;

@@ -137,7 +137,9 @@ function facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fron
       child.castShadow=false;
       child.raycast=()=>{};
     }
-    const wallMesh = makeMesh(W, b.style.facade==='brick'?state.mats.brick:state.mats.wall, 'cb3-wall:' + b.id, false);
+    StreetExposure.bucket(b.exposure,W.pos,W.nor,W.col);
+    StreetExposure.bucket(b.exposure,M.pos,M.nor,M.col,.68);
+    const wallMesh = makeMesh(W, (b.style.facade==='brick'||b.style.facade==='stone')?state.mats.brick:state.mats.wall, 'cb3-wall:' + b.id, false);
     if (wallMesh){
       b.frameWall=wallMesh;
       shell.add(wallMesh);
@@ -168,7 +170,11 @@ function facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fron
       }
     }
     const metalMesh = makeMesh(M, state.mats.metal, 'cb3-metal:' + b.id, false);
-    if (metalMesh) shell.add(metalMesh);
+    if (metalMesh){
+      // This batch includes the real canopies, shutters and balcony rails.
+      metalMesh.castShadow=true;
+      shell.add(metalMesh);
+    }
     const neonMesh = makeMesh(N, state.mats.neon, 'cb3-neon:' + b.id, true);
     if(neonMesh){
       shell.add(neonMesh);
@@ -192,7 +198,10 @@ function facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fron
     // 墙体按开口留空，窗面和幕墙必须同帧补齐。
     for(const mesh of [wallMesh,winMesh,glassMesh,rw])if(mesh)mesh.userData.buildingShell=true;
     const rm = makeMesh(R.metal, state.mats.metal, 'cb3-roofmetal:' + b.id, false);
-    if (rm) roof.add(rm);
+    // Near roof equipment and parapets project onto their own deck.
+    // The ordinary building mass still uses its inexpensive shadow hull.
+    if (rm){rm.castShadow=true;roof.add(rm);}
+    if (rw)rw.castShadow=true;
     const rg = makeMesh(R.glass, state.mats.glass, 'cb3-roofglass:' + b.id, true);
     if (rg) roof.add(rg);
     const rn = makeMesh(R.neon, state.mats.neon, 'cb3-roofneon:' + b.id, true);

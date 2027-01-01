@@ -1,12 +1,15 @@
 // 可卸载物件保留稳定键和局部凹陷，常驻物件只在本局按引用记住耐久。
 const AssetDamage=(()=>{
   const {strength,heavyConcrete,core}=DamageMaterial;
-  const lost=new Set(),wounds=new Map();
+  const lost=new Set(),wounds=new Map(),versions=new Map();
   let health=new WeakMap();
   const destroyed=key=>lost.has(key);
   // 重建街具和路网后，实体标记与本局损毁登记仍指向同一件设施。
   const broken=o=>!!(o.broken || o.wreckKey&&destroyed(o.wreckKey));
   function remove(key){
+    // 物件和隔墙共用 buildingId:level: 前缀。碎门或别栋楼受损无需重建整条街。
+    const room=/^(.+?:\d+):(?:\d+:|wall:|stage:)/.exec(key);
+    if(room)versions.set(room[1],(versions.get(room[1])||0)+1);
     lost.add(key);
     wounds.delete(key);
   }
@@ -67,7 +70,7 @@ const AssetDamage=(()=>{
     return p;
   }
   function reset(){
-    lost.clear();wounds.clear();health=new WeakMap();
+    lost.clear();wounds.clear();versions.clear();health=new WeakMap();
   }
-  return {hitDirection,wall,hit,remove,wound:key=>wounds.get(key),fixtureKey,roomPlan,reset,destroyed,broken,roomDamage:()=>lost.size};
+  return {hitDirection,wall,hit,remove,wound:key=>wounds.get(key),fixtureKey,roomPlan,reset,destroyed,broken,roomVersion:id=>versions.get(id)||0,roomDamage:()=>lost.size};
 })();

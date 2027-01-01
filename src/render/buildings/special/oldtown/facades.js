@@ -292,6 +292,9 @@ function oldTownFacades(OUTDOOR,kit){
           part(brace,C.metal,u);
           for(const h of [1.546,1.697])bar(u,h,.027,.017,.017,.011,C.metalL);
         }
+        // Rubber isolators sit between the condenser feet and their braces.
+        for(const u of [-.2853,.0453])for(const v of [.065,.235])
+          bar(u,1.755,v,.051,.019,.061,0x303037,'rubber');
         part(supply,0xae8b5e);
         part(drain,0xb6b4a2);
         for(const h of [1.27,1.71])bar(.192,h,.027,.043,.022,.061);
@@ -314,7 +317,11 @@ function oldTownFacades(OUTDOOR,kit){
       }
       function spout(){
         b.model(AtelierModels.model('spout'),...p(-.38,1.30,.048),d.ry,.52,2.42,.52);
-        for(const h of [.405,2.195])bar(-.38,h,.012,.094,.074,.031);
+        for(const h of [.405,2.195]){
+          bar(-.38,h,.012,.094,.074,.031);
+          bar(-.38,h,.056,.087,.021,.077,C.metal);
+          for(const s of [-1,1])bar(-.38+.036*s,h,.097,.012,.014,.009,C.metalL);
+        }
         part(elbow,C.metalD,-.38);
       }
       return {unit,line,spout};
@@ -470,7 +477,14 @@ function oldTownFacades(OUTDOOR,kit){
               fx + d.nx * 0.29 + ox * (-0.36 + k * 0.24), 1.63, fz + d.nz * 0.29 + oz * (-0.36 + k * 0.24),
               d.ry, 0.20);
           }
-          put(0.98, 0.035, 0.035, C.metalD, 'metal', fx + d.nx * 0.30, 1.78, fz + d.nz * 0.30, d.ry);
+          // Fold the leading edge down over the roller and seat the rail
+          // against the wall. Keep all parts in this awning's removal range.
+          put(.98,.035,.035,C.metalD,'metal',fx+d.nx*.037,1.695,fz+d.nz*.037,d.ry);
+          put(.968,.037,.034,C.metalD,'metal',fx+d.nx*.536,1.553,fz+d.nz*.536,d.ry);
+          for(const s of [-1,1]){
+            put(.046,.097,.068,C.metalD,'metal',fx+d.nx*.058+s*.4*ox,1.667,fz+d.nz*.058+s*.4*oz,d.ry);
+            put(.033,.032,.51,C.metal,'metal',fx+d.nx*.292+s*.4*ox,1.594,fz+d.nz*.292+s*.4*oz,d.ry,.20);
+          }
           put(0.035, 0.40, 0.035, C.metalD, 'metal', fx + d.nx * 0.44 + ox * -0.40, 1.56, fz + d.nz * 0.44 + oz * -0.40, d.ry);
           put(0.035, 0.40, 0.035, C.metalD, 'metal', fx + d.nx * 0.44 + ox * 0.40, 1.56, fz + d.nz * 0.44 + oz * 0.40, d.ry);
           b.beginObj(t);

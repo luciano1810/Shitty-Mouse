@@ -135,7 +135,17 @@ const TIDE_KIT=(()=>{
     }
     box(x,y,z,w,h,d,c,kind,yaw=0,pitch=0,roll=0){
       if(w<=0||h<=0||d<=0)return;
-      this.piece(unit,frame(x,y,z,yaw,pitch,roll).scale(new V(w,h,d)),c,kind);
+      // Mill exposed rails, caps and furniture edges inside the existing
+      // envelope. Load-bearing floors and walk surfaces retain flat corners.
+      const span=Math.max(w,d),narrow=Math.min(w,d);
+      const board=kind==='wood' && h>=.032 && h<=.145 && narrow>=.082 && span>=.48 && span<3.6;
+      const rail=kind==='metal' && h>=.047 && h<=.13 && narrow>=.047 && narrow<=.16 && span>=.84 && span<=4.6;
+      const lip=(kind==='ceramic'||kind==='plastic'||kind==='gloss') && h>=.08 &&
+        h<.92 && narrow>=.14 && span>=.28 && span<=1.6;
+      const transform=frame(x,y,z,yaw,pitch,roll);
+      if(board||rail||lip){
+        this.piece(FORM3.bevel(w,h,d,rail ? .008 : board ? .011 : .019),transform,c,kind);
+      }else this.piece(unit,transform.scale(new V(w,h,d)),c,kind);
     }
     section(profile,axis,x,y,z,w,h,d,c,kind='metal',yaw=0,pitch=0,roll=0){
       this.piece(FORM3.section(profile,axis),frame(x,y,z,yaw,pitch,roll).scale(new V(w,h,d)),c,kind);

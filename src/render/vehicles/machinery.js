@@ -49,6 +49,17 @@ function yardVehicles(kit){
           box(k*w*.491,y,d*.424,.025,.052,.125,color);
         }
       }
+      // The rear window is in full view while approaching a machine from the yard.
+      box(0,.362,-d*.485,w*.926,.052,.046,ink);
+      box(0,h-.156,-d*.475,w*.93,.047,.051,ink);
+      for(const s of [-1,1]){
+        box(s*w*.311,h*.554,-d*.482,.041,h-.459,.046,steel);
+        box(s*w*.311,h-.136,-d*.501,.177,.111,.092,ink);
+        box(s*w*.311,h-.136,-d*.551,.138,.072,.019,0xf1e9d2);
+        beam([s*w*.431,.355,-d*.496],[s*w*.434,h-.134,-d*.477],.027,ink);
+      }
+      beam([0,.37,-d*.51],[w*.236,h*.61,-d*.496],.019,ink);
+      box(w*.195,h*.581,-d*.511,w*.309,.029,.021,ink,0,0,.236);
       box(0,h*.6,d*.486,.046,h*.78,.04,ink);
       box(0,h*.32,d*.492,w*.92,.068,.05,ink);
       for(const s of [-1,1]){
@@ -56,8 +67,15 @@ function yardVehicles(kit){
         beam([x,.331*h,d*.505],[x+.141*w,.564*h,d*.507],.023,ink);
         box(x+.084*w,.54*h,d*.508,w*.292,.028,.016,ink,0,0,.11);
       }
-      cyl(w*.33,h+.12,0,.088,.14,amber);
-      lamp(w*.33,h+.19,0,.12,.08,.12,0xffb82e);
+      // Separate the lens, foot and guard of the rotating beacon.
+      cyl(w*.33,h+.086,0,.117,.041,ink);
+      cyl(w*.33,h+.146,0,.088,.108,amber);
+      cyl(w*.33,h+.206,0,.093,.014,silver);
+      for(const side of [-1,1]){
+        box(side*w*.315,h-.141,d*.584,w*.173,.11,.025,silver);
+        lamp(side*w*.315,h-.141,d*.604,w*.134,.073,.024,0xffebc2);
+      }
+      lamp(w*.33,h+.163,0,.127,.072,.127,0xffb82e);
     });
   }
   function truck(c){
@@ -294,6 +312,18 @@ function yardVehicles(kit){
       }
       box(0,1.426,-2.412,1.49,.58,.09,ink);
       for(let i=0;i<4;i++)box(0,1.21+i*.14,-2.478,1.24,.04,.025,steel);
+      put(FORM3.bevel(2.13,.163,.252,.039),ink,0,1.032,-2.466);
+      for(const s of [-1,1]){
+        box(.719*s,1.452,-2.47,.045,.563,.035,steel);
+        cyl(.863*s,1.06,-2.612,.051,.053,silver,half,0,10);
+        box(.905*s,1.52,-2.448,.226,.023,.043,ink);
+        beam([.736*s,1.889,-2.108],[.736*s,1.889,-1.143],.034,ink,true);
+        for(const z of [-2.108,-1.143])cyl(.736*s,1.865,z,.042,.121,steel);
+      }
+      for(let j=-4;j<=4;j++)box(j*.141,1.863,-1.625,.063,.031,.8,steel);
+      cyl(-.873,2.033,-1.093,.091,.626,steel);
+      cyl(-.873,2.33,-1.093,.098,.07,ink);
+      beam([-.873,2.338,-1.093],[-.873,2.431,-1.257],.069,ink,true);
       cab(0,1.41,-.065,1.626,1.47,1.574,yellow);
       for(const s of [-1,1]){
         box(s,1.586,-1.378,.8,.105,1.851,yellow);

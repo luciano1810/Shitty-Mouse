@@ -191,7 +191,10 @@ function roadBatches(city,plan,chunkList,stats,barriers,indexTops,cityPart,CHUNK
     // footprint, height and damage owner exactly once.
     if(profile==='shaft'&&y1-y0>.7){
       addOrientedBox(b,cx,cz,len,wid,y0,y0+.29,angle,[.24,.26,.26],uvScale);
-      addOrientedBox(b,cx,cz,len*.94,wid*.94,y0+.29,y1-.17,angle,col,uvScale);
+      // Set a narrow reveal below the crosshead and above the plinth.
+      addOrientedBox(b,cx,cz,len*.90,wid*.90,y0+.29,y0+.336,angle,[.17,.18,.19],uvScale);
+      addOrientedBox(b,cx,cz,len*.94,wid*.94,y0+.336,y1-.243,angle,col,uvScale);
+      addOrientedBox(b,cx,cz,len*.966,wid*.966,y1-.243,y1-.17,angle,[.37,.38,.365],uvScale);
       addOrientedBox(b,cx,cz,len,wid,y1-.17,y1,angle,[.17,.21,.22],uvScale);
     }else addOrientedBox(b, cx, cz, len, wid, y0, y1, angle, col, uvScale);
     guardRange(b,first);

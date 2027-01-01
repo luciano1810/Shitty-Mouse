@@ -250,7 +250,7 @@ const DistrictPlay=Encounters.register({
   }
   function update(dt){
     if(!G3.paused&&dt>0)metro.tickMetro(dt);
-    if(!EncounterScene.visible(root,dt,!G.inBuilding&&!G.floor)){
+    if(!EncounterScene.visible(root,dt,WorldManager.streetVisible())||G.inBuilding){
       if(fossilDisplay)fossilDisplay.mesh.monument.visible=now()<fossilDisplay.activeUntil;
       return;
     }

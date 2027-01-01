@@ -49,6 +49,17 @@
     assert.ok(visible(target),'back of a single-sided panel');
     VISIBILITY3.wall(box(6,6,-2,2),-dx,-dz);
     assert.ok(!visible(target),'front of an intact panel');
+    const low=box(6,6,-3,3,0,2),tower=box(32,32,-11,11,0,18);
+    for(const walls of [[tower,low],[low,tower]]){
+      begin();
+      for(const face of walls)VISIBILITY3.wall(face);
+      assert.ok(!visible(box(100,110,-10,10,0,28)),'taller wall behind the near parapet');
+      assert.ok(visible(box(16,20,-1,1,0,7)),'between parapet and tower');
+      assert.ok(visible(box(100,110,-10,10,-5,26)),'do not combine two disjoint spans');
+      begin();
+      VISIBILITY3.wall(low);
+      assert.ok(visible(box(100,110,-10,10,0,28)),'tower removed');
+    }
     camera.position.y=147;
     begin();
     VISIBILITY3.wall(box(5,6,-2,2,0,200));

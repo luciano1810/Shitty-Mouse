@@ -166,13 +166,12 @@ const DeliveryTraffic=(()=>{
     }
     return true;
   }
-  function onStreet(){
-    return playing()&&!G.inBuilding&&!G.floor&&visible();
-  }
+  const showBikes=()=>playing()&&WorldManager.streetVisible()&&visible();
+  const onStreet=()=>!G.inBuilding&&showBikes();
   function update(dt){
-    const live=onStreet();
-    if(root)root.visible=live;
-    if(!live||G3.paused||dt<=0)return;
+    const show=showBikes();
+    if(root)root.visible=show;
+    if(!show||G.inBuilding||G3.paused||dt<=0)return;
     const t=now();
     DeliveryCrew.retire();
     // 保持原有 2–4 辆上限和发车间隔。饭点按城市时钟增派，离开街面后不补车。

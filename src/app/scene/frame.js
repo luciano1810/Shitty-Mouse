@@ -179,8 +179,9 @@ const G3 = (function(){
     profile?.mark('r.pose_pf3');
     const fxPolice=PATROL3.policeList();
     const fxNpcs = fxPolice.length ? (G.npcs || []).concat(fxPolice) : G.npcs;
+    const cars=G.inBuilding&&WorldManager.streetVisible()?WorldManager.streetActors().cars:G.cars;
     FX3.update(effectDt, {
-      owners: G.owners, ownerModels: ActorModels.tracked.owners, cars: G.cars, npcs: fxNpcs, cats: G.cats,
+      owners: G.owners, ownerModels: ActorModels.tracked.owners, cars, npcs: fxNpcs, cats: G.cats,
       fires:G.fires,localFire:TideFire.local, parts: G.parts, texts: G.texts, rings: G.rings,
       debris:G.debris,scope:WorldManager.layer(),
       floor: G.floor, roomY: G.inBuilding ? CITYGAME.floorBaseY() : undefined

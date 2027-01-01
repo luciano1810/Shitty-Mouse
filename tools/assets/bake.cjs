@@ -1,6 +1,7 @@
 // Compile the project's flat, metre-scale GLB library. No glTF parser ships in the game.
 'use strict';
 const fs=require('node:fs');
+const {contactLight}=require('./contact-light.cjs');
 const path=require('node:path');
 const assert=require('node:assert/strict');
 const {PNG}=require('pngjs');
@@ -172,6 +173,7 @@ function compile(name){
       if(a.vertices===b.vertices&&a.data===b.data&&isDeepStrictEqual(a.groups,b.groups))
         m.levels.splice(i-1,1);
     }
+    for(const level of m.levels)contactLight(name,id,level);
     console.log(id,m.levels.map(l=>l.groups.reduce((s,g)=>s+g[2],0)/3).join(' / '),'triangles');
   }
   const atlas=pages(file,name),used=new Set();

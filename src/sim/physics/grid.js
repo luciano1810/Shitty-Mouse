@@ -78,7 +78,7 @@ function collisionGrid(active,updateHinge){
             b.seen=stamp;
             if(b.low>=high||b.high<=low||x1<b.x0||x0>b.x1||z1<b.z0||z0>b.z1)continue;
             const o=b.owner;
-            if(o && !active(o))continue;
+            if(o && (!active(o)||b.closedLid&&!b.closedLid(o)))continue;
             if(b.hinge)updateHinge(b);
             candidates.push(b);
           }

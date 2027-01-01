@@ -45,12 +45,19 @@ function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetSize,setBack}){
      每扇门的几何以铰链为原点，Group 放在铰链位置，set(k) 只改
      一个欧拉角 —— 没有逐帧重建几何，也没有新材质。
      ========================================================= */
+  // 盖板与底座共用物主。复用室内模板时查询当前实例的开合状态。
+  const lidClosed=o=>(ANIM.get(o)?.state()??0)<.04;
+  function lid(o,x,z,w,d,low,high,disc=false){
+    const part=CONTACT3.record(o,x,z,w,d,low,high,0,disc);
+    if(part)part.closedLid=lidClosed;
+  }
   function addHingedParts(group, o){
     const kind = o.kind;
     const {x,z,w:sw,h:sh}=fixtureCenter(o);
 
     if(kind==='trash'){
       const r=.30;
+      lid(o,x,z,r*2,r*2,.69,.78,true);
       return addHinges(group,o,'lid','x',-110*PI/180,[{x:0,y:.72,z:-r,build(b){
         b.add(GEO.cyl, C.metalD, 'metal', 0, 0, r, 0, 0, 0, r, 0.06, r);
         b.add(GEO.cyl, C.metalL, 'metal', 0, 0.04, r, 0, 0, 0, r - 0.02, 0.04, r - 0.02);
@@ -163,6 +170,7 @@ function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetSize,setBack}){
 
     if (kind === 'trunk' || kind === 'atticChest'){
       const w=Math.min(1.01,sw-.16),d=Math.min(.558,sh-.14),H=.54;
+      lid(o,x,z,w+.02,d+.02,H+.01,H+.136);
       addHinges(group, o, 'lid', 'x', -105 * PI / 180, [{
         x: 0, y: H + 0.01, z: -d / 2, sign: 1,
         build(b){
@@ -183,6 +191,7 @@ function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetSize,setBack}){
 
     if (kind === 'bin'){
       const r=.188;
+      lid(o,x,z,2*(r+.02),2*(r+.02),.534,.614,true);
       addHinges(group, o, 'lid', 'x', -100 * PI / 180, [{
         x:0,y:.559,z:-r,sign:1,
         build(b){

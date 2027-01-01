@@ -31,6 +31,8 @@ function policeEnvelope(api,plan,glyphs){
       if(level){
         box(navy,X,y+.41,Z,width+.016,.82,.113,angle)
         box(silver,X,y+.838,Z,width+.016,.05,.136,angle)
+        box(ink,X,y+.797,Z,width+.015,.031,.126,angle)
+        if(fin)box(navy,X1-Math.sin(angle)*.106,y+.84,Z1-Math.cos(angle)*.106,.163,.088,.248,angle)
         if(fin)box(level===3?wood:white,X1-Math.sin(angle)*.17,y+h/2,Z1-Math.cos(angle)*.17,.156,h,.395,angle)
       }
     })

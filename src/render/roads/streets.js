@@ -15,6 +15,10 @@ function roadStreets(city,plan,stats,decks,palette,batches,strips,paths){
     if(plan.overheadBlocked(x,z,baseY,4.4,1.42)||
        (decks.below(x,z,ceiling)||decks.below(lx,lz,ceiling)))return;
     addOrientedRect('paint', x, z, 0.16, 0.16, baseY, baseY + 4.4, angle, poleCol, 2);
+    // The mounting plate and socket follow the pole's damage owner.
+    addOrientedRect('paint',x,z,.29,.29,baseY,baseY+.057,angle,hexRGB(0x252b30),2);
+    addOrientedRect('paint',x,z,.205,.205,baseY+.057,baseY+.34,angle,hexRGB(0x424b50),2);
+    addOrientedRect('paint',x,z,.214,.214,baseY+.313,baseY+.352,angle,hexRGB(0x697378),2);
     const ax = x - Math.cos(angle + Math.PI / 2) * side * 0.7;
     const az = z - Math.sin(angle + Math.PI / 2) * side * 0.7;
     addOrientedRect('paint', ax, az, 1.5, 0.12, baseY + 4.28, baseY + 4.4, angle + Math.PI / 2, poleCol, 2);
@@ -30,6 +34,10 @@ function roadStreets(city,plan,stats,decks,palette,batches,strips,paths){
     const a=at(-.32),b=at(.32);
     for(let k=-1;k<=1;k++)addPolyStrip('paint',a,b,k*.133-.0275,k*.133+.0275,
       y+PAINT_LIFT,[.012,.014,.016],2);
+    for(const s of [-1,1]){
+      addPolyStrip('paint',at(s*.35-.014),at(s*.35+.014),-.19,.19,
+        y+PAINT_LIFT+.002,[.152,.158,.155],2);
+    }
     stats.drains++;
   }
 

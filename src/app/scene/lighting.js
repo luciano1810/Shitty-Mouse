@@ -1,4 +1,4 @@
-// 按实际活动空间选取可用光源。只给附近的灯具和车辆分配实时光槽。
+// 室内灯与门外街灯分别取自所属空间。只给附近的灯具和车辆分配实时光槽。
 const SceneLights=(()=>{
   function collect(p,add,cars,lampK){
     const v=DAY3.view,inside=G.weather.indoor&&!rat.bayTunnel;
@@ -10,21 +10,12 @@ const SceneLights=(()=>{
       if(dim<=0)return;
       add(id,x,y,z,tint,LIGHT3.downlight(h)*dim*lampK,h*2.25,true,0,aim);
     }
-    if(inside || (p.x<112&&p.z<108)){
+    if(inside){
       const plan=CITYGAME.current()?.plan;
       const sources=plan?.objs||MAP[G.floor]?.objs||[];
       const base=plan?.floorY??(G.floor===1?FLOOR1_Y:0);
       for(const o of sources){
         if(o.broken||o.thrown||o.gardenRole)continue;
-        if(!inside){
-          if(o.kind==='lamp'){
-            const l=OldFixtures.lampState(o);
-            if(l&&!l.off)pole(o,l.headX,l.headY,l.headZ,0,0xffc482,l.k,l.aim);
-          }else if(o.kind==='sign'){
-            add(o,o.x+(o.w||1)/2,2.18,o.y+(o.h||1)/2,0x65dcd1,.97*lampK,5.3);
-          }
-          continue;
-        }
         const a=OldFixtures.emitter(o);
         if(!a)continue;
         let power=a.power;
@@ -37,8 +28,18 @@ const SceneLights=(()=>{
         add(o,a.x,base+a.y,a.z,a.col,power,a.reach,false,a.beam);
       }
     }
-    if(!inside){
+    // 遮雨和看得见街道是两个条件。进门会换掉 MAP[0]，旧街灯仍属于原来的地面。
+    if(!inside||WorldManager.streetVisible()&&!v.underground){
       if(lampK>.01&&!v.underground){
+        if(p.x<112&&p.z<108)for(const o of MAP.ground.objs){
+          if(o.broken||o.thrown||o.gardenRole)continue;
+          if(o.kind==='lamp'){
+            const l=OldFixtures.lampState(o);
+            if(l&&!l.off)pole(o,l.headX,l.headY,l.headZ,0,0xffc482,l.k,l.aim);
+          }else if(o.kind==='sign'){
+            add(o,o.x+(o.w||1)/2,2.18,o.y+(o.h||1)/2,0x65dcd1,.97*lampK,5.3);
+          }
+        }
         for(const sign of OldFixtures.signs()){
           const q=sign.center;
           add(sign,q.x,q.y,q.z,0xff7897,.55*lampK,3.85);
@@ -56,7 +57,7 @@ const SceneLights=(()=>{
           add(b,b.x,b.y,b.z,b.c,power*lampK,sign?8.5:down?5.4:3.8,false,sign?.92:down?1.18:0);
         });
       }
-      for(const c of G.cars){
+      for(const c of WorldManager.streetActors().cars){
         if(c.crashed||c.exploded||c.launched)continue;
         const x=c.x/TILE,z=c.y/TILE;
         if(Math.abs(x-p.x)>15||Math.abs(z-p.z)>15)continue;

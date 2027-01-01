@@ -55,6 +55,8 @@ function hospitalShell(k,plan){
     if(len>1||j%2===0){
      box(ink,a[0],y+h/2,a[1],.054,h,.097,angle)
      box(steel,a[0]+u*.052,y+h/2,a[1]+v*.052,.029,h,.042,angle)
+     // Retainer at the end of the mullion, kept on the cut panel.
+     if(i<2)box(ink,a[0]+u*.028,y+h-.089,a[1]+v*.028,.072,.108,.109,angle)
     }
     // A rhythm of fins on the blind flanks and a finer transom below the sill.
     if(i>0&&i!==4&&len>1&&Math.abs(u)>.6){
@@ -161,7 +163,12 @@ function hospitalShell(k,plan){
    if(i<garden)facade(i===0?[-13,-2.44,16.4,14.7,3.28]:inset(west,.82),y,h,i,true,
     i?[]:k.playable?plan.westDoor:[[-13.5,4.76,'规划展览馆',deep]])
    if(i===0){
-    for(const x of [-18.33,-9.42])cyl(white,x,2.58,-11.02,.137,5.16,14)
+    for(const x of [-18.33,-9.42]){
+     cyl(white,x,2.58,-11.02,.137,5.16,14)
+     cyl(steel,x,.089,-11.02,.152,.178,14)
+     cyl(ink,x,.19,-11.02,.144,.024,14)
+     cyl(steel,x,5.1,-11.02,.149,.119,14)
+    }
     person(-14.7,y,-11.45,.83,C.brass);planter(-17.81,y,-10.8,2.2);planter(-8.49,y,-10.65,2.81)
    }
   }

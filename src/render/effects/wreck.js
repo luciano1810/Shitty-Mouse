@@ -1,4 +1,4 @@
-/* 物损特效按材质合批。只在当前房间/交通层投放，楼层高度不参与二次换算。 */
+/* 物损特效按材质合批。临街层可同时绘制室内与门外的物损，楼层高度不参与二次换算。 */
 function wreckView(layer,vehicleModel,carWrecks){
   const {fallen}=Toppling;
   const colors={
@@ -488,7 +488,7 @@ function wreckView(layer,vehicleModel,carWrecks){
     const {geo}=w.batch;
     return {geometry:geo,...chassisFootprint(geo,true)};
   }
-  function drawCarWrecks(scope,px,pz,range){
+  function drawCarWrecks(visible,px,pz,range){
     if(!opaque.parent)return;
     const camera=typeof Tide!=='undefined'&&Tide.inspectionCamera||R3.camera;
     for(const batch of wreckBatches.values())for(const band of batch.bands)band.count=0;
@@ -496,7 +496,7 @@ function wreckView(layer,vehicleModel,carWrecks){
     for(const w of carWrecks){
       const {tow,rest,chassis}=w.body||w;
       const p=tow||rest;
-      if(w.scope!==scope || Math.abs(px-p.x)>=range || Math.abs(pz-p.z)>=range)continue;
+      if(!visible(w.scope) || Math.abs(px-p.x)>=range || Math.abs(pz-p.z)>=range)continue;
       const {paint:wreckPaint,trim:wreckTrim}=wreckBatch(w,p,camera);
       if(w.exploded){
         const bt=w._baseTint;
@@ -616,24 +616,25 @@ function wreckView(layer,vehicleModel,carWrecks){
     if(!frame.parent)R3.add(frame);
     disabled.push(frame);
   }
-  function update(dt,view,pools,wind){
+  function update(dt,view,pools,wind,street){
     if(!opaque)return;
     const scope=layer(),px=view?.x??rat.x/TILE,pz=view?.z??rat.y/TILE;
     const camera=typeof Tide!=='undefined'&&Tide.inspectionCamera||R3.camera;
-    RubbleView.draw(view||scope==='street',camera,(camera?.far||340)*(view?1.4:1.05)+64,opaque,add);
+    const visible=key=>key===scope||street&&key==='street';
+    RubbleView.draw(view||street,camera,(camera?.far||340)*(view?1.4:1.05)+64,opaque,add);
     const range=view?128:58;
-    if(carWrecks.length||wreckBatches.size)drawCarWrecks(scope,px,pz,range);
+    if(carWrecks.length||wreckBatches.size)drawCarWrecks(visible,px,pz,range);
     const near=p=>Math.abs(px-p.x)<range && Math.abs(p.z-pz)<range;
     const nearby=p=>p.doors?p.car.active&&p.car.bus.doors===p.doors&&near(p.car):near(p.car?.position||p);
     for(const [f,entry] of fallingBodies){
       if(!fallen.includes(f))disposeFallen(f,entry);
       else if(entry)entry.mesh.visible=false;
     }
-    GearBreak.update(dt,scope,px,pz);
-    for(const frame of disabled)frame.visible=scope==='street'&&near(frame.position);
+    GearBreak.update(dt,visible,px,pz);
+    for(const frame of disabled)frame.visible=street&&near(frame.position);
     oil.count=0;
     for(const p of pools){
-      if(p.scope===scope && near(p))drawOil(p);
+      if(visible(p.scope) && near(p))drawOil(p);
     }
     for(const m of readingBatches.values()){m.count=0;m.visible=false;}
     if(!oil.count&&!chips.length&&!clouds.length&&!marks.length&&!blasts.length&&!fallen.length){
@@ -645,7 +646,7 @@ function wreckView(layer,vehicleModel,carWrecks){
       const p=blasts[i];
       p.age+=dt;
       if(p.age>=3.1)blasts.splice(i,1);
-      else if(p.age>=0 && p.scope===scope && near(p))drawBlast(p);
+      else if(p.age>=0 && visible(p.scope) && near(p))drawBlast(p);
     }
     for(let i=chips.length-1;i>=0;i--){
       const c=chips[i];
@@ -658,7 +659,7 @@ function wreckView(layer,vehicleModel,carWrecks){
         c.y=ground;c.vy=c.bounces++<2?-c.vy*.36:0;
         c.vx*=.56;c.vz*=.56;
       }
-      if(c.scope!==scope || !nearby(c))continue;
+      if(!visible(c.scope) || !nearby(c))continue;
       if(c.car)cabinPoint(c.car,c.x,c.y,c.z);
       else ride.set(c.x,c.y,c.z);
       const s=c.s*Math.min(1,(c.life-c.age)*5),a=c.a+Math.min(.86,c.age)*6;
@@ -670,10 +671,10 @@ function wreckView(layer,vehicleModel,carWrecks){
       const p=clouds[i];
       p.age+=dt;
       if(p.age>=p.duration){clouds.splice(i,1);continue;}
-      if(p.scope!==scope||!near(p))continue;
+      if(!visible(p.scope)||!near(p))continue;
       const wreck=p.kind==='wreck',fire=wreck||p.kind==='fire',water=p.kind==='water',s=p.scale;
       const t=p.age/p.duration;
-      const dx=scope==='street'?.098*(wind?.x||0):.06,dz=scope==='street'?.098*(wind?.y||0):0;
+      const dx=p.scope==='street'?.098*(wind?.x||0):.06,dz=p.scope==='street'?.098*(wind?.y||0):0;
       const budget=[5,7,11,14][Graphics.fx];
       const distance=camera?Math.hypot(camera.position.x-p.x,camera.position.z-p.z,camera.position.y-p.y):0;
       // 连锁倒楼同时扬起多团粉尘。远处和大面积重叠时减少内层卷烟，保留破口的风向和时序。
@@ -702,7 +703,7 @@ function wreckView(layer,vehicleModel,carWrecks){
           phase.setRGB(h,hash(a),fire?0:1),a,.32*u);
       }
     }
-    for(const m of marks)if(m.scope===scope && nearby(m)){
+    for(const m of marks)if(visible(m.scope) && nearby(m)){
       if(m.readingFloor!=null){
         for(const c of m.debris)
           add(readingBatch(c),c.x,m.readingFloor+.007*c.sy+.002,c.z,c.sx,c.sy,c.sz,0xffffff,c.yaw);
@@ -722,7 +723,7 @@ function wreckView(layer,vehicleModel,carWrecks){
       const totalLife=f.duration+f.stay;
       const u=Math.min(1,f.age/f.duration);
       const pitch=(Math.PI/2)*(u*u);
-      if(f.scope!==scope || !near(f))continue;
+      if(!visible(f.scope) || !near(f))continue;
       const fade=f.age>totalLife-2?Math.max(0,(totalLife-f.age)/2):1;
       if(fade<=.02||showFallen(f,u,pitch,fade))continue;
       const sp=Math.sin(pitch),cp=Math.cos(pitch);

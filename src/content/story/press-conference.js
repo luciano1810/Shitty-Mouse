@@ -1,6 +1,6 @@
 function createPressConference(services){
   'use strict';
-  const {C3,CITYGAME,Claims,R3,StoryKit,TideBoard,TideStory}=services;
+  const {C3,CITYGAME,Claims,R3,StoryKit,TideBoard,TideStory,WorldManager}=services;
   const {spawnStreet:spawnUnified,disposeGroup,clearOwner}=StoryKit;
   const T=TILE;
   const PI=Math.PI;
@@ -283,8 +283,7 @@ function createPressConference(services){
     }
     if(!built)return;
 
-    // 室内或切楼层时隐藏室外舞台模型
-    if(stageGroup)stageGroup.visible=!G.inBuilding&&G.floor===0;
+    if(stageGroup)stageGroup.visible=WorldManager.streetVisible();
 
     // 亮相前：首席拒赔官、记者与苦主轮流围绕玩家「本局真实破坏记录」对峙，绝不编造未发生的事件
     const now=G.t||0;

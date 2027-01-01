@@ -23,7 +23,7 @@ function trainCarModel({cube,luminous,color,carFinish}){
     const part=RIG.addPart;
     for(const b of boxes){
       let g;
-      if(b.slot?.startsWith('seat:')&&['#867661','#9a846a','#ca4767','#e15a77'].includes(b.c))g=FORM3.cushion(b.l,b.h,b.w);
+      if(b.slot?.startsWith('seat:')&&b.l>.6&&b.h>.07&&['#867661','#9a846a','#ca4767','#e15a77'].includes(b.c))g=FORM3.cushion(b.l,b.h,b.w);
       else if(b.l===.045 && b.h>1.9)g=RIG.cylG(.022,.022,b.h,10);
       else if(b.l>6 && b.h===.042)g=RIG.cylG(.021,.021,b.l,10);
       else if(b.c==='#e8be70')g=RIG.torusG(.072,.013,6,15);
@@ -112,8 +112,9 @@ function trainCarModel({cube,luminous,color,carFinish}){
     const finish=SURFACE3.codes;
     for(const p of paint){
       if(['#867661','#9a846a','#ca4767','#e15a77'].includes(p.c))p.finish=finish.cloth;
-      else if(p.c==='#30393d'||p.c==='#283337'||p.c==='#3c4448')p.finish=finish.rubber;
-      else if(p.c===chrome||p.c==='#a4aeb0'||p.c===tire||p.slot?.startsWith('pole:')||p.g.type==='CylinderGeometry')p.finish=finish.metal;
+      else if(p.c==='#30393d'||p.c==='#283337'||p.c==='#3c4448'||p.c==='#a3a6a1'||p.c===tire)p.finish=finish.rubber;
+      else if(p.c==='#445059'||p.c==='#e8be70')p.finish=finish.plastic;
+      else if(p.c===chrome||p.c==='#a4aeb0'||p.slot?.startsWith('pole:')||p.g.type==='CylinderGeometry')p.finish=finish.metal;
       else p.finish=finish.gloss;
     }
     const skin=RIG.bake(paint),slots={};
@@ -165,12 +166,21 @@ function trainCarModel({cube,luminous,color,carFinish}){
         piece(k*2.16,.248,side*.695,.838,.073,.048,'#4e5a63');
         const first=boxes.length;
         piece(x,.83,side*.81,2.15,.43,.23,chrome);
+        // A folded pan ties the three cushions to the pedestal, inside the seat collision envelope.
         piece(x,.944,side*.696,2.132,.076,.188,trim);
+        piece(x,.986,side*.751,2.127,.022,.377,chrome);
+        piece(x,.971,side*.569,2.127,.037,.024,trim);
+        for(const end of [-1,1]){
+          piece(x+end*1.052,1.232,side*.928,.029,.312,.081,trim);
+          piece(x+end*1.052,1.385,side*.928,.03,.022,.082,chrome);
+        }
         for(let j=0;j<7;j++)piece(x+(j-3)*.286,.764,side*.694,.213,.041,.021,'#586069');
         for(let j=-1;j<=1;j++){
           const priority=side===k&&j===k,center=x+.708*j;
           piece(center,1.04,side*seatV,.702,.094,.393,priority?'#ca4767':'#867661');
           piece(center,1.244,side*.916,.702,.336,.072,priority?'#e15a77':'#9a846a');
+          piece(center,1.404,side*.935,.683,.024,.044,trim);
+          piece(center,1.037,side*.558,.617,.007,.008,priority?'#e15a77':'#9a846a');
           for(const s of [-1,1])piece(center+s*.274,1.246,side*.879,.014,.268,.005,
             priority?'#ca4767':'#867661');
           if(priority){

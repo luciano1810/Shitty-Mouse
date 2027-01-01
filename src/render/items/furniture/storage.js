@@ -52,7 +52,13 @@ function storageModels({C, FURN, PI, emitter, roundProfile, shadowAlong}){
         continue;
       }
       K.lbox(L/3-.022,.022,.252,0x8c6146,i*L/3,D/2-.002,.224,{fin:'wood'});
-      K.lbox(.142,.014,.012,C.metalD,i*L/3,D/2+.015,.313,{fin:'metal'});
+      const front=i*L/3;
+      K.lbox(L/3-.061,.011,.207,0x522f24,front,D/2+.012,.224,{fin:'wood'});
+      for(let j=-6;j<=6;j++){
+        K.lbox((L/3-.076)/18,.016,.195,j%2?0xb4703c:0xa05835,
+          front+j*(L/3-.082)/13,D/2+.024,.224,{fin:'wood'});
+      }
+      K.lbox(.173,.026,.019,0xdca549,front,D/2+.042,.269,{fin:'metal'});
     }
     // 屏幕按 16∶9 留出边框，底座、颈部、后壳和面板共用一条中心线。
     const sw=Math.min(L*.82,1.225),sh=sw*9/16,off=-.058,y=.505+sh/2;
@@ -84,8 +90,10 @@ function storageModels({C, FURN, PI, emitter, roundProfile, shadowAlong}){
       K.lbox(L / 3 - 0.04, 0.02, H - 0.18, C.woodD, -L / 3 + i * L / 3, D / 2 + 0.005, H / 2);
       K.lbox(0.10, 0.025, 0.025, C.gold, -L / 3 + i * L / 3, D / 2 + 0.03, H * 0.55);
     }
-    K.cyl(0.09, 0.20, C.blue, -L * .30, H + 0.10, 0, { seg: 8 });
-    K.ico(0.07, C.greenL, -L * .30, H + 0.24, 0, { low: true });
+    // 盆栽跟随柜面长轴，窄边朝街时仍落在台面上。
+    const x=K.alongX?-L*.30:0,z=K.alongX?0:-L*.30;
+    K.cyl(.09,.20,C.blue,x,H+.10,z,{seg:8});
+    K.ico(.07,C.greenL,x,H+.24,z,{low:true});
     K.lbox(0.16, 0.22, 0.03, C.cream, L * .28, 0, H + 0.10, { rx: -0.06 });
   };
 

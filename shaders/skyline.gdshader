@@ -12,6 +12,7 @@ uniform float far_plane;
 uniform float aerial;
 uniform bool cinematic;
 uniform float mist = 0.;
+uniform float sun_haze = 0.;
 uniform float weather_range = 0.;
 
 void vertex() {
@@ -74,6 +75,19 @@ void fragment() {
 			vec3 cloud = tide_sky_horizon * (.67+.09*bank) + vec3(.67,.83,1.)*tide_sky_climate.w;
 			c = mix(c,cloud,cover*smoothstep(.0,.34,ray.y));
 		}
+	}
+	// Short paths stay clear. In street view the far block is lit by
+	// scattered sky light, while a high camera sees much less dense air.
+	if (sun_haze > .01 && !sky && !cinematic) {
+		float road_dist = dist / (1. + 4.8*aerial);
+		float column_air = 1. - exp(-.007*max(0.,road_dist-24.));
+		float sun_angle = max(0.,dot(ray,tide_sky_sun));
+		float forward_air = pow(sun_angle,6.);
+		float sunlight_air = sun_haze*column_air*(.24+.105*forward_air);
+		vec3 scatter_air = mix(vec3(.215,.392,.538),vec3(1.05,.646,.293),forward_air);
+		scatter_air += vec3(.24,.15,.07)*pow(sun_angle,56.);
+		c = mix(c,scatter_air,(1.-fade)*sunlight_air/max(.00001,fade+(1.-fade)*sunlight_air));
+		fade += (1.-fade)*sunlight_air;
 	}
 	if (mist > .001) {
 		float path = sky ? 180. : dist;

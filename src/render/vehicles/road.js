@@ -169,7 +169,11 @@ const RoadModels = (() => {
       fit(FORM3.bevel(.253*w,.084*w,d*.326,.026*w),textile,x,-.055*w/h,.443,'cloth');
       fit(boxG(.167*w,.014*w,d*.298),seam,x,-.013*w/h,.452,'cloth');
       fit(boxG(.202*w,.066*w,d*.21),'#2e3842',x,-.112*w/h,.411,'plastic');
-      fit(FORM3.bevel(.153*w,.182*h,.065*w,.019),'#343841',x,.521,.26,'cloth',-.1);
+      fit(FORM3.cushion(.153*w,.182*h,.065*w),'#343841',x,.521,.26,'cloth',-.1);
+      // Raised lateral bolsters follow the recline. Keep the head-rest guides clear.
+      for(const side of [-1,1]){
+        fit(FORM3.cushion(.038*w,.36*h,.061*w),textile,x+side*.102,.194,.295+.031*w/d,'cloth',-.13);
+      }
       fit(boxG(.046*w,.067*w,.582*d),'#2e3842',s*.388,.012,.537,'plastic');
       fit(FORM3.bevel(.147*w,.319*h,.019*w,.009),seam,x,.23,.29+.036*w/d,'cloth',-.13);
       for(const j of [-1,1])fit(cylG(.005*w,.005*w,.059*h,6),'#7c888d',x+j*.043,.443,.26,'metal');

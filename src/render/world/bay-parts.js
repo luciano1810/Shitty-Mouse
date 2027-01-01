@@ -67,7 +67,7 @@ function bayParts(root,chunks,cityPart){
       let walls;
       // 门板、百叶和屋顶模板不一定以单位立方体为界。将实际轮廓并入批次，
       // 避免转动镜头时先裁掉伸出地块或超过一层高的构件。
-      const templateBox=shape&&bin.items[0].shell?new THREE.Box3():null;
+      const templateBox=shape&&(bin.items[0].shell||shape.damageGeometry)?new THREE.Box3():null;
       if(templateBox&&!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
       for(let i=0;i<bin.items.length;i++){
         const it=bin.items[i];
@@ -86,8 +86,11 @@ function bayParts(root,chunks,cityPart){
           (walls??=[]).push({box,it});
         }
         if(it.owner){
-          CITYPARTS.bind(it.owner,mesh.instanceMatrix,i*16,i*16+16,mesh.instanceColor);
-          CITYPARTS.bounds(it.owner,e[12],e[13]-dy,e[14],dx*2,dy*2,dz*2);
+          CITYPARTS.bind(it.owner,mesh.instanceMatrix,i*16,i*16+16,mesh.instanceColor,shape?.damageGeometry?mesh.geometry:null);
+          if(shape?.damageGeometry){
+            const {min,max}=templateBox;
+            CITYPARTS.bounds(it.owner,(min.x+max.x)*.5,min.y,(min.z+max.z)*.5,max.x-min.x,max.y-min.y,max.z-min.z);
+          }else CITYPARTS.bounds(it.owner,e[12],e[13]-dy,e[14],dx*2,dy*2,dz*2);
         }
         if(it.railPart || it.shell){it.mesh=mesh;it.index=i;}
       }
@@ -96,9 +99,14 @@ function bayParts(root,chunks,cityPart){
       // 跨海承台与柱体不属于桥面覆盖层。断桥只裁两层路板，不能截去桥墩中腰。
       if(bin.pier)mesh.roadSurface=false;
       mesh.receiveShadow=!bin.lamp;
+      if(shape?.castShadow)mesh.castShadow=true;
       root.add(mesh);
       const hasHouses=bin.items.some(it=>it.shell);
       mesh.userData.buildingShell=hasHouses&&!bin.detail&&!bin.lamp;
+      // Reuse the live solid matrices (including broken and folded sections).
+      // Never project an opaque quad across the window or a lit sign.
+      if(mesh.userData.buildingShell&&(!shape||shape.name==='street-frame'||shape.name==='shop-frame'||
+        shape.name?.startsWith('street-frame:')))mesh.castShadow=true;
       if(mesh.material.tideSurface?.window)mesh._windowBounds=bounds;
       chunks.push({mesh,walls,bounds:bounds.expandByScalar(shape?.padding||.001),
         sweepBounds:hasHouses?bounds.clone().expandByScalar(14):null});
@@ -118,15 +126,18 @@ function bayParts(root,chunks,cityPart){
         const mesh=new THREE.InstancedMesh(crownGeo,leaves,b.items.length);
         const bounds=new THREE.Box3(),corner=new THREE.Vector3();
         b.items.forEach((p,i)=>{
-          matrix.makeScale(p.w,p.h,p.w*.84);matrix.setPosition(p.x,p.y,p.z);
+          // Vary the silhouette without changing plant or destruction indices.
+          matrix.makeRotationY(p.x*1.74+p.z*.86);
+          matrix.scale(corner.set(p.w,p.h,p.w*.84));matrix.setPosition(p.x,p.y,p.z);
           mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color(p.c));
-          bounds.expandByPoint(corner.set(p.x-p.w*1.16,p.y-p.h*1.16,p.z-p.w));
-          bounds.expandByPoint(corner.set(p.x+p.w*1.16,p.y+p.h*1.16,p.z+p.w));
+          bounds.expandByPoint(corner.set(p.x-p.w*1.16,p.y-p.h*1.16,p.z-p.w*1.16));
+          bounds.expandByPoint(corner.set(p.x+p.w*1.16,p.y+p.h*1.16,p.z+p.w*1.16));
           if(p.owner){
             CITYPARTS.bind(p.owner,mesh.instanceMatrix,i*16,i*16+16);
             CITYPARTS.bounds(p.owner,p.x,p.y-p.h,p.z,p.w*2,p.h*2,p.w*1.68);
           }
         });
+        mesh.castShadow=mesh.receiveShadow=true;
         mesh.name='bay:lake-trees:'+b.kx+','+b.kz;mesh.frustumCulled=false;root.add(mesh);
         chunks.push({mesh,bounds:bounds.expandByScalar(.1)});
       }

@@ -201,6 +201,21 @@ module.exports = function architecture(T, site, live=null) {
     const width=[5.8,7.8,4.8][kind],depth=ns?(site.d-d)/2:(site.w-w)/2;
     if(live){
       block(c,0,3.56,.11,width,1.12,.32);
+      // Recessed soffit and folded side returns, all behind the original drip line.
+      block(metal,0,3.074,.295,3.28,.115,.106,'metal');
+      block(0x263a44,0,3.255,.276,3.02,.197,.039,'metal');
+      for(let j=-1;j<=1;j++)block(metal,0,3.255+j*.056,.311,2.96,.022,.046,'metal');
+      for(const s of [-1,1]){
+        block(metal,s*1.551,1.502,.289,.092,3,.126,'metal');
+        block(metal,s*(width+3.2)/4,.138,.296,(width-3.2)/2,.276,.074,'metal');
+        block(0x263a44,s*(width/2-.7),2.2,.321,.222,2.64,.118,'metal');
+        for(const y of [.916,3.482])block(metal,s*(width/2-.7),y,.39,.174,.071,.106,'metal');
+        if(depth>.58)block(metal,s*(width/2-.18),3.825,depth*.5,.109,.134,depth-.04,'metal');
+      }
+      if(depth>.6){
+        block(0x334148,0,3.887,depth-.091,width+.496,.044,.117,'metal');
+        for(let j=-3;j<=3;j++)block(metal,j*(width-.6)/7,3.872,(depth+.31)*.5,.038,.046,depth-.31,'metal');
+      }
       for(const q of [-1,1])block(c,q*(width+3)*.25,1.5,.11,(width-3)*.5,3,.32);
     }else{
       block(c,0,2.06,.11,width,4.12,.32);

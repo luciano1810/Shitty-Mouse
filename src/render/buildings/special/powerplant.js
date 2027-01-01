@@ -21,7 +21,9 @@ function plantModel(root,p,district,CONTACT3){
     const dx=(b[0]-a[0])/n,dz=(b[1]-a[1])/n;
     for(let i=0;i<=n;i++){
       const x=a[0]+dx*i,z=a[1]+dz*i;
-      k.box(x,1.1,z,.12,2.2,.12,steel);k.box(x,.2,z,.29,.39,.29,concrete);
+      k.box(x,1.1,z,.12,2.2,.12,steel,'metal');k.box(x,.2,z,.29,.39,.29,concrete);
+      k.box(x,.405,z,.208,.029,.208,ink,'metal');
+      k.box(x,2.171,z,.129,.057,.129,alloy,'metal');
       if(i===n)break;
       const len=Math.hypot(dx,dz),yaw=Math.atan2(-dz,dx);
       k.box(x+dx*.5,1.08,z+dz*.5,len,1.68,.036,0x658783,'glass',yaw);
@@ -241,7 +243,26 @@ function plantModel(root,p,district,CONTACT3){
     wall(vx,vz,.82,h,1.24,steel);
     k.box(vx,h+.03,vz,.88,.07,1.3,gold);
     k.cyl(vx+1.1,.34,vz,.21,1.9,i===0?ink:teal,'metal',0,PI/2);
-    k.cyl(vx+.56,.34,vz,.27,.1,pale,'metal',0,PI/2);
+    const pipe=(x,r,d,c)=>k.cyl(vx+x,.34,vz,r,d,c,'metal',0,PI/2);
+    pipe(.473,.292,.112,ink);
+    pipe(.541,.286,.055,alloy);
+    pipe(.588,.268,.045,steel);
+    pipe(.648,.224,.098,pale);
+    for(const x of [.714,1.53,1.59])pipe(x,.222,.029,alloy);
+    for(let n=0;n<8;n++){
+      const a=n*PI/4;
+      k.cyl(vx+.599,.34+.247*Math.cos(a),vz+.247*Math.sin(a),.016,.049,alloy,'metal',0,PI/2);
+    }
+    k.box(vx,.052,vz,.858,.103,1.282,ink,'metal');
+    k.box(vx,h-.021,vz,.843,.032,1.276,deep,'metal');
+    for(const s of [-1,1]){
+      k.box(vx,.356,vz+.625*s,.702,.476,.03,ink,'metal');
+      for(let j=0;j<6;j++)k.box(vx,.189+.065*j,vz+.65*s,.63,.038,.061,alloy,'metal',0,.26*s);
+      for(const t of [-1,1]){
+        k.cyl(vx+.365*s,h+.072,vz+.578*t,.025,.022,steel);
+        k.box(vx+.419,.341,vz+s*(.482+t*.071),.027,.421,.039,alloy,'metal');
+      }
+    }
     k.sign(vx-.42,h-.169,vz,.98,.282,i===0?'01 冷却电箱':'02 冷却软管','',-PI/2,'#164666','#fff2c8');
     const intact=branch(campus,i===0?'冷却电缆':'冷却软管',vx-.48,0,vz),im=new Kit(intact,0);
     const cut=branch(campus,i===0?'断线端':'破管口',vx-.48,0,vz),cm=new Kit(cut,0);

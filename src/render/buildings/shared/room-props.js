@@ -427,7 +427,12 @@ function roomProps({ensureGeo,C,shade}){
       batch.add(G.box,c,fin,wx+x,y,wz+z,0,ry,0,w,h,d,true);
     if(NEWBAY_WORKBENCH.has(o.bayKey))return workbench(o,bx,cy);
     if(kind==='ivStand'){
-      cy(0x516568,.28,.07,0,0,0);cy(0x9cb8bd,.028,1.85,0,.04,0);
+      cy(0x516568,.28,.07,0,0,0,'metal');cy(0x9cb8bd,.028,1.85,0,.04,0,'metal');
+      // The locking sleeve and the pump housing share the stand's owner.
+      trim(0x224958,.173,.207,.093,-.043,1.192,.047,'plastic');
+      trim(0x8db9be,.139,.086,.015,-.043,1.224,.099,'glass');
+      for(let i=0;i<3;i++)trim(i===2?0xe8a56b:0xd3e2db,.032,.026,.012,-.087+i*.044,1.138,.1,'plastic');
+      for(const h of [1.102,1.283])trim(0x435866,.079,.021,.096,0,h,-.031);
       bx(0x80999f,.49,.04,.04,0,1.86,0);bx(0xbbe1e6,.23,.38,.13,.16,1.48,0);
       trim(0x4c8392,.12,.027,.027,.16,1.669,.084);
       trim(0xe4e8cd,.063,.076,.056,.16,1.447,0,'plastic');
@@ -471,6 +476,12 @@ function roomProps({ensureGeo,C,shade}){
         bx(0x982d3e,.77,.79,.18,x,rise+.21,-.3,'cloth');
         trim(0xb33c48,.663,.312,.104,x,rise+.66,-.181,'cloth');
         trim(0xe06259,.604,.182,.115,x,rise+.899,-.195,'cloth');
+        trim(0xf0b172,.51,.008,.008,x,rise+.844,-.134,'cloth');
+        for(const s of [-1,1]){
+          trim(0x732635,.049,.32,.119,x+s*.32,rise+.657,-.178,'cloth');
+          trim(0xe7ae68,.011,.245,.006,x+s*.315,rise+.667,-.116,'cloth');
+          trim(0x352631,.089,.018,.399,x+s*.399,rise+.635,-.071,'rubber');
+        }
         trim(0xc89660,.162,.068,.012,x,rise+.835,-.392);
         // 靠背绗线和座沿收口，装饰件不占用扶手之间的座位净空。
         for(const side of [-1,1])trim(0x912e3b,.013,.26,.009,x+side*.203,rise+.662,-.127,'cloth');
@@ -484,12 +495,20 @@ function roomProps({ensureGeo,C,shade}){
     }else if(kind==='displayCase'){
       bx(0x355056,W,.72,D,0,0,0);bx(0xf6dfae,W,.09,D,0,.72,0);
       for(const sign of [-1,1]){
+        for(const side of [-1,1])
+          trim(0x926739,.021,.723,.021,sign*(W*.5-.029),1.17,side*(D*.5-.029));
+        trim(0xd5b279,W-.038,.025,.027,0,1.519,sign*(D*.5-.029));
+        trim(0x48717e,.159,.009,.099,sign*.43,.817,D*.289,'plastic');
         cy(0xbd753e,.2,.21,sign*.43,.81,0);
         cy(0x348481,.13,.19,sign*.43,1.02,0);
       }
     }else if (kind === 'rug'){
       const col = o.color || (o.seed % 3 === 0 ? 0x6a4a44 : o.seed % 3 === 1 ? 0x46586a : 0x6a5a3a);
-      bx(col,W,.023,D,0,0,0);
+      bx(col,W,.023,D,0,0,0,'cloth');
+      for(const s of [-1,1]){
+        trim(shade(col,1.27),W-.188,.003,.011,0,.025,s*(D/2-.094),'cloth');
+        trim(shade(col,1.27),.011,.003,D-.179,s*(W/2-.094),.025,0,'cloth');
+      }
       for(const sign of [-1,1]){
         bx(shade(col,.65),W-.043,.003,.037,0,.023,sign*(D/2-.052));
         bx(shade(col,.65),.037,.003,D-.14,sign*(W/2-.052),.023,0);
@@ -673,7 +692,13 @@ function roomProps({ensureGeo,C,shade}){
       bx(C.gold, W * 0.20, 0.05, 0.03, 0, 1.10, D * 0.20, 'metal');
     } else if(kind==='workstation'){
       const f=o.front;
-      bx(0xd5b18a,W,.045,.72,0,.72,0);
+      bx(0xd5b18a,W,.045,.72,0,.72,0,'wood');
+      trim(0x835636,W-.019,.017,.009,0,.731,f*.361,'wood');
+      trim(0x35434b,.185,.001,.196,.29,.765,.17*f,'rubber');
+      for(const s of [-1,1]){
+        trim(0x273442,.12,.033,.636,s*(W/2-.07),.02,0,'rubber');
+        trim(0x7f9196,.017,.012,.682,s*(W/2-.025),1.006,0);
+      }
       for(const s of [-1,1]){
         bx(0x414f59,.052,.72,.61,s*(W/2-.07),0,0,'metal');
         bx(0x556d7c,.035,.24,.7,s*(W/2-.025),.765,0);
@@ -779,7 +804,9 @@ function roomProps({ensureGeo,C,shade}){
             batch.add(G.cyl,0x25282e,'rubber',wx+u+face*.037,.048,wz+v,0,0,Math.PI/2,.043,.018,.043,true);
             batch.add(G.cyl6,0xa49f90,'metal',wx+u+face*.047,.048,wz+v,0,0,Math.PI/2,.021,.005,.021,true);
           }
-          trim(0xc19a5c,.046,.064,.027,s*W*.24,.105,t*D*.205);
+          trim(0xc19a5c,.046,.064,.027,s*W*.24,.105,t*D*.205,'metal');
+          trim(0x684736,.059,.016,.027,s*W*.24,.145,t*D*.205,'rubber');
+          trim(0x4a4140,.013,.012,.006,s*W*.24,.103,t*(D*.205+.014),'metal');
         }
         for(let j=-2;j<=2;j++)trim(shade(paint,1.18),.014,.185,.012,j*.037,.225,s*D*.21,'plastic');
         trim(0xbba268,.051,.054,.023,s*W*.153,.26,D*.218);
@@ -810,8 +837,16 @@ function roomProps({ensureGeo,C,shade}){
       for(const a of [0,Math.PI/3,-Math.PI/3])trim(0x982e21,.268,.021,.018,0,.622,0,'metal',a);
       batch.add(G.cyl6,0xc79e5c,'metal',wx,.643,wz,0,0,0,.033,.034,.033,true);
       batch.add(G.cyl,0x405761,'metal',wx,.46,wz,0,0,0,.084,.112,.084,true);
+      batch.add(G.cyl6,0x755338,'metal',wx,.531,wz,0,0,0,.063,.039,.063,true);
+      batch.add(G.cyl,0x3d3234,'metal',wx,.663,wz,0,0,0,.022,.009,.022,true);
+      trim(0xb3a68b,.021,.004,.004,0,.668,0,'metal',.38);
       for(const s of [-1,1]){
         const m=s*Math.min(.14,len*.2);
+        for(let j=0;j<6;j++){
+          const a=Math.PI*j/3,r=.142*Math.cos(a),t=m+s*.021;
+          batch.add(G.cyl6,0xa88e63,'metal',wx+(alongX?t:r),.34+.142*Math.sin(a),wz+(alongX?r:t),
+            alongX?0:Math.PI/2,0,alongX?Math.PI/2:0,.011,.014,.011,true);
+        }
         batch.add(G.cyl,0x435a60,'metal',wx+(alongX?m:0),.34,wz+(alongX?0:m),
           alongX?0:Math.PI/2,0,alongX?Math.PI/2:0,.155,.032,.155,true);
       }

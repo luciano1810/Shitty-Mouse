@@ -23,8 +23,10 @@ function facadeFacilities(geometry,glazing){
         e.nx, e.nz, doorW, doorH, null, b.style.base, 0.78);
       let slatI = 0;
       for (let y = 0.08; y < doorH; y += 0.27){
-        facadeQuad(M, cx + e.nx * 0.105, baseY + y, cz + e.nz * 0.105,
-          e.nx, e.nz, doorW - 0.06, 0.042, null, slatI % 2 ? 0x5d676c : 0x323b41, 1);
+        // Rolled seam rather than coplanar stripes. The bottom of each
+        // fold faces the loading bay while its narrow upper lip catches sun.
+        boxC(M,cx+e.nx*.092,baseY+y,cz+e.nz*.092,doorW-.06,.042,.036,
+          slatI%2?0x5d676c:0x323b41,1,e.rot);
         slatI++;
       }
       /* 中缝与卷帘把手 */
@@ -54,6 +56,12 @@ function facadeFacilities(geometry,glazing){
         doorW + 0.86, 0.05, 1.4, 0x6a7072, 1, e.rot);
       boxC(N, cx + e.nx * 1.4, 0.2, cz + e.nz * 1.4,
         doorW + 0.7, 0.08, 0.06, 0xd8b33a, 1, e.rot);
+      // Recessed anchors and steel edge trim inside the loading platform.
+      for(const s of [-1,1]){
+        const u=s*(doorW*.5+.235);
+        boxC(M,cx+e.nx*1.391+e.dx*u/e.len,.282,cz+e.nz*1.391+e.dz*u/e.len,
+          .142,.13,.041,0x29393e,1,e.rot);
+      }
       /* 防撞橡胶垫 + 登车踏步 */
       for (const s of [-1, 1]){
         boxC(M, cx + (e.dx / e.len) * s * (doorW * 0.42) + e.nx * 0.46,

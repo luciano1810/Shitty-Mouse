@@ -292,7 +292,25 @@ function interiorStairs({Batch,finishBatch}){
     if(high)between(true);
     if(low)between(false);
   }
-  return {buildLanding,buildStairs};
+  // 从街面只看得到本层的井壁和梯段。沿用实梯尺寸，省去跨层预览、文字贴图和碰撞。
+  function streetStairs(plan,batch,s){
+    if(s.mirror){
+      const target=batch;
+      batch={box:(c,w,h,d,x,y,z,k)=>target.box(c,w,h,d,x,y,s.mirror-z,k)};
+    }
+    wellWalls(batch,s,0,s.rise,0x807e72,0x827b70);
+    const high=LANDING3.segment(plan,s,1);
+    if(!high)return;
+    const {rise,run,mid,front,turn,width,count}=high;
+    const dh=rise/(2*count),dz=run/count;
+    for(const sign of [-1,1]){
+      const start=sign<0?0:rise/2;
+      for(let i=0;i<count;i++)batch.box(0x928e83,width,dh+.013,dz+.003,
+        s.x+sign*mid,start+(i+.5)*dh,(sign<0?front:turn)+sign*(i+.5)*dz,'rough');
+    }
+    batch.box(0x928e83,2*s.lane,.13,turn-s.back,s.x,rise/2-.065,(turn+s.back)/2,'rough');
+  }
+  return {buildLanding,buildStairs,streetStairs};
 }
 
 // 透视图中的交通核剖掉了上半部。实景沿用同一井心与朝向，接上真实的上下两跑和活动轿厢。

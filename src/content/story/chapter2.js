@@ -998,14 +998,10 @@ function createChapter2Arcade(services){
     updatePropagandaVan(dt);
     updateCinema(dt);
 
-    const outVis=!G.inBuilding&&G.floor===0;
+    const outVis=WorldManager.streetVisible();
     if(teaRoot)teaRoot.visible=outVis;
     if(vanView){
-      // 商场首层从开启的店门能看到街上的随车角色，车体沿用相同的可见范围。
-      const room=G.inBuilding;
-      const street=outVis&&WorldManager.layer()==='street'||
-        room?.building?.newBay&&room.level===room.building.streetLevel;
-      vanView.root.visible=!!street&&!van.exploded&&!van.towed&&!van.lost;
+      vanView.root.visible=outVis&&!van.exploded&&!van.towed&&!van.lost;
     }
     if(cinEntryRoot)cinEntryRoot.visible=outVis;
     if(dropGroup)dropGroup.visible=outVis;

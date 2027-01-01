@@ -40,7 +40,11 @@ const TIDE_FITTINGS=(()=>{
   }
   function luggage(k,c=blue,side=false){
     k.at(0,side?.26:.35,0,0,()=>{
-      k.box(0,0,0,.435,.605,.27,c,'gloss');
+      form(k,0,0,0,.435,.605,.27,.034,c,'gloss');
+      for(const s of [-1,1]){
+        k.box(s*.218,0,0,.009,.55,.021,old,'rubber');
+        form(k,s*.152,-.276,.097,.112,.071,.077,.014,ink,'rubber');
+      }
       for(let i=-2;i<=2;i++)k.box(.076*i,.01,.136,.018,.51,.018,c,'gloss');
       for(const sign of [-1,1]){
         k.cyl(.13*sign,.365,0,.013,.14,steel);
@@ -70,6 +74,11 @@ const TIDE_FITTINGS=(()=>{
     entertainment(k);
     form(k,0,-.195,-.064,.341,.216,.033,.012,0x92a7ad,'matte');
     k.box(0,-.106,-.085,.075,.025,.019,old,'metal');
+    for(const s of [-1,1]){
+      k.box(s*.17,-.243,-.082,.014,.103,.013,old,'metal');
+      k.box(s*.12,-.059,-.085,.047,.006,.005,steel,'metal');
+    }
+    k.box(0,-.295,-.09,.301,.015,.004,0x344c59,'rubber');
     k.box(0,-.295,-.083,.274,.012,.008,steel,'metal');
   }
   // At a few pixels per waiting-room seat the bevels and fabric seam are
@@ -85,7 +94,21 @@ const TIDE_FITTINGS=(()=>{
         k.at(dx,.807,-.242,0,()=>{
           form(k,0,0,0,.481,.875,.116,.046,c,'cloth');
           form(k,0,.321,.012,.414,.194,.159,.038,c,'cloth');
-          form(k,0,.363,-.007,.335,.136,.13,.022,0xdadcd3,'cloth');
+          // The cover turns over the top of the headrest. Both faces sit
+          // outside the foam, and the sitter still has the original clearance.
+          k.box(0,.424,.011,.316,.012,.16,0xebe6ce,'cloth');
+          form(k,0,.359,.094,.316,.136,.013,.004,0xebe6ce,'cloth');
+          k.box(0,.307,.101,.297,.012,.003,0x46a5a5,'cloth');
+          k.box(0,.366,-.07,.307,.122,.009,0xdadcd3,'cloth');
+          // Woven centre panel and two raised bolsters above the lap belt.
+          const fabric=c===0x1b666c?0x388482:0x37668a;
+          form(k,0,-.036,.058,.349,.486,.029,.012,fabric,'cloth');
+          for(const edge of [-1,1]){
+            form(k,edge*.199,-.031,.049,.068,.513,.068,.018,c,'cloth');
+            k.box(edge*.156,-.037,.074,.006,.427,.003,0x89a8b4,'cloth');
+            k.box(edge*.159,-.342,.148,.049,.012,.141,0x293846,'cloth',-edge*.17,.119);
+          }
+          k.box(0,-.198,.074,.307,.008,.004,0x213f59,'cloth');
           k.box(0,.312,-.073,.304,.009,.004,0x78bcb6,'cloth');
           if(back){
             // The detachable rear trim must follow its original damage owner.
@@ -105,7 +128,10 @@ const TIDE_FITTINGS=(()=>{
       panel(k,0,.422,.004,.509,.083,.489,.033,c,'cloth');
       panel(k,0,.69,-.225,.535,.541,.087,.037,steel,'metal',-.143);
       panel(k,0,.696,-.188,.496,.493,.081,.032,c,'cloth',-.143);
-      if(!far)k.box(0,.563,-.126,.455,.009,.007,old,'cloth',0,-.143);
+      if(!far){
+        for(const y of [.562,.758])k.box(0,y,-.145-.143*(y-.696),.454,.009,.007,old,'cloth',0,-.143);
+        panel(k,-.273,.599,.01,.049,.024,.341,.008,ink,'rubber');
+      }
       panel(k,-.273,.579,0,.041,.041,.434,.013,pale);
       k.box(-.273,.469,-.167,.034,.23,.039,steel,'metal');
     }

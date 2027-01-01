@@ -75,9 +75,13 @@ Tide.checkGround=({move,frame,check,samples})=>{
         (name.endsWith(':coat')||name.endsWith(':face')||name==='nose'||name==='jaw')?'skin':null;
       if(!key)return;
       if(key==='feet')soles++;
+      // updateWorldMatrix 不会刷新 SkinnedMesh 的逆绑定矩阵。测量当前姿态的皮肤。
+      if(mesh.isSkinnedMesh)mesh.bindMatrixInverse.copy(mesh.matrixWorld).invert();
       const pos=mesh.geometry.attributes.position.array;
       for(let j=0;j<pos.length;j+=3){
-        point.fromArray(pos,j).applyMatrix4(mesh.matrixWorld);
+        point.fromArray(pos,j);
+        if(mesh.isSkinnedMesh)mesh.boneTransform(j/3,point);
+        point.applyMatrix4(mesh.matrixWorld);
         if(point.y>root.position.y+.25)continue;
         const gap=point.y-at(point.x,point.z);
         if(!Number.isFinite(gap))continue;

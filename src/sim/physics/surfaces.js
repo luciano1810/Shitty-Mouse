@@ -106,6 +106,7 @@ function contactSurfaces(grid,current){
         // 仅静态座椅、电视等反向模板使用。中心、朝向与渲染实例共用绕 Y 轴的半圈旋转。
         const b=flip?shape(o,ox-p.x,oz-p.z,p.w,p.d,p.low,p.high,p.yaw+Math.PI,p.disc):
           shape(o,p.x+ox,p.z+oz,p.w,p.d,p.low,p.high,p.yaw,p.disc);
+        if(p.closedLid)b.closedLid=p.closedLid;
         include(rect,b);
         rect.low=min(rect.low,b.low);rect.high=max(rect.high,b.high);
         if(p.yawAt){
@@ -114,6 +115,7 @@ function contactSurfaces(grid,current){
           const swept=Math.hypot(abs(p.du)+b.hw,abs(p.dv)+b.hd);
           b.x0=b.ax-swept;b.x1=b.ax+swept;b.z0=b.az-swept;b.z1=b.az+swept;
         }
+        if(!rect.hasTop&&ItemPlatforms.bearsWeight(b))rect.hasTop=true;
         this.add(b);
         if(b.low<.9 && b.high>.10)count++;
       }
@@ -136,7 +138,9 @@ function contactSurfaces(grid,current){
     if(!floorCover.has(owner.kind) && (high<.105 || (max(w,d)<.065 && high-low<.13)))return;
     let list=pieces.get(owner);
     if(!list)pieces.set(owner,list=[]);
-    list.push({x,z,w,d,low,high,yaw,disc});
+    const part={x,z,w,d,low,high,yaw,disc};
+    list.push(part);
+    return part;
   }
   function wall(plan,x,y,z,w,h,d,yaw,panel){
     const layer=room(plan);

@@ -302,6 +302,18 @@ function railwayStructure(city,kit,cityPart,drain,trackage,stations){
         if(support.marine)post(p,-1.06,.28,2.14,'#546876');
         else post(p,0,.7,1.6,'#546876');
         segment(track(support.s,-2.85,-1.39),track(support.s,2.85,-1.39),1.27,.55,'#819199');
+        // The bearing plates straddle the existing longitudinal girders.
+        // Use the same pier owner, leaving the deck independent on collapse.
+        if(p.y>2.65){
+          box(p.x,p.y-1.742,p.z,1.245,.155,1.245,'#657982');
+          const foot=support.marine ? .28 : .7;
+          box(p.x,foot+.046,p.z,1.276,.092,1.276,'#627582');
+          for(const side of [-1,1]){
+            const pad=(offset,h)=>track(support.s,offset*side,h);
+            segment(pad(1.53,-1.111),pad(2.35,-1.111),1.17,.057,'#394954');
+            segment(pad(1.59,-1.054),pad(2.29,-1.054),.97,.061,'#253640');
+          }
+        }
       };
       if(destructible){
         CITYPARTS.group('viaductPier',o=>{

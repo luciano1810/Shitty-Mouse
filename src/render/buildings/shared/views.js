@@ -1,5 +1,7 @@
 // 相机到窗片的距离（米）。室内预加载和着色器共用同一个遮蔽距离。
 const WINDOW_FADE={clear:2.5,opaque:10};
+// 破损首层的房间本来就为破口保留。只延长这一层橱窗的通透距离。
+const OPEN_ROOM_FADE={clear:14,opaque:18};
 
 // 单层双面窗片，透过它直接看到同一场景的楼板、隔墙和陈设。
 function windowGlass(fade=WINDOW_FADE,opaque=false){
@@ -49,6 +51,31 @@ function facadeViews(){
   const homes=new Map(),active=new Map();
   // 展馆的玻璃本身就是透明材质。四层共用街景室内缓存，无需再挖窗或叠加窗帘。
   let hall=null,exposed=null;
+  const damaged=new Set();
+  function mark(b,source,open){
+    if(Array.isArray(source)){
+      // 一栋街屋只拥有合批中的几个实例。不可把整条街的玻璃一起改成透明。
+      const high=b.height/b.floorCount;
+      for(const {mesh,index,m} of source){
+        if(!mesh?.name.startsWith('bay:street-pane:')||!mesh.material.transparent||m[13]>=high)continue;
+        if(open)(mesh._openPanes??=new Set()).add(index);
+        else mesh._openPanes?.delete(index);
+      }
+    }else if(source?.windowView)source.windowView.pane._openGround=open;
+  }
+  function damage(b){
+    if(damaged.has(b))return;
+    damaged.add(b);
+    const home=homes.get(b);
+    if(home)mark(b,home.street||home.shell,true);
+  }
+  function reset(){
+    for(const b of damaged){
+      const home=homes.get(b);
+      if(home)mark(b,home.street||home.shell,false);
+    }
+    damaged.clear();
+  }
   function register(b,source){
     if(b.planningHall){
       hall=source?{b,source}:null;
@@ -56,6 +83,11 @@ function facadeViews(){
     }
     // 保留真实窗洞和破坏记录。完好的不透明窗无需挂载窗帘、家具或额外楼板。
     if(opaqueDowntownWindows(b)){homes.delete(b);return;}
+    if(damaged.has(b)){
+      const old=homes.get(b);
+      if(old)mark(b,old.street||old.shell,false);
+      if(source)mark(b,source,true);
+    }
     if(Array.isArray(source))homes.set(b,{street:source});
     else if(source?.windowView)homes.set(b,{shell:source});
     else homes.delete(b);
@@ -106,10 +138,11 @@ function facadeViews(){
     const p=camera.position,dir=camera.matrixWorld.elements;
     const projection=camera.projectionMatrix.elements;
     const minDot=1/Math.sqrt(1+1/(projection[0]**2)+1/(projection[5]**2));
-    const reach=WINDOW_FADE.opaque+1,choices=[];
-    const margin=reach+2.2;
+    const choices=[];
     for(const [b,home] of homes){
       const {shell,street}=home;
+      const open=damaged.has(b);
+      const margin=(open?OPEN_ROOM_FADE:WINDOW_FADE).opaque+3.2;
       // 街屋共用分块实例。先剔除远地块，再从原始矩阵提取窗位，离开后释放。
       if(p.x<b.x0-margin||p.x>b.x1+1+margin||p.z<b.y0-margin||p.z>b.y1+1+margin||
           p.y>b.height+margin||street?.ruined||street?.replaced){
@@ -127,7 +160,8 @@ function facadeViews(){
         // 普通楼按墙面登记，街屋按内退后的窗片中心登记。
         const center=row.panes[0];
         const depth=(p.x-center.cx)*e.nx+(p.z-center.cz)*e.nz+(row.inset||0);
-        const radius=reach+(held?2.2:0);
+        const fade=open&&row.level===(b.streetLevel||0)?OPEN_ROOM_FADE:WINDOW_FADE;
+        const radius=fade.opaque+1+(held?2.2:0);
         if(depth<0||depth>radius||Math.abs(p.y-row.base-1.6)>radius+1.6)continue;
         let score=Infinity,required=false;
         for(const a of row.panes){
@@ -140,7 +174,7 @@ function facadeViews(){
           const dist=Math.sqrt(x*x+y*y+z*z);
           const bound=.5*Math.sqrt(a.w*a.w+a.h*a.h);
           if(x*dir[8]+y*dir[9]+z*dir[10]<dist*(minDot-(held?.16:.058))-bound)continue;
-          if(r2<=(WINDOW_FADE.opaque+.5)**2)required=true;
+          if(r2<=(fade.opaque+.5)**2)required=true;
           score=Math.min(score,Math.sqrt(r2)-(held?1.45:0));
         }
         if(score<Infinity)choices.push({b,shell:parent,row,score,required,revision:street?rec?.revision:undefined});
@@ -173,5 +207,5 @@ function facadeViews(){
       add(exposed,level,[{cx:exposed.x0+exposed.w/2,cz:exposed.y1+1,nx:0,nz:1,base:y}]);
     for(const [row,{b}] of active)add(b,row.level,row.panes);
   }
-  return {select,register,expose};
+  return {select,register,expose,damage,reset,isDamaged:b=>damaged.has(b)};
 }

@@ -36,6 +36,9 @@ const TIDE_MARINA_SKIN=(()=>{
           const l=-w*.49;
           const coords=[[l,.085,-.064],[l,.085,-.083],[l+slant,2.994,-reach],[l+slant,2.994,-.055]];
           k.panel(coords,[1,0,0],office?.038:.057,n%3===0?champagne:brass,'metal');
+          // Folded heel sits behind the projecting fin, on its own pane.
+          k.box(l,.12,-.048,.071,.089,.079,deep,'metal');
+          if(!office)k.box(l+slant,2.953,-.064,.083,.08,.113,champagne,'metal');
           if(n%3===0||!office&&n%2===0)k.beam(coords[1],coords[2],.023,champagne,'metal',true);
           k.box(0,office?2.28:2.54,0,w,.054,.081,brass,'metal');
         }

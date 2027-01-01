@@ -152,11 +152,72 @@ function playerGroundContact(world,body){
   const footRest=new Float64Array(4),correction=new Float64Array(4);
   const footInverse=new THREE.Matrix4();
   const supportFeet=Array.from({length:4},()=>new THREE.Vector3());
+  // 踏步边缘可能只碰到脚掌后方的腕、踝或腋下。先解脚掌，再按绘制用的
+  // 四骨骼权重投影外皮。只提高受阻的腿，躯干碰到踏面才抬高整只动物。
+  const skinFrames=new WeakMap(),limbLift=new Float64Array(4);
+  function fitCoat(root,coat,anchors,center,deck,ceiling,tread){
+    if(!coat)return;
+    const {bones,boneInverses}=coat.skeleton;
+    let frames=skinFrames.get(coat);
+    if(!frames){
+      frames=bones.map(bone=>{
+        let part=bone.parent,index=-1;
+        while(part&&part!==root){
+          index=anchors.indexOf(part);
+          if(index>=0)break;
+          part=part.parent;
+        }
+        return {index,matrix:new THREE.Matrix4()};
+      });
+      skinFrames.set(coat,frames);
+    }
+    for(let j=0;j<bones.length;j++){
+      bones[j].updateWorldMatrix(true,false);
+      frames[j].matrix.multiplyMatrices(bones[j].matrixWorld,boneInverses[j]);
+    }
+    const attr=coat.geometry.attributes;
+    const pos=attr.position.array,idx=attr.skinIndex.array,weights=attr.skinWeight.array;
+    limbLift.fill(0);
+    let bodyLift=0;
+    for(let i=0,k=0;i<pos.length;i+=3,k+=4){
+      const u=pos[i],v=pos[i+1],w=pos[i+2];
+      let y=0;
+      for(let j=k;j<k+4;j++){
+        if(!weights[j])continue;
+        const m=frames[idx[j]].matrix.elements;
+        y+=(m[1]*u+m[5]*v+m[9]*w+m[13])*weights[j];
+      }
+      y/=255;
+      if(y>=ceiling+bodyLift)continue;
+      let x=0,z=0,influence=0;
+      const limb=frames[idx[k]].index;
+      for(let j=k;j<k+4;j++){
+        if(!weights[j])continue;
+        const frame=frames[idx[j]],m=frame.matrix.elements;
+        x+=(m[0]*u+m[4]*v+m[8]*w+m[12])*weights[j];
+        z+=(m[2]*u+m[6]*v+m[10]*w+m[14])*weights[j];
+        if(frame.index===limb)influence+=weights[j];
+      }
+      x/=255;z/=255;
+      const h=tread?tread(x,z):streetSupport(x,z,deck);
+      if(!tread&&abs(h-center)>.4)continue;
+      const gap=h+.0008-y;
+      if(gap<=bodyLift)continue;
+      if(limb>=0&&influence>=146)limbLift[limb]=max(limbLift[limb],gap*255/influence);
+      else bodyLift=gap;
+    }
+    root.position.y+=bodyLift;
+    footInverse.copy(anchors[0].parent.matrixWorld).invert();
+    const e=footInverse.elements;
+    sample.set(e[4],e[5],e[6]);
+    for(let i=0;i<4;i++)if(limbLift[i]>bodyLift)
+      anchors[i].position.addScaledVector(sample,limbLift[i]-bodyLift);
+  }
   function aboveYard(){
     return rat.siteY!=null&&world.siteRaised();
   }
   // 楼梯上已由朝向和坡度摆正躯干。沿四爪实际投影取高，避免在台阶边二次旋转身体。
-  function fitFlight(root,{soles,anchors,shell},plan){
+  function fitFlight(root,{soles,anchors,shell,coat},plan){
     const to=world.stairPlan(),b=world.body();
     const f=plan.skyline&&plan.arrivalFlight&&rat.y/unit>plan.site.z?plan.arrivalFlight:
       plan.hospital&&plan.arrivalFlight&&(!plan.flight||rat.x/unit<725)?plan.arrivalFlight:plan.museum&&rat.x/unit<plan.flight.origin?plan.arrivalFlight:plan.flight;
@@ -193,6 +254,7 @@ function playerGroundContact(world,body){
       const d=clamp(correction[i]-lift,-b.step*.69,b.step*.32);
       anchors[i].position.addScaledVector(sample.set(e[4],e[5],e[6]),d);
     }
+    fitCoat(root,coat,anchors,base,null,ceiling,surface);
     return true;
   }
   function fitStreet(root,feet){
@@ -292,7 +354,8 @@ function playerGroundContact(world,body){
     let lift=planted&&!action?-body.step*.28:0;
     const ceiling=max(high,edge)+.006;
     for(let i=0;i<4;i++){
-      correction[i]=requiredLift(soles[i],center,deck,ceiling,.0015,-.055,flat,useCache);
+      // 同一缓存格可能跨过标线边缘，趾尖按真实投影单独取高。
+      correction[i]=requiredLift(soles[i],center,deck,ceiling,.0015,-.055,flat,false);
       lift=max(lift,correction[i]);
     }
     for(const part of shell){
@@ -300,7 +363,10 @@ function playerGroundContact(world,body){
       lift=requiredLift(part,center,deck,ceiling,clearance,lift,flat,useCache);
     }
     p.y+=lift;
-    if(!planted)return;
+    if(!planted){
+      if(!flat)fitCoat(root,feet.coat,anchors,center,deck,ceiling);
+      return;
+    }
     // 肩和髋可在毛皮内小幅滑动。沿世界竖直方向伸腿，让低侧的着地爪也能
     // 落在真实踏面上。保留奔跑、进食等动作中原本抬起的脚掌。
     footInverse.copy(anchors[0].parent.matrixWorld).invert();
@@ -313,6 +379,7 @@ function playerGroundContact(world,body){
       const reach=clamp(lift-correction[i]-raised,0,body.step*.44);
       anchors[i].position.addScaledVector(sample.set(e[4],e[5],e[6]),-reach);
     }
+    if(!flat)fitCoat(root,feet.coat,anchors,center,deck,ceiling);
   }
   // 尾巴在碰墙和桌腿时沿表面弯折。一次查询给整条尾巴复用。
   function tailSpace(root){

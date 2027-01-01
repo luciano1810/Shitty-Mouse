@@ -104,14 +104,20 @@ const ModelProjection=(()=>{
   }
   // 室外不投影的静态实例直接读缓存的四个分量。仍用本帧的六个平面
   // （包括天气远面），不复用上帧可见列表。只有一档时也无需计算距离。
-  function projectRows(rows,count,bands,camera,inView){
+  function projectRows(rows,count,bands,camera,inView,cast,visible){
     const eye=camera.position,focal=innerHeight*camera.projectionMatrix.elements[5];
     const single=bands.length===1,ortho=camera.isOrthographicCamera;
     for(let i=0,k=0;i<count;i++,k+=4){
       const r=rows[k+3];
       if(r<0)continue;
       const x=rows[k],y=rows[k+1],z=rows[k+2];
-      if(!inView(x,y,z,-r))continue;
+      // Only the offscreen tail needs the swept shadow test. In view
+      // the outdoor visibility predicate would test these six planes again.
+      if(!inView(x,y,z,-r)){
+        if(!cast)continue;
+        bounds.center.set(x,y,z);bounds.radius=r;
+        if(!visible(bounds,true))continue;
+      }
       let j=0;
       if(!single){
         const dx=x-eye.x,dy=y-eye.y,dz=z-eye.z;
@@ -141,7 +147,8 @@ const ModelProjection=(()=>{
     for(const b of bands)b.count=0;
     const pose=mesh._poseLod;
     const rows=pose?null:staticBounds(mesh);
-    if(rows&&inView&&!mesh.castShadow)projectRows(rows,mesh.count,bands,camera,inView);
+    if(rows&&inView&&(!mesh.castShadow||visible))
+      projectRows(rows,mesh.count,bands,camera,inView,mesh.castShadow,visible);
     else for(let i=0;i<mesh.count;i++){
       let b;
       if(pose){
@@ -169,16 +176,19 @@ const ModelProjection=(()=>{
   const block=new THREE.Box3();
   function windows(mesh,camera,submit,visible){
     const g=mesh.geometry,eye=camera.position,limit=mesh.material.tideSurface.window.opaque;
-    if(mesh._windowBounds&&!mesh.instanceMatrix.version&&!visible&&block.copy(mesh._windowBounds).applyMatrix4(mesh.matrixWorld).distanceToPoint(eye)>=limit)
+    const opened=mesh._openPanes?.size;
+    if(mesh._windowBounds&&!mesh.instanceMatrix.version&&!visible&&block.copy(mesh._windowBounds).applyMatrix4(mesh.matrixWorld).distanceToPoint(eye)>=(opened?OPEN_ROOM_FADE.opaque:limit))
       return submit(mesh,g,mesh,2);
     if(!g.boundingSphere)g.computeBoundingSphere();
     const rows=staticBounds(mesh);
     const bands=mesh._windowBands??=[0,2].map(pass=>({pass,index:new Int32Array(mesh.instanceMatrix.count)}));
+    if(opened&&!bands[2])bands.push({pass:3,index:new Int32Array(mesh.instanceMatrix.count)});
     for(const b of bands)b.count=0;
     for(let i=0;i<mesh.count;i++){
       if(!instanceSphere(mesh,i,rows)||visible&&!visible(bounds,false))continue;
-      const r=limit+bounds.radius;
-      const b=bands[+(eye.distanceToSquared(bounds.center)>=r*r)];
+      const open=opened&&mesh._openPanes.has(i);
+      const r=(open?OPEN_ROOM_FADE.opaque:limit)+bounds.radius;
+      const b=bands[eye.distanceToSquared(bounds.center)>=r*r?1:open?2:0];
       if(b.index[b.count]!==i)b.changed=true;
       b.index[b.count++]=i;
     }

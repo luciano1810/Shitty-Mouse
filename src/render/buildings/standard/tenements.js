@@ -2,7 +2,9 @@
 // with an open centre, back returns, drip sill, reveal and separated sash.
 // The same opening dimensions drive the window mesh and all three frame LODs.
 function streetBayPanels(){
-  const wall=SURFACE3.apply(new THREE.MeshStandardMaterial({vertexColors:true}),'mixedProp',true);
+  // World-metre courses continue across adjoining bays rather than stretching
+  // a unit tile over each panel. The metal and rubber tags remain per face.
+  const wall=SURFACE3.apply(new THREE.MeshStandardMaterial({vertexColors:true}),'mixedProp',false);
   const glass=windowGlass();
   const pane={name:'street-pane',geometry:new THREE.PlaneGeometry(1,1),material:glass};
   const solidPane={...pane,name:'street-pane:opaque',material:windowGlass(WINDOW_FADE,true)};
@@ -39,7 +41,18 @@ function streetBayPanels(){
         panel(0,(low-1)/2,0,1,low,1);
         panel(0,high/2,0,1,1-high,1);
         for(const s of [-1,1])panel(s*(1+width)/4,mid,0,(1-width)/2,h,1);
-        panel(0,low-.519,.218,width+.063,.038,1.56,stone,'stone');
+        if(lod)panel(0,low-.519,.218,width+.063,.038,1.56,stone,'stone');
+        else{
+          // Fold the outer part of the sill down to a drip nose. Leave the inside level.
+          const sill=new THREE.BoxGeometry(width+.063,.038,1.56,1,1,2);
+          const pos=sill.attributes.position;
+          for(let i=0;i<pos.count;i++){
+            if(pos.getZ(i)>.7 && pos.getY(i)>0)pos.setY(i,pos.getY(i)-.009);
+          }
+          sill.computeVertexNormals();
+          RIG.addPart(parts,sill,stone,0,low-.519,.218);
+          parts.at(-1).finish=SURFACE3.codes.stone;
+        }
         // 不缩小玻璃。上楣和两侧包边落在实体墙上，窗台向外多伸出一段。
         const trim=key==='shop'||key==='tall'?iron:0xadb6b4;
         for(const side of [-1,1])
@@ -54,9 +67,22 @@ function streetBayPanels(){
             panel(s*(width-.023)*.5,mid,.264,.023,h,.468,iron,'metal');
             panel(0,mid+s*(h-.019)*.5,.264,width,.019,.468,iron,'metal');
           }
+          // Recessed rubber beads against the glass and a narrow anodised glazing cap.
+          for(const s of [-1,1]){
+            panel(s*(width-.053)*.5,mid,.186,.007,h-.038,.105,0x202f35,'rubber');
+            panel(0,mid+s*(h-.045)*.5,.186,width-.046,.007,.105,0x202f35,'rubber');
+          }
           panel(0,mid+.224*h,.319,width,.013,.357,rim,'metal');
+          panel(0,mid+.214*h-.006,.353,width-.046,.006,.22,iron,'rubber');
+          panel(0,high-.472,.722,width+.048,.009,.122,0x293d43,'metal');
           panel(0,low-.54,.953,width+.077,.011,.134,iron,'metal');
           panel(0,.481,.551,1,.029,.193,stone,'stone');
+          // Fold the two jamb covers back to the stop. Close each end of
+          // the sill with a mitred cheek, without extending the opening.
+          for(const s of [-1,1]){
+            panel(s*(width+.009)*.5,mid,.69,.009,h,.036,rim,'metal');
+            panel(s*(width+.044)*.5,low-.504,.766,.016,.021,.428,trim,'metal');
+          }
           if(key==='street'){
             // 双层石窗楣，两端留短托块。
             panel(0,high-.454,.693,width+.123,.039,.57,stone,'stone');
@@ -78,6 +104,15 @@ function streetBayPanels(){
         }
       }
       const geometry=RIG.bake(parts);
+      // The inner reveal is shielded by the head and sill. Colour only the
+      // template, leaving all per-address instances and lamp slots intact.
+      const {position,normal,color}=geometry.attributes;
+      for(let v=0;v<position.count;v++){
+        const inset=Math.max(0,Math.min(1,(.5-position.getZ(v))*2));
+        const cover=.21*inset+.17*Math.max(0,-normal.getY(v));
+        const h=v*color.itemSize;
+        color.array[h]*=1-cover;color.array[h+1]*=1-cover*.88;color.array[h+2]*=1-cover*.74;
+      }
       geometry.computeBoundingSphere();
       return {geometry,pixels};
     });
@@ -121,7 +156,7 @@ function streetRoofModels(){
         parts.at(-1).finish=SURFACE3.codes[coat];
       };
       const box=(c,x,y,z,w,h,d,coat='metal',tilt=0)=>part(unit,c,x,y,z,w,h,d,coat,tilt);
-      const drum=(c,x,y,z,w,h,d)=>part(RIG.cylG(.5,.5,1,lod?8:14),c,x,y,z,w,h,d,'metal');
+      const drum=(c,x,y,z,w,h,d)=>part(RIG.cylG(.5,.5,1,[24,12,8][lod]),c,x,y,z,w,h,d,'metal');
       draw(lod,box,drum,part);
       return {pixels,geometry:RIG.bake(parts)};
     });
@@ -167,10 +202,18 @@ function streetRoofModels(){
       if(lod===2)continue;
       drum(0x202e34,x,.48,0,.328,.044,.485);
       drum(0x737f7d,x,.5,0,.1,.037,.14);
+      if(!lod){
+        for(const s of [-1,1])box(iron,x,.417,s*.385,.438,.024,.04);
+        box(0x49585a,x,.504,0,.306,.012,.046);
+        box(0x49585a,x,.504,0,.033,.012,.459);
+      }
       if(!lod)for(let j=-4;j<=4;j++)
         box(0x9faeac,x+.035*j,.51,0,.006,.012,.48*Math.sqrt(1-(j*.21)**2));
     }
-    if(!lod)for(const s of [-1,1]){
+    if(lod<2)for(const s of [-1,1]){
+      box(iron,0,-.461,s*.358,1,.084,.126);
+      box(iron,s*.499,-.062,0,.015,.54,.687);
+      if(!lod)for(let j=-3;j<=3;j++)box(silver,s*.512,-.064+j*.068,0,.018,.028,.638);
       box(iron,0,-.07,s*.501,.926,.53,.006);
       for(let j=-2;j<=2;j++)box(silver,0,-.07+j*.105,s*.508,.93,.038,.014);
     }
@@ -480,6 +523,7 @@ function streetTenements(city,kit,shells,roads,fixtures){
   function tenement(b,i){
     if(b.production==='special')return;
     const shell=mode.shell=[];
+    const exposure=StreetExposure.survey(city,b);
     shells.register(b.id,shell);
     BreachTrim.shell(b,true,shell);
     const h=b.height, x=(b.x0+b.x1+1)/2,z=(b.y0+b.y1+1)/2;
@@ -490,6 +534,9 @@ function streetTenements(city,kit,shells,roads,fixtures){
     const red=b.district==='cape-village'||(b.district==='oldtown'||oldRim)&&i%4!==1;
     const ns=b.dir==='N'||b.dir==='S',sign=b.dir==='N'||b.dir==='W'?-1:1;
     const w=(ns?b.w:b.d)-.10,d=(ns?b.d:b.w)-.10;
+    // 预览室内沿墙的外表面收口。街屋四边都比地契内收，东西向店面要换回世界轴。
+    const halfX=(ns?w:d)/2,halfZ=(ns?d:w)/2;
+    shell.wallBounds={x0:x-halfX,x1:x+halfX,z0:z-halfZ,z1:z+halfZ};
     const face=(u,v,y,l,t,height,c,lit=false,near=false)=>{
       return ns?box(x+u,y,z+v*sign,l,height,t,c,lit,near):
         box(x+v*sign,y,z+u,t,height,l,c,lit,near);
@@ -499,6 +546,8 @@ function streetTenements(city,kit,shells,roads,fixtures){
     const profile=generated?selectFacade(b,red):null;
     const wall=profile&&(dock||glass)?cladding[(b.style.seed>>>9)%cladding.length]:
       glass?['#728899','#647e90','#8c949a','#839897'][i%4]:dock?'#809098':paint[Math.abs(i*7+Math.floor(x))%paint.length];
+    const paintTone=new THREE.Color(wall);
+    if(THREE.ColorManagement.legacyMode)paintTone.convertSRGBToLinear();
     const roof=red?'#a25940':glass?'#536671':dock?'#657987':'#918d80';
     // 入户凹廊按真实门洞对齐。整栋的镜头遮挡体从门楣起算，底层两翼由街面网格挡住。
     const door=(ns?b.entrance.x+.5-x:b.entrance.y+.5-z), jamb=.87;
@@ -530,14 +579,27 @@ function streetTenements(city,kit,shells,roads,fixtures){
         segment(pt(p-nz*l/2,y,q+nx*l/2),pt(p+nz*l/2,y,q-nx*l/2),
           depth,height,color,false,false,template);
       }
-      instance(0,base+span*.5,pitch,.18,span,wall,shape);
+      // Tint only the solid frame. The red channel on a pane records whether
+      // the room is lit and is read back by the interior streaming code.
+      const loss=StreetExposure.shade(exposure,X,base+span*.5,Z,nx,nz);
+      instance(0,base+span*.5,pitch,.18,span,StreetExposure.tint(exposure,loss,paintTone.clone()),shape);
       const tint=bright?litGlass:coolGlass;
       instance(.023,base+span*(.5+shape.mid),pitch*shape.width,.01,span*shape.h,tint,glazing);
     }
     face(door,d*.5-.09,2.44+(storey-.174-2.44)/2,2*jamb,.18,storey-.174-2.44,wall);
     for(const s of [-1,1])face(door+s*.884,d*.5-.493,1.22,.049,.986,2.44,wall);
-    face(door,d*.5-.966,1.21,1.76,.04,2.42,'#192d34');
-    face(door,d*.5-.50,.035,1.74,1.01,.07,'#867862');
+    const recess=d*.5;
+    // The jambs and threshold remain behind the existing face. The return at
+    // the back of each entry is darker, even with an open door.
+    const lip=dock?'#56646b':glass?'#617881':'#a38c70';
+    for(const s of [-1,1]){
+      face(door+s*.884,recess-.206,1.215,.058,.044,2.43,lip,false,true);
+      face(door+s*.884,recess-.91,1.215,.054,.042,2.43,'#443e39',false,true);
+    }
+    face(door,recess-.50,.035,1.74,1.01,.07,'#867862');
+    face(door,recess-.071,.071,1.74,.098,.008,lip,false,true);
+    face(door,recess-.164,.071,1.74,.026,.007,'#4c4542',false,true);
+    face(door,recess-.51,2.456,1.722,.667,.039,'#665c53',false,true);
     const {px,pz,nx,nz}=BuildingDoors.mounting(b);
     const entry=EntryPanels.model(b);
     function mount(source,u,y,v,detail){

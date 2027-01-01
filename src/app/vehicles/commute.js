@@ -81,8 +81,13 @@ const Commute=(()=>{
   function update(dt){
     init();
     if(!group.parent&&R3.scene)R3.add(group);
-    group.visible=paved();
-    if(!group.visible){parcel=null;if(bag)bag.visible=false;return;}
+    group.visible=WorldManager.streetVisible();
+    if(!paved()){
+      parcel=null;
+      if(bag)bag.visible=false;
+      models.finish(0);
+      return;
+    }
     toss();domino();
     const x=rat.x/T,z=rat.y/T,h=rat.deck?.y||0;
     let count=0,queued=0,prelude=false;

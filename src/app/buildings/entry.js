@@ -24,7 +24,7 @@ function cityEntrance(space,lobby){
     Object.assign(doorState,{building:b,insideX:x,insideY:z,target,k:target,opening,breaches:[]});
   }
   function poseDoor(){
-    space.view.doorRig.pose(doorState.k,!!(space.preview||space.current));
+    space.view.doorRig.pose(doorState.k,!!space.current||!!space.preview&&!Openings.portal?.staticEntry);
     if(doorState.building?.museum){
       const rig=space.view.doorRig,half=doorState.opening.width/2-.96;
       rig.parts.group.visible=false;

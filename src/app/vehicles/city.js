@@ -267,7 +267,11 @@ const CL3 = (function(){
     S.pendingFrame=dt;
   }
   function present(camera){
-    if(!S?.pendingFrame)return;
+    if(!S?.pendingFrame){
+      // The inspection camera can jump between stops with traffic paused.
+      if(S?.inited&&Tide.editorPreview&&camera)S.arrivals(false,camera.position);
+      return;
+    }
     S.instances.prepareView(camera);
     S.instances.draw(S.pendingFrame);
     S.pendingFrame=0;

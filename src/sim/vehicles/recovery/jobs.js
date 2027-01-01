@@ -229,7 +229,10 @@ function recoveryJobs(world,events){
   function update(dt){
     let crews=0,trucks=0;
     events.beginService();
-    if(world.outdoor()&&!G.over&&world.started()){
+    const live=world.outdoor();
+    // 门内只读车架和人员姿态，不派车、不推进任务，也不在室内登记车身。
+    if(!live)dt=0;
+    if((live||world.streetVisible())&&!G.over&&world.started()){
       if(dt>0)for(const [car,p] of waiting){
         if(jobs.length>=24)break;
         waiting.delete(car);
@@ -237,7 +240,7 @@ function recoveryJobs(world,events){
       }
       for(let i=jobs.length-1;i>=0;i--){
         const j=jobs[i],d=Math.hypot(j.x-rat.x/TILE,j.z-rat.y/TILE);
-        if(j.road&&world.gap(j.x,j.z,j.base)){
+        if(live&&j.road&&world.gap(j.x,j.z,j.base)){
           for(const car of j.cars){
             car.responding=false;
             if(car.tow){
@@ -271,10 +274,10 @@ function recoveryJobs(world,events){
         }
         if(j.worker)events.drawWorker(j.worker,crews++,dt);
         if(j.road&&(j.truck||cargo||d<40&&G.t>j.at+1))events.draw(j,trucks++);
-        if(j.truck||cargo)events.solid(j.truck,cargo);
+        if(live&&(j.truck||cargo))events.solid(j.truck,cargo);
       }
       for(let i=leaving.length-1;i>=0;i--){
-        if(stepLeaving(leaving[i],dt))events.drawWorker(leaving[i],crews++,dt);
+        if(!live||stepLeaving(leaving[i],dt))events.drawWorker(leaving[i],crews++,dt);
         else leaving.splice(i,1);
       }
     }

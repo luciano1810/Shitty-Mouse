@@ -24,18 +24,20 @@ const FORM3 = (function(){
     const m=Math.min(w,h,d);
     r=Math.min(m*.455, r==null ? Math.min(.046, m*.235) : r*1.26);
     if (!(r>0)) return new THREE.BoxGeometry(w,h,d);
-    const qr=Math.round(r*1000)/1000;
+    // 毫米级缓存仍需保留细小五金件的窄面。
+    const qr=Math.min(m*.455,Math.max(.0001,Math.round(r*1000)/1000));
     return remember('b'+[w,h,d,qr],()=>{
       const p=[],n=[],uv=[],ix=[],dims=[w/2,h/2,d/2];
-      // 24-vertex watertight chamfer with slightly pillowed corner normals:
-      // keeps baseline vertex/triangle throughput while giving smooth cartoon bevel highlights.
+      // 24 个顶点共用面、棱和角的法线。
       const id=(a,j)=>a*8+j, normal=new V();
       for(let a=0;a<3;a++) for(let j=0;j<8;j++){
         normal.set(0,0,0);
         for(let k=0;k<3;k++){
           const s=(j&(1<<k))?1:-1;
           p.push(s*(dims[k]-(a===k?0:qr)));
-          normal.setComponent(k,a===k?s:s*.22);
+          // Long, milled faces stay planar. Only the short return rolls into the edge.
+          const roll=qr/dims[k];
+          normal.setComponent(k,a===k?s:s*(.018+.19*roll));
         }
         normal.normalize();
         n.push(normal.x,normal.y,normal.z);
@@ -67,10 +69,13 @@ const FORM3 = (function(){
       const radius=Math.min(.095,dims[thin]*.43),p=[],n=[],ix=[],uv=[];
       const ro=dims.map(v=>Math.min(v*.46, Math.max(radius,Math.min(.105,v*.13))));
       const ticks=[-1,-.72,0,.72,1],colors=[];
+      // A pinched side seam between two padded rolls. Reuse the cap grid at both ends.
+      const seam=dims[thin]>.045?[-1,-.72,-.18,0,.18,.72,1]:ticks;
       const a=new V(), v=new V(), u=new V(), normal=new V();
       for(let i=0;i<3;i++) for(const s of [-1,1]){
         const j=(i+1)%3,k=(i+2)%3,start=p.length/3;
-        for(const z of ticks)for(const x of ticks){
+        const xs=j===thin?seam:ticks,zs=k===thin?seam:ticks;
+        for(const z of zs)for(const x of xs){
           a.setComponent(i,s);a.setComponent(j,x);a.setComponent(k,z);
           normal.set(0,0,0);
           for(let l=0;l<3;l++){
@@ -90,17 +95,33 @@ const FORM3 = (function(){
           } else if(Math.abs(a.getComponent(thin))===1 && (a.getComponent(thin)>0||thin!==1)){
             v.setComponent(thin,v.getComponent(thin)-Math.sign(a.getComponent(thin))*.12*radius);
           }
-          const piping=a.getComponent(thin)===0;
+          const t=a.getComponent(thin),piping=t===0;
+          if(i!==thin && seam!==ticks){
+            const pinch=Math.min(.007,radius*.14);
+            if(piping){
+              for(const l of [j===thin?k:j,i])
+                v.setComponent(l,v.getComponent(l)-pinch*normal.getComponent(l));
+            }else if(Math.abs(t)===.18){
+              u.setComponent(thin,-Math.sign(t)*.32*u.length());
+            }
+          }
+          // The cushion centre carries the load, the shoulders turn down into the welt.
+          if(i===thin && (s>0||i!==1) && Math.abs(x)<=.72 && Math.abs(z)<=.72){
+            for(const l of [j,k]){
+              const slope=.24*radius*a.getComponent(l)/(.72*(dims[l]/2-ro[l]));
+              u.setComponent(l,slope/ro[thin]);
+            }
+          }
           const edge=Math.max(Math.abs(x),Math.abs(z));
-          const tone=i===thin?(edge===.72?.87:edge===1?1.04:1):piping?.74:.97;
+          const tone=i===thin?(edge===.72?.93:edge===1?1.04:1):piping?.64:Math.abs(t)===.18?1.05:.97;
           colors.push(tone,tone,tone);
           p.push(v.x,v.y,v.z);u.normalize();n.push(u.x,u.y,u.z);
           uv.push((x+1)*.5,(z+1)*.5);
         }
-        for(let y=0;y<4;y++)for(let x=0;x<4;x++){
-          const t=start+y*5+x;
-          if(s>0)ix.push(t,t+1,t+6,t,t+6,t+5);
-          else ix.push(t,t+6,t+1,t,t+5,t+6);
+        for(let y=0;y<zs.length-1;y++)for(let x=0;x<xs.length-1;x++){
+          const t=start+y*xs.length+x,b=t+xs.length;
+          if(s>0)ix.push(t,t+1,b+1,t,b+1,b);
+          else ix.push(t,b+1,t+1,t,b,b+1);
         }
       }
       const pad=geometry(p,ix,n,uv);

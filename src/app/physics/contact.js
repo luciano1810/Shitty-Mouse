@@ -107,16 +107,26 @@ const CONTACT3 = (function(){
     city.add(part);
     return part;
   }
-  // 只接住从上方落到承重面的角色。地面行走仍先撞上池壁，不会被吸上台面。
-  function parkSupportAt(x,z,ground,y,vy){
+  // 落脚和侧向阻挡共用当前楼层的接触体，不另存箱子中心或固定高度。
+  function fixtureSupportAt(x,z,ground,y,vy){
     if(y<=0||vy>.8)return null;
-    const pad=.075,ceiling=ground+y+.065;
+    if(G.inBuilding&&activePlan?.loss?.gap(x,z))return null;
+    const pad=.075,base=G.inBuilding?footing(x,z,G.floor):ground-WorldManager.layerHeight();
+    const ceiling=base+y+.065,x0=x-pad,z0=z-pad,x1=x+pad,z1=z+pad;
     begin();
-    city.collect(x-pad,z-pad,x+pad,z+pad,ground,ceiling);
+    local(G.floor)?.collect(x0,z0,x1,z1,base,ceiling);
+    if(G.inBuilding){
+      indoorFixtures.get(activePlan)?.collect(x0,z0,x1,z1,base,ceiling);
+    }else if(!G.floor){
+      city.collect(x0,z0,x1,z1,base,ceiling);
+      street?.collect(x0,z0,x1,z1,base,ceiling);
+      outdoorFixtures.collect(x0,z0,x1,z1,base,ceiling);
+    }
+    TideDynamics.colliders(candidates,x0,z0,x1,z1,base,ceiling);
     let best=null;
     for(const b of candidates){
-      if(!b.parkTop||distanceSq(b,x,z)>pad*pad)continue;
-      const top=ContactMath.upperSide(b,x,z)-ground;
+      if(!ItemPlatforms.bearsWeight(b)||distanceSq(b,x,z)>pad*pad)continue;
+      const top=ContactMath.upperSide(b,x,z)-base;
       if(top>0&&top<=y+.065&&(!best||top>best.top))
         best={top,moving:false,platform:b.owner};
     }
@@ -556,7 +566,7 @@ const CONTACT3 = (function(){
       fixtures:outdoorFixtures.count,indoorFixtures:indoorFixtures.get(activePlan)?.count||0,
       room:activeRoom?.count||0,movable:debris.size,layer:activePlan?.level??null};
   }
-  return {wreckParts:measurements.wreckParts,physicalScene,ruins,parkSupportAt,get mouse(){return HERO3.active.body;},canFit,nearOwners,touches,cityPart,trackingPart,streetFurniture,record,capture,captureModel,fixture,releaseFixture,syncFixture,hinge,bindLegacy,room,setRoom,blocked,occupied,resolve,move,aiBlocked,
+  return {wreckParts:measurements.wreckParts,physicalScene,ruins,fixtureSupportAt,get mouse(){return HERO3.active.body;},canFit,nearOwners,touches,cityPart,trackingPart,streetFurniture,record,capture,captureModel,fixture,releaseFixture,syncFixture,hinge,bindLegacy,room,setRoom,blocked,occupied,resolve,move,aiBlocked,
     active,partition,wallFace,fitPose,fitStreet,clearance,cameraFraction,carHit,carWheelHit,carSurfaceHeight,roofPoint,carUnderClearance,carBeltHeight,carWheelSpec,CAR_SAFE_SPEED,remember,carActor,fitTail,floorKind,stats,smash,sight,airClear,overheadClear,wall,roomBlocked,
     bayFixture(plan,x,z,w,d,low,high,yaw,disc,owner=null){
       const part=shape(owner,x,z,w,d,low,high,yaw,disc);

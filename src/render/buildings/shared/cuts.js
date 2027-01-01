@@ -112,7 +112,10 @@ const BuildingCuts=(()=>{
     return {box:true,center:new THREE.Vector4(x,(low+high)*.5,z,6+angle),
       extents:new THREE.Vector4(w*.5,(high-low)*.5,d*.5,0)};
   }
+  const entryMesh=mesh=>/^(?:cb3-|bay:)?entry-/.test(mesh.name);
   function aperture(mesh,cut){
+    // 街边门扇移动时只替换合批闭门，保持同一副楼壳、橱窗和室内。
+    if(cut.entryOnly&&!entryMesh(mesh))return;
     if(!mesh.isMesh||cut.door&&!touchesGroundDoor(mesh))return;
     let mask=patches.get(mesh);
     if(!mask){
@@ -124,7 +127,7 @@ const BuildingCuts=(()=>{
       }
       if(!mask)mask=create(mesh.material);
       // 只有原闭门实例需要整副隐藏，门旁橱窗、门垫和挑檐不随之裁掉。
-      mask.entry=/^(?:cb3-|bay:)?entry-/.test(mesh.name);
+      mask.entry=entryMesh(mesh);
       patches.set(mesh,mask);
       mesh.material=mask.patched;
     }

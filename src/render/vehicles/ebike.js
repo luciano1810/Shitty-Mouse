@@ -48,12 +48,26 @@ const makeEbikeMesh=(()=>{
           add(RIG.cylG(.031,.031,.036,8),ebony,s*.086,.251,.64);
           for(let k=0;k<5;k++)add(RIG.cylG(.023,.023,.012,8),alloy,s*.085,.288+.022*k,.634);
         }
+        // Steel leg-shield edging loops back under the deck. The carrier
+        // bears the insulated box, which keeps its original lid animation.
+        for(const s of [-1,1]){
+          pipe(0x344a58,.013,[s*.17,.931,.549],[s*.175,.779,.562],
+            [s*.166,.559,.52],[s*.167,.4,.402],[s*.174,.316,.266]);
+          pipe(0x667d83,.012,[s*.196,.554,-.174],[s*.199,.642,-.312],
+            [s*.209,.69,-.505],[s*.209,.69,-.741]);
+          add(FORM3.bevel(.028,.056,.134,.009),0xb94329,s*.197,.623,-.699,0,'plastic');
+        }
+        add(FORM3.bevel(.448,.039,.482,.015),ebony,0,.703,-.537);
         add(FORM3.bevel(.151,.038,.068,.013),ebony,0,1.064,.523,0,'plastic');
         add(FORM3.bevel(.107,.006,.043,.002),0x6b9d9b,0,1.084,.524,0,'glass');
         for(let j=0;j<4;j++)add(RIG.boxG(.012,.002,.011+.003*j),0xd5f3d1,-.029+j*.019,1.088,.524);
       }else if(id==='bag'){
         for(const s of [-1,1]){
           for(const q of [-1,1])add(RIG.cylG(.012,.012,.425,6),0x263039,s*.246,.257,q*.237);
+          for(const q of [-1,1]){
+            add(RIG.boxG(.013,.296,.031),0x283846,s*.264,.253,q*.198);
+            add(FORM3.bevel(.018,.045,.052,.005),0xb1bab3,s*.273,.364,q*.198);
+          }
           for(const h of [.114,.39])add(RIG.boxG(.008,.019,.45),0xffe7ad,s*.265,h,0);
           add(RIG.boxG(.041,.42,.016),0x253140,s*.176,.253,-.247);
           add(RIG.boxG(.052,.062,.023),0x788584,s*.176,.374,-.256);

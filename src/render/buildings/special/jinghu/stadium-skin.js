@@ -171,6 +171,9 @@ function jinghuStadiumHood(kit){
       const [x,y,z]=A(1,-.763),[dx,,dz]=B(1),ang=Math.atan2(z-dz,dx-x)
       rod(iron,A(1,-.396),A(1,-.817),.067)
       box(iron,x,y,z,1.641,.353,.243,ang)
+      // A visor over the five lamps. The linked yoke follows the roof angle.
+      box(deep,x-.054*Math.sin(ang),y+.164,z-.054*Math.cos(ang),1.626,.026,.254,ang)
+      for(const s of [-1,1])box(iron,x+s*.718*Math.cos(ang),y+.212,z-s*.718*Math.sin(ang),.055,.117,.081,ang)
       for(let n=-2;n<=2;n++)box(light,x+.294*n*Math.cos(ang)-.135*Math.sin(ang),y,z-.294*n*Math.sin(ang)-.135*Math.cos(ang),.257,.228,.044,ang)
     }
   }

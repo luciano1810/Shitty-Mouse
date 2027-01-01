@@ -14,7 +14,7 @@
   const parts=(x,z,r=.04)=>CITYPARTS.query(x,0,z,r,4).filter(o=>o.family==='park');
   const hits=(x,z,y,r=.023)=>CONTACT3.nearOwners(x,y,z,r,.042,0);
   const at=(f,u,v)=>f.h>f.w?[f.x0+v,f.y0+u]:[f.x0+u,f.y0+v];
-  const top=(x,z,y)=>CONTACT3.parkSupportAt(x,z,0,y,-.5);
+  const top=(x,z,y)=>CONTACT3.fixtureSupportAt(x,z,0,y,-.5);
   const close=(a,b)=>assert.ok(Math.abs(a-b)<.012,a+' ≠ '+b);
   let square=0,round=0,basin;
   for(const f of lots('fountain')){
@@ -46,7 +46,7 @@
     Object.assign(rat,{hero:hero.id,x:(x+ux*(R+.71))*TILE,y:(z+uz*(R+.71))*TILE,vx:-ux*5*TILE,vy:-uz*5*TILE,ang:approachAng});
     CONTACT3.move(rat,-ux*1.88*TILE,-uz*1.88*TILE,7);
     close((rat.x/TILE-x)*ux+(rat.y/TILE-z)*uz,R+hero.body.front);
-    assert.ok(!CONTACT3.parkSupportAt(x+ux*(R-.11),z+uz*(R-.11),0,0,0),'cannot step up from street');
+    assert.ok(!CONTACT3.fixtureSupportAt(x+ux*(R-.11),z+uz*(R-.11),0,0,0),'cannot step up from street');
     rat.x=(x+ux*(R-.14))*TILE;rat.y=(z+uz*(R-.14))*TILE;rat.jumpY=.74;rat.jumpVy=-1;
     for(let i=0;i<30;i++)updateJump(1/60);
     assert.ok(rat.onPlatform,hero.id+' landed on coping');

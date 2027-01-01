@@ -47,10 +47,48 @@ const SURFACE3 = (function(){
     return apply(m,'television',true);
   }
 
-  function coat(mesh,length,count){
+  // 原材质与 NPC、烘焙资源共享。按毛束宽度缓存主角专用变体，负值沿腿向下梳。
+  const coats=new WeakMap();
+  function groom(source,width,snout=0){
+    if(Array.isArray(source))return source.map(m=>groom(m,width,snout));
+    let variants=coats.get(source);
+    if(!variants)coats.set(source,variants=new Map());
+    const key=width+'/'+snout;
+    if(!variants.has(key)){
+      const material=source.clone();
+      material.tideSurface={...source.tideSurface,fibreMM:width,snout};
+      material.__keep=true;
+      variants.set(key,material);
+    }
+    return variants.get(key);
+  }
+
+  const hairCache=new WeakMap();
+  function coat(mesh,length,count,width=0,snout=0,g=mesh.geometry,pack=null){
     mesh.userData.furLength=length;
+    if(width)mesh.material=groom(mesh.material,width,snout);
+    let geo=pack&&hairCache.get(g);
+    if(!geo){
+      geo=strands(g,length,count,snout,pack);
+      if(pack){geo.__keep=true;hairCache.set(g,geo);}
+    }
+    const mat=new THREE.LineBasicMaterial({transparent:true,depthWrite:false,vertexColors:true});
+    apply(mat,'guardHair',true);
+    if(width)mat.tideSurface.fibreMM=width;
+    const hairs=pack?new THREE.SkinnedMesh(geo,mat):new THREE.LineSegments(geo,mat);
+    if(pack){
+      hairs.isLineSegments=true;
+      hairs.frustumCulled=false;
+      hairs.bind(mesh.skeleton,mesh.bindMatrix);
+    }
+    hairs.name='coat:guard-hairs';
+    hairs.raycast=()=>{};
+    mesh.add(hairs);
+    return hairs;
+  }
+  function strands(g,length,count,snout,pack){
     // 按三角形面积分配细小的毛束。根跟随躯干几何，尖端向后倾斜并随湿度贴伏。
-    const g=mesh.geometry,{position:p,normal:n,color:c}=g.attributes,index=g.index;
+    const {position:p,normal:n,color:c}=g.attributes,index=g.index;
     const at=i=>index?index.getX(i):i;
     const area=[],a=new THREE.Vector3(),b=a.clone(),d=a.clone(),vec=a.clone();
     const countT=(index?.count||p.count)/3;
@@ -60,6 +98,7 @@ const SURFACE3 = (function(){
       d.fromBufferAttribute(p,at(3*i+2)).sub(a);total+=b.cross(d).length();area.push(total);
     }
     const points=[],colors=[],normals=[],tips=[],random=rng3(8031);
+    const joints=pack?new Uint16Array(count*8):null,weights=pack?new Uint8Array(count*8):null;
     for(let i=0;i<count;i++){
       let lo=0,hi=countT-1;const r=random()*total;
       while(lo<hi){const mid=(lo+hi)>>1;if(area[mid]<r)lo=mid+1;else hi=mid;}
@@ -68,24 +107,40 @@ const SURFACE3 = (function(){
         .addScaledVector(vec.fromBufferAttribute(t,at(lo*3+1)),u*(1-v))
         .addScaledVector(vec.fromBufferAttribute(t,at(lo*3+2)),u*v);
       blend(p,a);blend(n,b).normalize();blend(c,d).multiplyScalar(.73+random()*.52);
-      const l=length*(.46+.66*random());
+      // 从鼻梁向鼻尖缩短护毛。只在皮肤上取样，跳过同批次的唇线和触须。
+      if(pack){
+        // 毛根的骨骼权重来自所落三角形。两端同步，转头时护毛不会留在原位。
+        const {skinIndex,skinWeight}=g.attributes,w=[];
+        for(let j=0;j<3;j++){
+          const off=4*at(lo*3+j),k=j===0?1-u:j===1?u*(1-v):u*v;
+          for(let m=off;m<off+4;m++){
+            const bone=skinIndex.array[m];
+            w[bone]=(w[bone]||0)+skinWeight.array[m]*k;
+          }
+        }
+        const off=i*8;
+        pack(w,off,joints,weights);
+        joints.copyWithin(off+4,off,off+4);weights.copyWithin(off+4,off,off+4);
+      }
+      const guard=snout?Math.max(.04,Math.min(1,(1-a.z/snout)*4)):1;
+      const leg=pack?Math.max(0,Math.min(1,1.35-a.y/snout*4)):0;
+      const l=length*(.42+.76*random())*guard*(1-.58*leg);
+      if(pack)d.multiplyScalar(.82-.32*leg);
       const drift=(random()-.5)*.53;
       for(const k of [0,1]){
         points.push(a.x,a.y,a.z);normals.push(b.x,b.y,b.z);
         colors.push(d.x,d.y,d.z);
-        tips.push(k*l,k*l*drift,i/count);
+        tips.push(k*l,k*l*drift,pack?leg:i/count);
       }
     }
     const geo=new THREE.BufferGeometry();
     for(const [name,arr] of Object.entries({position:points,color:colors,normal:normals,tip:tips}))
       geo.setAttribute(name,new THREE.Float32BufferAttribute(arr,3));
-    const mat=new THREE.LineBasicMaterial({transparent:true,depthWrite:false,vertexColors:true});
-    apply(mat,'guardHair',true);
-    const hairs=new THREE.LineSegments(geo,mat);
-    hairs.name='coat:guard-hairs';
-    hairs.raycast=()=>{};
-    mesh.add(hairs);
-    return hairs;
+    if(pack){
+      geo.setAttribute('skinIndex',new THREE.BufferAttribute(joints,4));
+      geo.setAttribute('skinWeight',new THREE.BufferAttribute(weights,4,true));
+    }
+    return geo;
   }
   function apply(m,kind,local=false,plan=null){
     if(m.tideSurface)return m;
@@ -100,10 +155,11 @@ const SURFACE3 = (function(){
     function solid(i,j){const ch=grid[j]?.[i];return +(ch==='#'||ch==='V');}
     function set(i,j,ch){
       const a=((j-z)*w+i-x)*4;
-      data[a]=floorCodes[ch]||0;
+      const parquet=typeof ch==='number'&&ch>=256&&ch<352;
+      data[a]=parquet?7:(floorCodes[ch]||0);
       data[a+1]=solid(i-1,j)+2*solid(i+1,j);
       data[a+2]=solid(i,j-1)+2*solid(i,j+1);
-      data[a+3]=255;
+      data[a+3]=parquet?ch-256:255;
     }
     for(let j=z;j<z+h;j++)for(let i=x;i<x+w;i++)set(i,j,grid[j]?.[i]);
     tex.needsUpdate=true;
@@ -121,5 +177,5 @@ const SURFACE3 = (function(){
   function group(mats,kinds,local=false){
     for(const name in kinds)if(mats[name])apply(mats[name],kinds[name],local);
   }
-  return {apply,group,ground,update,coat,television,detail,codes};
+  return {apply,group,ground,update,groom,coat,television,detail,codes};
 })();

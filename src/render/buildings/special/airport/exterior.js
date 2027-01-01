@@ -71,6 +71,10 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
             k.box(x,base+(h+low)/2,0,w,h-low,.045,glass,'glass');
             if(!cut){
               k.box(x,base+.143,0,w,.282,.156,ash,'metal');
+              // Clamp the glass at the existing shoe. Both gaskets go away
+              // with the corresponding breakable panel.
+              k.box(x,base+.292,0,w,.023,.091,ink,'rubber');
+              k.box(x,base+.279,0,w,.018,.17,frame,'metal');
               k.box(x,base+1.151,0,w,.052,.094,teal,'metal');
             }
           };
@@ -81,6 +85,15 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
         }
         k.box(span/2,base+2.796,0,span,.121,.174,ink,'metal');
         k.box(span/2,base+h-.14,0,span,.29,.219,ash,'metal');
+        // Recess the joint below the fascia and terminate the pressure caps
+        // at the four-metre structural bays, clear of the sliding leaves.
+        for(const s of [-1,1]){
+          k.box(span/2,base+h-.294,s*.082,span,.029,.041,ink,'rubber');
+          for(let i=0;i<span;i+=4){
+            const len=Math.min(4,span-i);
+            k.box(i+len/2,base+h-.239,s*.109,len-.038,.045,.021,roof,'metal');
+          }
+        }
         for(const [a,b] of breaks){
           for(const x of [a,b])k.box(x,base+1.4,0,.136,2.8,.218,kWhite,'metal');
           k.box((a+b)/2,base+2.754,0,b-a,.132,.409,teal,'metal');
@@ -219,6 +232,9 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
     for(const x of [19,32]){
       structure.amenity(k,'canopyPost',x,-6.317,.256,.256,.04,4.2,()=>{
         k.cyl(x,2.084,-6.317,.127,4.12,ash);
+        k.cyl(x,.153,-6.317,.151,.217,ink);
+        k.cyl(x,.274,-6.317,.157,.026,frame);
+        k.cyl(x,3.097,-6.317,.145,.189,ink);
         k.beam([x,3.094,-6.317],[x,4.173,-9.293],.097,ash);
       },true);
     }

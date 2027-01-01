@@ -93,7 +93,7 @@ function fixturePlacement(city,streetItems,catalogue,clearway){
     return list;
   }
 
-  function planOutdoor(){
+  function planOutdoor(fitCart){
     const cands = collectOutdoorCandidates();
     if (!cands.length) return [];
     // Reserve real footprints once. Nearby bins keep selection linear even
@@ -140,10 +140,21 @@ function fixturePlacement(city,streetItems,catalogue,clearway){
       if(!blocks.has(key))blocks.set(key,[]);
       blocks.get(key).push(c);
     }
+    function variantFor(c,type){
+      const variants=TYPE_BY_KEY[type].variants;
+      return variants[Math.floor(hash01(OUT_SEED^0x9e37,c.x,c.y)*variants.length)];
+    }
+    function accepts(c,type,gap){
+      if(!filterFor(type,c)||!okay(c,gap))return false;
+      if(type!=='foodStall'||!fitCart)return true;
+      // A ramp edge is not a valid stall site. Try the next candidate in
+      // this same block, keeping the seeded type and variant selection.
+      c.feet=fitCart(c,variantFor(c,type).key);
+      return !!c.feet;
+    }
     function place(c,type){
       mark(c.x+.5,c.y+.5,0);
-      const def=TYPE_BY_KEY[type];
-      c.type=type; c.variant=def.variants[Math.floor(hash01(OUT_SEED^0x9e37,c.x,c.y)*def.variants.length)];
+      c.type=type; c.variant=variantFor(c,type);
       chosen.push(c);
     }
     for(const list of blocks.values()){
@@ -152,14 +163,14 @@ function fixturePlacement(city,streetItems,catalogue,clearway){
       const start=Math.floor(hash01(OUT_SEED^0x3c21,list[0].x,list[0].y)*want.length);
       for(let i=0;i<want.length;i++){
         const type=want[(start+i)%want.length];
-        const c=list.find(v=>filterFor(type,v) && okay(v,8.5));
+        const c=list.find(v=>accepts(v,type,8.5));
         if(!c)continue;
         place(c,type); break;
       }
     }
     for(const def of OUT_TYPES){
       if(chosen.some(c=>c.type===def.type))continue;
-      const c=cands.find(c=>filterFor(def.type,c)&&okay(c,4.5));
+      const c=cands.find(c=>accepts(c,def.type,4.5));
       if(c)place(c,def.type);
     }
     return chosen;

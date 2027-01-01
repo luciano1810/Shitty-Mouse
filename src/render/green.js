@@ -34,7 +34,7 @@ function parkScene(cityRef,props,roads,cityPart){
   };
   function newBuckets() {
     return {
-      solid: new Buf(false,true), metal: new Buf(), mark: new Buf(false,true),
+      solid: new Buf(false,true), close: new Buf(false,true), metal: new Buf(), mark: new Buf(false,true),
       glow: new Buf(), add: new Buf(), water: new Buf(), mesh: new Buf()
     };
   }
@@ -47,8 +47,8 @@ function parkScene(cityRef,props,roads,cityPart){
     m.renderOrder = order;
     return m;
   }
-  const MAT_ORDER = { mark: -2, solid: 0, metal: 0, water: 1, mesh: 2, glow: 3, add: 4 };
-  const MAT_KEY = { mark: 'flat' };
+  const MAT_ORDER = { close: 0, mark: -2, solid: 0, metal: 0, water: 1, mesh: 2, glow: 3, add: 4 };
+  const MAT_KEY = { close:'solid', mark: 'flat' };
 
   function flushChunk(rec,plotEnds) {
     const grp = new THREE.Group();
@@ -58,6 +58,9 @@ function parkScene(cityRef,props,roads,cityPart){
       if (!geo) continue;
       const mat = M[MAT_KEY[key] || key];
       const mesh = buildMesh(geo, mat, MAT_ORDER[key], 'cg:' + key);
+      // Only the smallest leaves and mechanical trim share this range. Both
+      // buffers go through CITYPARTS.finish, so damage also removes the trim.
+      if(key==='close')mesh._detailWidth=.041;
       // 花园内部的长椅、围栏也可能相隔几十米。只细分可见性测试，
       // 有任何一段露出就提交完整原网格，保留破坏区间和绘制顺序。
       if(key==='solid'&&plotEnds.length>1&&geo.index.count>=12288){

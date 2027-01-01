@@ -52,37 +52,9 @@ function fixtureShops(kit){
     B.cyl('metal', 0.18, 1.08, 0.0, 0.04, 0.16, P.metal, 6);
   };
 
-  BUILDERS.phoneBooth = function (B, it){
-    const P = it.pal;
-    const red = itR(it, 1) > 0.5 ? [0.55, 0.09, 0.10] : [0.08, 0.35, 0.34];
-    for (const s of [-1, 1]){
-      for (const t of [-1, 1]){
-        B.box('metal', s * 0.42, 1.16, t * 0.38, 0.075, 2.32, 0.075, P.metal2, 0, 0, 0);
-      }
-    }
-    B.box('solid', 0, 0.10, 0, 0.96, 0.20, 0.88, P.metal2, 0, 0, 0);
-    B.box('solid', 0, 2.40, 0, 1.04, 0.16, 0.96, red, 0, 0, 0);
-    B.box('glass', 0, 1.35, 0.38, 0.74, 1.70, 0.02, [0.58, 0.76, 0.76], 0, 0, 0);
-    B.box('glass', -0.425, 1.35, 0, 0.02, 1.70, 0.66, [0.58, 0.76, 0.76], 0, 0, 0);
-    B.box('glass', 0.425, 1.35, 0, 0.02, 1.70, 0.66, [0.58, 0.76, 0.76], 0, 0, 0);
-    B.box('glass', 0, 1.35, -0.38, 0.74, 1.70, 0.02, [0.44, 0.58, 0.58], 0, 0, 0);
-    B.box('solid', 0, 2.16, 0.385, 0.92, 0.22, 0.03, red, 0, 0, 0);
-    B.sign(0, 2.16, 0.405, 0.60, 0.19, 12, [1, 1, 1], 0, 0);
-    B.box('metal', 0.32, 1.12, 0.40, 0.05, 0.36, 0.05, P.metal, 0, 0, 0);
-    B.box('glow', 0, 2.28, 0.10, 0.42, 0.025, 0.20, [1.0, 0.92, 0.68], 0, 0, 0);
-    B.bulb(0, 2.24, 0.10, [1.0, 0.86, 0.60], itPhase(it, 2), 0.10);
-    B.pool(0, 0, 1.0, [1.0, 0.80, 0.48]);
-  };
-
   const paintColors=new Map();
-  BUILDERS.vendingMachine = function (B, it){
-    const paint=itR(it,1)>.55?0xa72628:0x18518d;
-    B.boxContact(0,.08,0,.86,.16,.62);
-    B.boxContact(0,1.04,0,.90,1.88,.66);
-    B.boxContact(0,1.2,.338,.64,1.14,.02);
-    B.boxContact(0,1.06,-.338,.72,1.58,.02);
-    // 远景只实例化大块柜板。瓶罐、封签和按钮在近景随整机一起损毁。
-    const model=RetailModels.kit((mat,geo,c,x,y,z,w,h,d,rx,ry,rz)=>{
+  function streetRetail(B){
+    return RetailModels.kit((mat,geo,c,x,y,z,w,h,d,rx,ry,rz)=>{
       const far=w>.05&&h>.05&&d>.04&&d<1?bases().box:null;
       if(!paintColors.has(c)){
         const color=new THREE.Color(c);
@@ -91,7 +63,27 @@ function fixtureShops(kit){
       }
       emit(B.bucket(mat),geo,B.localM(x,y,z,w,h,d,ry,rx,rz),paintColors.get(c),null,far);
     });
-    RetailModels.vending(model,paint);
+  }
+  BUILDERS.phoneBooth = function(B,it){
+    B.boxContact(0,.07,0,.95,.14,.94);
+    B.boxContact(0,2.34,0,1,.32,1);
+    for(const k of [-1,1]){
+      B.boxContact(k*.42,1.16,0,.08,2.1,.92);
+      B.boxContact(0,1.16,k*.42,.77,2.1,.08);
+    }
+    RetailModels.phone(streetRetail(B),itR(it,1)>.5?0xb62c2c:0x126e6a,true);
+    B.bulb(0,2.15,.10,[1,.86,.60],itPhase(it,2),.1);
+    B.pool(0,0,1,[1,.8,.48]);
+  };
+
+  BUILDERS.vendingMachine = function (B, it){
+    const paint=itR(it,1)>.55?0xa72628:0x18518d;
+    B.boxContact(0,.08,0,.86,.16,.62);
+    B.boxContact(0,1.04,0,.90,1.88,.66);
+    B.boxContact(0,1.2,.338,.64,1.14,.02);
+    B.boxContact(0,1.06,-.338,.72,1.58,.02);
+    // 远景只实例化大块柜板。瓶罐、封签和按钮在近景随整机一起损毁。
+    RetailModels.vending(streetRetail(B),paint);
     B.bulb(.328,1.437,.368,[.72,.94,1],itPhase(it,3),.008);
     B.pool(0,0,1.2,[.60,.86,1]);
   };

@@ -391,7 +391,8 @@ function createOpeningScene(services){
     if(dBooth<95&&!built)ensureBuilt();
     if(!built)return;
 
-    if(root)root.visible=!G.inBuilding&&G.floor===0;
+    const showStreet=WorldManager.streetVisible();
+    if(root)root.visible=showStreet;
 
     // 蒸笼白汽缓慢飘动
     const now=G.t||0;
@@ -537,8 +538,8 @@ function createOpeningScene(services){
       }
     }
 
-    if(plazaRoot)plazaRoot.visible=!G.inBuilding&&G.floor===0;
-    if(trailGroup)trailGroup.visible=!G.inBuilding&&G.floor===0;
+    if(plazaRoot)plazaRoot.visible=showStreet;
+    if(trailGroup)trailGroup.visible=showStreet;
     if(plazaKnocked&&plazaCaseMesh){
       const u=Math.min(1,(now-plazaKnockedAt)/0.3);
       plazaCaseMesh.position.y=-u*0.75;

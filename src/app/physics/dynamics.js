@@ -327,19 +327,21 @@ const TideDynamics=(()=>{
       wind:[G.weather?.wind?.x||0,G.weather?.wind?.y||0],wet:DAY3.view.wet,
       hitStop:G.hitStop>.015,
       moving:!!(G.inBuilding?.riding||rat.stairway||Tide.railState()?.mode==='train')};
-    if(nearby){
+    const previewStreet=G.inBuilding&&WorldManager.streetVisible();
+    if(nearby||previewStreet){
       // 范围外的物体只保留外观，同编号进入刚体求解后由宿主在同一帧接管。
       msg.cargoViews=[];
       const show=o=>{
         if(o.broken||o.gone)return;
         msg.cargoViews.push([o.id,o.kind,o.x,o.y,o.z,...o.size,...o.rotation,!!o.poured]);
       };
-      for(const view of nearby)for(let i=0;i<view.floors.length;i++){
+      for(const view of nearby||[])for(let i=0;i<view.floors.length;i++){
         for(const o of byScope.get(view.id+':'+i)||[])show(o);
       }
-      if(!G.inBuilding||G.inBuilding.level===(G.inBuilding.building.streetLevel||0)){
+      if(!G.inBuilding||previewStreet){
         for(const o of byScope.get('street')||[]){
-          if(nearby.some(v=>Math.hypot(o.x-v.x0-v.w/2,o.z-v.y0-v.d/2)<21))show(o);
+          if(previewStreet&&Math.hypot(o.x-x,o.z-z)<16||
+             nearby?.some(v=>Math.hypot(o.x-v.x0-v.w/2,o.z-v.y0-v.d/2)<21))show(o);
         }
       }
     }

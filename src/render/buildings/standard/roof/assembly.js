@@ -102,6 +102,18 @@ function facadeRoofs(geometry,equipment,crowns,terraces,features){
     /* 女儿墙 + 压顶 + 屋面；每栋楼都要有明确的屋顶边界 */
     ringY(R.wall, top.poly, topY - 0.05, 0.58, 0.22, trim, 0.66);
     ringY(R.metal, top.poly, topY + 0.5, 0.09, 0.3, trim, 0.9);
+    for(const e of edgeList(top.poly)){
+      // Seamed coping along each real edge, with flashing turned down over
+      // the existing parapet. No changes to deck height or roof walkways.
+      const joints=Math.max(1,Math.round(e.len/(b.front?.dock?2.68:1.82)));
+      boxC(R.metal,e.mx+e.nx*.273,topY+.49,e.mz+e.nz*.273,
+        e.len,.044,.043,trim,.48,e.rot);
+      for(let j=1;j<joints;j++){
+        const u=j/joints;
+        boxC(R.metal,e.x0+e.dx*u+e.nx*.15,topY+.587,e.z0+e.dz*u+e.nz*.15,
+          .023,.015,.298,trim,.54,e.rot);
+      }
+    }
     // Low houses retain a flat traversable roof. Only the outward coping
     // receives pantiles, so neither walk height nor roof access changes.
     if(b.kind==='house'){

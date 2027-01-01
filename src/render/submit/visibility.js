@@ -208,6 +208,11 @@ const VISIBILITY3=(()=>{
   // 碰到的每一列。不同墙可拼接遮挡，任何细缝或越过屋顶的部分都保留。
   const scale=512,half=scale*1.5,width=2*half;
   const depth=new Float64Array(4*width),bottom=new Float64Array(4*width),top=new Float64Array(4*width);
+  // A low shop wall can be closer than a tower. Keep the highest
+  // uninterrupted silhouette that crosses eye level as a second witness.
+  // Never mix the height of one wall with the depth or sill of another.
+  const skylineDepth=new Float64Array(depth.length);
+  const skylineBase=new Float64Array(depth.length),skylineTop=new Float64Array(depth.length);
   let nearPlane=null,hasWalls=false;
   function beginFrame(eye,view){
     camera=eye;count=0;decks.length=0;enclosure=null;
@@ -216,7 +221,10 @@ const VISIBILITY3=(()=>{
     // 不用街道视角的墙列分别裁切楼身、退台和楼冠。
     nearPlane=eye?.isPerspectiveCamera&&view&&eye.position.y<=14?view.planes[5]:null;
     hasWalls=false;
-    if(nearPlane)depth.fill(Infinity);
+    if(nearPlane){
+      depth.fill(Infinity);
+      skylineTop.fill(-Infinity);
+    }
   }
   function writeWall(side,near,far,left,right,low,high){
     if(far<=.5)return;
@@ -233,6 +241,9 @@ const VISIBILITY3=(()=>{
     if(lo>=hi)return;
     const base=side*width+half;
     for(let i=base+start;i<base+end;i++){
+      if(lo<0&&hi>skylineTop[i]){
+        skylineDepth[i]=far;skylineBase[i]=lo;skylineTop[i]=hi;
+      }
       if(depth[i]<=far)continue;
       depth[i]=far;bottom[i]=lo;top[i]=hi;
     }
@@ -258,8 +269,10 @@ const VISIBILITY3=(()=>{
     if(start< -half||end>half||start>=end)return false;
     const lo=low/(low<0?near:far),hi=high/(high>0?near:far);
     const base=side*width+half;
-    for(let i=base+start;i<base+end;i++)
-      if(near<=depth[i]||lo<=bottom[i]||hi>=top[i])return false;
+    for(let i=base+start;i<base+end;i++){
+      if(near>depth[i]&&lo>bottom[i]&&hi<top[i])continue;
+      if(hi>=skylineTop[i]||near<=skylineDepth[i]||lo<=skylineBase[i])return false;
+    }
     return true;
   }
   function streetCovered(box,eye){
