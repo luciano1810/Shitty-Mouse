@@ -66,6 +66,7 @@ const TideDynamics=(()=>{
     }
   }
   function reset(){
+    Ragdoll.begin();
     for(const it of launched.values())it.jolt=false;
     stock.reset();launched.clear();owners.clear();
     effects.length=pushes.length=removed.length=active.length=bounds.length=0;
@@ -118,7 +119,7 @@ const TideDynamics=(()=>{
     origin.airportCart=!!o.airportCart;
   }
   function kick(o,dash=false){
-    if(!o||o.broken||scopeMismatch(o)||Math.hypot(o.x-rat.x/TILE,o.z-rat.y/TILE)>1.8)return;
+    if(!o||o.broken||o===rat.bite?.o||scopeMismatch(o)||Math.hypot(o.x-rat.x/TILE,o.z-rat.y/TILE)>1.8)return;
     if(dash){
       if(G.t-(o.dashHit??-10)<.36)return;
       o.dashHit=G.t;
@@ -126,7 +127,7 @@ const TideDynamics=(()=>{
     const dx=o.x-rat.x/TILE,dz=o.z-rat.y/TILE;
     const a=Math.hypot(dx,dz)>.03?Math.atan2(dz,dx):rat.ang;
     if(G.t-(o.pushed??-10)<.28)return;
-    o.pushed=G.t;startPush(o);Assignments.tick('kick');
+    o.thrownAt=null;o.pushed=G.t;startPush(o);Assignments.tick('kick');
     const power=(({rat:1,capybara:o.mass>1?1.52:1.22,hamster:.87})[rat.hero]||1)*(dash?1.43:1);
     const cart=wheeled(o),drum=o.kind==='drum';
     const speed=power*(cart?4.7:drum?3.18:o.mass>.6?3.64:5.2);
@@ -151,7 +152,7 @@ const TideDynamics=(()=>{
   function target(){
     let best=null,dist=1.06;
     for(const o of active){
-      if(o.broken||scopeMismatch(o)||o.awake&&Math.hypot(...o.velocity)>1.3||o.y-ground()>.44)continue;
+      if(o.broken||o===rat.bite?.o||scopeMismatch(o)||o.awake&&Math.hypot(...o.velocity)>1.3||o.y-ground()>.44)continue;
       const d=Math.hypot(o.x-rat.x/TILE,o.z-rat.y/TILE);
       if(d>=dist || (o.x-rat.x/TILE)*Math.cos(rat.ang)+(o.z-rat.y/TILE)*Math.sin(rat.ang)<-.13)continue;
       // Heavy cargo is itself an occluder. Aim at its near edge.
@@ -240,8 +241,27 @@ const TideDynamics=(()=>{
     const damage=LooseDamage.wear(o,speed,force,groundHit);
     if(damage)CITYDAMAGE.damage(o,damage,!!o.secondary,true);
   }
-  function receive(frames,contacts,scope){
+  function correctActor(actor,x,z,elapsed){
+    // 将物理位移带回玩法坐标，仍由原来的移动器防止越墙、跨层和瞬移。
+    if(G.hitStop>.015||G.fall||G.inHole||Capture.active()||actor.rail||actor.vehicleSeat)return;
+    const dx=x*TILE-actor.x,dy=z*TILE-actor.y,d=Math.hypot(dx,dy);
+    if(!Number.isFinite(d)||d<2||d>2.6*TILE||elapsed<=0)return;
+    const limit=Math.min(8,12*TILE*elapsed);
+    const k=Math.min(1-Math.pow(.52,elapsed*60),limit/d),px=actor.x,py=actor.y;
+    actor.x+=dx*k;actor.y+=dy*k;
+    resolveTile(actor,11,px,py);
+    // 挤出墙体或家具的解算也可能超过本次修正预算，留给正常移动流程处理。
+    if(!(Math.hypot(actor.x-px,actor.y-py)<=limit+.001)){
+      actor.x=px;actor.y=py;
+    }
+  }
+  function receive(frames,contacts,scope,poses=[]){
     if(lastScope!==scope||scope!==current())return;
+    Ragdoll.receive(poses,correctActor);
+    for(const row of frames){
+      const o=objects.get(row[0]);
+      if(o?.thrownAt!=null)Bite.strike(o,row);
+    }
     RigidBodies.receive(frames,objects,launched,spill);
     // Both Jolt bodies report the same collision. Transfer responsibility
     // once, using reduced mass so an empty can cannot demolish a heavy cart.
@@ -317,7 +337,7 @@ const TideDynamics=(()=>{
         footprints.set(o,b);
         bounds.push(b);
       }
-      if(!TIDE_RUNAWAY.active()&&!G.inHole&&!G.fall&&distance<h.front+Math.min(.23,o.size[0]*.55)+.09&&Math.hypot(rat.vx,rat.vy)>14&&o.y<base+h.height+.11){
+      if(o!==rat.bite?.o&&!TIDE_RUNAWAY.active()&&!G.inHole&&!G.fall&&distance<h.front+Math.min(.23,o.size[0]*.55)+.09&&Math.hypot(rat.vx,rat.vy)>14&&o.y<base+h.height+.11){
         if(rat.dashT>0)kick(o,true);
         if(!(o.charged>G.t)){startPush(o);Assignments.tick('kick');o.charged=G.t+1.2;o.secondary=false;}
       }
@@ -325,7 +345,7 @@ const TideDynamics=(()=>{
     const msg={serial,scope,base,playerY:CONTACT3.playerSupport(base),burrow:!!(G.inHole||G.fall||TIDE_RUNAWAY.active()||CONTACT3.inCover()),player:[x,z,rat.ang,h.height,h.waist,h.head,h.hip],dynamic,
       effects:effects.splice(0),pushes:pushes.splice(0),removed:removed.splice(0),fires:TIDE_WRECKAGE.burning(TideFire.nearby()),
       wind:[G.weather?.wind?.x||0,G.weather?.wind?.y||0],wet:DAY3.view.wet,
-      hitStop:G.hitStop>.015,
+      grip:Bite.spring(),hitStop:G.hitStop>.015,
       moving:!!(G.inBuilding?.riding||rat.stairway||Tide.railState()?.mode==='train')};
     const previewStreet=G.inBuilding&&WorldManager.streetVisible();
     if(nearby||previewStreet){
@@ -345,10 +365,20 @@ const TideDynamics=(()=>{
         }
       }
     }
-    const needsScene=dynamic.length||msg.effects.length||G.t<lastPose;
+    const dolls=Ragdoll.requests(x,z,base);
+    if(dolls.length){
+      msg.dolls=dolls;
+      msg.heroDoll=dolls.some(b=>b.hero);
+    }
+    const needsScene=dolls.length||dynamic.length||msg.effects.length||G.t<lastPose;
     if(msg.effects.length)lastPose=G.t+4;
     if(needsScene){
-      const next=RigidBodies.predict(dirty?null:anchor,dynamic,x,z,base,G.t);
+      // 人体也需要完整的周边静态形状，即使现场没有散落物。
+      const movers=dolls.length?dynamic.concat(dolls.map(b=>{
+        const row=[-b.id,'actor',...b.origin];
+        row[13]=b.velocity[0];row[15]=b.velocity[2];return row;
+      })):dynamic;
+      const next=RigidBodies.predict(dirty?null:anchor,movers,x,z,base,G.t);
       if(next){
         anchor=next;owners.clear();
         msg.solids=CONTACT3.physicalScene(x,z,next.radius,base,own,next.movers);

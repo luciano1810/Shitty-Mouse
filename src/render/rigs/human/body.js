@@ -1,5 +1,13 @@
+// 同一位居民的肩胯比例在近景蒙皮和街头实例间保持一致。
+function humanFrame(girth,gait,seed){
+  const build=girth-1,frame=2*RIG.rand(seed+45)-1;
+  const shoulders=.354*(1+.29*build+.101*frame+(gait==='run'?.065:gait==='bouncy'?-.075:0));
+  const spacing=.095+.025*build-.006*frame;
+  return {frame,shoulders,spacing};
+}
+
 // 组装人体各关节和可见部件，返回动作需要的引用。
-function humanBody(look,owner,seed,seedOff){
+function humanBody(look,seed,seedOff,cabin=false){
   const {
     V3, TAU3, clamp, num, hexOf, boxG, sphG,
     cylG, coneG, torusG, addPart, meshOf, skinOf, matCloth,
@@ -57,12 +65,25 @@ function humanBody(look,owner,seed,seedOff){
   root.add(pose);
 
   /* ---- 腿：髋部为轴；胖瘦影响粗细，运动服/小孩露小腿 ---- */
-  const legW = 0.92 + 0.16 * GW;
-  const legGap = 0.092 * (0.94 + 0.14 * GW);
+  const upper=new THREE.Group();
+  upper.position.y=.84;
+  pose.add(upper);
+  const {frame,shoulders:SW,spacing:legGap}=humanFrame(GW,gait,seed);
+  const build=GW-1,athletic=gait==='run';
+  const frameDepth=2*rand(seed+306)-1;
+  const TW=.312*(1+.62*build-.041*frame);
+  const TD=.204*(1+.59*build-.068*frameDepth);
+  const legW=1+.43*build-.041*frame;
+  const hipW=legGap+.073*legW;
+  const hipD=.104*legW;
+  const tucked=!['coat','hoodie','jacket','raincoat','sweater','jersey','scrubs','tee','floral'].includes(topKind);
+  const armW=.96+.46*build+.08*frame;
+  const front=TD*.5+.008;
   const boot=topKind==='raincoat'||topKind==='uniform'||topKind==='vest'||topKind==='reflective';
   const formal=topKind==='suit';
   const shorts = topKind === 'jersey' || topKind === 'tee' && gait === 'bouncy';
-  const legDefs = [
+  // 小汽车的窗线以下由车身遮住，不生成藏在底盘里的腿。
+  const legDefs = cabin?[]:[
     { x: -legGap, ph: 0 },
     { x: legGap, ph: Math.PI }
   ];
@@ -94,34 +115,87 @@ function humanBody(look,owner,seed,seedOff){
     const pivot = new THREE.Group();
     pivot.position.set(d.x, 0.84, 0);
     const parts = [];
-    // 股四头肌到膝盖渐收，裤管外缘留出褶量；顶部补髋关节球头，迈步不露缝。
-    addPart(parts,garment([
-      [-.421,.058,.066,0,-.009],[-.39,.061,.07,0,-.006],[-.367,.062,.068,0,-.003],
-      [-.342,.063,.07],[-.317,.063,.073],[-.218,.069,.078,0,.004],
-      [-.107,.08,.091,0,.009],[-.036,.086,.097,0,.008],[.036,.079,.083]
-    ],14,.86,.028,seedOff+d.ph),pants,0,0,0,0,0,0,legW,1,legW);
-    addPart(parts,sphG(1,10,7),pants,0,-.020,0,0,0,0,.078*legW,.062,.082*legW);
-    bodyParts.push({ joint: pivot, parts });
+    const side=Math.sign(d.x);
     const knee=new THREE.Group(),shin=[];
     knee.position.set(0,-.384,0);pivot.add(knee);
-    const shinRows=[[-.39,.043,.051,0,.009],[-.348,.05,.058,0,.014],[-.329,.046,.054,0,.016],
-      [-.31,.044,.052,0,.015],[-.23,.048,.056,0,.019],[-.154,.055,.065,0,.019],
-      [-.091,.057,.062,0,.01],[-.027,.053,.058],[.018,.054,.063]];
-    addPart(shin,shorts?loft('y',shinRows,12):garment(shinRows,12,.88,.034,d.ph),
-      shorts?skin:pants,0,0,0,0,0,0,legW,1,legW);
-    // 膝关节球帽：屈膝走跑时过渡圆滑，不断裂
-    addPart(shin,sphG(1,10,7),shorts?skin:pants,0,.002,.004,0,0,0,.061*legW,.064,.067*legW);
+
+    // 腰头和裤裆在中线合拢，往下分成两条裤管。膝盖两侧沿用同一圈顶点。
+    const cut=formal?.99:topKind==='hoodie'?1.09:1+.068*frameDepth;
+    const hem=shorts?-.35:-.755;
+    const rows=shorts?[[hem,.069,.074],[-.333,.071,.076]]:[
+      [hem,.049,.057,0,.01],[-.734,.052,.062,0,.013],[-.713,.048,.056,0,.014],
+      [-.688,.049,.058,0,.016],[-.628,.049,.059,0,.019],[-.54,.057,.065,0,.019],
+      [-.481,.058,.065,0,.015],[-.438,.055,.062,0,.006],[-.409,.059,.065],
+      [-.385,.06,.07,0,-.004],[-.361,.061,.069,0,-.003],[-.338,.059,.067]
+    ];
+    for(const row of rows){row[1]*=cut;row[2]*=cut;}
+    rows.push([-.312,.064*cut,.073*cut],[-.238,.071*cut,.082*cut,-side*.005,.004],
+      [-.166,.078,.09,-side*.009,.007],[-.119,.081,.096,-side*.011,.006]);
+    for(const row of rows){row[1]*=legW;row[2]*=legW;}
+    const join=rows.length,n=16;
+    rows.push([-.096,.082,.097],[-.073,.084,.101],[-.04,.083,.102],[-.008,.08,.101],
+      [.017,.079,.098],[.033,.077,.096]);
+    const cloth=garment(rows,n,.85,.028,seedOff+d.ph);
+    const {position:p,color:c}=cloth.attributes;
+    // 从外侧缝线到前后中缝的半圈。两侧中缝共用腰部变换，抬膝也不会裂开。
+    for(let i=join;i<rows.length;i++){
+      const h=rows[i][0],t=clamp((h+.096)/.096,0,1),belt=clamp((h+.04)/.064,0,1);
+      const w=hipW+(TW*.522-hipW)*belt;
+      const depth=hipD+(TD*.505-hipD)*belt;
+      for(let j=0;j<n;j++){
+        const v=i*n+j,angle=j*TAU3/n;
+        const k=Math.abs(j-(side>0?8:0));
+        const u=8-Math.min(k,n-k);
+        const a=Math.min(1,u/7)*Math.PI*.5;
+        const x=w*Math.pow(Math.cos(a),.86);
+        const z=-Math.sign(Math.sin(angle))*depth*Math.pow(Math.sin(a),.86);
+        const f=clamp(t*1.65,0,1);
+        const inner=side*(x-legGap);
+        const startX=p.getX(v)*legW-side*.012;
+        const startZ=p.getZ(v)*legW-.005;
+        p.setXYZ(v,u>=7?-d.x:startX+(inner-startX)*f,h,
+          u===8?0:u===7?z*(.51+.49*Math.min(1,t*1.65)):startZ+(z-startZ)*f);
+        const shade=.94-.13*(u===0)-.058*(u===7)-.21*(1-t)*clamp((u-4)/3,0,1);
+        c.setXYZ(v,shade,shade,shade);
+      }
+    }
+    // 腰部无端盖，保留中缝经线，避免远处自动抽样时两片裤管各自收缩。
+    const wall=(rows.length-1)*n*6,index=[];
+    for(let i=0;i<wall;i+=6){
+      const row=Math.floor(i/(6*n)),j=i/6%n;
+      if(row>=join&&(side>0?j===7||j===8:j===0||j===15))continue;
+      for(let k=0;k<6;k++)index.push(cloth.index.array[i+k]);
+    }
+    const shell=MeshKit.geometry({position:p.array.subarray(0,rows.length*n*3),
+      color:c.array.subarray(0,rows.length*n*3),index,sphere:false});
+    shell.computeVertexNormals();
+    const normal=shell.attributes.normal;
+    for(let j=join*n;j<rows.length*n;j++)if(Math.abs(p.getX(j)+d.x)<.0001){
+      const scale=Math.hypot(normal.getY(j),normal.getZ(j))||1;
+      normal.setXYZ(j,0,normal.getY(j)/scale,normal.getZ(j)/scale);
+    }
+    addPart(parts,shell,pants);
+    parts.at(-1).flex={
+      lower:knee,lowerOffset:new V3(0,.384,0),upper,upperOffset:new V3(d.x,0,0),
+      weight(x,y){
+        if(y<-.25)return -HumanMotion.rise(-y,.33,.437);
+        const centre=1-clamp(Math.abs(x+d.x)/.075,0,1);
+        return HumanMotion.rise(y,-.153-.029*centre,-.012-.084*centre);
+      }
+    };
+    bodyParts.push({joint:pivot,parts});
     if(shorts){
-      addPart(shin,cylG(.062,.061,.076,12),pants,0,-.037,-.002,0,0,0,legW,1,legW*1.1);
-      addPart(shin,cylG(.052,.046,.099,12),'#e8e0d0',0,-.326,-.014,0,0,0,legW,1,legW*1.12);
-    }else{
-      addPart(shin,cylG(.05,.057,.037,12),shadeHex(pants,.93),0,-.353,-.012,0,0,0,legW,1,legW*1.13);
+      addPart(shin,loft('y',[[-.39,.039,.045,0,.01],[-.296,.041,.047,0,.016],
+        [-.174,.05,.056,0,.019],[-.11,.054,.061,0,.016],[-.03,.05,.056],
+        [.028,.053,.058],[.08,.054,.059]],12),skin,0,0,0,0,0,0,legW,1,legW);
+      addPart(shin,cylG(.051,.045,.099,12),'#e8e0d0',0,-.326,-.014,0,0,0,legW,1,legW*1.12);
     }
     const shoeRows=[[-.097,.033,.028,0,-.403],[-.077,.049,.047,0,-.392],
       [-.027,.052,.055,0,-.386],[.024,.051,.049,0,-.392],
       [.079,.057,.034,0,-.404],[.137,.059,.026,0,-.408],
       [.165,.045,.021,0,-.408],[.176,.024,.012,0,-.409]];
     const ankle=new THREE.Group(),foot=[];
+    ankle.rotation.order='XZY';
     ankle.position.y=-.37;knee.add(ankle);
     addPart(foot,loft('z',shoeRows,10,.73,(i,x,y)=>{
       const k=.89+.18*y+.13*(i===1||i===5)-.21*(i===2);
@@ -164,55 +238,48 @@ function humanBody(look,owner,seed,seedOff){
     legs.push({pivot,knee,ankle,x:d.x,ph:d.ph,step:{}});
   }
 
-  /* ---- 上半身：髋部为轴，方便前倾 ---- */
-  const upper = new THREE.Group();
-  upper.position.y = 0.84;
-  pose.add(upper);
-
-  /* 体型：胸宽/肩宽/厚度都跟着 girth 走，远看能分出胖瘦 */
-  const TW = 0.30 * (0.90 + 0.12 * GW);
-  const TD = 0.19 * (0.90 + 0.16 * GW);
-  const SW = 0.362 * (0.88 + 0.16 * GW);
-  const armW = 0.90 + 0.16 * GW;
-  const front = TD * 0.5 + 0.008;
-
-  /* ---- 骨盆/髋部衔接块（绑在 pose 上）：严格收在衣摆截面之内，迈大步或前倾时腰胯/裆部不露缝也不穿衣摆 ---- */
-  const pelvis = [];
-  const pelvX = Math.min(legGap + 0.048 * legW, TW * 0.465);
-  const pelvZ = Math.min(0.080 * legW, TD * 0.435);
-  addPart(pelvis, sphG(1, 12, 8), pants, 0, 0.786, 0, 0, 0, 0, pelvX, 0.066, pelvZ);
-  addPart(pelvis, loft('y', [
-    [0.742, pelvX * 0.96, pelvZ * 0.96],
-    [0.788, pelvX, pelvZ],
-    [0.822, TW * 0.445, TD * 0.435]
-  ], 14, 0.72), pants);
-  bodyParts.push({ joint: pose, parts: pelvis });
-
-  const torso = [];
+  const torso=[];
+  const belly=.008+.069*build-.012*frameDepth+(gait==='old'?.012:0);
+  const waist=TW*((athletic?.438:.484)+.06*build-.029*frameDepth);
+  const hem=tucked?.014:topKind==='hoodie'?-.053:topKind==='tee'?-.018:-.036;
+  const hemW=Math.max(hipW+.012,TW*.55),hemD=Math.max(hipD+.018,TD*.57)+(topKind==='tee'?.008:0);
   const torsoRows=[
-    [-.04,TW*.51,TD*.51],[.012,TW*.539,TD*.534],[.068,TW*.51,TD*.516],
-    [.151,TW*.495,TD*.53,0,-.004],[.235,TW*.507,TD*.542,0,-.004],
-    [.305,SW*.462,TD*.556,0,-.003],[.407,SW*.50,TD*.564,0,-.002],
-    [.477,SW*.516,TD*.54],[.511,SW*.486,TD*.508],
-    [.535,SW*.41,TD*.447],[.554,SW*.315,TD*.363],[.568,.071,.067]
+    [hem,tucked?TW*.525:hemW,tucked?TD*.51:hemD],
+    [.016,tucked?TW*.528:hemW*.995,tucked?TD*.519:hemD*.994],
+    [.035,tucked?TW*.526:hemW*.958,tucked?TD*.528:hemD*.965],[.054,TW*.543,TD*.544],
+    [.076,TW*.517,TD*.524,0,-belly*.56],[.109,waist*1.053,TD*.554,0,-belly*.9],
+    [.165,waist,TD*(.524+.1*build),0,-belly],[.222,waist*1.008,TD*.515,0,-belly*.76],
+    [.298,waist*.46+SW*.252,TD*.545,0,-belly*.37],[.365,SW*.492,TD*.59,0,-.008],
+    [.412,SW*.5,TD*.584,0,-.005],[.462,SW*.5,TD*.546,0,.002],
+    [.501,SW*.513,TD*.503,0,.005],[.524,SW*.466,TD*.464,0,.007],
+    [.543,SW*.386,TD*.416,0,.006],[.557,SW*.304,TD*.362,0,.003],[.568,.072,.068]
   ];
-  addPart(torso,garment(torsoRows,12,.69,topKind==='suit'?.018:.034,seedOff),shirt);
-  // 左右肩窝过渡球面：把躯干肩线柔和包进大臂三角肌，消除手臂与上身之间的竖直暗缝
-  for (const s of [-1, 1]){
-    addPart(torso, sphG(1, 10, 7), shirt, s * (SW * 0.462), 0.492, 0, 0, 0, -s * 0.14, 0.071 * armW, 0.059, 0.069 * armW);
+  const top=garment(torsoRows,12,.83,formal?.018:.039,seedOff);
+  const {position:clothPos,color:clothColor}=top.attributes;
+  for(let i=0;i<torsoRows.length;i++)for(let j=0;j<12;j++){
+    const v=i*12+j,y=torsoRows[i][0],side=Math.abs(Math.cos(j*TAU3/12));
+    const underarm=HumanMotion.bump(y,.249,.512)*side**6;
+    const fold=HumanMotion.bump(y,.036,.224)*Math.sin(j*1.7+y*66+seedOff)*side;
+    clothPos.setX(v,clothPos.getX(v)*(1+fold*.034));
+    const k=clothColor.getX(v)*(1-.31*underarm+.13*fold-.22*HumanMotion.rise(y,.518,.568));
+    clothColor.setXYZ(v,k,k,k);
   }
+  top.computeVertexNormals();
+  addPart(torso,top,shirt);
   const {panel,strip,stitch,band,button}=tailored(torso,torsoRows,12);
+  const tails=[];
   const pair=(color,edges,lift)=>{
     panel(color,edges,lift);
     panel(color,edges.map(([y,a,b])=>[y,-b,-a]),lift);
   };
-  addPart(torso,loft('y',[[.518,.078,.070],[.566,.058,.059],[.603,.051,.053,0,-.006],
+  const neck=.876+.46*build+.059*frame;
+  addPart(torso,loft('y',[[.518,.081,.073],[.566,.065,.063],[.603,.054,.056,0,-.006],
     [.634,.056,.058,0,-.011],[.680,.060,.056,0,-.009]],12,1,(i,x,y)=>{
       const k=.78+.16*Math.abs(x)-.12*(i===0);
       return [k,k,k];
-    }),skin);
-  addPart(torso,loft('y',[[.526,.104,.084],[.558,.078,.074],[.570,.067,.066]],12),
-    shadeHex(shirt,.76),0,0,.003);
+    }),skin,0,0,0,0,0,0,neck,1,neck);
+  addPart(torso,loft('y',[[.54,.096,.073],[.554,.083,.069],[.569,.074,.067],[.574,.07,.065]],12),
+    formal?'#dddbd1':shadeHex(shirt,.76),0,0,-.002,0,0,0,neck,1,neck);
 
   /* ---- 12 类上衣的辨识特征 ---- */
   const lightShirt = shadeHex(shirt, 1.16);
@@ -231,25 +298,33 @@ function humanBody(look,owner,seed,seedOff){
       strip(shadeHex(shirt,.72),-1.03,.72,.303,.317,.01);
       for(let i=0;i<2;i++)button('#2a2a2e',.091,.19-i*.085);
     }else{
-      addPart(torso,loft('y',[[-.18,TW*.61,TD*.63],[.045,TW*.543,TD*.57],[.06,TW*.51,TD*.535]],12,.67),shadeHex(shirt,.96));
+      addPart(tails,loft('y',[[-.18,TW*.61,TD*.63],[.045,TW*.543,TD*.57],[.06,TW*.51,TD*.535]],12,.67),shadeHex(shirt,.96));
       for(const s of [-1,1])for(let i=0;i<2;i++)button('#413b32',s*.406,.199-i*.084,.011);
       band(.055,.036,shadeHex(pants,.7),.013);
       addPart(torso,FORM3.bevel(.036,.04,.012,.004),'#c8b070',0,.055,stitch(.055,0,.015).z);
       torso.at(-1).finish=finishes.metal;
     }
   }else if(topKind==='hoodie'){
-    addPart(torso,sphG(1,10,7),shadeHex(shirt,.92),0,pack?.537:.50,-.11,0,0,0,.19,pack?.066:.13,.11);
+    // 帽口向前搭过两肩，后片垂在肩胛之间。
+    addPart(torso,loft('y',[[.349,.071,.037,0,.11],[.415,.143,.061,0,.114],
+      [.503,.167,.071,0,.104],[.549,.139,.074,0,.085],[.579,.108,.062,0,.066]],16,.81),
+      shadeHex(shirt,.91),0,pack?.274:0,0,0,0,0,1,pack?.54:1,1);
     panel(shadeHex(shirt,.88),[[.044,-1,1],[.096,-1,1],[.179,-.58,.58],[.201,-.572,.572]],.008);
     pair(shadeHex(shirt,.68),[[.084,.958,1.031],[.175,.521,.61]],.012);
     for(const s of [-1,1]){
-      const x=s*.33;
-      addPart(torso,FORM3.tube([stitch(.553,x,.015),stitch(.495,x,.014),
-        stitch(.412,x+.04,.012),stitch(.361+.015*s,x,.013)],.0045,5),'#e8e2d0');
+      const x=s*.33,eyelet=stitch(.518,x,.016);
+      addPart(torso,FORM3.tube([new V3(eyelet.x,.518,eyelet.z-.009),
+        new V3(s*.094,.547,.051),new V3(s*.114,.551,-.009),new V3(s*.092,.556,-.084),
+        new V3(0,.558,-.117)],[.013,.027,.039,.046,.039],9),shadeHex(shirt,.94));
+      addPart(torso,sphG(1,8,5),'#b09969',eyelet.x,eyelet.y,eyelet.z,0,0,0,.009,.009,.004);
+      torso.at(-1).finish=finishes.metal;
+      addPart(torso,FORM3.tube([eyelet,stitch(.494,x,.019),stitch(.462,x+.02,.017),
+        stitch(.412,x+.04,.015),stitch(.361+.015*s,x,.013)],.0045,6),'#e8e2d0');
       button('#b09969',x,.361+.015*s,.007,.013);
     }
-    band(.002,.055,shadeHex(shirt,.82),.006);
+    band(-.023,.055,shadeHex(shirt,.82),.006);
   }else if(topKind==='raincoat'){
-    addPart(torso,loft('y',[[-.2,TW*.59,TD*.61],[.026,TW*.544,TD*.56],[.06,TW*.513,TD*.52]],12,.65),shirt);
+    addPart(tails,loft('y',[[-.2,TW*.59,TD*.61],[.026,TW*.544,TD*.56],[.06,TW*.513,TD*.52]],12,.65),shirt);
     strip(lightShirt,0,.32,.033,.539,.009);
     for(let i=0;i<4;i++)button('#ece6d8',.031,.435-i*.114,.009,.011);
     addPart(torso,sphG(1,10,7),shadeHex(shirt,.94),0,pack?.537:.52,-.10,0,0,0,.2,pack?.066:.14,.12);
@@ -311,7 +386,9 @@ function humanBody(look,owner,seed,seedOff){
     strip(shadeHex(shirt,.84),-.742,.59,.374,.389,.009);
     band(.027,.027,shadeHex(shirt,.89),.006);
   }else if(topKind==='shirt'){
-    pair(lightShirt,[[.457,.432,.486],[.517,.067,.792],[.559,.31,.559]],.009);
+    pair(shadeHex(shirt,.76),[[.459,.527,.596],[.509,.15,.917],[.55,.384,.788]],.007);
+    pair(lightShirt,[[.467,.523,.56],[.521,.053,.938],[.559,.27,.799]],.012);
+    button('#e5decf',0,.505,.006,.01,'gloss');
     strip(shadeHex(shirt,.90),0,.192,.03,.495,.006);
     for(let i=0;i<5;i++)button('#e8e2d0',0,.454-i*.085,.007,.009,'gloss');
   }else{
@@ -326,8 +403,9 @@ function humanBody(look,owner,seed,seedOff){
   }else if(pattern==='dots'){
     for(let i=0;i<7;i++)button(patCol,(rand(lseed+i*41)-.5)*3.52,.07+rand(lseed+i*59+9)*.36,.012,.003,'cloth');
   }
-  if(!['coat','hoodie','jacket','raincoat','sweater','jersey','scrubs'].includes(topKind)){
-    band(.028,.034,shadeHex(pants,.72),.008);
+  if(tucked){
+    band(.028,.035,shadeHex(pants,.66),.009);
+    for(const u of [-4.7,-2.8,-1.07,1.07,2.8,4.7])strip(pants,u,.144,.007,.051,.012);
     addPart(torso,FORM3.bevel(.042,.026,.011,.004),'#8a7a58',0,.028,stitch(.028,0,.011).z);
     torso.at(-1).finish=finishes.metal;
   }
@@ -354,7 +432,18 @@ function humanBody(look,owner,seed,seedOff){
     bodyParts.push({joint:cameraPivot,parts:device});
   }
 
-  if(pack)fittedPack(torso,pack,bagCol,SW,TD,hood,stitch);
+  // 使用同一张蒙皮。落座时衣摆收至髋侧，背包可以单独放到身旁。
+  let coatHem=null,packJoint=null;
+  if(tails.length&&!cabin){
+    coatHem=new THREE.Group();upper.add(coatHem);
+    bodyParts.push({joint:coatHem,parts:tails});
+  }
+  if(pack){
+    const cargo=[];
+    fittedPack(cargo,pack,bagCol,SW,TD,hood,stitch);
+    packJoint=new THREE.Group();upper.add(packJoint);
+    bodyParts.push({joint:packJoint,parts:cargo});
+  }
   bodyParts.push({ joint: upper, parts: torso });
 
   /* ---- 肩上积雪：下雪时慢慢铺一层，停了慢慢化 ---- */
@@ -381,134 +470,19 @@ function humanBody(look,owner,seed,seedOff){
   const headPivot = new THREE.Group();
   // 先沿脖子转向，再向视线方向低头，避免看向斜下方时整颗头歪向肩膀。
   headPivot.rotation.order='YXZ';
-  headPivot.position.y = NECK_Y;   /* upper 坐标系里的脖子高度 */
+  const headSize=(gait==='bouncy'?1.075:1)+.054*(rand(seed+92)-.5);
+  headPivot.scale.set(headSize*(1+.042*build-.043*frame),headSize*(1+.052*frame),headSize);
+  headPivot.position.y = NECK_Y+.017*frame-.02*build;   /* upper 坐标系里的脖子高度 */
   upper.add(headPivot);
 
-  const EYE_Y=.126;
   const head=[];
-  // 前额与颧骨稍向前，眼睑内收；下巴缩窄并向嘴唇靠拢。
-  const jawWidth=.835+rand(seed+13)*.265;
-  const temple=.955+rand(seed+91)*.098;
-  const eyeGap=.034+rand(seed+51)*.0047;
-  // 取脸部第 5、6 圈的眼眶平面。随眼距贴合颧骨，侧脸不再露出突出的眼球轮廓。
-  const EYE_Z=.09676-(eyeGap-.02446)*.459+.00045;
-  const eyes=[];
-  const noseLength=.86+.29*rand(seed+57),noseWidth=.90+.19*rand(seed+73);
-  const smileWidth=.86+.32*rand(seed+107);
-  const arch=(rand(seed+79)-.5)*.009,smile=(rand(seed+58)-.5)*.009;
-  const iris=['#332524','#553327','#352e2c','#413931'][Math.floor(rand(seed+89)*4)%4];
-  const skull=loft('y',[
-    [.012,.035*jawWidth,.049,0,-.031],[.028,.055*jawWidth,.067,0,-.024],
-    [.05,.074*jawWidth,.082,0,-.014],[.074,.082*(.54+.46*jawWidth),.092,0,-.008],
-    [.099,.093,.099,0,-.004],[.116,.095,.098,0,-.001],[.131,.096,.098,0,-.001],
-    [.147,.097*temple,.104],[.17,.097*temple,.101],[.199,.081*temple,.088],[.22,.056,.061],[.232,.012,.017]
-  ],14,.91,(i,x,y)=>{
-    const cheek=Math.abs(x),face=Math.max(0,-y);
-    // Keep the socket under the eyebrow, taper it toward the bridge.
-    const orbit=1-Math.min(1,Math.abs(cheek-.32)*2.45);
-    const shadows=(i===5?.195:i===6?.12:0)*face*(.39+.61*orbit);
-    const stubble=beard==='stubble'&&i<4?(1-i*.19)*.46:0;
-    const k=1-shadows-stubble-.15*(i<2)-.058*cheek;
-    const blush=(i===4?.122:i===3?.091:i===5?.044:0)*cheek*face;
-    return [k+blush,k-blush,k-blush];
+  const {eyeGap,EYE_Y,jawPivot,jawMesh,gaze}=humanFace({
+    head,headPivot,bodyParts,skin,hair,seed,beard,maskOn,clothMat,gait,girth:GW,
+    coveredEars:!hatK&&(style==='long'||style==='bob')
   });
-  addPart(head,skull,skin);
-  // 颈根衔接球：低头/仰头/转头时下颌与脖颈无缝贴合
-  addPart(head,sphG(1,8,6),skin,0,.010,.004,0,0,0,.052,.038,.050);
-  for(const s of [-1,1]){
-    addPart(head,sphG(1,10,7),skin,s*.099,.103,0,0,s*-.2,0,.016,.031,.019);
-    addPart(head,sphG(1,8,5),shadeHex(skin,.83),s*.112,.104,.004,0,s*.14,0,.005,.017,.011);
-    addPart(head,FORM3.tube([new V3(s*.107,.085,.007),new V3(s*.113,.103,-.011),
-      new V3(s*.111,.124,-.007),new V3(s*.103,.129,.009)],[.002,.0035,.004,.002],5),skin);
-    // 眼白沿颧骨倾斜。虹膜、高光与瞳孔共用一枚骨骼，转动只在眼眶内进行。
-    const socket=new THREE.Group();
-    socket.position.set(s*eyeGap,EYE_Y,EYE_Z);
-    socket.rotation.y=s*.43;
-    headPivot.add(socket);
-    addPart(head,sphG(1,12,7),'#f1e3cf',s*eyeGap,EYE_Y,EYE_Z,0,s*.43,0,.0165,.0078,.00212);
-    const pupil=new THREE.Group(),lens=[];
-    socket.add(pupil);
-    addPart(lens,sphG(1,10,6),iris,0,0,.00197,0,0,0,.00642,.0057,.00092);
-    addPart(lens,sphG(1,9,5),'#211d20',0,0,.00274,0,0,0,.00415,.004,.00066);
-    addPart(lens,sphG(1,6,4),'#fff5dc',-.0019,.0021,.00338,0,0,0,.00141,.00141,.00051);
-    for(const part of lens)part.finish=finishes.eye;
-    bodyParts.push({joint:pupil,parts:lens});
-    addPart(head,FORM3.tube([new V3(s*.019,.126,.0977),new V3(s*.029,.132,.0975),
-      new V3(s*.043,.1325,.0913),new V3(s*.052,.127,.0853)],[.0008,.0015,.0017,.0007],5),shadeHex(skin,.54));
-    const brow=owner?new THREE.Group():null,edge=owner?[]:head;
-    const bx=owner?s*.036:0,by=owner?.148:0;
-    addPart(edge,FORM3.tube([new V3(s*.018-bx,.148-by,.104),new V3(s*.038-bx,.151+arch-by,.101),
-      new V3(s*.06-bx,.149+arch*.57-by,.089),new V3(s*.069-bx,.146+arch*.46-by,.08)],[.003,.005,.004,.0011],6),hair);
-    if(brow){
-      brow.position.set(bx,by,0);headPivot.add(brow);
-      edge[0].finish=finishes.matte;
-      bodyParts.push({joint:brow,parts:edge});
-    }
-    eyes.push({s,pupil,brow});
-  }
-  addPart(head,loft('y',[[.087,.012,.011,0,-.103],[.093,.015,.014,0,-.109],
-    [.104,.012,.013,0,-.11],[.125,.008,.009,0,-.101],[.143,.006,.008,0,-.098]],10),
-    shadeHex(skin,.96),0,.1*(1-noseLength),0,0,0,0,noseWidth,noseLength,1);
-  for(const s of [-1,1]){
-    addPart(head,sphG(1,8,5),shadeHex(skin,.89),s*.011*noseWidth,.1-.008*noseLength,.111,0,s*.23,0,.008,.006,.007);
-    addPart(head,sphG(1,6,4),shadeHex(skin,.48),s*.009*noseWidth,.1-.012*noseLength,.115,0,s*.21,0,.0038,.002,.003);
-  }
-  addPart(head,FORM3.tube([new V3(-.025*smileWidth,.065+smile,.097),new V3(-.007,.069,.103),
-    new V3(0,.068,.104),new V3(.007,.069,.103),new V3(.025*smileWidth,.065+smile,.097)],
-    [.001,.0034,.003,.0034,.001],6),'#975c52');
-  for(const part of head)part.finish??=part.c===hair?finishes.matte:finishes.skin;
-  // 发根沿额骨到后脑包住头皮。发际线在太阳穴下降，头顶部位保留厚度。
-  function scalp(close){
-    const e=close?0:.0055;
-    const g=loft('y',[
-      [.148,.104+e,.109+e],[.163,.105+e,.11+e],[.179,.103+e,.105+e],
-      [.201,.091+e,.098+e],[.218,.075+e,.082+e],[.23,.049+e,.059+e],
-      [.235+e,.017,.02]
-    ],14,.89,(i,x,y,j)=>{
-      const k=.92+.09*Math.sin(j*3.2+i*.35)+.046*i;
-      return [k,k,k];
-    });
-    const p=g.attributes.position;
-    for(let i=0;i<p.count;i++){
-      const y=p.getY(i),forward=p.getZ(i)/.11,side=p.getX(i)/.11;
-      const a=Math.max(0,Math.min(1,(.196-y)/.048));
-      const rise=.036*forward-.031*side*side-.025*Math.max(0,-forward);
-      p.setY(i,y+rise*a);
-      p.setX(i,p.getX(i)+.007*(1-a)*Math.max(0,forward));
-    }
-    g.computeVertexNormals();
-    return g;
-  }
-  /* ---- 头发：12 种发型（旧值 short/bun/long/bald/cap/hat 仍然兼容） ---- */
-  if(!hatK&&style!=='bald'&&style!=='mohawk')addPart(head,scalp(style==='buzz'),hair);
-  if(hatK){
+  if(!hatK&&style!=='mohawk')addPart(head,humanScalp(style,seed,hood||!!pack),hair);
+  if(hatK||['bowl','ponytail','bun'].includes(style)){
     tuckedHair(head,style,hair,hood||!!pack,seedOff);
-  }else if(style==='bald'){
-    // U 形发际线贴住耳后与枕骨，保留头顶和太阳穴的皮肤。
-    for(const s of [-1,1])for(let j=0;j<3;j++){
-      const d=j*.012;
-      addPart(head,FORM3.tube([
-        new V3(s*.092,.126+d,.033),new V3(s*.098,.122+d,-.009),
-        new V3(s*.081,.106+d,-.057),new V3(s*.05,.099+d,-.086),
-        new V3(0,.094+d,-.098)
-      ],[.002,.009,.011,.012,.009],6),shadeHex(hair,.83+.113*j));
-    }
-  }else if(style==='buzz'){
-    for(const s of [-1,1])addPart(head,FORM3.tube([new V3(s*.085,.177,.055),
-      new V3(s*.095,.137,.036),new V3(s*.095,.114,.029)],[.009,.007,.002],5),shadeHex(hair,.86));
-  }else if(['bob','long','bowl','ponytail','bun'].includes(style)){
-    tuckedHair(head,style,hair,hood||!!pack,seedOff);
-    const bangs=style==='bowl';
-    for(let i=-3;i<=3;i++){
-      const u=i/3,root=u*.054;
-      addPart(head,FORM3.tube([new V3(root,.211,.039),
-        new V3(.081*u,.185,.097-.031*u*u),new V3(.089*u,.166,.108-.048*u*u),
-        new V3(.091*u+.004,.158-(bangs?.006:.033*u*u),.11-.058*u*u)],
-        [.013,.019,.017,bangs?.012:.002],6),shadeHex(hair,1+.097*Math.cos(seedOff+i*3.66)));
-    }
-    if(bangs)for(const s of [-1,1])addPart(head,FORM3.tube([new V3(0,.162,-.098),
-      new V3(s*.081,.159,-.069),new V3(s*.1,.151,.004),new V3(s*.086,.157,.051)],
-      [.026,.03,.025,.019],7),hair);
   }else if(style==='topknot'){
     addPart(head,sphG(1,10,7),hair,0,.237,-.047,0,0,0,.048,.034,.047);
     addPart(head,FORM3.tube([new V3(.021,.226,-.08),new V3(.031,.25,-.054),
@@ -546,17 +520,10 @@ function humanBody(look,owner,seed,seedOff){
     for(let i=-1;i<=1;i++)addPart(head,FORM3.tube([new V3(.036*i,.225,0),
       new V3(.041*i+.008,.255,-.014),new V3(.053*i+.022,.277,-.041)],
       [.023,.016,.0018],6),shadeHex(hair,1.133));
-  }else{
-    for(const side of [-1,1]){
-      addPart(head,sphG(1,10,7),hair,side*.089,.131,-.046,0,side*.31,0,.023,.054,.05);
-      addPart(head,sphG(1,10,6),hair,side*.098,.14,.038,0,-side*.21,0,.012,.039,.024);
-      for(let j=0;j<3;j++){
-        const a=side*(.073+j*.008);
-        addPart(head,FORM3.tube([
-          new V3(.019,.222,-.016-j*.019),new V3(.018+a*.45,.209,.055-j*.014),
-          new V3(a*.94,.185,.073-j*.012),new V3(a,.158-j*.004,.069-j*.017)
-        ],[.018,.02,.015,.003],7),shadeHex(hair,1.03+j*.067));
-      }
+  }else if(style==='short'||style==='buzz'){
+    for(const s of [-1,1]){
+      addPart(head,FORM3.tube([new V3(s*.087,.163,.042),new V3(s*.093,.138,.036),
+        new V3(s*.092,style==='buzz'?.117:.096,.029)],[.012,.009,.002],6),shadeHex(hair,.89));
     }
   }
 
@@ -580,20 +547,12 @@ function humanBody(look,owner,seed,seedOff){
       }),maskCol);
     for(const s of [-1,1])addPart(head,FORM3.tube([new V3(s*.065,.053,.069),
       new V3(s*.109,.086,.003),new V3(s*.107,.128,.005),new V3(s*.074,.1,.071)],.002,4),maskCol);
-  } else if (beard === 'goatee'){
-    addPart(head,loft('y',[[.008,.014,.009,0,-.083],[.03,.027,.017,0,-.09],
-      [.052,.021,.012,0,-.092]],10),hair);
-  } else if (beard === 'full'){
-    addPart(head,loft('y',[[-.012,.027,.017,0,-.068],[.012,.059,.039,0,-.065],
-      [.038,.073,.051,0,-.06],[.056,.082,.052,0,-.049]],14,.86),hair);
-    for(const s of [-1,1])addPart(head,FORM3.tube([new V3(s*.046,.022,.075),
-      new V3(s*.078,.056,.05),new V3(s*.089,.093,.034),new V3(s*.093,.126,.027)],
-      [.018,.018,.012,.005],7),hair);
-  }
-  if(!maskOn&&(beard==='goatee'||beard==='full')){
-    for(const s of [-1,1])addPart(head,FORM3.tube([new V3(s*.002,.078,.104),
-      new V3(s*.018,.077,.104),new V3(s*.032,.07,.1),new V3(s*.037,.058,.095)],
-      [.004,.007,.006,.002],6),hair);
+  }else if(beard==='goatee'||beard==='full'){
+    for(const s of [-1,1]){
+      const path=[new V3(s*.001,.078,.103),new V3(s*.009,.078,.104),
+        new V3(s*.018,.075,.101),new V3(s*.027,.07,.095),new V3(s*.032,.06,.09)];
+      addPart(head,FORM3.tube(path,[.002,.0052,.0056,.004,.001],7),hair);
+    }
   }
 
   // 镜腿从外缘弯回耳上，普通镜片留出眼睛和眼睑。仅墨镜保留深色镜片。
@@ -639,93 +598,80 @@ function humanBody(look,owner,seed,seedOff){
   for(const part of head)part.finish??=finishes.matte;
   bodyParts.push({ joint: headPivot, parts: head });
 
-  // 眼皮从眉骨下缘向眼眶中央收拢，位置和两侧斜率跟随眼白。
-  const lidPivot = new THREE.Group();
-  lidPivot.position.set(0,EYE_Y,EYE_Z+.00185);
-  const lidParts = [];
-  for (const s of [-1, 1]){
-    addPart(lidParts,sphG(1,12,7),shadeHex(skin,.95),s*eyeGap,0,0,0,s*.43,0,.0185,.0093,.00258);
-    addPart(lidParts,FORM3.tube([new V3(s*(eyeGap-.014),-.001,.0078),
-      new V3(s*eyeGap,-.002,.00294),new V3(s*(eyeGap+.014),0,-.0048)],[.0006,.0014,.0007],4),shadeHex(skin,.55));
-  }
-  for(const part of lidParts)part.finish=finishes.skin;
-  const lidMesh = meshOf(lidParts, clothMat);
-  lidMesh.castShadow = false;
-  lidPivot.add(lidMesh);
-  headPivot.add(lidPivot);
-
-  /* ---- 下颌：嘴/下巴一个转轴，张开时口腔底片露出来 ---- */
-  const jawPivot = new THREE.Group();
-  jawPivot.position.set(0, 0.085, 0.0);
-  const jawParts = [];
-  addPart(jawParts,sphG(1,10,6),shadeHex(skin,.96),0,-.047,.078,0,0,0,.041,.021,.023);
-  addPart(jawParts,sphG(1,10,5),'#a76961',0,-.024,.099,0,0,0,.021,.0045,.007);
-  addPart(jawParts,sphG(1,10,4),'#5a302f',0,-.020,.101,0,0,0,.022,.0016,.005);
-  for(const part of jawParts)part.finish=finishes.skin;
-  const jawMesh = meshOf(jawParts, clothMat);
-  jawMesh.visible=!maskOn;
-  jawPivot.add(jawMesh);
-  headPivot.add(jawPivot);
-
-  // 双眼只在共同注视范围内会聚。视差控制在虹膜半径的十分之一左右。
-  function gaze(horizontal,vertical,near,anger,closed){
-    const k=1-clamp((closed-.33)*1.52,0,1);
-    const dx=clamp(horizontal,-.48,.48)*.009,dy=clamp(vertical,-.41,.32)*.0044;
-    for(const {s,pupil,brow} of eyes){
-      const u=dx-s*(.00028+.00057*near);
-      pupil.position.set(u,dy,-.00028*(u/.006)**2-.00015*(dy/.002)**2);
-      pupil.scale.y=.18+.82*k;
-      if(brow){
-        brow.position.y=.148-.0042*anger;
-        brow.rotation.z=s*.185*anger;
-      }
-    }
-  }
-
   /* ---- 手肘位于肩下 26.6 厘米。袖口、手掌和道具跟着前臂，仍然共用一张蒙皮。 ---- */
   const arms = [];
   const handColor=look.gloves||skin;
   const shortSleeve = topKind === 'tee' || topKind === 'jersey' || topKind === 'floral';
   for (const s of [-1, 1]){
     const pivot = new THREE.Group();
-    pivot.position.set(s * 0.198 * (0.92 + 0.10 * GW), 0.502, 0);
+    pivot.position.set(s * SW * .487, 0.493, 0);
     const parts = [];
-    const edge=shortSleeve?-.172:-.27;
-    addPart(parts,loft('y',[[edge,.047,.05],[edge+.024,.046,.049],[-.116,.052,.058],
-      [-.055,.059,.065],[-.009,.063,.067,-s*.006],[.023,.059,.064,-s*.014],[.044,.045,.047,-s*.026],[.052,.028,.032,-s*.038]],
-      12,.87),shirt,0,0,0,0,0,0,armW,1,armW);
+    // 袖山在锁骨处收窄，内侧跟肩线，外侧跟上臂。长袖跨过肘窝一直延伸到手腕。
+    const forearm=[],elbow=new THREE.Group();
+    elbow.position.y=-.266;pivot.add(elbow);
+    const edge=-.172;
+    const sleeveTop=[[-.116,.05,.057,s*.004],[-.078,.053,.064,s*.003],
+      [-.047,.057,.07,-s*.001],[-.019,.058,.075,-s*.007],[.004,.055,.074,-s*.015],
+      [.019,.048,.067,-s*.028],[.032,.04,.057,-s*.046],[.043,.029,.045,-s*.064]];
+    const foreRows=[[-.511,.03,.032,0,-.057],[-.483,.032,.034,0,-.054],
+      [-.454,.034,.037,0,-.049],[-.398,.039,.043,0,-.035],[-.35,.044,.049,0,-.02],
+      [-.319,.045,.049,0,-.011],[-.295,.043,.046,0,-.005],
+      [-.268,.044,.046,0,.002],[-.241,.044,.045],[-.216,.046,.048]];
+    const mapping={
+      lower:elbow,lowerOffset:new V3(0,.266,0),
+      upper,upperOffset:new V3(pivot.position.x,.505,0),
+      weight(x,y){
+        if(y<-.15)return -HumanMotion.rise(-y,.218,.314);
+        return HumanMotion.rise(y,-.062,.045)*(.24+.76*HumanMotion.rise(-s*x,-.017,.071));
+      }
+    };
+    if(shortSleeve){
+      addPart(parts,garment([[edge,.054,.058],[edge+.008,.055,.059],[edge+.019,.052,.057],
+        ...sleeveTop],12,.88,.024,seedOff+s),shirt,0,0,0,0,0,0,armW,1,armW);
+      parts.at(-1).flex=mapping;
+      addPart(parts,loft('y',[...foreRows,[-.149,.047,.053]],12),skin,0,0,0,0,0,0,armW,1,armW);
+      parts.at(-1).flex=mapping;
+      addPart(parts,cylG(.056*armW,.056*armW,.012,12),shadeHex(shirt,.91),0,edge+.005,0,0,0,0,1,1,1.08);
+    }else{
+      addPart(parts,garment([...foreRows,[-.185,.049,.052],...sleeveTop],12,.9,
+        formal?.021:.041,seedOff+s),shirt,0,0,0,0,0,0,armW,1,armW);
+      parts.at(-1).flex=mapping;
+    }
     if(courierCoat){
       const cuff=loft('y',[[-.168,.048,.052],[-.161,.051,.055],[-.119,.055,.061],[-.113,.052,.058]],12,.87);
       addPart(parts,cuff,'#d6e6dc',0,0,0,0,0,0,armW,1,armW);
       addPart(parts,cylG(.051*armW,.05*armW,.012,12),'#24475b',0,-.166,0);
     }
-    // 三角肌圆润肩帽：与躯干肩窝自然互嵌，摆臂/举手都不断开
-    addPart(parts,sphG(1,10,8),shirt,-s*.014,.004,0,0,0,0,.066*armW,.060,.068*armW);
-    if(shortSleeve)addPart(parts,loft('y',[[-.28,.044,.046],[-.226,.043,.046],[-.156,.045,.044]],10),
-      skin,0,0,0,0,0,0,armW,1,armW);
-    const forearm=[],elbow=new THREE.Group(),sleeve=shortSleeve?skin:shadeHex(shirt,.965);
-    elbow.position.y=-.266;pivot.add(elbow);
-    addPart(forearm,loft('y',[
-      [-.251,.032,.034,0,-.057],[-.184,.034,.037,0,-.049],[-.103,.04,.045,0,-.026],
-      [-.035,.044,.047,0,-.007],[0,.045,.046],[.022,.038,.039],[.041,.011,.016]
-    ],10),sleeve,0,0,0,0,0,0,armW,1,armW);
-    // 肘关节圆帽：大幅屈肘（举手机/搬箱/奔跑）时不露缺口
-    addPart(forearm,sphG(1,8,6),sleeve,0,.002,-.004,0,0,0,.047*armW,.048,.048*armW);
-    if(shortSleeve)addPart(parts,cylG(.049*armW,.05*armW,.018,12),shadeHex(shirt,.88),0,edge+.005,0);
-    if(topKind==='suit'||topKind==='sweater'||topKind==='uniform'){
-      addPart(forearm,cylG(.039*armW,.04*armW,.033,12),topKind==='suit'?'#f0ece0':shadeHex(shirt,.78),
-        0,-.235,.055,-.13,0,0);
+    if(!shortSleeve&&!look.gloves){
+      const cuff=loft('y',[[-.251,.034,.035,0,-.057],[-.247,.035,.037,0,-.057],
+        [-.219,.036,.038,0,-.054],[-.215,.035,.036,0,-.053]],12,.85);
+      addPart(forearm,cuff,formal?'#f0ece0':shadeHex(shirt,topKind==='shirt'?.95:.83),
+        0,0,0,0,0,0,armW,1,armW);
     }
-    addPart(forearm,loft('y',[[-.312,.031,.017,0,-.071],[-.287,.039,.024,0,-.068],
+    const wrist=new THREE.Group(),palm=[];
+    wrist.position.set(0,-.237,.054);elbow.add(wrist);
+    addPart(palm,loft('y',[[-.312,.031,.017,0,-.071],[-.287,.039,.024,0,-.068],
       [-.262,.035,.026,0,-.065],[-.232,.030,.030,0,-.054]],10,.8),handColor);
     if(look.gloves)addPart(forearm,loft('y',[[-.254,.034,.036,0,-.058],
       [-.215,.038,.041,0,-.054],[-.186,.039,.042,0,-.049],
       [-.182,.04,.044,0,-.048]],12),handColor);
-    if(s<0)fingerSet(forearm,-.30,.07,s);
+    // 拇指贴在掌侧，另外四指围绕掌指关节向内收。两手沿用相同的局部坐标。
+    addPart(palm,FORM3.tube([new V3(s*.021,-.265,.075),new V3(s*.033,-.287,.083),
+      new V3(s*.032,-.302,.096),new V3(s*.024,-.308,.103),
+      new V3(s*.021,-.31,.105)],[.014,.013,.011,.008,.003],7),handColor);
+    const fingers=new THREE.Group(),tips=new THREE.Group(),digits=[],ends=[];
+    fingers.position.set(0,-.30,.07).sub(wrist.position);
+    wrist.add(fingers);
+    tips.position.set(0,-.026,.003);
+    fingers.add(tips);
+    fingerSet(digits,ends,s);
+    bodyParts.push({joint:fingers,parts:digits},{joint:tips,parts:ends});
+    for(const part of palm)part.m.setPosition(new V3().setFromMatrixPosition(part.m).sub(wrist.position));
+    bodyParts.push({joint:wrist,parts:palm});
     bodyParts.push({ joint: pivot, parts });
     bodyParts.push({ joint: elbow, parts: forearm });
     upper.add(pivot);
-    arms.push({ pivot, elbow, s, y: 0.502 });
+    arms.push({ pivot, elbow, wrist, fingers, tips, s, y: 0.493 });
   }
 
   // Faces, hands, soles and textiles stay on the same skinned draw.
@@ -733,28 +679,22 @@ function humanBody(look,owner,seed,seedOff){
     part.finish??=part.c===skin?finishes.skin:finishes.cloth;
   pose.add(skinOf(bodyParts,clothMat,true));
 
-  /* 右手手指：独立网格，绕掌根收拢，握手机 / 手电 / 拖把杆时能看出指节 */
-  function fingerSet(parts,y,z,side){
-    for(let i=-1.5;i<=1.5;i++){
-      const x=i*.0162,len=.049-.007*Math.abs(i);
-      addPart(parts,FORM3.tube([new V3(x,y,z),new V3(x,y-len*.58,z+.004),
-        new V3(x*1.04,y-len,z+.013),new V3(x,y-len-.004,z+.016)],
-        [.009,.008,.007,.003],6),handColor);
+  function fingerSet(parts,ends,side){
+    for(let i=0;i<4;i++){
+      const x=side*(1.5-i)*.0162,len=[.027,.035,.031,.018][i],curl=.01+i*.003;
+      addPart(parts,FORM3.tube([new V3(x,.003,0),new V3(x,-.025,.003),
+        new V3(x,-.031,.004)],[.009,.0085,.006],6),handColor);
+      addPart(ends,FORM3.tube([new V3(x,.005,0),new V3(x,-len*.61,curl*.35),
+        new V3(x*.96,-len,curl),new V3(x*.94,-len-.002,curl+.005)],
+        [.0084,.0074,.0066,.0028],6),handColor);
     }
-    addPart(parts,sphG(1,8,5),shadeHex(handColor,.97),-side*.031,y+.003,z+.022,-.72,0,side*.18,.011,.025,.013);
   }
-  const handParts=[];
-  fingerSet(handParts,0,0,1);
-  const handMesh = meshOf(handParts, clothMat);
-  const handPivot = new THREE.Group();
-  handPivot.position.set(0, -.30, .07);
-  handPivot.add(handMesh);
-  arms[1].elbow.add(handPivot);
+  const handPivot=arms[1].fingers;
   return {
     skin, hair, shoe, style, phoneUser, bagCol,
     gait, swingScale, restAngle, prop, umbCol, lseed, loft,
     clothMat, outfit, root, pose, legs, upper, SW, front, cameraPivot,
-    burnGlow, snowGrp, snowHat, headPivot, EYE_Y, hatK, lidPivot, lidMesh, jawPivot,
-    jawMesh, gaze, arms, handPivot
+    burnGlow, snowGrp, snowHat, headPivot, EYE_Y, hatK, jawPivot,
+    jawMesh, gaze, arms, handPivot, coatHem, packJoint
   };
 }

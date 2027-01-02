@@ -1,6 +1,7 @@
 // 相机只查询当前空间。公共碰撞网格与渡轮甲板各用自己的坐标系。
 const C3=chaseCamera({
   contacts:CONTACT3,
+  accident:()=>AccidentTime.shot(),
   ground(x,z){
     const y=rat.jetLift||(playerSceneGround(x,z)+(rat.prankLift||0));
     return TIDE_FRAME.inside()?TIDE_AIRPORT.seatHeight(y):y;

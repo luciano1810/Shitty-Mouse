@@ -448,6 +448,7 @@ const TrafficContact=(()=>{
     rat.dashT=0; rat.charging=false; rat.charge=0; rat.pushed=null;
     rat.jumpY=Math.max(rat.jumpY||0,.14);
     rat.jumpVy=upVy;
+    Bite.drop();
     rat.carFling={vx:kx*horizSpeed,vy:ky*horizSpeed,speed:spd,dist:flyDistTiles,t:flightT+.22};
     rat.dazed=.85;
     rat.carBatteredUntil=G.t+3.5;

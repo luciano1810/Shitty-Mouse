@@ -149,7 +149,12 @@ const TIDE_AIRFIELD_OPS=(()=>{
         k.box(0,.383,0,2.941,.421,1.221,teal,'metal');
         k.box(-.156,.619,0,2.142,.093,1.181,ink,'metal');
         for(const sign of [-1,1]){
-          for(const j of [-1,1])k.cyl(j*1.026,.281,.608*sign,.277,.176,black,'metal',halfPI);
+          for(const j of [-1,1]){
+            k.cyl(j*1.026,.281,.608*sign,.277,.176,black,'rubber',halfPI);
+            k.cyl(j*1.026,.281,.702*sign,.17,.034,steel,'metal',halfPI);
+            k.cyl(j*1.026,.281,.724*sign,.072,.019,trim,'metal',halfPI);
+            k.box(j*1.387,.432,.619*sign,.098,.074,.019,amber,'emit');
+          }
           k.beam([-.091,.639,.457*sign],[-2.546,2.292,.457*sign],.071,steel,'metal',true);
           k.beam([-.97,.461,.457*sign],[-.987,1.614,.457*sign],.064,trim,'metal',true);
           k.box(0,.467,sign*.63,2.113,.056,.082,amber,'metal');

@@ -19,7 +19,7 @@ function leafyCrown(variant=0){
   function puffFacet(a,b,c,k){
     v.subVectors(b,a).cross(u.subVectors(c,a)).normalize();
     for(const pt of [a,b,c]){
-      rn.set(pt.x*.92,pt.y*1.08+.16,pt.z*.92).normalize().lerp(v,.18).normalize();
+      rn.set(pt.x*.92,pt.y*.82+.42,pt.z*.92).normalize().lerp(v,.13).normalize();
       vertex(pt.x,pt.y,pt.z,rn.x,rn.y,rn.z,k*(.92+.12*pt.y));
     }
   }
@@ -44,42 +44,40 @@ function leafyCrown(variant=0){
     function lobeFace(a,b,c,shade){
       v.subVectors(b,a).cross(u.subVectors(c,a)).normalize();
       for(const pt of [a,b,c]){
-        rn.subVectors(pt,centre).normalize().lerp(v,.51).normalize();
+        // The shoot and the parent crown share a broad light terminator.
+        rn.subVectors(pt,centre).normalize().lerp(pt,.56).lerp(v,.12);
+        rn.y+=.24;rn.normalize();
         const tone=shade*(.99+.18*pt.y+.167*rn.y);
         vertex(pt.x,pt.y,pt.z,rn.x,rn.y,rn.z,tone);
       }
     }
     for(let j=0;j<5;j++){
       const a=ring[j],b=ring[(j+1)%5];
-      const l=lip[j],r=lip[(j+1)%5],tone=1.02+.23*hash(i,variant+18);
+      const l=lip[j],r=lip[(j+1)%5],tone=1.01+.19*hash(i,variant+18);
       lobeFace(peak,l,r,tone);
       lobeFace(l,a,b,tone*.96);
       lobeFace(l,b,r,tone*.96);
       lobeFace(bottom,b,a,.75);
     }
   }
-  const n=variant===2?4:7;
+  // Small fans at branch ends. Fold each leaf along its midrib so the
+  // silhouette has open notches without alpha cards or another draw call.
+  const n=variant===2?10:16;
   for(let i=0;i<n;i++){
-    const a=i*2.39996+variant*1.73,c=Math.cos(a),s=Math.sin(a);
-    const tilt=(i+.5)/n*1.55-.62,ca=Math.cos(tilt),sa=Math.sin(tilt);
-    const at=(r,w,h)=>new THREE.Vector3((r*ca-h*sa)*c-s*w,r*sa+h*ca,(r*ca-h*sa)*s+c*w);
-    const base=at(.56,0,.02),l=at(.88,-.24,.09),r=at(.86,.24,.07);
-    const tip=at(1.039+hash(i,variant+9)*.115,.04,-.089);
-    const vein=at(1.018,.018,.084);
-    puffFacet(l,vein,tip,1.09);
-    puffFacet(vein,r,tip,.95);
-    const light=.89+.13*hash(i,variant+2)+.22*Math.max(0,sa);
-    puffFacet(base,tip,l,light);
-    puffFacet(base,r,tip,light*.96);
-    puffFacet(l,r,vein,light*.90);
-    // Small folded leaves grow from the same shoot. Stay inside the tip radius.
-    for(const side of [-1,1]){
-      const spread=.177+.09*hash(i+5,variant+side+2);
-      const stem=at(.85,side*.06,.057),ridge=at(.971,.14*side,.131);
-      const end=at(1.087,side*spread,.084),wing=at(.945,side*spread,.025);
-      const tone=light*(side>0?1.39:1.18);
-      puffFacet(stem,side>0?ridge:wing,end,tone);
-      puffFacet(stem,end,side>0?wing:ridge,tone*.87);
+    const a=2.39996*i+variant*1.73,c=Math.cos(a),s=Math.sin(a);
+    const h=(i+.5)/n*1.65-.78,r=Math.sqrt(1-h*h);
+    const at=(run,w,lift)=>new THREE.Vector3((r*run-h*lift)*c-s*w,
+      h*run+r*lift,(r*run-h*lift)*s+c*w);
+    const base=at(.74,0,-.05);
+    for(let j=-1;j<=1;j++){
+      const turn=j*.284+.08*(hash(i+3,j+8)-.5);
+      const reach=1.081+.149*hash(i+7,j+6)-.047*Math.abs(j);
+      const lift=.018+.25*hash(i+11,j+40);
+      const tip=at(reach,turn,lift),ridge=at(1.01,turn*.54,lift*.45+.092);
+      const l=at(.969,turn*.56-.108,lift*.4),b=at(.969,turn*.56+.108,lift*.4);
+      const k=(1.06+.32*hash(i+10,j+17))*(.96+h*.25);
+      puffFacet(base,ridge,l,k*.87);puffFacet(l,ridge,tip,k*1.14);
+      puffFacet(base,b,ridge,k*.76);puffFacet(b,tip,ridge,k);
     }
   }
   const geo=MeshKit.geometry({position:pos,normal,color,sphere:false});
@@ -91,7 +89,7 @@ leafyCrown.lod=function(variant=1){
   const geo=leafyCrown(variant);
   if(!geo.lods){
     geo.computeBoundingSphere();
-    geo.lods=[{pixels:88,geometry:geo},{pixels:27,geometry:FORM3.crown(variant%3)},
+    geo.lods=[{pixels:73,geometry:geo},{pixels:19,geometry:FORM3.crown(variant%3)},
       {pixels:0,geometry:new THREE.IcosahedronGeometry(1,0)}];
   }
   return geo;

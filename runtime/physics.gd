@@ -4,6 +4,7 @@ extends Node3D
 const Loose = preload("res://runtime/loose_body.gd")
 const Forms = preload("res://runtime/physical_models.gd")
 const FX = preload("res://runtime/effects.gd")
+var dolls = preload("res://runtime/ragdolls.gd").new()
 var forms = Forms.new()
 var player = AnimatableBody3D.new()
 var terrain = StaticBody3D.new()
@@ -34,6 +35,7 @@ var floor_pos = Vector3.ZERO
 var proxy_valid = false
 
 func _ready() -> void:
+	add_child(dolls)
 	fx.forms = forms
 	add_child(fx)
 	structure.collision_layer = 1
@@ -45,7 +47,9 @@ func _ready() -> void:
 	add_child(terrain)
 	floor_shape = CollisionShape3D.new()
 	floor_shape.shape = BoxShape3D.new()
-	floor_shape.shape.size = Vector3(30,.30,30)
+	# 14 m simulation radius + 3 m before recentering + room for a sliding
+	# pelvis and outstretched limbs. No edge under a still-active island.
+	floor_shape.shape.size = Vector3(44,.30,44)
 	terrain.add_child(floor_shape)
 	add_child(structure)
 	player.collision_layer = 4
@@ -73,6 +77,9 @@ func _recycle_shape(node: CollisionShape3D) -> void:
 	node.queue_free()
 
 func _reset_graph() -> void:
+	dolls.clear()
+	grip = []
+	grip_id = -1
 	for node in cargo_views.values():
 		node.visible = false
 		node.queue_free()
@@ -89,10 +96,44 @@ func _reset_graph() -> void:
 	proxy_valid = false
 	last_sent = -1
 
-func _physics_process(_dt: float) -> void:
+var grip: Array = []
+var grip_id := -1
+var grip_local := Vector3.ZERO
+
+# 在物理步内追踪嘴前的目标点。阻尼按相对速度计算，物件撞墙时仍由 Jolt 解算。
+func _physics_process(dt: float) -> void:
 	if suspended:
 		return
 	solver_ticks += 1
+	dolls.step(dt)
+	if grip.is_empty():
+		return
+	var prop: RigidBody3D = bodies.get(int(grip[0]))
+	if not prop:
+		return
+	var delta := Vector3(grip[1],grip[2],grip[3]) - prop.position
+	if grip_id != int(grip[0]):
+		grip_id = int(grip[0])
+		# Keep hold of the original surface point as the item rolls and turns.
+		var half := Vector3(grip[6],grip[7],grip[8])*.5
+		var toward := prop.basis.inverse() * delta
+		if prop.kind in ["ball","apple","orange"]:
+			grip_local = toward.normalized()*half.x
+		else:
+			grip_local = toward.clamp(-half,half)
+	var arm := prop.basis*grip_local
+	delta -= arm
+	if delta.length_squared() > 4.:
+		grip.clear()
+		return
+	var velocity := Vector3(grip[4],0.,grip[5])
+	velocity -= prop.angular_velocity.cross(arm)
+	var omega := 25. / sqrt(1. + prop.mass)
+	var accel := delta * omega * omega + (velocity - prop.linear_velocity) * (1.8 * omega)
+	accel.y += 9.8 / (1. + prop.mass * 3.)
+	prop.sleeping = false
+	prop.apply_impulse(accel.limit_length(215. / (1. + prop.mass)) * dt * prop.mass,arm*.42)
+	prop.angular_velocity *= exp(-dt * 7.)
 
 func impact(id: int, other: int, speed: float, point: Vector3) -> void:
 	if contacts.size() >= 36 or suspended or not bodies.has(id):
@@ -348,6 +389,7 @@ func suspend(on: bool) -> void:
 	suspended = on
 	for body in bodies.values():
 		body.freeze = on
+	dolls.suspend(on)
 	fx.suspend(on)
 
 var particle_quality = -1
@@ -386,6 +428,10 @@ func sync(data: Dictionary, level: int, dt: float) -> void:
 		pending_pushes.clear()
 		scope = data.scope
 		serial = data.serial
+	grip = data.get("grip", [])
+	if grip.size()<9:
+		grip = []
+		grip_id = -1
 	if bool(data.get("hitStop", false)):
 		pending_effects.append_array(data.get("effects", []))
 		pending_pushes.append_array(data.get("pushes", []))
@@ -396,7 +442,7 @@ func sync(data: Dictionary, level: int, dt: float) -> void:
 	var pos = _avatar(data.player,data.get("playerY",data.base))
 	# The mouse can climb a mound without lifting the street under nearby bodies.
 	pos.y = data.base
-	if data.get("burrow",false):
+	if data.get("burrow",false) or data.get("heroDoll",false):
 		player.collision_layer = 0
 		proxy_valid = false
 	# The ground plane shares the player's selected deck / floor, including
@@ -409,6 +455,7 @@ func sync(data: Dictionary, level: int, dt: float) -> void:
 		terrain.physics_material_override.friction = .69-.39*weather_wet
 	if data.has("solids"):
 		_scenery(data.solids, pos)
+	dolls.sync(data.get("dolls",[]))
 	var keep = {}
 	var far_dyn_budget = 6
 	for a in data.dynamic:
@@ -483,7 +530,7 @@ func sync(data: Dictionary, level: int, dt: float) -> void:
 	fx.sync_fires(data.get("fires",[]),Vector2(data.wind[0],data.wind[1]))
 
 func feedback() -> Array:
-	if suspended or (bodies.is_empty() and contacts.is_empty()) or last_sent == solver_ticks:
+	if suspended or (bodies.is_empty() and contacts.is_empty() and dolls.islands.is_empty()) or last_sent == solver_ticks:
 		return []
 	last_sent = solver_ticks
 	var transforms = []
@@ -502,11 +549,12 @@ func feedback() -> Array:
 		var w = actor.angular_velocity
 		if p.is_finite() and v.is_finite() and q.is_finite():
 			transforms.append([id,p.x,p.y,p.z,q.x,q.y,q.z,q.w,v.x,v.y,v.z,w.x,w.y,w.z,sleep])
-	if transforms.is_empty() and contacts.is_empty():
+	var poses = dolls.feedback()
+	if transforms.is_empty() and contacts.is_empty() and poses.is_empty():
 		return []
 	var events = contacts
 	contacts = []
-	return ["jolt",transforms,events,scope]
+	return ["jolt",transforms,events,scope,poses]
 
 func metrics() -> Dictionary:
 	return {"rigid":bodies.size(),"static_parts":shapes.size(),"contacts":received_impacts,"fractures":fx.total_shards,"particles":fx.total_sprays,"decals":fx.total_marks,"fragments":fx.debris.size()}

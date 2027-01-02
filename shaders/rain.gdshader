@@ -3,6 +3,8 @@ render_mode unshaded, fog_disabled, blend_mix, depth_draw_never, cull_disabled, 
 
 global uniform vec4 tide_climate;
 global uniform vec4 tide_rain;
+global uniform sampler2D tide_rain_cover : filter_nearest, repeat_disable;
+global uniform vec3 tide_rain_area;
 uniform vec3 travel;
 uniform vec3 velocity = vec3(0.,1.,0.);
 uniform bool in_cabin = false;
@@ -15,6 +17,12 @@ varying float strength;
 // Test the whole streak against each local slab, including on banked roads.
 bool overlaps_slab(vec3 mid, vec3 extent, vec4 axis) {
 	return abs(dot(mid,axis.xyz)) <= axis.w + .045 + abs(dot(extent,axis.xyz));
+}
+
+bool below_cover(vec3 p) {
+	vec2 uv = (p.xz - tide_rain_area.xy) * tide_rain_area.z;
+	float height = textureLod(tide_rain_cover,uv,0.).r;
+	return height > 0. && p.y <= height + .035;
 }
 
 void vertex() {
@@ -34,6 +42,12 @@ void vertex() {
 	float edge = max(max(abs(cell.x),abs(cell.y)),abs(cell.z));
 	strength = smoothstep(.85,2.1,distance_z) * (1.-smoothstep(.42,.5,edge));
 	strength *= (.32 + .34 * INSTANCE_CUSTOM.w) * (.72 + .28 * tide_rain.x);
+	// Test both ends of the wind-slanted streak, including the end nearest the ground.
+	vec3 world_point = CAMERA_POSITION_WORLD + point;
+	if (strength > .001 && tide_rain_area.z > 0. &&
+			(below_cover(world_point) || below_cover(world_point + stroke * .5) || below_cover(world_point + stroke))) {
+		strength = 0.;
+	}
 	if (in_cabin) {
 		vec3 half_stroke = stroke * .5;
 		vec3 mid = (CAMERA_POSITION_WORLD - cabin_center) + point + half_stroke;

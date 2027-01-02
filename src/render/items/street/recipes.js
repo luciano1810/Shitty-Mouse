@@ -145,20 +145,85 @@ function streetModels(kit,CONTACT3,registerOverhang){
   };
 
   STREET.fountain = function(K){
-    const R = Math.min(K.w, K.h) / 2 - 0.08;
-    K.cyl(R, 0.38, C.concreteL, 0, 0.19, 0, { seg: 12 });
-    K.cyl(R - 0.16, 0.06, C.concrete, 0, 0.41, 0, { seg: 12 });
-    K.cyl(R - 0.24, 0.05, C.waterL, 0, 0.43, 0, { seg: 12 });
-    K.cyl(0.18, 0.72, C.concreteL, 0, 0.75, 0, { seg: 8 });
-    K.cyl(0.52, 0.10, C.concreteL, 0, 1.14, 0, { seg: 12 });
-    K.cyl(0.42, 0.05, C.waterL, 0, 1.20, 0, { seg: 12 });
-    K.cyl(0.09, 0.30, C.waterL, 0, 1.36, 0, { seg: 6, fin: 'gloss' });
-    K.ico(0.06, C.waterL, 0, 1.52, 0, { fin: 'gloss' });
-    K.pool(0, 0, R + 0.3, 0x2f5a68);
-    /* 四角的小水柱 */
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]){
-      K.cyl(0.03, 0.24, C.waterL, sx * (R - .3), 0.55, sz * (R - .3), { seg: 5, fin: 'gloss' });
+    const b=K.b,owner=b._cur||b.collider,R=K.S/2-.08,inner=R-.34;
+    const lip=.455,water=.40,bowl=1.03,cup=.445,foot=.405;
+    const stone=0xdecdb1,slate=0x485868,brass=0xd59d54,teal=0x236674;
+    const turn=(color,profile,fin='stone',sides=48)=>{
+      const path=profile.map(([r,y])=>new THREE.Vector2(r,y));
+      K.form(new THREE.LatheGeometry(path,sides),color,0,0,0,fin);
+    };
+    // 沿池壁从下往上收分。压顶内折到水下，石块的拼缝跨过外倒角。
+    turn(slate,[[R-.03,0],[R-.03,.07],[R-.055,.095],[R-.085,.12],[R-.085,.31],[R-.045,.34]]);
+    turn(stone,[[R-.073,.302],[R-.026,.338],[R,.363],[R,lip-.028],
+      [R-.028,lip],[inner+.024,lip],[inner,lip-.023],[inner,water-.04]]);
+    const seam=new THREE.LatheGeometry([[R+.002,.364],[R+.002,lip-.027],[R-.027,lip+.002],
+      [inner+.023,lip+.002],[inner-.002,lip-.023]].map(p=>new THREE.Vector2(...p)),1,0,.008);
+    const tiles=[0x287886,0x359599,0x245f70,0x5eaba4];
+    const tile=FORM3.bevel(2*(R-.085)*Math.tan(PI/48)-.007,.154,.023,.005);
+    for(let i=0;i<48;i++){
+      const a=i*PI/24;
+      if(i%3===0)K.form(seam,0x847c70,0,0,0,'stone',a);
+      K.form(tile,tiles[(i+(i>>2))%4],(R-.084)*Math.sin(a),.21,(R-.084)*Math.cos(a),'ceramic',a);
     }
+    for(const h of [.11,.298])
+      turn(brass,[[R-.084,h-.013],[R-.064,h-.008],[R-.064,h+.008],[R-.084,h+.013]],'metal');
+
+    // 上盘下方是内收的石柱，黄铜腰线与池壁呼应。
+    turn(stone,[[foot,water-.03],[foot,.475],[.372,.509],[.322,.524],[.288,.563],
+      [.211,.69],[.214,.745],[.257,.805],[.358,.855],[cup-.022,.914],
+      [cup,.955],[cup,bowl-.016],[cup-.018,bowl],[cup-.072,bowl],[cup-.089,bowl-.054]],'stone',32);
+    turn(teal,[[.304,.53],[.31,.552],[.282,.596],[.255,.631]],'ceramic',32);
+    turn(brass,[[.229,.747],[.244,.762],[.246,.795],[.27,.813]],'metal',32);
+    turn(brass,[[cup-.012,.927],[cup+.006,.948],[cup+.006,.971],[cup,.978]],'metal',32);
+    turn(brass,[[.116,bowl-.028],[.11,bowl+.008],[.072,bowl+.036],[.032,bowl+.036]],'metal',24);
+    const disc=(r,y,color)=>K.form(new THREE.CircleGeometry(r,48).rotateX(-PI/2),color,0,y,0,'gloss');
+    disc(inner+.002,water,0x329ba9);
+    disc(cup-.072,bowl-.015,0x57c2c7);
+    const ripple=new THREE.RingGeometry(.106,.118,18,1,.18,5.3).rotateX(-PI/2);
+    const foam=new THREE.RingGeometry(.031,.064,12).rotateX(-PI/2);
+    // 水从盘口沿抛物线落进池内，落点与水纹共用半径。水束不登记实体。
+    const reach=inner-.18;
+    for(let i=0;i<6;i++){
+      const a=PI*i/3,c=Math.cos(a),s=Math.sin(a),path=[],radii=[];
+      for(let j=0;j<=10;j++){
+        const t=j/10,r=cup-.078+(reach-cup+.078)*t;
+        path.push(new THREE.Vector3(r*c,bowl-.014+(water-bowl)*t*t+.43*t*(1-t),r*s));
+        radii.push(.033-.017*t);
+      }
+      K.form(FORM3.tube(path,radii,7),0x70dce6,0,0,0,'gloss');
+      K.form(foam,0xc4f5ee,reach*c,water+.005,reach*s,'gloss',a);
+      K.form(ripple,0x8be1dd,reach*c,water+.004,reach*s,'gloss',a);
+    }
+
+    // 圆池底和切向拼接的石沿分开承重。高差小于最矮角色的迈步高度。
+    const solid=(r,low,high)=>CONTACT3.record(owner,b.ox,b.oz,2*r,0,low,high,0,true);
+    solid(R,0,water);
+    const half=PI/24,mid=(R+inner)*.5*Math.cos(half);
+    for(let i=0;i<24;i++){
+      const a=(2*i+1)*half;
+      CONTACT3.record(owner,b.ox+mid*Math.cos(a),b.oz+mid*Math.sin(a),
+        R-inner,2*R*Math.sin(half)+.004,.28,lip,-a);
+    }
+    solid(foot,water,.76);
+    solid(cup,.76,bowl);
+
+    // 主喷口单独合批，以出水口为原点起伏，池沿和落水点保持静止。
+    const spray=new kit.Bake();
+    const plume=FORM3.loft('y',[[0,.034,.034],[.16,.026,.026],[.44,.013,.013],[.48,.004,.004]],8);
+    spray.add(plume,0x82e0ef,'gloss');
+    const drop=new THREE.SphereGeometry(1,7,5);
+    spray.add(drop,0xbaf4ff,'gloss',0,.518,0,0,0,0,.014,.026,.014);
+    for(let i=0;i<6;i++){
+      const a=i*PI/3,h=.28+.074*(i%2),path=[];
+      for(let j=0;j<=10;j++){
+        const t=j/10;
+        path.push(new THREE.Vector3(.29*t,4*h*t*(1-t)-.068*t,0));
+      }
+      spray.add(FORM3.tube(path,.014,6),i%2?0xa4f1f6:0x61cadd,'gloss',0,0,0,0,a,0);
+    }
+    const jet=spray.finish('fountain-jet');
+    jet.position.set(b.ox,bowl+.035,b.oz);
+    return jet;
   };
 
   STREET.parkingline = function(K){

@@ -48,7 +48,7 @@ function oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar,building,partition}){
     for(let j=z0;j<z1;j++)roofCells.fill(r,j*WORLD_W+x0,j*WORLD_W+x1);
     oldRoofs.push(r);
   }
-  // 从临街实墙上选一处可站立的梯脚。梯顶、上楼提示和下楼落点共用这组坐标。
+  // 临街黄梯只保留模型和梯顶支撑面，不作为屋顶检修口。
   function buildRoofAccess(){
     const boxes=[];
     fixtures.clear();
@@ -67,8 +67,8 @@ function oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar,building,partition}){
           if(r.items.some(o=>Math.hypot(o.x-x,o.z-z)<.95))continue;
           if(MAP[0].objs.some(o=>!o.broken&&i+dx>=o.x&&i+dx<o.x+(o.w||1)&&
               j+dz>=o.y&&j+dz<o.y+(o.h||1)))continue;
-          r.ladder={x:x+dx,z:z+dz};
-          const hatch=RoofPlan.item(r,'hatch',x,z,.7,.7,y+.055);
+          const part=RoofPlan.item(r,'ladder',x,z,.7,.7,y+.055);
+          r.ladder={x:x+dx,z:z+dz,part};
           const start=boxes.length;
           const section=partition(i,j);
           const offset=(dx?section.w:section.d)*.5+.13;
@@ -82,7 +82,7 @@ function oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar,building,partition}){
           for(let a=1;a<=count;a++)rail(0,offset,y*a/count,.56,.085,.054,0xf5d165);
           rail(0,0,y+.025,.74,.78,.05,0x39444c);
           for(let a=-1;a<=1;a++)rail(0,a*.22,y+.055,.49,.065,.012,0xffbc24);
-          fixtures.set(hatch,{start,end:boxes.length});
+          fixtures.set(part,{start,end:boxes.length});
           break search;
         }
       }
@@ -212,7 +212,16 @@ function oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar,building,partition}){
         const x=dx+u+width*(i+.5)/count;
         const opening=gaps.some(([l,t,r,b])=>x+.52>l&&x-.52<r&&z+.145>t&&z-.145<b);
         if(!opening)lights.push([x,WALL_H,z,1.04]);
-        lights.push([x,top,z,1.04]);
+      }
+    }
+    // The loft has its own partitions. Keep warm, compact ceiling lights off
+    // the reading nook, the headboard and the laundry room pendant.
+    for(const [u,v,width,depth,ch] of LOFT_ROOMS){
+      const count=Math.ceil(width/5);
+      for(let i=0;i<count;i++){
+        const x=dx+u+width*(i+.5)/count,z=dy+v+depth/2;
+        if(ch==='b'&&i===1)continue;
+        lights.push([x,top,z,.46]);
       }
     }
 
@@ -231,7 +240,7 @@ function oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar,building,partition}){
     ceilingPanels=panels;
     panels.name='w3:ceiling-lights';panels.frustumCulled=false;
     lights.forEach(([x,y,z,w],i)=>{
-      panels.setMatrixAt(i,m.makeScale(w,.036,.29).setPosition(x,y-.017,z));
+      panels.setMatrixAt(i,m.makeScale(w,.036,y===top?w:.29).setPosition(x,y-.017,z));
       const drop=y===top?ATTIC_H:y;
       const light=LIGHT3.bar(panels,x,y-.055,z,w,0,1.84,null,null,drop+.34);
       light.color=0xffe4ba;

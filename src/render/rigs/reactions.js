@@ -46,7 +46,7 @@ const ComedyArt = (() => {
       return;
     }
     if(force>0){
-      T.bsy-=force*.145;T.bsx+=force*.11;
+      T.bsy-=force*.045;T.bsx+=force*.055;
       T.tARX+=.35*force;
       if(ham)T.startled=force*.6;
       if(calm){T.lid=.3;T.eRRX+=.35*Math.sin(now*22)*force;}
@@ -55,6 +55,8 @@ const ComedyArt = (() => {
     if(rat.spray||s.pop>now){
       T.eLRX=T.eRRX=.95;T.bsz+=.14;return;
     }
+    // 先做完发力再回头看，避免回头、扭腰和蓄力同时争用脊柱。
+    if(action==='strain'||rat.charging)return;
     if((rat.jumpY||0)>.04){
       if((rat.jumpVy||0)>.45){
         // 起跳上升：拉伸身躯、耳朵竖起
@@ -103,7 +105,8 @@ const ComedyArt = (() => {
     }else if(s.peek>now&&s.drop&&G.poops.includes(s.drop)&&Math.hypot(s.drop.x-rat.x,s.drop.y-rat.y)<TILE*1.15){
       const u=2.18-s.peek+now;
       const nod=Math.sin(clamp((u-.7)*3,0,Math.PI*2));
-      T.hRY+=1.02;T.pry+=.33;T.hRX+=.25+.24*nod;
+      const glance=clamp(u*2.8,0,1)*clamp((s.peek-now)*3,0,1);
+      T.hRY+=.74*glance;T.hRX+=(.16+.12*nod)*glance;
     }
   }
 

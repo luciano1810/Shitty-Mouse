@@ -7,6 +7,21 @@ function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetSize,setBack}){
     build(b);
     return b.finish('hinge');
   }
+  // 同一扇门的玻璃、框和把手共用进度。省略门号仍可整柜播放翻找动画。
+  function articulation(count,apply){
+    const values=new Array(count).fill(0);
+    return {
+      state(index){return index==null?Math.max(...values):values[index];},
+      set(v,index){
+        const next=clamp(v,0,1);
+        for(let i=0;i<count;i++){
+          if((index!=null&&i!==index)||values[i]===next)continue;
+          apply(i,next,next-values[i]);
+          values[i]=next;
+        }
+      }
+    };
+  }
   function addHinges(group, obj, kind, axis, angle, parts){
     const gs = [];
     const {x:cx,z,w,h}=fixtureCenter(obj);
@@ -19,22 +34,16 @@ function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetSize,setBack}){
       g.userData.owner = obj;
       // Every material of an articulated part is baked around that pivot.
       // Room instances reuse the geometry, never the template's animation.
-      const joint={kind,angle:g.userData.sign*angle,axis};
+      const joint={kind,index:gs.length,angle:g.userData.sign*angle,axis};
       g.traverse(m=>{if(m.isMesh)jointOf.set(m.geometry,joint);});
       group.add(g);
-      if(axis==='y' && kind==='door') CONTACT3.hinge(obj,g);
+      if(axis==='y' && kind==='door') CONTACT3.hinge(obj,g,joint,
+        owner=>joint.angle*(ANIM.get(owner)?.state(joint.index)??0));
       gs.push(g);
     }
-    let k = 0;
-    const a = {
-      kind, parts:gs,
-      set(v){
-        k = clamp(v, 0, 1);
-        for (const g of gs) g.rotation[axis] = g.userData.sign * angle * k;
-      },
-      state(){ return k; }
-    };
-    a.set(0);
+    const a={kind,parts:gs,...articulation(gs.length,(i,v)=>{
+      gs[i].rotation[axis]=gs[i].userData.sign*angle*v;
+    })};
     ANIM.set(obj, a);
     return a;
   }
@@ -214,7 +223,7 @@ function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetSize,setBack}){
         b.add(GEO.box,0x538779,'rough',0,.01,.078,0,0,0,.103,.06,.005);
       });
       g.userData.owner=o;
-      g.traverse(m=>{if(m.isMesh)jointOf.set(m.geometry,{kind:'drawer'});});
+      g.traverse(m=>{if(m.isMesh)jointOf.set(m.geometry,{kind:'drawer',index:0});});
       g.rotation.y=along?0:PI/2;
       group.add(g);
       g.position.set(x+(along?t:.115),.94,z+(along?.115:t));
@@ -241,10 +250,27 @@ function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetSize,setBack}){
   function bindRoom(o){
     const moving=o.fragments.filter(a=>jointOf.has(a.geometry));
     if(!moving.length)return;
-    let k=0;
+    const groups=[];
+    for(const f of moving){
+      const i=jointOf.get(f.geometry).index;
+      (groups[i]??=[]).push(f);
+    }
     const kind=jointOf.get(moving[0].geometry).kind;
     let empty=false;
-    ANIM.set(o,{kind,parts:[],state:()=>k,
+    const motion=articulation(groups.length,(i,v,delta)=>{
+      const group=groups[i],joint=jointOf.get(group[0].geometry);
+      if(joint.kind==='drawer')turn.makeTranslation(0,.039*delta,.354*delta);
+      else if(joint.axis==='y')turn.makeRotationY(joint.angle*delta);
+      else turn.makeRotationX(joint.angle*delta);
+      for(const f of group){
+        // 在局部坐标转动，并保留受损形变所用的原始姿态。
+        const dst=fragmentBuffer(f);
+        mat.fromArray(dst).multiply(turn).toArray(dst);
+        if(f.orig)mat.fromArray(f.orig).multiply(turn).toArray(f.orig);
+        if(!f.held)f.attr.needsUpdate=true;
+      }
+    });
+    ANIM.set(o,{kind,parts:[],state:motion.state,
       take(){
         if(kind!=='drawer'||empty)return;
         empty=true;
@@ -254,23 +280,7 @@ function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetSize,setBack}){
           if(!f.held)f.attr.needsUpdate=true;
         }
       },
-      set(v){
-        const next=clamp(v,0,1),delta=next-k;
-        if(!delta||o.broken||empty)return;
-        k=next;
-        for(const f of moving){
-          const joint=jointOf.get(f.geometry);
-          if(joint.kind==='drawer')turn.makeTranslation(0,.039*delta,.354*delta);
-          else if(joint.axis==='y')turn.makeRotationY(joint.angle*delta);
-          else turn.makeRotationX(joint.angle*delta);
-          // Apply in local space, even on the opposite wall or after a hit.
-          // Keep the pristine pose in sync for subsequent lean/deformation.
-          const dst=fragmentBuffer(f);
-          mat.fromArray(dst).multiply(turn).toArray(dst);
-          if(f.orig)mat.fromArray(f.orig).multiply(turn).toArray(f.orig);
-          if(!f.held)f.attr.needsUpdate=true;
-        }
-      }
+      set(v,index){if(!o.broken&&!empty)motion.set(v,index);}
     });
   }
   function hide(o){

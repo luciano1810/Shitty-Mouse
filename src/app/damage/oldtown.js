@@ -78,7 +78,7 @@ function damageWall(cx, cy, amount, indirect, fromRat = !indirect, at=null){
     // 老宅隔断只有约 21 厘米厚。从朝向玩家的墙面弹出碎屑，避免埋在墙心。
     // 持续火烤只在初次受损和跌破半血时喷屑，冲撞则每次反馈。
     if(!indirect || before===5 || before>2.5&&hp<=2.5){
-      const {w,d}=CONTACT3.partition(cx,cy),base=G.floor?FLOOR1_Y:0;
+      const {w,d}=CONTACT3.partition(cx,cy,G.floor),base=G.floor?FLOOR1_Y:0;
       const dx=(rat.x-px)/TILE,dz=(rat.y-py)/TILE;
       const len=Math.max(.001,Math.hypot(dx,dz));
       const scale=.5/Math.max(.001,Math.abs(dx)/w,Math.abs(dz)/d)+.055/len;

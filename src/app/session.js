@@ -24,6 +24,7 @@ function tideSnapshot(presentMap=true){
     booted:G3.booted,note:playing&&TideSewer.active()&&note?.[1]==='teach'?null:note,locked:PlayInput.locked(),
     scale:Graphics.limits.scale,quality:Graphics.level,clock:CityTime.clock(),phase:CityTime.phase(),weather:G.weather?.type||'clear',
     weatherLabel:G.weather?.label||'晴天',
+    actionRate:playing&&!paused&&!G.over?(G.actionRate||1):1,
     fps:Tide.fps??0,damageSerial:Tide.damageSerial};
   if(!playing||paused||Tide.settingsDirty){result.settings=tideOptions();Tide.settingsDirty=false;}
   if(!playing||paused||G.over)result.book=Casebook.snapshot();
@@ -94,7 +95,8 @@ function tideTick(seconds,commands){
   }else if(G3.started&&!G.over&&(!G3.paused||Tide.redraw)){
     const measure=!!(Tide.readback||Tide.benchMode);
     const t0=measure?performance.now():0;
-    advanceGame(G3.paused?0:dt);
+    G.actionRate=G3.paused?1:AccidentTime.step(Math.min(.1,seconds));
+    advanceGame(G3.paused?0:dt*G.actionRate);
     const t1=measure?performance.now():0;
     draw();
     if(measure){

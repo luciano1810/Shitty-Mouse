@@ -55,6 +55,52 @@ const RIGHUMAN = (function(){
     return _sharedSleepZTex;
   }
 
+  function armSolver(upper,arms){
+    // 给有固定接触点的动作反解两节手臂。肘尖偏外、偏下，够不着时限制在臂长内。
+    const down=new V3(0,-1,0),wrist=new V3(0,-.3,.07).normalize();
+    const cuffAxis=new V3(0,-.237,.054).normalize(),palmTurn=new Q4();
+    const reach=new V3(),axis=new V3(),pole=new V3(),fore=new V3(),orient=new Q4();
+    const armTarget=new THREE.Euler();
+    function gripAt(i,x,y,z,k,inPose,flatPole){
+      const {pivot,elbow,s}=arms[i];
+      reach.set(x,y,z);
+      if(inPose)reach.sub(upper.position).applyQuaternion(orient.copy(upper.quaternion).invert());
+      reach.sub(pivot.position);
+      const toWrist=flatPole==='rail'||flatPole==='bench'||flatPole==='wheel';
+      const upperLen=.266,foreLen=toWrist?arms[i].wrist.position.length():.308;
+      const d=clamp(reach.length(),toWrist?upperLen-foreLen+.002:.098,upperLen+foreLen-.002);
+      axis.copy(reach).normalize();
+      const along=(upperLen**2-foreLen**2+d*d)/(2*d);
+      if(flatPole==='rail')pole.set(-.06,-1,-.52);
+      else if(flatPole==='wheel')pole.set(.12*s,-1,-.33);
+      else if(flatPole==='bench')pole.set(.61*s,-.42,-1);
+      else if(flatPole==='lap')pole.set(.059*s,-.42,-1);
+      else if (flatPole) pole.set(s*.96,-.28,.02);
+      else pole.set(s*.55,-1,-.55);
+      pole.addScaledVector(axis,-axis.dot(pole)).normalize().multiplyScalar(Math.sqrt(Math.max(0,upperLen**2-along**2)));
+      pole.addScaledVector(axis,along);
+      fore.copy(axis).multiplyScalar(d).sub(pole).normalize();
+      orient.setFromUnitVectors(down,pole.normalize());
+      pivot.quaternion.slerp(orient,k);
+      fore.applyQuaternion(orient.copy(pivot.quaternion).invert());
+      elbow.quaternion.slerp(orient.setFromUnitVectors(toWrist?cuffAxis:wrist,fore),k);
+    }
+    function facePalm(arm,pitch,turn,roll,k){
+      palmTurn.setFromEuler(armTarget.set(pitch,turn,roll));
+      orient.copy(upper.quaternion).multiply(arm.pivot.quaternion).multiply(arm.elbow.quaternion).invert();
+      arm.wrist.quaternion.slerp(orient.multiply(palmTurn),k);
+    }
+    return {gripAt,facePalm,orient,armTarget,reach,fore,down};
+  }
+
+  // 汽车乘员用同一张人物蒙皮和手臂解算，不运行步态、地面阴影或街头事件。
+  function createMotorist(look){
+    const seed=look.seed,body=humanBody(look,seed,rand(seed+1)*4,true);
+    const {root,upper,arms,headPivot:head,EYE_Y,gaze}=body;
+    const {gripAt,facePalm}=armSolver(upper,arms);
+    return makeModel(root,null,{upper,arms,head,EYE_Y,gaze,gripAt,facePalm});
+  }
+
   function buildHuman(look, opts){
     look = look || {};
     opts = opts || {};
@@ -66,9 +112,9 @@ const RIGHUMAN = (function(){
       skin, hair, shoe, style, phoneUser, bagCol,
       gait, swingScale, restAngle, prop, umbCol, lseed, loft,
       clothMat, outfit, root, pose, legs, upper, SW, front, cameraPivot,
-      burnGlow, snowGrp, snowHat, headPivot, EYE_Y, hatK, lidPivot, lidMesh, jawPivot,
-      jawMesh, gaze, arms, handPivot
-    }=humanBody(look,owner,seed,seedOff);
+      burnGlow, snowGrp, snowHat, headPivot, EYE_Y, hatK, jawPivot,
+      jawMesh, gaze, arms, handPivot, coatHem, packJoint
+    }=humanBody(look,seed,seedOff);
 
     /* ---- 手里的道具：包 / 公文包 / 购物袋 / 拐杖 / 酒瓶（一块几何 = 1 draw） ---- */
     const handGear = new THREE.Group();
@@ -127,29 +173,7 @@ const RIGHUMAN = (function(){
       }
       cup=meshOf(parts,clothMat);cup.name=tea?'office:tea':'office:coffee';cup.visible=false;upper.add(cup);
     }
-    // 给有固定接触点的动作反解两节手臂。肘尖偏外、偏下，够不着时限制在臂长内。
-    const down=new V3(0,-1,0),wrist=new V3(0,-.3,.07).normalize();
-    const reach=new V3(),axis=new V3(),pole=new V3(),fore=new V3(),orient=new Q4();
-    const armTarget=new THREE.Euler();
-    function gripAt(i,x,y,z,k,inPose,flatPole){
-      const {pivot,elbow,s}=arms[i];
-      reach.set(x,y,z);
-      if(inPose)reach.sub(upper.position).applyQuaternion(orient.copy(upper.quaternion).invert());
-      reach.sub(pivot.position);
-      const upperLen=.266,foreLen=.308,d=clamp(reach.length(),.098,upperLen+foreLen-.002);
-      axis.copy(reach).normalize();
-      const along=(upperLen**2-foreLen**2+d*d)/(2*d);
-      if(flatPole==='lap')pole.set(.059*s,-.42,-1);
-      else if (flatPole) pole.set(s*.96,-.28,.02);
-      else pole.set(s*.55,-1,-.55);
-      pole.addScaledVector(axis,-axis.dot(pole)).normalize().multiplyScalar(Math.sqrt(Math.max(0,upperLen**2-along**2)));
-      pole.addScaledVector(axis,along);
-      fore.copy(axis).multiplyScalar(d).sub(pole).normalize();
-      orient.setFromUnitVectors(down,pole.normalize());
-      pivot.quaternion.slerp(orient,k);
-      fore.applyQuaternion(orient.copy(pivot.quaternion).invert());
-      elbow.quaternion.slerp(orient.setFromUnitVectors(wrist,fore),k);
-    }
+    const {gripAt,facePalm,orient,armTarget,reach,fore,down}=armSolver(upper,arms);
     // 根空间（脚底 y=0）接触点 IK：起身撑地、扶膝及仰躺双臂贴地时把目标点换算进 pose 再交给 gripAt。
     const rootReach=new V3(),rootInv=new Q4();
     function gripRoot(i,x,y,z,k,flatPole){
@@ -337,7 +361,7 @@ const RIGHUMAN = (function(){
     const blob = shadowBlob(0.95, .82);
     root.add(blob);
     const carePose=look.care?medicalPose(look,S,{root,pose,legs,upper,headPivot,arms,handPivot,
-      lidPivot,lidMesh,jawPivot,EYE_Y,gaze,clothMat,blob,gripRoot,phoneMesh}):null;
+      jawPivot,gaze,clothMat,blob,gripRoot,phoneMesh}):null;
 
     /* =========================================================
        姿态通道：基础层与动作层都往这里写目标值
@@ -385,9 +409,19 @@ const RIGHUMAN = (function(){
     }
 
     let t = 0, phase = 0, lie = 0, lidNow = 0;
+    // 重心、习惯脚和肩线随人物固定，同一人切换远近模型后仍保持原来的习惯。
+    const bearing=rand(seed+8),weightSide=rand(seed+472)<.5?-1:1;
+    const spread=.002+.058*rand(seed+350)+.14*(SW-.35);
+    const stagger=.035+.075*rand(seed+331);
+    const hipBias=weightSide*(.016+.044*Math.abs(bearing-.46)*2);
+    const restLean=(gait==='old'?.12:0)+.13*(.52-rand(seed+306));
+    const restYaw=(rand(seed+615)-.5)*.42;
+    const restDrop=.004+.008*rand(seed+402);
+    const lapHeight=.14+.026*(clamp(num(look.girth,1),.72,1.42)-1);
+    let settled=0;
     let moveBlend=0,hipShift=0,torsoTurn=0,carrySwing=0,carrySpeed=0,wasCarrying=false;
     let wasLying=false,wasBuriedKneel=false,fallCount=0;
-    let riseAnim=null,preRiseId=null,riseSide=1,gaitBlend=1,hipSmooth=.84;
+    let riseAnim=null,preRiseId=null,riseSide=1,gaitBlend=1,hipSmooth=.84,pulledLeg=null;
     function pickGetUpStyle(a, state, fromKneel){
       if (fromKneel) return 'getUpKneel';
       if (a.getUpStyle && ANIM[a.getUpStyle]) return a.getUpStyle;
@@ -600,6 +634,42 @@ const RIGHUMAN = (function(){
       if(swing)handGear.rotateX(swing);
     }
 
+    // 一脚被咬住时，髋后坐、重心偏到另一侧。支撑脚按实际位移换步，
+    // 最后一次落脚后屈膝，双臂一前一后找平衡。骨盆和两条腿共用同一个髋。
+    function braceForPull(a,grip){
+      const k=rise(grip.age,0,.12),side=grip.leg?1:-1;
+      const pull=grip.tension,loss=rise(grip.balanceLoss,.18,1);
+      const advance=Math.hypot(a.x-grip.startX,a.y-grip.startY)/(TILE*S);
+      const step=(advance+.08)%.32;
+      const plant=rise(step,.13,.32);
+      const hop=Math.sin(Math.PI*plant)*(1-loss);
+      const hip=.807-.04*pull-.093*loss+.022*hop;
+      const back=.026*pull+.071*loss;
+      const reach=(Math.hypot(rat.x-a.x,rat.y-a.y)/TILE-HERO3.active.body.front)/S;
+      pose.position.lerp(rootReach.set(-side*(.035+.036*loss),hip-.84,-back),k);
+      pose.quaternion.slerp(orient.identity(),k);
+      upper.position.lerp(rootReach.set(0,.84,0),k);
+      upper.quaternion.slerp(orient.setFromEuler(armTarget.set(.36-.20*pull-.35*loss,
+        side*(.13-.34*loss),side*(.045+.085*pull))),k);
+      headPivot.quaternion.slerp(orient.setFromEuler(armTarget.set(.55-.16*loss,side*.22,-side*.09)),k);
+      for(let i=0;i<2;i++){
+        const leg=legs[i],arm=arms[i],held=i===grip.leg,q=leg.step;
+        const z=held?clamp(reach+back,.055,.52):back+(.08-step+.32*plant)*(1-loss)+.07*loss;
+        const y=held?clamp(.175/S,.135,.235):.093+.072*hop;
+        solveLegInPose(q,hip,0,z,y,held?-.22-.17*loss:0);
+        leg.pivot.position.lerp(rootReach.set(leg.x,.84,0),k);
+        leg.pivot.quaternion.slerp(orient.setFromEuler(armTarget.set(q.thigh,0,held?-side*.046:side*.064)),k);
+        leg.knee.rotation.x+=(q.knee-leg.knee.rotation.x)*k;
+        leg.ankle.rotation.x+=(clamp(q.ankle,-.69,.87)-leg.ankle.rotation.x)*k;
+        // 被拉侧向前够，另一手从外侧往身后探。此时手还在肩下，给落地留出行程。
+        const lift=rise(grip.age,held?.025:.075,held?.17:.23);
+        const swing=held?-.17-.49*loss:.06+.76*rise(loss,.23,1);
+        arm.pivot.quaternion.slerp(orient.setFromEuler(armTarget.set(swing,0,
+          arm.s*(.19+lift*(held?.27:.62)-.31*loss))),k);
+        arm.elbow.quaternion.slerp(orient.setFromEuler(armTarget.set(held?-.72:-.38,0,0)),k);
+      }
+    }
+
     /* ---------- 每帧摆姿态 ---------- */
     function update(a, dt, isOwner){
       dt = Math.min(0.06, num(dt, 0.016));
@@ -615,6 +685,9 @@ const RIGHUMAN = (function(){
       const sleepState = state === 'sleep';
       const dead = state === 'dead' || state === 'downed' || !!a.dead;
       const slip = state === 'slip';
+      const grip=rat.bite;
+      if(!slip) pulledLeg=null;
+      else if(grip?.n===a&&grip.tripUntil!=null) pulledLeg=grip.leg;
       const buried = state === 'poopBuried';
       const poopFaint = state === 'poopFaint' || (dead && (a.deathKind === 'poop'));
       const buriedT = buried ? num(a.poopBuriedT, num(a.t, 0)) : 0;
@@ -664,6 +737,9 @@ const RIGHUMAN = (function(){
       const theatre=seated&&a.eventNpc?.seatAnchor?.row?.kind==='cinemaBank';
       const narrow=a.railFall?.body;
       const confined=!lying && a.rail && a.aisle;
+      const railSeat=confined&&seated>0;
+      // 车厢坐垫顶面在地板上方 0.50 m，髋关节还要留出大腿的厚度。
+      const seatHip=railSeat?.50/S+lapHeight:Passengers.seatedHip/S;
       const doorway=confined?num(a.doorway,0):0;
       const duck=doorway*clamp((hatK?1.79:1.73)-1.64/S,.015,.29);
 
@@ -746,6 +822,9 @@ const RIGHUMAN = (function(){
       const effort=panic?Math.max(run,.64*stepWeight):run;
       const armAmp=stepWeight*(.275+effort*.31)*swingScale;
       const armCycle=Math.cos(phase-.06);
+      // 落脚前对侧手已经向前。提前量包含肩关节的平滑延迟，换脚时手臂正在回摆。
+      const drive=confined||seated||lying||air||burning||mopState?0:stepWeight*effort;
+      const pump=Math.cos(phase+.89);
 
       /* 腿：仰躺时不再硬板后翻——中段先屈膝落臀缓冲，落地后一腿自然屈膝脚掌踩地、一腿外展放松 */
       const lieSide = (seed & 1) ? 1 : -1;
@@ -796,6 +875,18 @@ const RIGHUMAN = (function(){
           az = s * 0.10;
         } else if (watchState){
           ax = ax*.78-.06;
+        }
+        if(drive){
+          // 后摆靠肘尖带动，前摆时手收向胸口。上臂角度相对已前倾的胸廓。
+          const back=-s*pump;
+          const arc=.94*clamp(swingScale,.80,1.08);
+          const bend=1.36-.295*back+.066*s*Math.sin(phase+.89);
+          const base=panic?(i?P.elbow1:P.elbow0):a.role?0:.12+stepWeight*(.13+.055*s*armCycle);
+          if(!panic&&!a.role)ax+=base*.4+restAngle;
+          ax+=(.115+arc*back-ax)*drive;
+          az+=(s*(.16+.032*back)-az)*drive;
+          if(i)P.elbow1=base+(bend-base)*drive;
+          else P.elbow0=base+(bend-base)*drive;
         }
         P[AX[i]] = ax;
         P[AZ[i]] = az;
@@ -864,9 +955,10 @@ const RIGHUMAN = (function(){
       else if (mopState) lean = moving ? 0.08 : 0.28;
       else if (watchState) lean = 0.12;
       else if (moving) lean = 0.05;
+      lean+=(.155+.02*Math.cos(phase*2-1.2)-lean)*drive;
 
       const br = Math.sin(t * 1.35 + seedOff * 0.7);
-      P.bob = bob * (1 - lie);
+      P.bob = bob * (1 - lie)*(1-drive);
       P.upperY = -lie * 0.02 + 0.006 * br * (1 - lie);
       P.upperX = lean * (1 - lie) + Math.sin(t * 1.8) * 0.008 + 0.006 * br * (1 - lie) - 0.02 * lie + 0.22 * midFall;
       P.upperZ = (moving && !lying) ? Math.sin(phase) * 0.02 : 0;
@@ -1076,7 +1168,8 @@ const RIGHUMAN = (function(){
       if (squintK > 0.02) P.lid = Math.max(P.lid, 0.55 * squintK);
 
       /* ---- 动作叠加层 ---- */
-      const simGetUp = lying && !dead && !air && !narrow && !poopStruggle && !highPhone && !holdCup &&
+      // downed 与死亡共用倒地姿势，但仍要按模拟进度接住布娃娃的起身过渡。
+      const simGetUp = lying && !a.dead && state!=='dead' && !air && !narrow && !poopStruggle && !highPhone && !holdCup &&
         !forced && num(a.getUp, 0) > 0.001 ? clamp(num(a.getUp, 0), 0, 1) : 0;
       if (lying && !simGetUp){
         riseAnim = null; preRiseId = null;
@@ -1112,10 +1205,15 @@ const RIGHUMAN = (function(){
         if (!preRiseId){
           fallCount++;
           preRiseId = pickGetUpStyle(a, state, buried && buriedT >= 1.4 && !a.poopWillFaint);
-          riseSide = ((seed + fallCount) & 1) ? 1 : -1;
+          riseSide = pulledLeg!=null ? (pulledLeg?-1:1) : ((seed + fallCount) & 1) ? 1 : -1;
         }
         const fn = ANIM[preRiseId];
         if (fn) fn(simGetUp, P, simGetUp * (ACT[preRiseId]?.dur || 0.9), riseSide);
+        if(pulledLeg!=null){
+          // 物理已把人物坐标移到髋下，起身时把撑手点一同平移，避免再向后滑一个腿长。
+          const shift=-P.riseHipZ*.9;
+          P.riseHipZ+=shift;P.hand0Z+=shift;P.hand1Z+=shift;
+        }
         curAct = preRiseId;
       } else if (riseAnim){
         const fn = ANIM[riseAnim.id];
@@ -1162,7 +1260,11 @@ const RIGHUMAN = (function(){
         const anticipate=clamp(-num(a.turnAhead,0),-.96,.96);
         const glance=num(a.attention,0)>0 && !a.lookBoth;
         torsoTurn=damp(torsoTurn,anticipate*.31+num(a.shoulder,0)*.31,9,dt);
-        P.twist+=torsoTurn+.084*Math.cos(phase-.3)*stepWeight;
+        // 正转会把右肩送往后方。右臂前摆时右肩必须同行，头部反向补偿。
+        const shoulderTurn=-.206*Math.cos(phase+1.13)*drive;
+        P.twist+=torsoTurn+.084*Math.cos(phase-.3)*stepWeight*(1-drive)+shoulderTurn;
+        P.headY-=.88*shoulderTurn;
+        P.headX-=drive*(panic?.105:rage?.082:.168);
         P.upperZ-=torsoTurn*.18;
         P.upperX+=run*.14+Math.max(0,grade)*.36+num(look.hunch,0)*.45;
         P.headX+=.14*Math.abs(grade);
@@ -1190,6 +1292,9 @@ const RIGHUMAN = (function(){
           P.arm1x=-.42;P.arm1z=.08;P.elbow1=1.1;P.grip1=.68;
           if(a.scan)curAct='searchSweep';
         }
+      }else if(forced&&panic){
+        P.upperX+=drive*.14;
+        P.headX-=drive*.105;
       }
       if(confined){
         // 在狭窄的过道里保留受惊时的表情和缩肩，收住街上的跳跃和挥臂。
@@ -1206,7 +1311,7 @@ const RIGHUMAN = (function(){
         }
       }
       if(seated){
-        P.poseY+=(Passengers.seatedHip/S-.84-P.poseY)*seated;
+        P.poseY+=(seatHip-.84-P.poseY)*seated;
         // 银幕前座垫的前沿比行人根位置前伸 .40 米。小个子向前挪到膝窝越过座沿，
         // 保持后背、膝踝和双手在同一坐姿空间，离座连续收回，不动剧情里的座位锚点。
         if(theatre)P.poseZ+=(clamp(.49-.379*S,.035,.205)/S-P.poseZ)*seated;
@@ -1214,6 +1319,13 @@ const RIGHUMAN = (function(){
         // 双手落在膝边，视线和上身仍能跟随靠近的玩家。
         const flinch=panic?clamp(1-num(a.t,0)/.83,0,1):0;
         P.upperX+=(.06+.008*br-.19*flinch+(rage?.12:0)-P.upperX)*seated;
+        if(railSeat){
+          // 坐稳后仅上身略微换重心，肩背和膝盖仍朝过道。
+          P.upperX+=seated*(.035+.11*bearing+.012*br);
+          P.upperZ+=seated*hipBias*.68;
+          P.headZ-=seated*hipBias*.57;
+          P.twist+=seated*restYaw*.36;
+        }
         for(let i=0;i<2;i++){
           P[LX[i]]+=(-1.52-P[LX[i]])*seated;
           P[AX[i]]+=(-.71-.025*i-.22*flinch-P[AX[i]])*seated;
@@ -1347,17 +1459,48 @@ const RIGHUMAN = (function(){
       else gaitBlend = Math.min(1, gaitBlend + dt * 6.5);
       const dip=ordinary && state==='curious' && !moving && !confined?.095:0;
       const pelvis=gaitPose(legs[0].step,legs[1].step,phase,stride,run,stepWeight,grade,duck+dip);
-      const hipTarget=special?.84:pelvis+duck+(.84-pelvis-duck)*seated;
+      // 只在空闲、平地、未执行交互时采用偏重站姿。开始行走时交回原步点。
+      const railRest=a.rail&&a.railRest!==false&&!a.railFall&&!doorway&&!a.brakeLean&&
+        (state==='walk'||state==='idle')&&!a.activity&&!a.attention;
+      const relaxed=ordinary&&!special&&!owner&&(a.rail?railRest:!a.vehicleSeat)&&!seated&&!a.role&&
+        !a.seesRat&&!a.inquest&&!hopping&&!a.post&&!heldFor&&Math.abs(grade)<.02;
+      const atRest=relaxed&&(allowIdle||railRest)&&!act&&!moving;
+      settled=damp(settled,atRest?1:0,atRest?9:19,dt);
+      const idle=relaxed&&settled>.002?settled*(1-stepWeight)*(confined?.62:a.rail?.80:1):0;
+      if(idle){
+        P.upperZ+=idle*(hipBias*1.03+.009*Math.sin(t*.97+seedOff));
+        P.upperX+=idle*restLean;
+        P.twist+=idle*(restYaw*.44-weightSide*.06);
+        P.headZ-=idle*(hipBias*1.5+.055*(bearing-.5));
+        P.headX+=idle*(.034-.72*restLean);
+        P.headY+=idle*(restYaw+.039*Math.sin(t*.71+seedOff));
+        for(let i=0;i<2;i++){
+          const s=arms[i].s;
+          P[AY[i]]+=idle*s*hipBias*2.3;
+          P[AZ[i]]+=idle*s*(.025+.24*(SW-.34)+.022*s*weightSide);
+        }
+      }
+      const hipTarget=special?.84:pelvis+duck+(.84-pelvis-duck)*seated-idle*restDrop;
       hipSmooth = (special || gaitBlend >= 0.99) ? hipTarget : damp(hipSmooth, hipTarget, 22, dt);
       const hip = hipSmooth;
-      const rocking=.016*Math.sin(t*1.32+seedOff)*(1-stepWeight);
+      const rocking=(.012*Math.sin(t*1.04+seedOff)+idle*hipBias)*(1-stepWeight);
       hipShift=damp(hipShift,P.hipShiftX || (special?0:(1-seated)*(rocking-.024*Math.sin(phase)*stepWeight)),18,dt);
       for (let i = 0; i < 2; i++){
         const leg=legs[i],q=leg.step;
         leg.pivot.position.set(leg.x+hipShift,hip,0);
         const riseSpread = P.riseActive > 0.5 ? (i ? -0.09 : 0.09) * Math.sin(P.riseTheta) - (P.hipShiftX ? hipShift / .76 : 0) : 0;
+        const side=i?1:-1,freeFoot=side!==weightSide;
+        const drift=idle*side*spread*(freeFoot?1.36:.47)-hipShift;
         leg.pivot.rotation.z=damp(leg.pivot.rotation.z,
-          P.riseActive > 0.5 ? riseSpread : (special?P[LZ[i]]:-hipShift/.76),R_LIMB,dt);
+          P.riseActive > 0.5 ? riseSpread : (special?P[LZ[i]]:drift/.76),R_LIMB,dt);
+        // 脚踝抵消腿的侧倾。用髋到脚底的实际斜距解膝，避免换重心时一只脚离地。
+        leg.ankle.rotation.y=idle*side*(freeFoot?.27:.085);
+        leg.ankle.rotation.z=idle?-leg.pivot.rotation.z*Math.min(1,6*idle):0;
+        if(idle){
+          q.z+=idle*stagger*(freeFoot?.85:-.42);
+          const height=hip-q.y;
+          HumanMotion.solveLeg(q,q.y+height/Math.cos(leg.pivot.rotation.z));
+        }
         if(saddle){
           q.pitch=0;
           q.y=hip+(saddle.foot.y-saddle.hip)/S+.085;
@@ -1384,7 +1527,15 @@ const RIGHUMAN = (function(){
           leg.knee.rotation.x=damp(leg.knee.rotation.x,kTgt>=0?kTgt:.18,R_LIMB,dt);
           leg.ankle.rotation.x=damp(leg.ankle.rotation.x,aTgt,R_LIMB,dt);
         }else{
-          const rest=seated?(leg.rest??=HumanMotion.seatedLeg({},S,i)):q;
+          // 在车厢坐下时按脚底插值，再反解膝盖，防止髋部下降时鞋底穿过地板。
+          if(railSeat){
+            const ankle=leg.railRest??=HumanMotion.seatedLeg({},S,i,seatHip);
+            q.z+=(ankle.z-q.z)*seated;
+            q.y+=(Math.max(.086,seatHip-.492)+.84-seatHip-q.y)*seated;
+            q.pitch*=1-seated;
+            HumanMotion.solveLeg(q,hip);
+          }
+          const rest=seated&&!railSeat?(leg.rest??=HumanMotion.seatedLeg({},S,i)):q;
           let tx=q.thigh+(rest.thigh-q.thigh)*seated;
           let kx=q.knee+(rest.knee-q.knee)*seated;
           let ax=q.ankle+(rest.ankle-q.ankle)*seated;
@@ -1446,43 +1597,94 @@ const RIGHUMAN = (function(){
         let flex=i?P.elbow1:P.elbow0;
         const free=!act || act.id==='lookAround' || act.id==='survey' || act.id==='listen' ||
           act.id==='breathe' || (!i && act.id==='phoneCheck');
+        // 放松时掌心朝向大腿。握物和撑地仍使用原来的掌心朝向。
+        const loose=ordinary&&free&&!carrying&&!mopState&&!seated&&!a.role&&!P.grip1&&!P.phone&&!P.cover&&!P.shiver;
+        const running=drive&&!special&&(free||curAct==='panicRun')&&!(carrying&&i===handIndex)&&
+          !(i&&(P.torch||P.umb||P.phone))&&!(crate&&!a.dropped)&&!a.brace&&!heldFor&&!hopping&&!a.inquest;
+        const pumpWeight=running?drive:0;
+        const turn=loose?.83:0;
+        const twist=-A.s*(turn+(1.45-turn)*pumpWeight);
+        A.wrist.quaternion.slerp(orient.setFromEuler(armTarget.set(0,twist,0)),shoulderBlend);
+        const curl=Math.max(i?P.grip1:P.grip0,pumpWeight*.96);
+        A.fingers.rotation.x=damp(A.fingers.rotation.x,-1.15*curl,20,dt);
+        A.tips.rotation.x=damp(A.tips.rotation.x,-1.22*pumpWeight,22,dt);
         if(!flex && !special && !a.role && !mopState && !panic && free){
           flex=.12+stepWeight*(.13+.055*A.s*armCycle)+run*(.78+.11*A.s*armCycle)+seated*.32;
-          P[AX[i]]+=flex*.4+restAngle*(1-seated);
+          const bend=idle*(A.s===weightSide?.10:.29+.17*bearing);
+          flex+=bend;
+          P[AX[i]]+=flex*.4+restAngle*(1-seated)+bend*.064;
         }
         if(ordinary && carrying && i===handIndex && !(i && umbK>.1)){
           P[AX[i]]=.08+(i?-1:1)*.16*Math.cos(phase-.26)*stepWeight-.27*seated;
           P[AZ[i]]=A.s*(.16+.12*seated);flex=.18+.09*stepWeight;
         }
         A.elbow.quaternion.slerp(orient.setFromEuler(armTarget.set(-flex,0,0)),elbowBlend);
-        A.pivot.quaternion.slerp(orient.setFromEuler(armTarget.set(P[AX[i]],0,P[AZ[i]])),shoulderBlend);
+        // 手经过髋侧时让开腰线，越过身体后才向胸前收。
+        const inward=-A.s*pumpWeight*(.37*rise(A.s*pump,-.28,.78)-.052);
+        A.pivot.quaternion.slerp(orient.setFromEuler(armTarget.set(P[AX[i]],inward,P[AZ[i]])),shoulderBlend);
         /* 耸肩：肩 pivot 整体上顶，手臂自然跟着上去 */
         A.y = damp(A.y, 0.505 + 0.055 * P[AY[i]], R_LIMB, dt);
         A.pivot.position.y = A.y;
       }
 
       upper.position.x=hipShift;
-      upper.position.y = damp(upper.position.y, hip + P.bob + P.upperY, R_TORSO, dt);
+      // 跑动的起伏由支撑腿决定，腰头与大腿不能差半拍。
+      const waistY=hip+P.bob+P.upperY;
+      upper.position.y = damp(upper.position.y,waistY,R_TORSO,dt);
+      if(!special)upper.position.y+=(waistY-upper.position.y)*drive;
       upper.rotation.x = saddle ? P.upperX : damp(upper.rotation.x, P.upperX, R_TORSO, dt);
       upper.rotation.y = damp(upper.rotation.y, P.twist, R_TORSO, dt);
       upper.rotation.z = damp(upper.rotation.z, P.upperZ, R_TORSO, dt);
+      if(coatHem){
+        const gather=railSeat?.73*seated:0;
+        coatHem.scale.y=1-gather;
+        coatHem.position.y=.055*gather;
+      }
+      if(packJoint){
+        const stow=railSeat?rise(seated,0,.86):0;
+        packJoint.quaternion.identity();
+        packJoint.position.set(0,0,0);
+        if(stow){
+          orient.copy(upper.quaternion).invert();
+          packJoint.quaternion.slerp(orient,stow);
+          packJoint.position.set(-.469/S,-lapHeight-.054,.236).applyQuaternion(orient).multiplyScalar(stow);
+        }
+      }
 
       headPivot.rotation.x = damp(headPivot.rotation.x, P.headX, R_HEAD, dt);
       headPivot.rotation.y = damp(headPivot.rotation.y, P.headY, R_HEAD, dt);
       headPivot.rotation.z = damp(headPivot.rotation.z, P.headZ, R_HEAD, dt);
 
-      jawPivot.rotation.x = damp(jawPivot.rotation.x, P.jaw * 0.55, 18, dt);
-      handPivot.rotation.x = damp(handPivot.rotation.x, -1.15 * P.grip1, 16, dt);
+      jawPivot.rotation.x = damp(jawPivot.rotation.x, P.jaw * 0.154, 18, dt);
 
-      /* 眼皮：常驻眨眼 + 动作层的眯眼，薄片从上往下盖 */
+      // 一只脚被牵住，另一只脚着地稳住重心。拉力变大时屈膝、展臂、低头。
+      if(grip?.n===a&&rat.hero!=='capybara'&&!grip.down&&state==='notice'){
+        const weight=1-Math.exp(-grip.age*17),pull=grip.tension;
+        const side=grip.leg?1:-1,beat=Math.sin(grip.age*14);
+        const stand=.808-.063*pull+.013*beat;
+        upper.position.y+=(stand-upper.position.y)*weight;
+        upper.position.x-=side*.047*weight;
+        upper.rotation.x+=(.32-.19*pull-upper.rotation.x)*weight;
+        upper.rotation.z+=(side*.12*pull-upper.rotation.z)*weight;
+        headPivot.rotation.x+=(.62-headPivot.rotation.x)*weight;
+        headPivot.rotation.y+=(side*.33-headPivot.rotation.y)*weight;
+        for(let i=0;i<2;i++){
+          const leg=legs[i],held=i===grip.leg,q=leg.step;
+          const lift=held?.123+.043*beat+.035*pull:.094+.046*pull*Math.max(0,-beat);
+          solveLegInPose(q,stand,0,held?.063+.261*pull:-.12*pull,lift,held?-.22:0);
+          leg.pivot.position.y+=(stand-leg.pivot.position.y)*weight;
+          leg.pivot.rotation.x+=(q.thigh-leg.pivot.rotation.x)*weight;
+          leg.knee.rotation.x+=(q.knee-leg.knee.rotation.x)*weight;
+          leg.ankle.rotation.x+=(q.ankle-leg.ankle.rotation.x)*weight;
+          arms[i].pivot.rotation.z+=((i?1:-1)*(.42+.68*pull)-arms[i].pivot.rotation.z)*weight;
+        }
+      }
+
+      /* 眼眶与瞳孔共用闭合量，追踪时仍能眨眼 */
       const lid = Math.max(P.lid, blink(t + seedOff, seed));
       lidNow = damp(lidNow, lid, 30, dt);
-      lidMesh.scale.y = 0.13 + 0.87 * lidNow;
-      lidPivot.position.y=EYE_Y+.0082*(1-lidNow);
       gaze(gazeOn?gazeYaw-headPivot.rotation.y:0,gazeOn?headPivot.rotation.x-P.headX:0,
         0,owner&&state==='chase'?1:0,lidNow);
-      /* 睁眼时不画眼皮，省一次 draw call */
-      lidMesh.visible = lidNow > 0.03;
 
       /* 整体（躺 / 坐 / 前扑）：倾斜绕脚底，位移在 posed 坐标里加 */
       pose.position.x = 0;
@@ -1509,7 +1711,7 @@ const RIGHUMAN = (function(){
       }else{
         pose.rotation.x = damp(pose.rotation.x, -P.lie * Math.PI * 0.50 + P.poseX, R_POSE, dt);
         pose.rotation.z = damp(pose.rotation.z, P.roll, R_POSE, dt);
-        pose.position.y = damp(pose.position.y, P.lie * 0.125 + P.poseY, R_POSE, dt);
+        pose.position.y = confined&&!special?P.poseY:damp(pose.position.y, P.lie * 0.125 + P.poseY, R_POSE, dt);
         pose.position.z = damp(pose.position.z, -P.lie * 0.02 + P.poseZ, R_POSE, dt);
       }
 
@@ -1598,6 +1800,10 @@ const RIGHUMAN = (function(){
 
       /* 道具可见性 */
       // 桌面高度固定，手腕坐标要扣除坐姿髋高、身材缩放和躯干前倾。
+      // 有些人把空着的手搭在腰侧。目标点相对于衣摆，肘部由原有握持解算器外展。
+      if(atRest&&!a.rail&&bearing>.86&&!carrying&&prop==='none'&&!P.phone&&!P.umb){
+        gripAt(weightSide>0?0:1,-weightSide*(.021+SW*.497),.076,.059,idle,false,true);
+      }
       if(ordinary && keyboard){
         for(let i=0;i<2;i++){
           const mouse=i===1 && cue==='mouse',phase=t*19+i*2.7+seedOff;
@@ -1612,11 +1818,16 @@ const RIGHUMAN = (function(){
           const k=i?beat:0;
           gripAt(i,arms[i].s*(.17+.08*k),.84+(.332+k*(.2+.06*Math.sin(t*6)))/S,.447/S,seated,true);
         }
-      }else if(ordinary&&seated&&!saddle&&!panic&&!P.phone&&!P.umb&&!P.mop&&!a.brace&&!crate&&!sip&&!bite){
+      }else if(ordinary&&seated&&!saddle&&(!panic||railSeat)&&!P.phone&&!P.umb&&!P.mop&&!a.brace&&!crate&&!sip&&!bite){
         for(let i=0;i<2;i++){
           if(carrying&&handIndex===i)continue;
           const knee=legs[i].pivot.rotation.x;
-          gripAt(i,arms[i].s*.114,.946-.248*Math.cos(knee),-.272*Math.sin(knee),seated,true,'lap');
+          if(railSeat){
+            const arm=arms[i],z=.18+arm.s*.032*weightSide;
+            // 掌心朝下，随大腿斜度放松。两边手腕错开几厘米。
+            gripAt(i,arm.s*.116,.965-z*Math.cos(knee),-z*Math.sin(knee),seated,true,'bench');
+            facePalm(arm,knee,Math.PI,0,seated);
+          }else gripAt(i,arms[i].s*.114,.946-.248*Math.cos(knee),-.272*Math.sin(knee),seated,true,'lap');
         }
       }
       /* 手部根空间 IK：起身撑地/扶膝、或仰躺平摊时贴地摆放，在 pose 与 upper 写入后求解 */
@@ -1683,8 +1894,18 @@ const RIGHUMAN = (function(){
           if(crate.visible)for(let i=0;i<2;i++)gripAt(i,arms[i].s*.18,.09,.313,1,false);
         }
       }
-      if(ordinary && a.brace>0 && !panic)
-        gripAt(1,num(a.poleX,.385)/S,1.51,num(a.poleZ,.02)/S,a.brace,true);
+      if(ordinary && a.brace>0 && !panic){
+        // 掌侧贴杆，手指绕杆弯曲。扶杆定位在躯干侧倾和制动之后解算。
+        const poleX=num(a.poleX,.385),poleZ=num(a.poleZ,.02);
+        if(a.railCar){
+          const arm=arms[1],k=a.brace;
+          // 先解到腕骨，再把掌心贴在杆的近侧。扶杆半径是车厢尺寸，不随人物缩放。
+          gripAt(1,(poleX+.034)/S-.063,1.49+.098*bearing,(poleZ-.043)/S-.032,k,true,'rail');
+          facePalm(arm,0,0,Math.PI*.5,k);
+          arm.fingers.rotation.x+=(-.66-arm.fingers.rotation.x)*k;
+          arm.tips.rotation.x+=(-.95-arm.tips.rotation.x)*k;
+        }else gripAt(1,poleX/S,1.51,poleZ/S,a.brace,true);
+      }
       if(highPhone)gripAt(1,.17,.529,.533,1,false);
       if(filming)gripAt(1,.08,.536,.393,1,false);
       phoneMesh.visible=!!highPhone||(P.phone>.5 && !shooting && !lying && upright && !(ordinary && carrying && handIndex===1));
@@ -1730,7 +1951,7 @@ const RIGHUMAN = (function(){
         // 拐杖与对侧脚一起前移，支撑时杖尖落地。消除身体、肩、肘旋转对杖身的影响。
         const foot=legs[1-handIndex].step,arm=arms[handIndex];
         const lift=Math.min(.074,Math.max(0,foot.y-.085))*(1-seated);
-        gripAt(handIndex,arm.s*.318,.821+lift,.141+.63*foot.z,1,true);
+        gripAt(handIndex,arm.s*.318,.821+lift+seated*(.84-seatHip),.141+.63*foot.z,1,true);
         carrySwing=0;carrySpeed=0;
         alignGear(0);
         wasCarrying=true;
@@ -1751,7 +1972,9 @@ const RIGHUMAN = (function(){
           else if(next<-.38){carrySwing=-.38;if(carrySpeed<0)carrySpeed=0;}
           else carrySwing=next;
         }
-        alignGear(carrySwing);
+        // 在膝旁提住纸袋，避免袋底穿过坐垫，刹车时限制前后摆幅。
+        if(railSeat)gripAt(handIndex,arms[handIndex].s*.294,.98,.32,seated,true);
+        alignGear(carrySwing*(1-seated));
         wasCarrying=true;
       }
       if(torch && owner && P.torch>0.5 && !lying && upright){
@@ -1808,6 +2031,10 @@ const RIGHUMAN = (function(){
         }
         umbGrp.position.y = 0.10 + Math.sin(t * 2.2) * 0.008;
       }
+
+      // 首个物理回包到达前保持失衡姿势，避免先播放通用滑倒再跳回站姿。
+      if(grip?.n===a&&rat.hero==='capybara'&&!air&&
+          (!grip.down&&state==='notice'||pulledLeg!=null&&now<grip.tripUntil))braceForPull(a,grip);
 
       /* ---- 着火光晕 ---- */
       burnGlow.visible = burnK > 0.5 && !lying;
@@ -1869,12 +2096,11 @@ const RIGHUMAN = (function(){
       dbgShiver = P.shiver;
 
       /* ---- 距离 LOD：远处的小部件不画（draw call 留给近处） ----
-         手指/下颌/影子/手持道具/积雪/伞在 7–24 格之外基本只有几个像素。 */
+         下颌/影子/手持道具/积雪/伞在 7–24 格之外基本只有几个像素。 */
       const rxp = num(rat.x, 0);
       const ryp = num(rat.y, 0);
       const dTile = Math.hypot(num(a.x, 0) - rxp, num(a.y, 0) - ryp) / 40;
-      if (handPivot) handPivot.visible = dTile < 7 || P.grip1 > 0.05;
-      if (jawMesh) jawMesh.visible = dTile < 10 || P.jaw > 0.05;
+      jawMesh.visible = !look.mask && (dTile < 10 || P.jaw > 0.05);
       if (handGear) handGear.visible = handGear.visible && dTile < 13;
       snowHat.visible=snowGrp.visible=snowGrp.visible&&dTile<16;
       if (stinkGlow) stinkGlow.visible = stinkGlow.visible && dTile < 24;
@@ -1898,7 +2124,6 @@ const RIGHUMAN = (function(){
       blob.position.x = 0;
       blob.material.opacity = (.8 - P.lie * 0.12) * (1 - airK * 0.55);
       if(carePose){
-        if(look.mask)jawMesh.visible=false;
         carePose(a,now);
       }
     }
@@ -1951,7 +2176,7 @@ const RIGHUMAN = (function(){
       api: {
         preview, playOnce, playing, poseId, holdPoint, torchPose, actionIds:()=>actionIds(owner), reactInfo, info, isOwner: owner,
         // 追兵的道具和动作直连骨架，不依赖 children 的排列顺序。
-        joints: { upper, head: headPivot, left: arms[0].pivot, right: arms[1].pivot,
+        joints: { pose, upper, arms, jaw:jawPivot, head: headPivot, left: arms[0].pivot, right: arms[1].pivot,
           leftElbow:arms[0].elbow,rightElbow:arms[1].elbow,legs,gear:handGear,gripAt,
           syncGear(){ if(handGear.visible)alignGear(prop==='cane'?0:carrySwing); } }
       }
@@ -1978,7 +2203,7 @@ const RIGHUMAN = (function(){
   }
 
   return {
-    create, createOwner, ownerLook, gaitPose,
+    create, createOwner, createMotorist, ownerLook, gaitPose,
     ACTIONS, actionIds
   };
 })();

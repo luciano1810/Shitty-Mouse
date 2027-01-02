@@ -5,7 +5,7 @@ const Gamepad = preload("res://ui/gamepad.gd")
 const MacMouse = preload("res://ui/macos_mouse.gd")
 const BOOT_POSTER = preload("res://ui/art/boot_bay.png")
 const BOOT_PARTS = preload("res://ui/art/boot_parts.png")
-const CODES = {KEY_W:"KeyW",KEY_A:"KeyA",KEY_S:"KeyS",KEY_D:"KeyD",KEY_E:"KeyE",KEY_M:"KeyM",
+const CODES = {KEY_W:"KeyW",KEY_A:"KeyA",KEY_S:"KeyS",KEY_D:"KeyD",KEY_E:"KeyE",KEY_Q:"KeyQ",KEY_M:"KeyM",
 	KEY_SPACE:"Space",KEY_SHIFT:"ShiftLeft",KEY_UP:"ArrowUp",KEY_DOWN:"ArrowDown",
 	KEY_LEFT:"ArrowLeft",KEY_RIGHT:"ArrowRight",KEY_ESCAPE:"Escape",KEY_ENTER:"Enter",KEY_KP_ENTER:"Enter"}
 var drag: Dictionary={}

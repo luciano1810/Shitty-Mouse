@@ -59,11 +59,13 @@ function readWorld(){
 }
 
 function spawnHouse(world,check){
-  const {dx,dy,iw}=world.house;
+  const {dx,dy}=world.house;
+  // The yard belongs to the lot even where the attic and roof stop short.
+  const [left,right]=ref.city.blocksX[0];
   check(same(world.house,ref.home),'legacy spawn bounds',world.house);
   const stats={x:dx,y:dy,levels:2};
   for(const level of ['ground','attic']){
-    const now=world[level],old=ref[level],w=iw+1,h=18;
+    const now=world[level],old=ref[level],w=right-left+1,h=18;
     const expected=grid(w,h,'#');
     for(const [x,y,a,b,ch] of [...old.tiles,...old.doors])cells(x,y,a,b,(i,j)=>expected[j][i]=ch);
     for(const [,x,y,a,b,,solid] of old.objects)if(solid)cells(x,y,a,b,(i,j)=>expected[j][i]='X');
@@ -79,6 +81,19 @@ function spawnHouse(world,check){
     }
     check(same(old.objects,placed),'legacy spawn objects',level);
     for(let y=0;y<h;y++)check(same(now.g[dy+y].slice(dx,dx+w),expected[y]),'legacy spawn floor',level,y);
+    // The upper landing is south of the stairwell. Walk from there with the
+    // doors open, treating the stair opening and non-solid chests as obstacles.
+    const clear=(i,j)=>!world.blocked.has(now.g[dy+j][dx+i])&&
+      !placed.some(([kind,x,y,a,b,src])=>(kind==='stairs'||src)&&i>=x&&i<x+a&&j>=y&&j<y+b);
+    const route=level==='attic'?walk(w,h,clear,3,14):walk(w,h,clear,20,12);
+    for(const [x,y,a,b] of old.doors)cells(x,y,a,b,(i,j)=>
+      check(route.has(i,j),'spawn doorway access',level,i,j));
+    for(const [kind,x,y,a,b,src] of placed)if(src){
+      let near=false;
+      cells(x,y,a,b,(i,j)=>{near ||= directions.some(([u,v])=>route.has(i+u,j+v));});
+      check(near,'spawn search access',level,kind,x,y);
+    }
+    if(level==='attic')check(route.has(24,16)&&route.has(22,16),'terrace jump approaches');
     stats[level]={objects:now.objs.length,doors:old.doors.length};
   }
   return stats;

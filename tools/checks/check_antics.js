@@ -49,6 +49,18 @@
   assert.ok(!c.boxCounted,'门槛不能算第二个房间');
   c.x=HX(14.5)*TILE;Antics.catStep(c,dt);
   assert.ok(c.boxCounted);
+  const boxedCat=cat(),boxEnd=c.boxUntil;
+  Object.assign(boxedCat,{boxUntil:boxEnd,hunt:true,state:'chase',strikeAt:G.t-.05,misses:2});
+  rat.dashT=.2;Antics.catStep(boxedCat,dt);rat.dashT=0;
+  cm.update(boxedCat,dt);finite(cm);
+  assert.ok(shown(cm,'cat:carton')&&shown(cm,'cat:wrong-catch')&&cm.joints.headPivot.visible);
+  assert.ok(!cm.joints.legMesh.visible&&cm.joints.headPivot.position.z>.31);
+  time(1.5);cm.update(boxedCat,dt);
+  assert.ok(shown(cm,'cat:carton')&&!shown(cm,'cat:wrong-catch')&&!cm.joints.headPivot.visible);
+  cm.playOnce('bite',1.2);cm.update(boxedCat,dt);
+  assert.ok(shown(cm,'cat:carton')&&cm.joints.headPivot.visible&&!cm.joints.legMesh.visible);
+  assert.equal(boxedCat.boxUntil,boxEnd);
+  for(let i=0;i<75;i++)cm.update(boxedCat,dt);
   time(14);Object.assign(c,{x,y,stun:0,slideT:0,hunt:true,state:'chase'});
   for(let i=0;i<60;i++)cm.update(c,dt);
   rat.dashT=.2;

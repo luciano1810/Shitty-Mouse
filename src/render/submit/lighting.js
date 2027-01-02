@@ -61,7 +61,7 @@ function sceneLightSubmission(world){
       }else if(o.userData.nightFixture){
         const eye=nowCamera.position;
         const d2=(p[12]-eye.x)**2+(p[13]-eye.y)**2+(p[14]-eye.z)**2;
-        power*=(o.userData.nightOnly?DAY3.view.street:DAY3.view.interior)*
+        power*=(o.userData.circuit?.gain??(o.userData.nightOnly?DAY3.view.street:DAY3.view.interior))*
           (1-THREE.MathUtils.smoothstep(d2,24**2,36**2));
       }
       if(power<=.001)return;
@@ -130,7 +130,7 @@ function sceneLightSubmission(world){
     for(const {b,x,y,z,dx,dz,len,d2,score,windowFade} of selected.slice(0,cap)){
       const fade=1-THREE.MathUtils.smoothstep(d2,16**2,22**2);
       const budgetFade=cut?1-THREE.MathUtils.smoothstep(score,.68*cut,cut):1;
-      const power=(b.frontage||b.windowPane?sky.lamps:sky.interior)*b.power*fade*budgetFade*windowFade;
+      const power=(b.circuit?.gain??(b.frontage||b.windowPane?sky.lamps:sky.interior))*b.power*fade*budgetFade*windowFade;
       if(power<.001)continue;
       const rgb=tint(b.color??0xffdfb0);
       if(!Tide.rtLighting){

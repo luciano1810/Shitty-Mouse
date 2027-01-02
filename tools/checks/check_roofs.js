@@ -24,17 +24,11 @@
     assert.ok(a,'street ladder '+r.b.id);
     assert.ok(!BLOCK.has(street.grid[Math.floor(a.z)][Math.floor(a.x)]));
     rat.x=a.x*TILE;rat.y=a.z*TILE;rat.jumpY=0;
-    const up=ROOFS3.entry();
-    assert.equal(up?.ref.id,r.b.id);
-    assert.ok(ROOFS3.visit(up.ref));
-    const gate=ROOFS3.offer();
-    assert.equal(gate?.ref.kind,'hatch');
-    assert.ok(r.items.some(o=>o.kind!=='hatch'));
-    assert.ok(Math.abs(rat.deck.y-r.base)<.07);
-    ROOFS3.use(gate);
+    assert.equal(ROOFS3.entry(),null,'梯脚没有上楼提示 '+r.b.id);
+    assert.ok(!ROOFS3.hatch(r.b)&&!ROOFS3.visit(r.b),'黄梯不能传送上屋顶');
     assert.equal(rat.deck,null);
     assert.equal(rat.x,a.x*TILE);assert.equal(rat.y,a.z*TILE);
-    const dx=gate.ref.x-a.x,dz=gate.ref.z-a.z;
+    const dx=a.part.x-a.x,dz=a.part.z-a.z;
     rat.vx=dx*4*TILE;rat.vy=dz*4*TILE;
     rat.jumpY=r.base-.3;
     assert.equal(ROOFS3.approach(.15),false,'low jump blocked');
@@ -46,6 +40,13 @@
     for(let n=0;n<25;n++){updateJump(.016);CITYDECK.move(rat,.016);}
     assert.equal(rat.jumpY,0);
     assert.ok(Math.abs(rat.deck.y-r.base)<.07);
+    assert.ok(ROOFS3.land(a.part.x,a.part.z,a.part.top+.1,a.part.top-.1));
+    assert.notEqual(ROOFS3.offer()?.ref,a.part,'梯顶没有下楼提示');
+    ROOFS3.use({kind:'roofAction',ref:a.part});
+    assert.equal(rat.deck?.roof,r,'黄梯不能传送回街面');
+    const device=r.items.find(o=>o!==a.part);
+    assert.ok(device&&ROOFS3.land(device.x,device.z,device.top+.1,device.top-.1));
+    assert.equal(ROOFS3.offer()?.ref,device,'屋顶设备仍可互动');
     rat.deck=null;
   }
   // 实际生成的街屋、大楼和斜瓦屋顶，检查高处落地、停留、再起跳与检修口返回。

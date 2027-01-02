@@ -1,6 +1,6 @@
 // 只在真正开始冲刺时扣体力、记录来源。键盘持续奔跑复用同一次起步。
 function beginDash(direction,input,record){
-  if (rat.slam?.diving || rat.spray || rat.dashCd > 0 || rat.dashT > 0) return;
+  if (rat.bite?.n || rat.bite?.door || rat.bitePending?.door || rat.carFling || rat.slam?.diving || rat.spray || rat.dashCd > 0 || rat.dashT > 0) return;
   const dashCost=G.evt?.freeDash ? 0 : CFG.dashCost;
   if (rat.stamina < dashCost) return;
   let dx = 0, dy = 0;
@@ -49,10 +49,19 @@ function playerVelocity(m,dt,tryDash){
     const dazedK = 1 - Math.min(0.65, (rat.dazed||0)*0.7);   // 被踹晕了，跑不快
     const windK=G.evt?.tailwind && G.weather.windDir ?
       1+.28*Math.max(0,dx*G.weather.windDir.x+dy*G.weather.windDir.y) : 1;
-    const sp = windK*(sprinting ? CFG.runSpeed*(G.evt?.run || 1) : CFG.ratSpeed) * chargeK * slipK * tiredK * dazedK * (m.analog ?? 1);
+    const dragK=rat.bite?1/(1+.37*rat.bite.mass):1;
+    const sp = dragK*windK*(sprinting ? CFG.runSpeed*(G.evt?.run || 1) : CFG.ratSpeed) * chargeK * slipK * tiredK * dazedK * (m.analog ?? 1);
     const n = Math.hypot(dx,dy);
-    const tvx = n ? dx/n*sp : 0;
-    const tvy = n ? dy/n*sp : 0;
+    let tvx = n ? dx/n*sp : 0;
+    let tvy = n ? dy/n*sp : 0;
+    if(rat.bite?.n){
+      const b=rat.bite,rx=rat.x-b.n.x,ry=rat.y-b.n.y,d=Math.hypot(rx,ry)||1;
+      const extension=d/TILE-HERO3.active.body.front;
+      const away=(tvx*rx+tvy*ry)/d;
+      const limit=clamp(((b.down?.82:.37)-extension)*TILE/Math.max(dt,.001),0,sp);
+      const radial=clamp(away,Math.min(0,(.05-extension)*TILE/Math.max(dt,.001)),limit);
+      tvx+=(radial-away)*rx/d;tvy+=(radial-away)*ry/d;
+    }
     // 以像素/秒²逼近目标速度。停下或反向时使用较大的减速度。
     const ACC = 4200, DEC = 5200;
     const dvx = tvx - rat.vx, dvy = tvy - rat.vy;
@@ -118,7 +127,8 @@ function playerFootsteps(dt,dx,dy,stepPX,stepPY,onStreet,onFerry,step){
     step(sp,onFerry);
   }
 
-  if (sp > 18) rat.ang = Math.atan2(rat.vy, rat.vx);
+  if(rat.bite?.n)rat.ang=Math.atan2(rat.bite.n.y-rat.y,rat.bite.n.x-rat.x);
+  else if (!rat.bite?.door && sp > 18) rat.ang = Math.atan2(rat.vy, rat.vx);
   rat.bob += dt*(7 + sp*0.045);
   return sp;
 }

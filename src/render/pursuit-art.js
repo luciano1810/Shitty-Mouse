@@ -433,7 +433,7 @@ const PURSUIT_ART = (function(){
         }
       }
     }
-    return RIG.makeModel(group,update);
+    return RIG.makeModel(group,update,{joints:human.joints});
   }
   return {create};
 })();

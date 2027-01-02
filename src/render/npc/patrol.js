@@ -115,7 +115,7 @@ const patrolModel=(function(){
       out.y-=id==='capybara'?.24:id==='hamster'?.105:.14;
       return out;
     }
-    return {update,holdPoint,height:1.97};
+    return {update,holdPoint,height:1.97,joints:human.joints};
   }
 
   // 黑背的颈根、耳、尾、四肢各自运动。所有毛色和警用背带共用一张蒙皮。
@@ -250,7 +250,7 @@ const patrolModel=(function(){
         foot.rotation.x=.28*lift+(front?-.31:.29)*jump;
       }
     }
-    return {update,height:1.02,holdPoint:(out,id)=>out.set(0,.013,id==='capybara'?.54:.39)};
+    return {update,height:1.02,joints:{dog:true,pose:spine,neck,head:face,ears,tail,legs},holdPoint:(out,id)=>out.set(0,.013,id==='capybara'?.54:.39)};
   }
 
   // 四个护圈固定，桨叶相邻反转。探照灯云台与机身的转弯倾角分离。
@@ -365,7 +365,7 @@ const patrolModel=(function(){
       }
       model.update(actor,num(dt,0),a,wind,active,target);
     }
-    return makeModel(group,update,{holdPoint:model.holdPoint});
+    return makeModel(group,update,{holdPoint:model.holdPoint,joints:model.joints});
   }
   return create;
 })();

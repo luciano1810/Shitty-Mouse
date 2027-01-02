@@ -59,22 +59,11 @@ const ROOFS3=(()=>{
     }
     if(!near)return null;
     const {x,z,w,d,kind}=near;
-    return {kind:'roofAction',ref:near,x:x*TILE,y:z*TILE,label:p.roof.ladder&&kind==='hatch'?'沿黄色检修梯下楼':labels[kind],
+    return {kind:'roofAction',ref:near,x:x*TILE,y:z*TILE,label:labels[kind],
       anchor:{x,z,r:Math.max(w,d)/2,base:p.roof.shape(x,z),h:Math.max(.18,near.top-p.roof.shape(x,z))}};
   }
   function entry(){
-    if(!G.inBuilding){
-      if(G.floor||G.inHole||G.fall||rat.deck||rat.stairway||rat.jumpY>.2||
-         BAYRAIL.active()||TideSewer.active()||TIDE_FERRY.riding())return null;
-      const x=rat.x/TILE,z=rat.y/TILE;
-      for(const r of W3.oldRoofs){
-        const a=r.ladder;
-        if(!a||Math.hypot(x-a.x,z-a.z)>.87||!hatch(r.b))continue;
-        return {kind:'roofEntry',ref:r.b,label:'沿黄色检修梯上屋顶',x:a.x*TILE,y:a.z*TILE,
-          anchor:{x:a.x,z:a.z,base:0,r:.34,h:1.5}};
-      }
-      return null;
-    }
+    if(!G.inBuilding)return null;
     const current=CITYGAME.current(),a=current?.plan?.roofAccess;
     if(current?.plan?.policeStation&&current.level===3){
       if(G.inBuilding.riding||CITYGAME.onStairs()||rat.jumpY>0)return null;
@@ -123,16 +112,12 @@ const ROOFS3=(()=>{
   }
   function use(t){
     const o=t.ref,b=rat.deck?.roof?.b;
+    if(!labels[o.kind])return;
     if(o.hospital){
       if(entry()?.ref.key!==o.key)return;
     }else if(!roofFixture(rat.deck.roof,o))return;
     if(o.kind==='hatch'){
       const prev=rat.deck;rat.deck=null;
-      if(prev.roof.ladder){
-        const a=prev.roof.ladder;
-        rat.x=a.x*TILE;rat.y=a.z*TILE;
-        stop();return;
-      }
       if(!CITYGAME.enterBuilding(b.id,b.floors.length-1,{fromRoof:true}))rat.deck=prev;
       return;
     }

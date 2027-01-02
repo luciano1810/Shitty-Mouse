@@ -93,7 +93,9 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     }
     cyl(batch.detail.solid,x,z,1.36*thick,thick,.014,.19*s,wood,9);
     cyl(batch.detail.solid,x,z,thick,.58*thick,.18*s,trunkH,shade(wood,1.05),9);
-    const col=C(batch.plot.shore?'#396f60':batch.plot.grove?PAL.leafC:kind===2?PAL.leafC:kind===1?PAL.leafWarm:PAL.leafA);
+    const cultivar=hash2(Math.floor(x/10),Math.floor(z/10));
+    const bloom=kind!==3 && cultivar>.79, gold=kind!==3 && cultivar<.18;
+    const col=C(bloom?'#de6061':gold?'#d58a26':batch.plot.shore?'#396f60':batch.plot.grove?PAL.leafC:kind===2?PAL.leafC:kind===1?PAL.leafWarm:PAL.leafA);
     if(kind===3){
       for(let i=0;i<4;i++){
         const r=(1.078-i*.192)*s,y=trunkH*.735+i*.495*s;
@@ -120,7 +122,7 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
         crownAt(x+spread*dx,z+spread*dz,trunkH+(.06+i*.178)*s,
           (.729+i*.042)*s,(1.435-i*.065)*s,shade(col,.875+.083*i));
       }
-      crownAt(x,z,trunkH+.596*s,.914*s,1.507*s,shade(col,1.121),0);
+      crownAt(x,z,trunkH+.596*s,.914*s,1.507*s,bloom?C('#ffb693'):gold?C('#ffd25a'):shade(col,1.121),0);
     }
     return true;
   }
@@ -288,6 +290,13 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
   }
 
   /* 灯柱：金属杆 + 发光头 + 地面光池；不新增光源 */
+  function diffuserAt(x,z,r,y,tint,power,angle){
+    const buffer=batch.detail.lantern,offset=buffer.i;
+    disc(buffer,x,z,r,y,tint,12);
+    if(buffer.i===offset)return;
+    const light=LIGHT3.lantern(x,y-.02,z,tint,power,angle);
+    if(light)(buffer.outlets??=[]).push({offset,light});
+  }
   function lampAt(u, v, h, opt) {
     opt = opt || {};
     if (apronCircle(WX(u, v), WZ(u, v), 1.1)) return;
@@ -309,12 +318,10 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
       tri(batch.detail.solid,ring(i,.244,h+.411),[x,h+.46,z],ring(i+1,.244,h+.411),metal);
     }
     bxC(u, v, 0.34, 0.34, h, 0.1, C(PAL.metalB));
-    /* 灯头（发光几何，不发真实光） */
-    blob(batch.detail.glow, x, z, h + 0.02, 0.24, 0.44, glow);
-    if (!opt.noHalo) {
-      /* 地面光池：顶点渐变加色片，不新增光源 */
-      const rr2 = opt.pool || 2.0;
-      glowDisc(batch.detail.add, x, z, rr2 * 0.85, 0.12, opt.cool ? [0.12, 0.32, 0.42] : [0.46, 0.29, 0.1], 12);
+    // The glass wraps the metal collar. Its exposed underside faces down.
+    blob(batch.detail.lantern,x,z,h+.02,.24,.44,glow);
+    if(!opt.noHalo){
+      diffuserAt(x,z,.179,h-.004,glow,.55,1.07);
     }
   }
   /* 园灯（矮柱暖光） */
@@ -334,14 +341,15 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
       side(shell,.127,.026,.108,.314,metal);
       side(shell,.108,.314,.076,.352,brass);
       side(shell,.182,2.489,.221,2.543,brass);
-      side(batch.detail.glow,.201,2.536,.221,2.84,C(PAL.glowWarm));
+      side(batch.detail.lantern,.201,2.536,.221,2.84,C(PAL.glowWarm));
       side(shell,.254,2.837,.254,2.875,metal);
       side(shell,.254,2.875,.044,2.977,shade(metal,1.35));
       tri(shell,ring(i,.044,2.977),[x,3,z],ring(i+1,.044,2.977),brass);
       if(i%2===0)quad(shell,ring(i-.074,.211,2.529),ring(i-.074,.231,2.849),
         ring(i+.074,.231,2.849),ring(i+.074,.211,2.529),metal);
     }
-    glowDisc(batch.detail.add, x, z, 1.5, 0.12, [0.44, 0.28, 0.1], 11);
+    const diffuser=C(PAL.glowWarm);
+    diffuserAt(x,z,.188,2.416,diffuser,.66,1.18);
   }
 
   // 围栏按连续可用区间落地。跨门廊、步道或站口时只去掉相交的那一段，

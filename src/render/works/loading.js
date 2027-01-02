@@ -27,6 +27,16 @@ function worksLoading(materials,fixtures){
       s.box(pu, pv, 0.055, 0.055, y + 0.6, 1.35, C.steel, { family: 'metal' });
     }
     s.box(u,v,du*.86,dv*.86,y+1.92,.102,C.steel,{family:'metal'});
+    // 护顶架工作灯和配重尾部的散热缝。
+    const along=dir==='u';
+    for(const side of [-1,1]){
+      const x=u+(along?.457:side*.324),z=v+(along?side*.324:.457);
+      s.box(x,z,along?.13:.168,along?.168:.13,y+1.798,.118,C.dark,trim);
+      s.box(x+(along?.068:0),z+(along?0:.068),along?.023:.126,along?.126:.023,
+        y+1.818,.076,C.warm2,{family:'glow',flatColor:true});
+    }
+    for(let j=0;j<4;j++)s.box(u-(along?.951:0),v-(along?0:.951),along?.018:.564,
+      along?.564:.018,y+.229+j*.063,.027,C.dark,trim);
     /* 门架 + 货叉（前方 = +u 或 +v） */
     var fu = u + (dir === 'u' ? len / 2 - 0.16 : 0), fv = v + (dir === 'v' ? len / 2 - 0.16 : 0);
     for(const side of [-1,1]){

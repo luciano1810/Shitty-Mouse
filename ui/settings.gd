@@ -2,11 +2,6 @@ extends "res://ui/paper.gd"
 
 const VIDEO_FILE="user://display.cfg"
 const CATEGORIES=["画质设置","游戏时间","镜头设置","声音设置"]
-const PRESETS=[
-	{"aa":0,"shadow":0,"fx":0,"ssao":false,"bloom":false,"ssr":false,"ssil":false},
-	{"aa":1,"shadow":1,"fx":1,"ssao":false,"bloom":true,"ssr":false,"ssil":false},
-	{"aa":1,"shadow":2,"fx":2,"ssao":true,"bloom":true,"ssr":false,"ssil":false},
-	{"aa":1,"shadow":3,"fx":3,"ssao":true,"bloom":true,"ssr":false,"ssil":false}]
 const CHOICES={"mode":["无边框全屏","独占全屏","窗口"],"limit":["30 FPS","45 FPS","60 FPS","90 FPS","120 FPS","不限"],
 	"motion_blur":["关闭","低","中","高"],"rtx":["关闭","DLSS","DLSS + 路径追踪"],
 	"aa":["关闭","FXAA","MSAA 4×","FSR 2.2 时域","MetalFX 时域"],"shadow":["低","中","高","极高"],"fx":["低","中","高","极高"],
@@ -17,7 +12,7 @@ const GRAPHICS_ROWS=[
 	["rtx","DLSS 与硬件光追"],["aa","抗锯齿与超分辨率"],["shadow","阴影质量"],["fx","粒子效果"],
 	["ssao","环境光遮蔽","bloom","辉光"],["ssr","屏幕空间反射","ssil","间接光照  /  SSIL"],
 	["shadow_range","阴影距离"],["ssr_quality","屏幕空间反射质量"],["ssao_quality","环境光遮蔽质量"],["fur","毛发细节"],
-	["fog","距离雾","lens","热浪扭曲"],["motion_blur","动态模糊"],["outline","轮廓描边"],["print_style","印刷质感"],["sharpness","FSR 2.2 锐度"],["exposure","曝光"],
+	["volumetric","体积光"],["fog","距离雾","lens","热浪扭曲"],["motion_blur","动态模糊"],["outline","轮廓描边"],["print_style","印刷质感"],["sharpness","FSR 2.2 锐度"],["exposure","曝光"],
 	["color_saturation","饱和度"],["contrast","对比度"]]
 const VIDEO_LIST=Rect2(590,389,728,325)
 const VIDEO_TRACK=Rect2(1327,389,48,325)
@@ -33,7 +28,12 @@ var video_scroll=0.
 var video_grab=0.
 
 func video_preset(level: int) -> Dictionary:
-	var preset = PRESETS[level].duplicate()
+	var preset: Dictionary = game.stage.LIGHTING_PRESETS[level].duplicate()
+	preset.aa = game.stage.preferred_aa() if level >= 2 else level
+	preset.shadow=level
+	preset.fx=level
+	preset.bloom=level>0
+	preset.ssr=false
 	preset.rtx=0
 	preset.shadow_range=level
 	preset.ssr_quality=level
@@ -43,8 +43,6 @@ func video_preset(level: int) -> Dictionary:
 	preset.motion_blur=level if level>=2 else 0
 	preset.fog=true
 	preset.outline=game.stage.forward_plus and level >= 1
-	if level >= 2:
-		preset.aa = game.stage.preferred_aa()
 	return preset
 
 func choice_count(k: String) -> int:
@@ -59,6 +57,26 @@ func choice_count(k: String) -> int:
 func video_defaults(level: int) -> Dictionary:
 	return video_preset(level).merged({"mode":2,"res":1,"limit":4,"sync":OS.get_name()!="macOS","scale":100,
 		"exposure":1.,"sharpness":.78,"print_style":.55,"color_saturation":1.,"contrast":1.})
+
+func upgrade_lighting(level: int) -> void:
+	# Old presets saved every switch. Only convert exact preset matches.
+	var old=video_preset(level)
+	old.erase("volumetric")
+	old.ssao=level>=2
+	old.ssil=false
+	if old.keys().all(func(k):return video[k]==old[k]):
+		video.merge(game.stage.LIGHTING_PRESETS[level],true)
+	else:
+		video.volumetric=false
+
+func save_display() -> void:
+	var cfg=ConfigFile.new()
+	for key in ["cartoon_v2","perf_v3","perf_v4"]:
+		cfg.set_value("meta",key,true)
+	for k in video:
+		cfg.set_value("screen",k,video[k])
+	if cfg.save(VIDEO_FILE)!=OK:
+		push_warning("画面设置无法保存")
 
 func restore_display() -> void:
 	video=video_defaults(int(options.visual.level))
@@ -93,14 +111,11 @@ func restore_display() -> void:
 			video.sync = false
 		if int(options.visual.level) == 0:
 			video.outline = false
-	if not migrated or not perf_migrated or not latency_migrated:
-		var fresh=ConfigFile.new()
-		fresh.set_value("meta","cartoon_v2",true)
-		fresh.set_value("meta","perf_v3",true)
-		fresh.set_value("meta","perf_v4",true)
-		for k in video:
-			fresh.set_value("screen",k,video[k])
-		fresh.save(VIDEO_FILE)
+	var has_volume=cfg.has_section_key("screen","volumetric")
+	if migrated and not has_volume:
+		upgrade_lighting(int(options.visual.level))
+	if not migrated or not perf_migrated or not latency_migrated or not has_volume:
+		save_display()
 	apply_display(true)
 
 func apply_display(window_changed: bool) -> void:
@@ -200,8 +215,8 @@ func video_row_entries() -> Array:
 		var row=GRAPHICS_ROWS[i]
 		var k=row[0]
 		var items=[]
-		if k=="outline":
-			if game.stage.forward_plus:
+		if k in ["outline","volumetric"]:
+			if (game.stage.forward_plus if k=="outline" else plus):
 				items.append(["edit",k])
 		elif row.size()==4:
 			if plus or k not in ["ssao","ssr"]:
@@ -250,12 +265,7 @@ func apply_options() -> void:
 		if video.keys().any(func(k):return video[k]!=before[k]):
 			apply_display(video.mode!=before.mode or video.res!=before.res)
 			if not game.no_pointer:
-				var cfg=ConfigFile.new()
-				cfg.set_value("meta","cartoon_v2",true)
-				for k in video:
-					cfg.set_value("screen",k,video[k])
-				if cfg.save(VIDEO_FILE)!=OK:
-					push_warning("画面设置无法保存")
+				save_display()
 	panel=""
 
 func notebook() -> void:
@@ -469,8 +479,9 @@ func graphics_row(row: Array,y: float) -> void:
 	var k=row[0]
 	var plus=game.stage.forward_plus and draft.rtx!=2
 	var right=VIDEO_LIST.end.x
-	if k=="outline":
-		switch_row(k,row[1],y,590,VIDEO_LIST.size.x,not game.stage.forward_plus,0)
+	if k in ["outline","volumetric"]:
+		var available=game.stage.forward_plus if k=="outline" else plus
+		switch_row(k,row[1],y,590,VIDEO_LIST.size.x,not available,0)
 	elif row.size()==4:
 		switch_row(k,row[1],y,590,335,not plus and k in ["ssao","ssr"],0)
 		switch_row(row[2],row[3],y,967,351,not plus and row[2]=="ssil",1)
@@ -592,7 +603,7 @@ func manual() -> void:
 	ink("操作手册",278,187,51,INK,2)
 	brand(896,138,INK,.93)
 	var left=[["W A S D","移动，走过车门上下车"],["空格","跳跃，空中再按砸屎反弹"],["Shift","起跑冲撞，按住奔跑"],["鼠标 滚轮","转视角，滚轮拉近或拉远镜头"],["M","打开或收起地图"]]
-	var right=[["左键","拉屎、蓄满喷射、空投助跳"],["左键 空格","被抓时还有料就能按键挣脱"],["E","交互、开门、呼梯"],["W S","选择楼层，按 E 确认"],["Esc","暂停或返回"]]
+	var right=[["左键","拉屎、蓄满喷射、空投助跳"],["左键 空格","被抓时还有料就能按键挣脱"],["E","交互 / 按住拖拽，松开甩出"],["W S","选择楼层，按 E 确认"],["Esc","暂停或返回"]]
 	if pad_active():
 		left=[["左摇杆","轻推慢走，走过车门上下车"],[pad.label("A"),"跳跃，空中再按砸屎反弹"],[pad.label("LT")+" "+pad.label("B"),"冲刺与奔跑"],["右摇杆","转视角，按下回正"],[pad.label("Back"),"打开或收起地图"]]
 		right[0][0]=pad.label("RT")
@@ -617,6 +628,9 @@ func manual() -> void:
 			draw_dashed_line(Vector2(x,y+27),Vector2(x+512,y+27),EDGE,1.5,6)
 	keycap(Rect2(202,729,48,39),pad.label("Y") if pad_active() else "J")
 	ink("任务档案",406,757,23,INK,1)
+	if not pad_active():
+		keycap(Rect2(548,729,48,39),"Q")
+		ink("翻滚 / 放下",610,757,22,INK,1)
 	ink("存量低于 10% 只能挣脱",895,739,18,SEA,1)
 	ink("蓄满再憋会自动喷射",895,767,18,SEA,1)
 	action(Rect2(1155,715,252,63),"返回",["panel",""],"back")

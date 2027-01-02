@@ -502,6 +502,101 @@ func measure_tower_view(label: String):
 		"p95_ms":elapsed[ceili(.95*elapsed.size())-1],"gpu_ms":gpu[mid],
 		"draws":calls[mid],"primitives":primitives[mid]}))
 
+# Freeze simulation and camera so only the renderer changes between samples.
+func lighting_sample(label: String):
+	var gpu=[]
+	var elapsed=[]
+	var last=Time.get_ticks_usec()
+	for i in 72:
+		await RenderingServer.frame_post_draw
+		var now=Time.get_ticks_usec()
+		if i>=32:
+			elapsed.append((now-last)*.001)
+			gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()))
+		last=now
+	gpu.sort()
+	elapsed.sort()
+	print("[LIGHT] ",label," median GPU ms=",gpu[20]," draw interval ms=",elapsed[20])
+	await save_frame(label)
+
+func check_lighting():
+	expect(stage.forward_plus,"Forward+ required for lighting checks")
+	var original=ui.video.duplicate()
+	for level in 4:
+		ui.video=ui.video_defaults(level)
+		ui.video.ssao=level>=2
+		ui.video.ssil=false
+		ui.video.erase("volumetric")
+		ui.upgrade_lighting(level)
+		expect(ui.video==ui.video_defaults(level),"Upgrade old preset "+str(level))
+	ui.video=ui.video_defaults(2)
+	ui.video.ssao=false
+	ui.video.ssil=false
+	ui.upgrade_lighting(2)
+	expect(not ui.video.ssao and not ui.video.ssil and not ui.video.volumetric,"Keep custom lighting")
+	ui.video=original
+	ui.visible=false
+	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
+	tick([["start","home"],["inspect","safe"]],3)
+	tick([["inspect","scene","oldstreet"],["inspect","weather","clear",8.5]],10)
+	var env=stage.env
+	for level in [0,1,3,2]:
+		tick([["pause",true]])
+		ui.open_notebook("settings")
+		ui._dispatch(["preset",level])
+		expect(ui.graphics_tier()==level,"Recognize preset "+str(level))
+		if level==2:
+			expect(ui.video_row_entries().any(func(row):return ["edit","volumetric"] in row.items),"Volume controller focus")
+			ui.visible=true
+			ui.scroll_video_to_row(ui.GRAPHICS_ROWS.find(["volumetric","体积光"]))
+			ui.queue_redraw()
+			await save_frame("lighting-settings",3)
+			ui.visible=false
+		ui._dispatch(["apply"])
+		tick([["pause",false]],4)
+		expect(info.quality==level and env.ssao_enabled==(level>=1) and env.ssil_enabled==(level>=2)
+			and env.volumetric_fog_enabled==(level>=2),"Apply lighting preset "+str(level))
+		if level>=2:
+			expect(env.volumetric_fog_length==(32. if level==3 else 24.),"Bounded volume")
+		await lighting_sample("street-"+str(level))
+	# Re-render the same native scene with each additional pass removed.
+	for key in ["volumetric","ssil"]:
+		stage.graphics[key]=false
+		stage.last_quality=-1
+		stage.present(info.env,2,info.scale,0.)
+		expect(not env.volumetric_fog_enabled and env.ssil_enabled==(key=="volumetric"),"Override "+key)
+		await lighting_sample("street-2-no-volume" if key=="volumetric" else "street-2-ao-only")
+	# At the default 12-minute cycle, each frame moves the sun by only ~0.008 degrees.
+	var previous: Vector3=stage.sunlight.global_basis.z
+	for i in 30:
+		tick([["visual","cycle",12]] if i==0 else [])
+		var current: Vector3=stage.sunlight.global_basis.z
+		expect(current!=previous and current.is_equal_approx(stage.vector(info.env.dir).normalized()),
+			"Street shadows follow the sun on frame "+str(i))
+		previous=current
+		await RenderingServer.frame_post_draw
+	tick([["visual","cycle",0]],2)
+	expect(stage.sunlight.global_basis.z==previous,"Fixed time keeps street shadows still")
+	stage.graphics=ui.video.duplicate()
+	stage.graphics.fog=false
+	stage.last_quality=-1
+	tick([["inspect","scene","nightRain"]],12)
+	expect(not env.fog_enabled and env.volumetric_fog_enabled and env.volumetric_fog_density>.0024,"Independent night scattering")
+	expect(stage.points.all(func(l):return l.light_volumetric_fog_energy==0.),"No point light trails")
+	expect(stage.spots.all(func(l):return not l.visible or (l.light_volumetric_fog_energy>0.)==l.shadow_enabled),"Only shadowed spots scatter")
+	await save_frame("rain-night",16)
+	stage.update_volume({"underground":true},false)
+	expect(not env.volumetric_fog_enabled,"Skip underground")
+	stage.update_volume(info.env,true)
+	expect(not env.volumetric_fog_enabled,"Skip cinematic")
+	stage.set_quality(2,1.,true)
+	stage.update_volume(info.env,false)
+	expect(not env.volumetric_fog_enabled,"Skip aerial")
+	tick([["inspect","scene","home"]],10)
+	expect(env.volumetric_fog_enabled,"Resume near ground")
+	await save_frame("home",16)
+	await finish_checks(0)
+
 func run_checks():
 	var args=OS.get_cmdline_user_args()
 	if args.size() and not args[0].begins_with("--") and DisplayServer.get_name()!="headless":
@@ -524,6 +619,9 @@ func run_checks():
 		return
 	boot({})
 	if halted:
+		return
+	if args.has("--lighting"):
+		await check_lighting()
 		return
 	if args.has("--soak"):
 		await load("res://native_soak.gd").new().run(self,1800)

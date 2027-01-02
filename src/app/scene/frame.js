@@ -19,7 +19,6 @@ const G3 = (function(){
     CBAY.cull(view,camera,RoadDamage.count>0);
     CP3.cull(view,camera);
     CR3.cull(view,camera);
-    BAYRAIL.renderCrowd(view);
     sun.shadow.updateMatrices(sun);
     const shadow=sun.shadow.getFrustum();
     CB3.prepareShadows();
@@ -36,7 +35,7 @@ const G3 = (function(){
     locateLight();
     C3.init(R3.camera);
     FX3.init(R3.scene,R3.camera);
-    WX3.init(R3.scene,R3.camera,G.weather,weatherOutside);
+    WX3.init(R3.scene,R3.camera,G.weather,weatherOutside,RainCover);
     UI3.showStart();
     FocusView.init();
     api.pauseGame=setPaused;
@@ -164,7 +163,8 @@ const G3 = (function(){
         CONTACT3.fitStreet(ratModel.group,ratModel.feet);
       }
       Capture.landing(dt,ratModel.group);
-      ratModel.fitTail?.(CONTACT3.fitTail);
+      Ragdoll.update(ratModel,rat,G.hitStop>.015?0:dt,true);
+      if(!ratModel.doll?.frame)ratModel.fitTail?.(CONTACT3.fitTail);
       const depth=Burrow.depth();
       ratModel.group.position.y-=depth*(HERO3.active.body.height+.085);
       if(depth>=.999)ratModel.group.visible=false;

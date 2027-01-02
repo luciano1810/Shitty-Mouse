@@ -190,7 +190,7 @@ function interiorFloors({C,mixHex,shade,ensureGeo}){
         if(x%3===2 && z%3===2 && x<w-1 && z<h-1){
           batch?.plane(0x6e7c7f,.874,.534,cx,bottom-.012,cz,Math.PI/2,0,'metal');
           batch?.plane(pal.light,.82,.48,cx,bottom-.016,cz,Math.PI/2,0,'emit');
-          put?.(cx-x0,cz-y0,bottom-.07,5.2,1.13,null,null,false,.82,0);
+          put?.(cx-x0,cz-y0,bottom-.07,5.2,2.18,null,null,false,.82,0);
         }
       }
       return;
@@ -243,7 +243,7 @@ function interiorFloors({C,mixHex,shade,ensureGeo}){
         for(const len of [1.6,.76])for(const dx of [len,0]){
           const dz=len-dx;
           if(![-1,0,1].every(i=>[-1,0,1].every(j=>clear(x+i*(dx||.24)/2,z+j*(dz||.24)/2))))continue;
-          lamp(x,z,dx,dz,1.95);
+          lamp(x,z,dx,dz,2.68);
           placed.push([x,z]);
           return;
         }

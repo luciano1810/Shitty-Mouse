@@ -82,6 +82,14 @@ tide_rain={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+tide_rain_cover={
+"type": "sampler2D",
+"value": ""
+}
+tide_rain_area={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
 tide_climate={
 "type": "vec4",
 "value": Vector4(0, 1, 0, 0)

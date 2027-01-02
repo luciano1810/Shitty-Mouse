@@ -10,11 +10,6 @@ const DamageUtilities=(()=>{
     if(z.scope==='street')CL3.breakSignal(z.x,z.z,fromRat,opts.tripRadius??26);
     return z;
   }
-  function addCementZone(p,r,duration){
-    const c=api.addCementZone(p,r,duration);
-    WRECK3.scar({x:c.x,z:c.z,base:c.base,y:c.base+.02,scope:c.scope},'cement');
-    return c;
-  }
   function addOilZone(p,fromRat,opts){
     const oz=api.addOilZone(p,fromRat,opts);
     if(oz.flammable)TideFire.spillFuel(oz.x,oz.base,oz.z,oz.scope,Math.min(2.2,oz.r*.7),oz.fromRat);
@@ -168,5 +163,5 @@ const DamageUtilities=(()=>{
     pulse(geysers,dt,scope,.22,geyser);
     pulse(electricZones,dt,scope,.24,electric);
   }
-  return {update,reset:fields.reset,lists,api:{...api,addElectricZone,addCementZone,addOilZone}};
+  return {update,reset:fields.reset,lists,api:{...api,addElectricZone,addOilZone}};
 })();

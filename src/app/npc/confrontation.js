@@ -64,30 +64,6 @@ function npcSteal(n){
   return false;
 }
 
-/* 点到人：老鼠扑过去 */
-function npcPounce(n){
-  if (!n || n.dead || (n.floor || 0) !== (G.floor || 0) || G.inHole || rat.deck || rat.bayTunnel) return;
-  const d = dist(rat.x, rat.y, n.x, n.y);
-  if (d < 34){
-    if (!lineOfSight(rat.x, rat.y, n.x, n.y)) return;
-    npcSteal(n); return;
-  }
-  if (d > 240){
-    npcSay(n, 'notice');
-    note('太远了');
-    return;
-  }
-  const a = Math.atan2(n.y - rat.y, n.x - rat.x);
-  rat.dashT = CFG.dashDur * 1.15;
-  rat.dashCd = Math.max(rat.dashCd, 0.4);
-  rat.dashVx = Math.cos(a) * CFG.dashSpeed;
-  rat.dashVy = Math.sin(a) * CFG.dashSpeed;
-  rat.stamina = Math.max(0, rat.stamina - 10);
-  rat.trail = rat.trail || [];
-  sfx.dash();
-  burst(rat.x, rat.y, 5, '#c8b79c', 70);
-}
-
 /* =========================================================
    路人动手
    ---------------------------------------------------------
@@ -152,6 +128,7 @@ function npcKickRat(n,cooldown=2.6){
   rat.stamina = Math.max(0, rat.stamina - 26);
   rat.dazed = 0.9;
   pushMouse(a,n.rail?22:46);
+  if(!n.rail)tumblePlayer(a,150,3.4);
   rat.vx = Math.cos(a) * 300;
   rat.vy = Math.sin(a) * 300;
 

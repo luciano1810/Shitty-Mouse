@@ -143,7 +143,7 @@ function oldTownFloors(partition){
     // 薄墙仅占格子的中段，木地板与瓷砖铺到墙脚。
     for(let z=HOUSE.dy+1;z<=HOUSE.dy+15;z++)for(let x=HOUSE.dx+1;x<HOUSE.dx+25;x++){
       if(grid[z]?.[x]!=='#')continue;
-      const {w,d}=partition(x,z);
+      const {w,d}=partition(x,z,level);
       if(w===1 && d===1)continue;
       const ch=w===1?grid[z-1]?.[x]:grid[z][x-1];
       grid[z][x]=!ch||BLOCK.has(ch)?(level?'*':'.'):ch;

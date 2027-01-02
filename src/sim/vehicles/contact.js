@@ -20,7 +20,9 @@ function vehicleContacts(unit,now,playerActor,playerBody){
     if(exploded)return max(.34,w*.38);
     if(kind==='bus')return 1.76*scale;
     if(kind==='z4')return w*.43;
-    if(kind==='truck'||kind==='container'||kind==='fuelTruck'||kind==='concreteMixer'||kind==='waterTruck'||kind==='fireTruck')return w*.62;
+    const spec=RoadFleet.fleet[kind];
+    if(spec?.belt)return w*spec.belt;
+    if(spec?.cargo||kind==='truck'||kind==='container'||kind==='fuelTruck'||kind==='concreteMixer'||kind==='waterTruck'||kind==='fireTruck')return w*.62;
     if(kind==='van'||kind==='ambulance')return w*.57;
     if(kind==='pickup')return w*.564;
     return w*.518;
@@ -29,8 +31,11 @@ function vehicleContacts(unit,now,playerActor,playerBody){
     const L=len*scale,W=wid*scale;
     if(kind==='bus')return {back:-.49*L,front:.49*L,topBack:-.48*L,topFront:.48*L,halfW:.48*W,cargo:false};
     if(kind==='z4')return {back:-.32*L,front:.14*L,topBack:-.22*L,topFront:.04*L,halfW:.40*W,cargo:false};
-    if(kind==='truck'||kind==='container'||kind==='fuelTruck'||kind==='concreteMixer'||kind==='waterTruck'||kind==='fireTruck')
+    if(RoadFleet.fleet[kind]?.cargo||kind==='truck'||kind==='container'||kind==='fuelTruck'||kind==='concreteMixer'||kind==='waterTruck'||kind==='fireTruck')
       return {back:.157*L,front:.458*L,topBack:.165*L,topFront:.421*L,halfW:.443*W,cargo:true,cargoBack:-.48*L,cargoFront:.14*L};
+    const profile=RoadFleet.fleet[kind];
+    if(profile?.belt)return {back:L*profile.back,front:L*profile.front,topBack:L*profile.topBack,
+      topFront:L*profile.topFront,halfW:W*profile.half,cargo:false};
     if(kind==='pickup')return {back:-.086*L,front:.312*L,topBack:-.059*L,topFront:.184*L,halfW:.39*W,cargo:false};
     if(kind==='van'||kind==='ambulance')return {back:-.453*L,front:.355*L,topBack:-.434*L,topFront:.266*L,halfW:.422*W,cargo:false};
     return {back:-.34*L,front:.273*L,topBack:-.211*L,topFront:.145*L,halfW:.369*W,cargo:false};

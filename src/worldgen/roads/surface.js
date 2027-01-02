@@ -271,7 +271,15 @@ const RoadSurface = (() => {
   }
 
   let plaza;
+  // 只遍历与局部窗口重叠的桥面格，各条高架保留自己的高度索引。
+  function visitDeckTiles(x0,z0,x1,z1,visit){
+    for(const [id,bins] of deckTops){
+      for(let j=Math.floor(z0/TOP_SIZE);j*TOP_SIZE<z1;j++)
+        for(let i=Math.floor(x0/TOP_SIZE);i*TOP_SIZE<x1;i++)
+          if(bins.has(i+j*TOP_STRIDE))visit(id,i*TOP_SIZE,j*TOP_SIZE,TOP_SIZE);
+    }
+  }
   const deckYAt=(h,x,z)=>topAt(deckTops.get(typeof h==='string'?h:h?.id),x,z);
   const walkCeiling=(x,z,r,deck)=>nearTop(deck?deckTops.get(deck.h?.id):streetTops,x,z,r,TOP_SIZE);
-  return {deckYAt,walkCeiling,openCutAt,CAR, ENTRY, RESERVED, WALK, beginLocalHeight, carriageAt, faceKey, footprint, indexFace, lowerSpans, onFace, rectFace, streetFaces, streetHeight, indexTriangles, walkLayer, start(fn){plaza=fn;}};
+  return {deckYAt,visitDeckTiles,walkCeiling,openCutAt,CAR, ENTRY, RESERVED, WALK, beginLocalHeight, carriageAt, faceKey, footprint, indexFace, lowerSpans, onFace, rectFace, streetFaces, streetHeight, indexTriangles, walkLayer, start(fn){plaza=fn;}};
 })();

@@ -83,7 +83,7 @@ function furnitureModels(kit,CONTACT3){
     return dim(base,.95+.017*((K.seed+i*3)%7));
   }
 
-  restModels({C, FURN, PI, cabinetShell, dim, shadowAlong});
+  restModels({C, FURN, PI, cabinetShell, dim, lampShade, shadowAlong});
   seatingModels({C, CONTACT3, FURN, PI, book, chair, lampShade, mug, shadowAlong});
   decorModels({C, FURN, PI, lampShade, roundProfile});
   kitchenModels({C, FURN, PI, cabinetShell, emitter, fridgeSize, shadowAlong});

@@ -5,7 +5,6 @@ function streetFurniture(S, contact) {
   const _v=new THREE.Vector3(),_sv=new THREE.Vector3(),_m=new THREE.Matrix4();
   const _colArrival = () => (_colArrival._c ??= new THREE.Color(0x8fffe0));
   const _colIdleSign = () => (_colIdleSign._c ??= new THREE.Color(0xffd68a));
-  const _colIdlePool = () => (_colIdlePool._c ??= new THREE.Color(0x5a8aa8));
   S.arrivals=busStationBoards(S);
   function writeStreetFurniture(forceStatic){
     S.arrivals(forceStatic);
@@ -59,26 +58,27 @@ function streetFurniture(S, contact) {
 
     S._furnTick = (S._furnTick || 0) + 1;
     if (!rebuildStatic && !anyArrival && (S._furnTick & 7) !== 1) return;
-    let si = 0;
+    let si = 0, alerts = 0;
     for (let i = 0; i < S.sites.busStops.length && si < MAX_STOPS; i++){
       const st = S.sites.busStops[i];
       if(st.broken)continue;
       if (st.arrival > 0){
         m.busSignMesh.setColorAt(si, _colArrival());
-        m.busPoolMesh.setColorAt(si, _colArrival());
       } else {
-        m.busSignMesh.setColorAt(si, _colIdleSign());
-        m.busPoolMesh.setColorAt(si, _colIdlePool());
+        m.busSignMesh.setColorAt(si++, _colIdleSign());
+        continue;
       }
-      const pulse = 1.4 + (st.arrival > 0 ? Math.min(1, st.arrival) * 1.8 : Math.sin(S.simTime * 1.6 + i) * 0.08);
+      // Ground marker belongs only to the bus arrival cue.
+      m.busPoolMesh.setColorAt(alerts, _colArrival());
+      const pulse = 1.4 + Math.min(1, st.arrival) * 1.8;
       _qYaw.setFromAxisAngle(Y_AXIS, st.yaw || 0);
       _v.set(st.x, (st.y || WALK_Y) + 0.006, st.z);
       _sv.set(pulse, 1, pulse);
       _m.compose(_v, _qYaw, _sv);
-      m.busPoolMesh.setMatrixAt(si, _m);
+      m.busPoolMesh.setMatrixAt(alerts++, _m);
       si++;
     }
-    m.busPoolMesh.count = si; m.busPoolMesh.visible = si > 0;
+    m.busPoolMesh.count = alerts; m.busPoolMesh.visible = alerts > 0;
     if (m.busSignMesh.instanceColor) m.busSignMesh.instanceColor.needsUpdate = true;
     m.busPoolMesh.instanceMatrix.needsUpdate = true;
     if (m.busPoolMesh.instanceColor) m.busPoolMesh.instanceColor.needsUpdate = true;
@@ -187,10 +187,29 @@ function streetFurniture(S, contact) {
     return { benchMesh: benchMesh, busPoleMesh: poleMesh, busSignMesh: signMesh, busSignFace: faceMesh, busPoolMesh: poolMesh };
   }
 
+  // 同一张贴图容纳两束光，左右峰值在车灯正下方。前灯在远端渐宽，尾灯贴近保险杠。
+  function lampPool(front){
+    const size=64,rgba=new Uint8Array(size*size*4);
+    for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+      const x=Math.abs((i+.5)/size-.5),z=(j+.5)/size;
+      const spread=front?.102+.156*(1-z):.126;
+      const dx=(x-.2)/spread,dz=(z-.5)*2;
+      const falloff=Math.max(0,1-dz*dz)**2;
+      const at=(j*size+i)*4;
+      rgba[at]=rgba[at+1]=rgba[at+2]=255;
+      rgba[at+3]=Math.round(255*falloff*Math.exp(-dx*dx)*Math.min(1,(.5-x)*12));
+    }
+    const tex=new THREE.DataTexture(rgba,size,size,THREE.RGBAFormat);
+    tex.minFilter=THREE.LinearMipmapLinearFilter;
+    tex.magFilter=THREE.LinearFilter;
+    tex.generateMipmaps=true;tex.needsUpdate=true;
+    return tex;
+  }
   function buildShadowPools(group){
     const shadowTex = radialTex(64, 'rgba(0,0,0,0.55)', 'rgba(0,0,0,0)');
     const glowTex = radialTex(64, 'rgba(255,255,255,0.95)', 'rgba(255,255,255,0)');
-    S.textures = [shadowTex, glowTex];
+    const headTex=lampPool(true),tailTex=lampPool(false);
+    S.textures = [shadowTex, glowTex, headTex, tailTex];
 
     const shadowMat = new THREE.MeshBasicMaterial({
       map: shadowTex, transparent: true, depthWrite: false, color: 0x000000, fog: true
@@ -213,8 +232,8 @@ function streetFurniture(S, contact) {
     group.add(pedShadow);
 
     const headMat = new THREE.MeshBasicMaterial({
-      map: glowTex, transparent: true, opacity: 0.34, depthWrite: false,
-      blending: THREE.AdditiveBlending, color: 0xffe2b0, toneMapped: false, fog: true
+      map: headTex, transparent: true, opacity: 0.34, depthWrite: false,
+      blending: THREE.AdditiveBlending, color: 0xffecd1, toneMapped: false, fog: true
     });
     const headPool = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), headMat, MAX_CARS);
     headPool.geometry.rotateX(-PI / 2);
@@ -226,7 +245,7 @@ function streetFurniture(S, contact) {
     group.add(headPool);
 
     const tailMat = new THREE.MeshBasicMaterial({
-      map: glowTex, transparent: true, opacity: 0.32, depthWrite: false,
+      map: tailTex, transparent: true, opacity: 0.32, depthWrite: false,
       blending: THREE.AdditiveBlending, color: 0xff2418, toneMapped: false, fog: true
     });
     const tailPool = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), tailMat, MAX_CARS);

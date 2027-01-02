@@ -147,13 +147,27 @@ const TIDE_JET=(()=>{
     k.cyl(0,0,1.308,.518,.062,rubber,'metal',PI/2);
     k.cyl(0,0,1.58,.264,.518,0x353d43,'metal',PI/2,0,.31);
     k.cyl(0,0,-1.061,.75,.035,0x151b21,'metal',PI/2);
+    if(!simple){
+      // Bolted inner lip, dark acoustic lining and inspection bands on the pod.
+      shell([[-1.12,.738],[-1.27,.736]],0x223038,'metal');
+      shell([[-1.255,.899],[-1.228,.901]],0x455867,'metal');
+      shell([[-1.216,.902],[-1.167,.905]],0xc68838,'gloss');
+      shell([[-.317,.889],[-.292,.887]],0x304354,'metal');
+      for(let i=0;i<24;i++){
+        const a=i*2*PI/24;
+        k.cyl(.813*Math.cos(a),.813*Math.sin(a),-1.469,.012,.008,0x53616b,'metal',PI/2);
+      }
+    }
     if(!simple)for(let i=0;i<19;i++){
       const a=2*PI*i/19;
       const blade=[[.122,.09,-1.18],[.34,.135,-1.17],[.724,.356,-1.098],
         [.729,.512,-1.145],[.355,.367,-1.213],[.122,.347,-1.227]]
         .map(([r,t,z])=>[r*Math.cos(a+t),r*Math.sin(a+t),z]);
-      k.panel(blade,[0,0,1],.013,i%2?0x667480:0x73818a,'metal');
+      k.panel(blade,[0,0,1],.013,i%2?0x465863:0x586773,'metal');
+      k.beam(blade[0],blade[1],.008,0xa2afb3);
+      k.beam(blade[1],blade[2],.008,0xa2afb3);
     }
+    if(!simple)shell([[-1.422,.012],[-1.387,.067],[-1.367,.084]],0xffc451,'gloss');
     shell([[-1.415,.011],[-1.37,.075],[-1.278,.131],[-1.165,.162],[-1.062,.17]],cold,'metal');
   }
   function sweptWing(k,side){

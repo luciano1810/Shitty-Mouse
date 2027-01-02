@@ -36,6 +36,7 @@ const Capture=(()=>{
     usePouch();
     /* 只有一条命：这里不再预先扣命。命在「没挣脱」的那一刻才归零，
        挣脱成功就还是 1 条命。 */
+    Bite.drop();rat.carFling=null;
     rat.slam=null;
     G.combo = 0; G.comboT = 0;
     rat.vx = 0; rat.vy = 0; rat.dashT = 0;
@@ -48,6 +49,7 @@ const Capture=(()=>{
       /* 不要把猫置成 stun：stun 的骨架姿势是四脚朝天，看起来像猫晕了，
          而这里需要的是「猫压住了老鼠」。位置由 updateCatch 每帧钉到老鼠身上，
          重新被抓由 rat.inv 阻断，不靠 stun。 */
+      if(ref.boxUntil>G.t)ref.boxCatchAt=G.t;
       ref.stun = 0;
       ref.state = 'chase';
       ref.path = []; ref.pathT = 0;
@@ -77,7 +79,7 @@ const Capture=(()=>{
     // 主角骨架跟随 userData.held，避免固定时长的抓取动作覆盖挣脱后的跑步。
     /* 抓人的一方也要有「扑住/抓住」的姿态；否则猫会是躺地晕厥的 stun 姿势 */
     const m=captorModel(by,ref);
-    if (m && m.playOnce && !m.holdPoint) m.playOnce(by === 'cat' ? 'bite' : 'grab', 1.2);
+    if (m && m.playOnce && !m.holdPoint && ref.boxCatchAt==null) m.playOnce(by === 'cat' ? 'bite' : 'grab', 1.2);
     UI3.pulse('bad');
     return true;
   }
@@ -207,7 +209,12 @@ const Capture=(()=>{
           dx = Math.sin(yw); dz = Math.cos(yw);
         } else { dx /= dd; dz /= dd; }
         const large=HERO3.active.id==='capybara';
-        const reach = large ? (s.by==='cat'?.59:.5) : (s.by==='cat'?.20:.26);
+        let reach = large ? (s.by==='cat'?.59:.5) : (s.by==='cat'?.20:.26);
+        if(s.by==='cat'&&s.ref.boxCatchAt!=null){
+          // 箱内探头时，抓取点随猫的体型移到纸箱前沿之外。
+          hm.group.rotation.y=Math.atan2(dx,dz);
+          reach=Math.max(reach,.46*hm.group.scale.z);
+        }
         px = cx + dx * reach;
         pz = cz + dz * reach;
         // 猫按住体型较大的卡皮巴拉，金丝熊和老鼠可以被叼起。
@@ -228,8 +235,12 @@ const Capture=(()=>{
     if (s.failed && s.t >= s.window + 0.55){ endCatch(s); return; }
   }
 
+  function clearCatch(){
+    if(catchSeq?.by==='cat'&&catchSeq.ref)catchSeq.ref.boxCatchAt=null;
+    catchSeq=null;
+  }
   function endCatch(s){
-    catchSeq = null;
+    clearCatch();
     const g = ActorModels.player?.group;
     if (g){ g.userData.held=false; g.rotation.x = 0; g.rotation.z = 0; }
     C3.setCapture();
@@ -250,7 +261,7 @@ const Capture=(()=>{
   api.reset=()=>{
     C3.setCapture();
     Tide.struggle=null;
-    catchSeq=null;
+    clearCatch();
     releaseLift=0;
   };
   api.closeClaim=()=>{

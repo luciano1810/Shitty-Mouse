@@ -589,10 +589,18 @@ function buildAirfield(root,{scenery,parts,contacts,collapse,available,heat}){
         wheel(k,.672*sign,s*.918,.304,.208);
         k.box(.636*sign,1.281,.573*s,.047,1.142,.055,ink,'metal');
       }
-      k.box(sign*.458,.733,-1.411,.237,.136,.047,fluor,'emit');
+      k.box(sign*.458,.733,-1.404,.311,.188,.053,ink,'metal');
+      k.box(sign*.458,.733,-1.436,.237,.112,.021,fluor,'emit');
+      k.box(sign*.601,.452,-1.446,.173,.054,.02,amber,'emit');
+      k.box(sign*.698,.67,-.021,.109,.057,.873,rubber,'rubber');
+      k.beam([sign*.637,1.584,-.596],[sign*.774,1.584,-.596],.022,steel);
+      k.box(sign*.759,1.504,-.59,.108,.211,.06,ink,'metal');
+      k.box(sign*.759,1.504,-.555,.087,.174,.012,pale,'pane');
       k.box(sign*.44,.747,1.339,.183,.09,.045,vermilion,'emit');
     }
-    k.cyl(0,1.98,0,.106,.196,0xffac43,'emit');
+    for(let i=0;i<4;i++)k.box(0,.641+i*.067,-1.409,.51,.033,.021,ink,'metal');
+    k.cyl(0,1.925,0,.137,.059,ink,'rubber');
+    k.cyl(0,2.004,0,.096,.126,0xffac43,'emit');
     k.box(0,.385,1.529,.161,.113,.389,steel,'metal');
     k.sign(0,.822,1.33,1.017,.218,'白帆地勤','',0,'#eef2e9','#285463',null);
   }
@@ -607,6 +615,8 @@ function buildAirfield(root,{scenery,parts,contacts,collapse,available,heat}){
       }
       k.box(0,1.489,1.057*sign,1.311,.065,.06,pale,'metal');
       k.box(.628*sign,.592,0,.061,.133,2.233,steel,'metal');
+      for(let j=-2;j<=2;j++)k.box(.662*sign,.591,.417*j,.014,.062,.319,j%2?pale:vermilion,'gloss');
+      k.box(.516*sign,.368,1.122,.143,.073,.036,vermilion,'emit');
     }
     k.box(0,1.539,0,1.342,.069,2.279,pale,'metal');
     if(n===2){
@@ -648,9 +658,19 @@ function buildAirfield(root,{scenery,parts,contacts,collapse,available,heat}){
       for(const z of [3.314,-3.355])wheel(k,sign*1.131,z,.433,.282);
       k.box(sign*1.264,1.239,1.24,.026,1.673,1.275,ink,'gloss');
       for(const z of [.948,1.546])k.box(sign*1.284,1.579,z,.024,1.034,.537,blue,'gloss');
-      k.box(sign*.871,.822,-5.36,.487,.209,.078,fluor,'emit');
+      k.box(sign*.871,.822,-5.34,.563,.265,.081,ink,'metal');
+      for(const dx of [-.112,.112])k.cyl(sign*.871+dx,.822,-5.399,.085,.035,fluor,'emit',quarter);
+      k.beam([sign*.487,1.437,-5.391],[sign*.692,1.771,-5.391],.018,ink);
+      k.box(sign*.581,1.771,-5.391,.901,.036,.019,ink,'metal');
+      k.box(sign*1.249,2.438,-5.201,.322,.058,.065,steel,'metal');
+      k.box(sign*1.364,2.242,-5.194,.132,.401,.113,ink,'metal');
+      k.box(sign*1.364,2.242,-5.132,.111,.352,.016,steel,'pane');
+      for(const z of [-4.501,-2.121,.135,2.411,4.458])
+        k.box(sign*1.271,.635,z,.023,.061,.128,amber,'emit');
       k.box(sign*1.075,.997,5.36,.113,.464,.065,vermilion,'emit');
     }
+    for(let j=-5;j<=5;j++)k.box(0,2.936,1.111+j*.331,1.364,.021,.134,slate,'metal');
+    for(let j=0;j<4;j++)k.box(0,.71+j*.083,-5.334,1.063,.037,.048,ink,'metal');
     k.sign(0,2.367,-5.395,1.587,.252,'T1   机场摆渡','',PI,'#10232d','#ffc84f',null);
     k.sign(0,1.097,5.351,1.642,.297,'WHITE SAIL','',0,'#e5f1f1','#246873',null);
   }

@@ -121,8 +121,9 @@ const ModelProjection=(()=>{
       let j=0;
       if(!single){
         const dx=x-eye.x,dy=y-eye.y,dz=z-eye.z;
-        const pixels=focal*r/(ortho?1:Math.max(.01,Math.sqrt(dx*dx+dy*dy+dz*dz)));
-        while(pixels<bands[j].level.pixels)j++;
+        const d2=ortho?1:Math.max(.0001,dx*dx+dy*dy+dz*dz);
+        const size2=focal*focal*r*r;
+        while(size2<bands[j].pixels2*d2)j++;
       }
       const b=bands[j];
       if(b.index[b.count]!==i)b.changed=true;
@@ -142,7 +143,7 @@ const ModelProjection=(()=>{
       mesh._lodBands=null;
     }
     const bands=mesh._lodBands??=g.lods.map(l=>({
-      level:l,index:new Int32Array(mesh.instanceMatrix.count),count:0
+      level:l,pixels2:l.pixels*l.pixels,index:new Int32Array(mesh.instanceMatrix.count),count:0
     }));
     for(const b of bands)b.count=0;
     const pose=mesh._poseLod;

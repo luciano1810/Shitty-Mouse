@@ -19,6 +19,7 @@ function precipitation(frame){
     driftZ+=vz*dt;
     fallTime+=speed*dt;
     const rain=env.rainfall={count:activeRain,offset:[driftX,fallTime,driftZ],velocity:[vx,speed,vz]};
+    frame.rainCover.submit(rain,env.matrix[12],env.matrix[14]);
     const b=frame.cabin;
     if(b){
       rain.center=[b.x,(b.high+b.low)*.5,b.z];
@@ -192,7 +193,7 @@ function precipitation(frame){
     const r = 1 + Math.random() * 8;
     const x = cx + Math.cos(a) * r;
     const z = cz + Math.sin(a) * r;
-    if (!frame.outdoorWorld(x,z)) return;
+    if (!frame.outdoorWorld(x,z)||frame.rainCover.sheltered(x,0,z)) return;
     let slot = -1;
     for (let i = 0; i < splashes.length; i++){
       if (splashes[i].life <= 0){ slot = i; break; }
@@ -338,6 +339,10 @@ function precipitation(frame){
 
   function update(dt){
     activeRain=Math.round(MAX_RAIN*frame.rainAmt*frame.quality);
+    if(activeRain){
+      const eye=(Tide.inspectionCamera||frame.camera).position;
+      frame.rainCover.update(eye.x,eye.z);
+    }
     updateSnow(dt);
   }
   function ground(dt,rat){
@@ -346,6 +351,7 @@ function precipitation(frame){
     updateCover(dt);
   }
   function reset(){
+    frame.rainCover.reset();
     driftX=driftZ=fallTime=lastTime=activeRain=0;
     splashAcc=printAcc=activeSplash=activePrint=0;
     printSide=1;

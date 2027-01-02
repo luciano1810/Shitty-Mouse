@@ -5,7 +5,8 @@
   CITYBREACH.build(R3.scene);
   TIDE_WRECKAGE.prepare(R3.scene);
   R3.scene.add(CB3.build());
-  CBAY.build(R3.scene,CITY3D);
+  const bay=CBAY.build();
+  if(!bay.parent)R3.scene.add(bay);
   CITYPARTS.commit();
   const models=CITY3D.buildings.map(b=>CB3.buildingAt(b.id)).filter(Boolean);
   const ordinary=models.filter(b=>b.generatedRoof);
@@ -130,7 +131,28 @@
   CBAY.update(0,{player:cam.position});
   CBAY.cull(clip,cam);
   const shell=CBAY.shellFor(home.id).filter(p=>p.mesh.userData.buildingShell);
-  assert.ok(shell.length&&shell.every(p=>p.mesh.visible&&p.index<p.mesh.count),'平视远处街屋时保留完整楼壳');
+  // 远景按街区合批。核对同一栋楼从地面到屋顶的实际包围盒，不能只剩楼冠。
+  const rows=[],bounds=new THREE.Box3(),pose=new THREE.Matrix4();
+  bay.traverseVisible(mesh=>{
+    if(!mesh.name.startsWith('bay:row:'))return;
+    if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+    for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,pose);
+      if(Math.abs(pose.elements[12]-cx)>.001||Math.abs(pose.elements[14]-cz)>.001)continue;
+      bounds.copy(mesh.geometry.boundingBox).applyMatrix4(pose);
+      rows.push(mesh);
+    }
+  });
+  assert.equal(rows.length,1,'平视远处街屋时每个地块只提交一个远景实例');
+  assert.ok(Math.abs(bounds.min.y)<.001&&Math.abs(bounds.max.y-home.height)<.001&&
+    Math.abs(bounds.max.x-bounds.min.x-home.w+.1)<.001&&
+    Math.abs(bounds.max.z-bounds.min.z-home.d+.1)<.001,'远景街屋保留地面、屋顶与地块轮廓');
+  assert.ok(shell.length&&shell.every(p=>!p.mesh.visible),'远景不重复提交近景墙板');
+  cam.position.set(cx-54,2,cz);
+  cam.lookAt(cx,home.height*.5,cz);cam.updateMatrixWorld(true);
+  clip.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+  CBAY.cull(clip,cam);
+  assert.ok(!rows[0].visible&&shell.every(p=>p.mesh.visible&&p.index<p.mesh.count),'靠近街屋时整体恢复详细楼壳');
   const flat=ordinary.find(b=>b.roofPreview?.units.length);
   assert.ok(flat,'有通风机组的随机楼');
   const eye=new THREE.Vector3(flat.cx+720,4,flat.cz),matrix=new THREE.Matrix4();

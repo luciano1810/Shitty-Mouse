@@ -15,7 +15,7 @@ const PlayerMotion = (() => {
     { id: 'idle',      label: '待机',     desc: '呼吸起伏、尾巴慢摆，每隔几秒挑一个小动作', dur: 2.4 },
     { id: 'run',       label: '小跑',     desc: '对角步态，身体随步频上下颠', dur: 1.2 },
     { id: 'dash',      label: '冲刺',     desc: '身体拉长、尾巴绷直、四肢频率翻倍', dur: 1.0 },
-    { id: 'charge',    label: '蓄力拉屎', desc: '后腿蹬地下蹲，屁股左右扭，尾巴抬高抽动', dur: 2.0 },
+    { id: 'charge',    label: '蓄力拉屎', desc: '四爪撑地，身体下蹲，尾巴抬高抽动', dur: 2.0 },
     { id: 'strain',    label: '发力',     desc: '后胯抬起、上身前压、尾巴一甩', dur: 1.1 },
     { id: 'slip',      label: '滑倒',     desc: '侧翻在地、四肢摊开、尾巴甩到一边', dur: 1.2 },
     { id: 'daze',      label: '被踹晕',   desc: '身体打晃、头绕圈、眼皮半垂', dur: 1.4 },
@@ -120,27 +120,28 @@ const PlayerMotion = (() => {
         break;
       }
       case 'charge': {
-        T.by = -0.030;
-        T.prx = -0.14;
-        T.bsy = 0.94; T.bsx = 1.05;
-        T.rlRX = 0.42; T.rrRX = 0.48;
-        T.flRX = -0.30; T.frRX = -0.34;
-        /* 尾巴慢慢抬、慢慢摆；抖动不写在这里，交给 charge 驱动的惯性层 */
-        T.tARX = -0.80 + S(tt * 2.2) * 0.05;
-        T.tARY = S(tt * 2.6) * 0.09;
-        T.hRX = 0.12;
-        T.lid = 0.25;
+        T.by = -.010;
+        T.bsy = .88; T.bsx = 1.08;
+        T.tARX = .74 + S(tt * 2.2) * .05;
+        T.tARY = S(tt * 2.6) * .09;
+        T.hRX = .12;
+        T.lid = .25;
         break;
       }
       case 'strain': {
-        const b = clamp(k / 0.5, 0, 1), r = clamp((k - 0.5) / 0.5, 0, 1);
-        T.by = -0.018 * b + 0.014 * r;
-        T.prx = -0.10 * b - 0.26 * r;
-        T.rlRX = 0.55 * b; T.rrRX = 0.60 * b;
-        T.flRX = -0.22 * b; T.frRX = -0.22 * b;
-        T.tARX = -0.35 * b - 0.55 * r;
-        T.hRX = -0.10 * b + 0.28 * r;
-        T.lid = 0.5 * b;
+        // 压低重心 → 蹬地抬胯 → 收势。绕躯干而非脚底俯仰，四肢沿用当前步态。
+        const squat = pulse(k,.55), push = pulse(k-.24,.69);
+        T.by -= .012*squat;
+        T.bsy += .045*push - .14*squat;
+        T.bsx += .10*squat - .028*push;
+        T.brx += .105*push - .04*squat;
+        T.bz -= .012*squat;
+        T.hRX += .17*squat - .13*push;
+        T.hY -= .009*squat;
+        T.lid = Math.max(T.lid,.72*squat);
+        T.eLRX += .36*squat; T.eRRX += .36*squat;
+        T.tARX += .56*squat + .98*push;
+        T.tARY += .28*push;
         break;
       }
       case 'slip': {

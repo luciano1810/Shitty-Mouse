@@ -98,12 +98,33 @@ const SKYLINE3=(()=>{
     const {site,plans,frames}=SkylinePlan.get(b),{id}=b;
     const group=new THREE.Group();
     group.name='skyline:'+id;
-    const k=SkylineDraft.model(THREE,site,{shell:true,openings:(f,part)=>
+    const strips=[],tubes=[];
+    const k=SkylineDraft.model(THREE,site,{shell:true,
+      soffit:(a,b,tint)=>strips.push({a,b,tint}),sconce:(p,tint)=>tubes.push({p,tint}),
+      openings:(f,part)=>
       f===0||plans[f].decks.length||part.open.length?SkylinePlan.openings(SkylinePlan.layout(b,f),part):[]});
     SkylineDraft.facades[site.key](k,site);
     SkylineDraft.street(k,site,SkylineDraft.layout);
     glazingStops(k,site.key);
     draw(group,k.batches,site,null,null,false,StreetExposure.survey(CITY3D,b));
+    // The wall frame supplies both end points in lot coordinates. The
+    // shared light batch owns visibility and the day/night dimmer.
+    const lamps=group.children.find(m=>m.material===materials.get('light'));
+    if(lamps){
+      const circuit={get gain(){
+        return CITYBREACH.isCollapsing(id)||CITYBREACH.ruined(id)?0:lamps.material.emissiveIntensity;
+      }};
+      for(const {a,b,tint} of strips){
+        const bar=LIGHT3.bar(lamps,site.x+.5*(a[0]+b[0]),a[1],site.z+.5*(a[2]+b[2]),
+          b[0]-a[0],b[2]-a[2],3.68,null,null,4.23);
+        bar.color=tint;bar.circuit=circuit;
+      }
+      for(const {p,tint} of tubes){
+        const light=LIGHT3.fixture(lamps,site.x+p[0],p[1],site.z+p[2],.53,2.93);
+        light.color.setHex(tint);
+        light.userData.circuit=circuit;
+      }
+    }
     models.set(id,{group,walls:group.children.slice()});
     BreachTrim.shell(b,true,group);
     const spec=EntryPanels.model(b),door=new THREE.Group();

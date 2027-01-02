@@ -195,7 +195,10 @@ function fixtureLamps(cityPart,kit){
       return;
     }
     const vk = 0.76 + itR(it, 12) * 0.34;
-    const c1 = shade(P.foliage, vk), c2 = shade(P.foliage2, vk * 0.96);
+    const seed=itR(it,32);
+    const flower=seed<.14 && kind!=='industrial',gold=seed>.78;
+    const c1=shade(flower?[.51,.093,.129]:gold?[.63,.274,.032]:P.foliage,vk);
+    const c2=shade(flower?[.97,.372,.296]:gold?[.92,.58,.081]:P.foliage2,vk*.96);
     // 每个树冠下都有承托的枝杈。按树的固定种子改变冠幅和分叉方向。
     const a=itR(it,16)*2*Math.PI;
     for(let i=0;i<3;i++){
@@ -208,7 +211,7 @@ function fixtureLamps(cityPart,kit){
         .789*s,.683*s,.753*s,-angle),i===1?c2:c1,null);
     }
     emit(B.bucket('foliage'),leafyCrown(0),B.localM(.12*s,h+1.04*s,-.09*s,
-      .93*s,.894*s,.91*s,-a),shade(c2,1.15),null);
+      (flower?1.08:.93)*s,(gold?1.06:flower?.71:.894)*s,.91*s,-a),shade(c2,1.15),null);
     if (kind !== 'industrial') B.box('solid', 0, 0.02, 0, 0.95, 0.025, 0.95, [0.12, 0.12, 0.11], 0, 0, 0);
   };
 

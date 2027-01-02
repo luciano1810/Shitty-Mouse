@@ -110,13 +110,14 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
           add('ch1_home_poop','在客厅地毯上留下第一坨','按左键拉屎（长按蓄力可以拉出大坨）',HX(19.5),HY(11.6),0.8,'客厅地毯');
         }else if(!home.ownerStormed&&!home.ownerInRoom){
           story='客厅地毯上已经留下了一坨醒目的「纪念品」，电视里却仍在吹嘘「连续七年零鼠患」。旁边茶几果盘上摆着水果，扫地机器人也在客厅里晃悠。';
-          add('ch1_home_eat','偷吃茶几果盘补料（或逗扫地机）','靠近茶几果盘按 E 补料，把客厅动静再闹大一点',HX(19.5),HY(10.6),0.9,'茶几果盘');
+          const tray=fixtureCenter(HOUSE_COFFEE);
+          add('ch1_home_eat','偷吃茶几果盘补料（或逗扫地机）','靠近茶几果盘按 E 补料，把客厅动静再闹大一点',tray.x,tray.z,0.9,'茶几果盘');
         }else if(!home.ownerInRoom){
           story='客厅里的气味和动静已经飘进了里屋，老宅房东正皱着眉头朝客厅走来查看！趁他还没堵住客厅，先往南门溜出去。';
-          add('ch1_home_exit','趁房东走来前溜出南门','朝客厅南侧房门方向移动，先离开屋子',HX(20.0),HY(15.2),1.2,'老宅南门');
+          add('ch1_home_exit','趁房东走来前溜出南门','朝客厅南侧房门方向移动，先离开屋子',HX(19),HY(15.5),1.2,'老宅南门');
         }else{
           story='老宅房东走进客厅看到了地毯上的杰作，气得抄起扫把朝你冲了过来！按 Shift 冲刺、空格跳跃，赶紧冲出南门！';
-          add('ch1_home_exit','冲出老宅南门甩开房东','Shift 冲刺 · 空格跳跃，冲出南门逃到街上',HX(20.0),HY(15.2),1.2,'老宅南门');
+          add('ch1_home_exit','冲出老宅南门甩开房东','Shift 冲刺 · 空格跳跃，冲出南门逃到街上',HX(19),HY(15.5),1.2,'老宅南门');
         }
       }else if(!os.knocked&&!os.fleeActive){
         arcTitle='第 1 章 · 街对面的「零鼠患」摊';

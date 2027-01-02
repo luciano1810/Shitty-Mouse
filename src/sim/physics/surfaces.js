@@ -9,10 +9,13 @@ function contactSurfaces(grid,current){
   const tileBox={x:0,z:0,hw:.5,hd:.5,c:1,s:0,low:0,high:3,disc:false,owner:null,tile:true};
   // 住宅预留整格的隔断两侧可贴墙而行。门洞及十字相接处保留原本的分区。
   const full={w:1,d:1},across={w:1,d:.209},along={w:.209,d:1};
-  function partition(i,j){
+  function partition(i,j,floor=0){
     const x=i-HOUSE.dx,z=j-HOUSE.dy;
     if(x<=0 || x>=25 || z<=0 || z>15)return full;
-    if(x===12)return z===8||z===15 ? full:along;
+    if(floor===1&&z>=8){
+      if(x===15)return z===8||z===15?full:along;
+      if(x===12&&z===8)return full;
+    }else if(x===12)return z===8||z===15 ? full:along;
     return z===8||z===15 ? across:full;
   }
   // 查询室内某格朝 (dx,dz) 方向紧邻实体墙面的准确贴合点，避免薄隔断墙或空洞处插座悬空。
@@ -21,7 +24,7 @@ function contactSurfaces(grid,current){
     if(!G.inBuilding){
       const wi=i+dx,wj=j+dz;
       if(MAP[floor]?.grid?.[wj]?.[wi]!=='#')return null;
-      const m=partition(wi,wj),half=dx?m.w*.5:m.d*.5;
+      const m=partition(wi,wj,floor),half=dx?m.w*.5:m.d*.5;
       return {x:wi+.5-dx*(half+pad),z:wj+.5-dz*(half+pad)};
     }
     const activeRoom=current();
@@ -40,7 +43,7 @@ function contactSurfaces(grid,current){
     return best<Infinity?{x:cx+dx*(best-pad),z:cz+dz*(best-pad)}:null;
   }
   function atTile(i,j,floor){
-    const m=G.inBuilding ? full:partition(i,j);
+    const m=G.inBuilding ? full:partition(i,j,floor);
     tileBox.x=i+.5;tileBox.z=j+.5;tileBox.hw=m.w/2;tileBox.hd=m.d/2;
     tileBox.high=G.inBuilding?3.2:floor===1?2.45:2.70;
     return tileBox;
@@ -103,7 +106,7 @@ function contactSurfaces(grid,current){
       let count=0;
       const rect={x0:Infinity,x1:-Infinity,z0:Infinity,z1:-Infinity,low:Infinity,high:0};
       for(const p of parts){
-        // 仅静态座椅、电视等反向模板使用。中心、朝向与渲染实例共用绕 Y 轴的半圈旋转。
+        // 反向模板的中心和铰链与渲染实例共用绕 Y 轴的半圈旋转。
         const b=flip?shape(o,ox-p.x,oz-p.z,p.w,p.d,p.low,p.high,p.yaw+Math.PI,p.disc):
           shape(o,p.x+ox,p.z+oz,p.w,p.d,p.low,p.high,p.yaw,p.disc);
         if(p.closedLid)b.closedLid=p.closedLid;
@@ -111,7 +114,8 @@ function contactSurfaces(grid,current){
         rect.low=min(rect.low,b.low);rect.high=max(rect.high,b.high);
         if(p.yawAt){
           b.hinge=p;
-          b.ax=ox+p.pivotX;b.az=oz+p.pivotZ;
+          b.restYaw=flip?Math.PI:0;
+          b.ax=ox+(flip?-p.pivotX:p.pivotX);b.az=oz+(flip?-p.pivotZ:p.pivotZ);
           const swept=Math.hypot(abs(p.du)+b.hw,abs(p.dv)+b.hd);
           b.x0=b.ax-swept;b.x1=b.ax+swept;b.z0=b.az-swept;b.z1=b.az+swept;
         }

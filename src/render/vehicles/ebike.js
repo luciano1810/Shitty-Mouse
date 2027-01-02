@@ -36,6 +36,9 @@ const makeEbikeMesh=(()=>{
           add(RIG.cylG(.033,.033,.144,12),ebony,bar,h,z,Math.PI*.5,'rubber');
           for(const k of [-1,1])add(RIG.cylG(.036,.036,.009,10),alloy,bar+k*.068,h,z,Math.PI*.5);
           for(let k=-3;k<=3;k++)add(RIG.cylG(.034,.034,.006,8),0x415054,bar+k*.015,h,z,Math.PI*.5,'rubber');
+          pipe(ebony,.009,[s*.207,h,z],[s*.205,1.12,.594],[s*.278,1.194,.583]);
+          add(FORM3.bevel(.136,.084,.035,.014),ebony,s*.298,1.207,.58,s*.16,'plastic');
+          add(FORM3.bevel(.115,.063,.01,.004),0xa7c4ce,s*.298,1.207,.561,s*.16,'glass');
           pipe(alloy,.008,[s*.225,h,z+.021],[s*.244,h-.017,z+.077],[s*.354,h-.033,z+.063]);
           pipe(ebony,.006,[s*.221,h-.029,z+.015],[s*.197,.93,.57],[s*.09,.828,.573]);
           add(FORM3.bevel(.047,.019,.026,.006),s>0?0xe76142:0x96b580,s*.225,h+.039,z,0,'plastic');

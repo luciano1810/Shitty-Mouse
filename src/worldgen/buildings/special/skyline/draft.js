@@ -225,11 +225,26 @@ const model=function architecture(T, site, live=null) {
       block(metal,sign*(width/2-.16),2.08,.27,.3,4.16,.52,'metal');
       if(!live)block(0x467283,sign*.77,1.51,.39,1.47,3,.08,'glass',.95);
       if(!live)block(metal,sign*.11,1.45,.48,.055,.9,.07,'metal');
-      block(0xffdf9b,sign*(width/2-.7),2.2,.41,.12,2.51,.07,'light',1);
+      const u=sign*(width/2-.7),tube=0xffdf9b;
+      block(tube,u,2.2,.41,.12,2.51,.07,'light',1);
+      live?.sconce?.(pos(u,2.2,.45),tube);
+      if(live){
+        for(const side of [-1,1])block(metal,u+side*.081,2.2,.406,.027,2.56,.082,'metal');
+        for(const y of [1.04,3.36])block(metal,u,y,.428,.21,.027,.056,'metal');
+      }
       if(kind===1)beam(metal,pos(sign*(width/2-.4),5.49,.03),pos(sign*(width/2-.4),3.91,depth-.07),.06);
     }
     block(metal,0,4.02,depth*.5,width+.6,.26,depth,'metal');
-    block(0xffce84,0,3.86,depth*.85,width-.3,.06,.08,'light',1);
+    const strip=0xffce84,span=width-.3,reach=depth*.85;
+    block(strip,0,3.86,reach,span,.06,.08,'light',1);
+    live?.soffit?.(pos(-span*.5,3.825,reach),pos(span*.5,3.825,reach),strip);
+    if(live && depth>.81){
+      for(let j=0;j<4;j++){
+        const v=.36+(reach-.49)*j/3;
+        block(j%2?0x815438:0xa97049,0,3.866,v,span-.23,.044,.076,'metal');
+      }
+      block(metal,0,3.928,depth+.005,width+.56,.036,.038,'metal');
+    }
     block(0x958c79,0,live?-.071:.075,depth*.5,width+.6,.15,depth);
   }
   function tree(x,y,z,h){

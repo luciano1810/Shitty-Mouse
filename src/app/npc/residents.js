@@ -28,8 +28,8 @@ function npcResetWalk(n){
 
 function npcRespawn(n){
   if (!n) return;
-  const inSight=(x,y)=>!G.inBuilding &&
-    (Math.hypot(x-rat.x,y-rat.y)<12*TILE || CL3.inView(x/TILE,y/TILE));
+  const inSight=(x,y)=>G.inBuilding ? actorInView(x,y) :
+    Math.hypot(x-rat.x,y-rat.y)<12*TILE || CL3.inView(x/TILE,y/TILE);
   if(inSight(n.x,n.y)){n.deadT=.8;return;}
   if (n.ebikeTemp || n.eventTemp){
     NpcRoster.remove(G.npcs,n);

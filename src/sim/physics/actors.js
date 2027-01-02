@@ -115,7 +115,7 @@ function actorContacts(world){
     const catSize=o.role==='dog'?1.46:(o.id||o.idx)==='fat'?1.14:(o.id||o.idx)==='kitten'?.82:1;
     const radius=player ? mouse.waist : cat ? .153*catSize : Math.max(.256,r/unit)*scale;
     const height=player ? mouse.height : cat ? .441*catSize : 1.69*scale;
-    const trackVelocity=player ? Math.hypot(o.vx,o.vy)>18 :
+    const trackVelocity=player ? !rat.bite?.n&&!rat.bite?.door&&Math.hypot(o.vx,o.vy)>18 :
       cat && !o.slideT && !o.stun && Math.hypot(o.vx,o.vy)>14;
     const a=trackVelocity?Math.atan2(o.vy,o.vx):(o.ang||0);
     const ux=Math.cos(a),uz=Math.sin(a);

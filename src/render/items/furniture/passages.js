@@ -43,8 +43,8 @@ function passagesModels({C, FURN, dim, emitter, stairMetal, stairTimber, stairWo
       K.box(.029,.026,span*1.91,C.hintWarm,hi-.014,H-.104,0,{fin:'emit'});
       K.box(.063,.066,2*span,C.gold,hi-.029,H+.773,0,stairMetal);
       for(const v of [-.74,0,.74])K.box(.052,.773,.046,C.metal,hi-.029,H+.387,v,stairMetal);
+      K.glow(0,H-.227,0,0x6ea8ff);
     }
-    K.glow(0,H-.227,0,metal?0x6ea8ff:0xffb45e);
   }
   FURN.escalator=K=>stairFlight(K,true);
   FURN.beam = function(K){
@@ -63,9 +63,11 @@ function passagesModels({C, FURN, dim, emitter, stairMetal, stairTimber, stairWo
   };
 
   FURN.rail = function(K){
-    K.lbox(1,.08,.08,C.woodD,0,0,1.05);
-    K.lbox(1,.055,.055,C.wood,0,0,.546);
-    for(const t of [-.25,.25])K.lbox(.07,.07,1.05,C.woodD,t,0,.525);
+    // 转角止于南栏内侧。下横档拦住步行，三种角色都能跳过扶手。
+    const length=K.alongX?1:1.46,mid=(length-K.L)/2;
+    K.lbox(length,.08,.08,C.woodD,mid,0,.58);
+    K.lbox(length,.066,.086,C.wood,mid,0,.16);
+    for(let t=.25;t<length;t+=.5)K.lbox(.07,.07,.58,C.woodD,t-K.L/2,0,.29);
   };
 
   FURN.hole = function(K){

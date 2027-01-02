@@ -98,6 +98,7 @@ const Comedy=(()=>{
       }
     }
     if(root.total>=150000&&root.total-amount<150000){
+      AccidentTime.start({x:at?.x??root.x,z:at?.z??root.z,base:at?.base,scope:at?.scope??root.scope});
       const t=AU.now()+.26;
       AU.tone(t,105,69,.84,'sawtooth',.025);
       for(let i=0;i<7;i++)AU.noise(t+.079*i,.15,2330-i*132,.026,'bandpass');

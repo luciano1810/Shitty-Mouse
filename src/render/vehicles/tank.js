@@ -14,7 +14,9 @@ function tankModel(warning,ease,down){
   // 前大灯（发光）
   const lamps = [];
   for (const s of [-1, 1]){
-    addPart(lamps, sphG(.085, 8, 6), '#fff6cc', s * .86, 1.04, 2.16);
+    addPart(lamps,cylG(.086,.092,.027,14),'#ffe4a9',s*.86,1.04,2.205,PI/2);
+    addPart(lamps,cylG(.051,.052,.014,12),'#fff9df',s*.86,1.04,2.222,PI/2);
+    addPart(lamps,cylG(.041,.041,.021,10),'#ce3720',s*1.298,.979,-2.19,-PI/2);
   }
   const headlightMesh = meshOf(lamps, matGlow());
   headlightMesh.castShadow = false;

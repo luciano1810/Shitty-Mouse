@@ -14,10 +14,12 @@ const ImpactModels=(()=>{
   // 车道朝向在 Z 轴。保留涂装和车轮，不再由道路跟驰逻辑写回原车坐标。
   function carModel(root,car,mesh){
     const group=new THREE.Group();
-    for(const src of [mesh.paintMesh,mesh.trimMesh,mesh.lightMesh]){
+    for(const src of [mesh.paintMesh,mesh.trimMesh,mesh.lightMesh,mesh.windshield]){
+      if(!src)continue;
       const obj=new THREE.InstancedMesh(src.geometry,src.material,1);
       obj.setMatrixAt(0,new THREE.Matrix4());obj.frustumCulled=false;
-      if(src===mesh.paintMesh)obj.setColorAt(0,new THREE.Color(car.colorHex));
+      if(src===mesh.paintMesh)obj.setColorAt(0,new THREE.Color(car.colorHex).convertSRGBToLinear());
+      if(src===mesh.lightMesh)obj.setColorAt(0,new THREE.Color().setScalar(.1));
       group.add(obj);
     }
     group.add(RoadModels.runningGear(mesh.wheel,car.wheelRoll||0));

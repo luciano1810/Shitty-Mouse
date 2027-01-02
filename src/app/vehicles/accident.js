@@ -101,6 +101,7 @@ function crashImpact(c,cause,other,fromRat){
   G.flash = Math.max(G.flash, shouldIgnite ? 0.20 : 0.10);
   // 撞毁当刻就把身边的东西撞烂；只有起火事故才点火并触发爆炸预警
   const p=trafficPoint(c);
+  if(big||shouldIgnite)AccidentTime.start(p);
   addNoise(38,c.x,c.y,p);
   CITYDAMAGE.trafficFx(c,p,false,shouldIgnite);
   if(CITYDAMAGE.area(p,30/TILE,fromRat,{crash:true,cars:false,facades:1,guards:p.base>.55})&&p.base<=.55){

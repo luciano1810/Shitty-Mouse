@@ -141,18 +141,54 @@ function roofGardens(geometry,terraces){
       }else{
         surface([[-.449,-.424],[-.169,-.389],[-.049,-.259],[-.072,-.151],[-.189,-.017],
           [-.154,.167],[.004,.308],[-.09,.415],[-.42,.364]].map(([u,v])=>[u*w,v*d]),.071,0x294f32,.04);
+        // Plant low drifts in the meadow, clear of the walkway, stones and
+        // access hatch. Reuse the roof batch and its existing near/far switch.
+        const seed=CityMath.lcg(CityMath.hashStr(b.id+'/garden/borders'));
+        const tones=[0x367957,0x548445,0x7ea440,0x305e4f];
+        for(const [i,[u,v,ru,rv]] of [
+          [.282,-.215,.139,.122],[.338,-.032,.081,.089],[.165,.032,.098,.061],
+          [-.318,-.21,.092,.164],[-.297,.103,.106,.137],[-.129,.348,.119,.051]
+        ].entries()){
+          const a=ru*w,t=rv*d,base=i<3?.071:.079;
+          const oval=(j,r)=>{
+            const phase=j*tau/18,k=r*(.91+.087*Math.sin(phase*3+i)+.048*Math.cos(phase*5-i));
+            return [w*u+a*Math.cos(phase)*k,d*v+t*Math.sin(phase)*k];
+          };
+          const border=Array.from({length:18},(_,j)=>oval(j,1));
+          if(!border.every(([m,n])=>FacadeShape.pointInPoly(X(m,n),Z(m,n),top.poly)))continue;
+          surface(border,base,0x345538);
+          surface(Array.from({length:18},(_,j)=>oval(j,.84)),base+.009,i%2?0x547136:0x447444);
+          if(!near)continue;
+          for(let j=0;j<14;j++){
+            const [m,n]=oval(2.39996*j*18/tau,.85*Math.sqrt((j+.5)/14));
+            const r=Math.min(.414,a*.22,t*.34)*(.56+.48*seed()),h=.058+.091*seed();
+            round(m,base+.012,n,r,r*.59,h,tones[(i+j)%4],6);
+            if(j%3===0)plant(m,base+h,n,.65+.22*seed(),j);
+            else for(const side of [-1,1]){
+              const px=m+side*r*.32,pz=n+.17*r*side,head=base+h+.063*seed();
+              round(px,base+h,pz,.018,.077,head-base-h+.066,
+                [0xffb43a,0xf3e6cb,0xe67153][i%3],5);
+            }
+          }
+        }
         const edge=(i,r)=>{
           const [a,b]=path[Math.max(0,i-1)],[e,f]=path[Math.min(i+1,path.length-1)];
           const k=r/Math.hypot(e-a,f-b);
           return [path[i][0]+(f-b)*k,path[i][1]-(e-a)*k];
         };
         for(const m of [.816,.692])surface([...path.map((_,i)=>edge(i,m)),...path.map((_,i)=>edge(i,-m)).reverse()],
-          m>.7?.078:.086,m>.7?0x97764b:stone,m>.7?.04:.078);
+          m>.7?.085:.094,m>.7?0x835632:stone,m>.7?.04:.085);
         if(near)for(let i=1;i<path.length;i++){
           const [a,b]=path[i-1],[u,v]=path[i],n=Math.ceil(Math.hypot(u-a,v-b)/.51);
           for(let j=0;j<n;j++){
             const t=(j+.5)/n;
-            round(a+(u-a)*t,.086,b+(v-b)*t,.233,.222,.022,j%2?0xba9d7a:0xa88d6d,6);
+            const x=a+(u-a)*t,z=b+(v-b)*t;
+            round(x,.094,z,.233,.222,.022,j%2?0xc0a482:0xae906e,7);
+            const len=Math.hypot(u-a,v-b);
+            for(const side of [-1,1]){
+              const q=.583*side/len;
+              round(x+(v-b)*q,.094,z-(u-a)*q,.079,.069,.014,j%3?0x947249:0xa89471,6);
+            }
           }
         }
       }

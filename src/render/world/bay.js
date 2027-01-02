@@ -1,12 +1,12 @@
 // 街屋、海堤、桥梁和站场共享滨海场景的分块与视锥。
 function bayScene(city,{roads,fixtures,cityPart,inMerge,railway}){
-  const shells=tenementShells(),chunks=[],seaBridges=[],wallChunks=[];
-  let root,body,luminous,shoreJoins;
+  const shells=tenementShells(),blocks=[],chunks=[],seaBridges=[],wallChunks=[];
+  let root,body,luminous,lantern,shoreJoins;
   function build(){
     if(root)return root;
     root=new THREE.Group();root.name='bay-city';
     const kit=bayParts(root,chunks,cityPart);
-    ({body,luminous}=kit);
+    ({body,luminous,lantern}=kit);
     const shore=waterfrontEdges(city,kit);
     shoreJoins=shore.joins;
     seaCrossings(city,kit,roads,seaBridges);
@@ -14,6 +14,8 @@ function bayScene(city,{roads,fixtures,cityPart,inMerge,railway}){
     streetTenements(city,kit,shells,roads,fixtures);
     accessGantries(city,kit,roads,inMerge);
     railway(kit);
+    kit.finishBlocks();
+    blocks.push(...kit.blocks.values());
     for(const b of chunks)if(b.walls)wallChunks.push(b);
     update(0,{});
     return root;
@@ -21,15 +23,39 @@ function bayScene(city,{roads,fixtures,cityPart,inMerge,railway}){
   let sweeping=false;
   function update(dt,state){
     if(!root)return;
+    lantern.color.setScalar(.32+2.85*DAY3.view.street);
     luminous.color.setScalar(.37+.72*DAY3.view.lamps);
     sweeping=!!state.wave;
   }
   const projected=new THREE.Box3();
+  function intact(mesh){
+    return !mesh.instanceMatrix.version&&!mesh.instanceColor?.version&&
+      mesh.material.visible&&!BuildingCuts.pierced(mesh);
+  }
   function cull(view,camera,roadCuts=false){
+    // Swap the entire street row, never the upper floors independently.
+    // Only after the 18 cm reveal projects to less than one pixel. Keep
+    // detailed roofs during aerial inspection, collapses and demolition.
+    const eye=camera?.position;
+    const allow=!!camera?.isPerspectiveCamera&&!sweeping&&eye.y<42;
+    const focal=allow?innerHeight*.5*camera.projectionMatrix.elements[5]:0;
+    const roofView=allow?THREE.MathUtils.smoothstep(eye.y,8,42):0;
+    for(const block of blocks){
+      const bounds=block.bounds;
+      const limit=allow?Math.max(155,focal*.18)*(block.coarse?.91:1.06)+roofView*camera.far:Infinity;
+      const far=allow&&bounds.distanceToPoint(eye)>limit;
+      const seen=far&&view.intersectsBox(bounds)&&!VISIBILITY3.covered(bounds,camera);
+      // Offscreen blocks outside shadow reach need no per-panel work.
+      block.coarse=far&&(!seen||block.members.every(intact));
+      block.mesh.visible=seen&&block.coarse;
+    }
     // 标牌、门架和站房都按实际几何范围判断，跨区的立柱和轨道不能因细长而被截掉。
     for(const b of chunks){
       const mesh=b.mesh,bounds=sweeping&&b.sweepBounds?b.sweepBounds:b.bounds;
-      mesh.visible=view.intersectsBox(bounds)&&!VISIBILITY3.covered(bounds,camera);
+      if(b.block?.coarse){mesh.visible=false;continue;}
+      mesh.visible=view.intersectsBox(bounds)&&
+        (!b.detailReach||!allow||bounds.distanceToPoint(eye)<focal*b.detailReach)&&
+        !VISIBILITY3.covered(bounds,camera);
       if(mesh.userData.buildingShell&&mesh.castShadow){
         mesh._shadowOnly=false;
         if(!mesh.visible&&camera?.isPerspectiveCamera){

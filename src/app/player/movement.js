@@ -28,6 +28,9 @@ function moveRat(dt){
   if(Burrow.rest(m,dt)){rat.slam=null;stopSpray();recoverMouse(dt,0);return;}
   if(rat.slam&&rat.slam.scope!==slamSpace())rat.slam=null;
   playerVelocity(m,dt,tryDash);
+  // 等待轻点/长按判定时先站稳，否则一步就会越过门沿的咬取范围。
+  if(rat.bitePending?.door)rat.vx=rat.vy=0;
+  if(rat.bite?.door)DoorPull.steer(rat.bite.door,m,dt);
   if(G.inBuilding?.building.museum)MUSEUM.steer(dt);
   const stepPX = rat.x, stepPY = rat.y;
   if(!BusRide.active())updateJump(dt);
@@ -70,6 +73,7 @@ function moveRat(dt){
     rat.y=clamp(rat.y,shore?shore.top*TILE+12:TILE+12,H-TILE-12);
   }
 
+  if(rat.bite?.door)DoorPull.follow(rat.bite.door,stepPX,stepPY);
   const sp=playerFootsteps(dt,m.x,m.y,stepPX,stepPY,groundMove,ferryMove,stepSound);
   advanceSpray(dt,stepPX,stepPY);
   recoverMouse(dt,sp);

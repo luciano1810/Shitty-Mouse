@@ -5,6 +5,7 @@ function cityTrafficAudit(read,VERSION){
   const {dist}=CityMath;
   const {MAX_CARS,PED_CAPACITY}=StreetCapacity;
   const PI = Math.PI;
+  const tally=()=>Object.fromEntries([...Object.keys(RoadFleet.fleet),'bus','container'].map(k=>[k,0]));
   const NEAR_R = 100;       // 近处统计半径
   const CLOSE_R = 80;       // “近处”统计半径
   const IDENTITY_LABEL = {
@@ -35,7 +36,7 @@ function cityTrafficAudit(read,VERSION){
       carBands: { r40: 0, r60: 0, r80: 0, r100: 0 },
       pedBands: { r40: 0, r60: 0, r80: 0, r100: 0 },
       nearRadius: NEAR_R, closeRadius: CLOSE_R,
-      carTypes: { sedan: 0, taxi: 0, van: 0, truck: 0, bus: 0, container: 0, pickup: 0 },
+      carTypes: tally(),
       byClass: { highway: 0, expressway: 0, arterial: 0, street: 0, local: 0, ramp: 0 },
       avgSpeedByClass: {},
       carTypesByDistrict: {},
@@ -78,7 +79,7 @@ function cityTrafficAudit(read,VERSION){
       if (c.highway) out.highwayCars++; else out.streetCars++;
       if (out.carTypes[c.type] != null) out.carTypes[c.type]++;
       const dk = normDistrict(c.dkind);
-      if (!out.carTypesByDistrict[dk]) out.carTypesByDistrict[dk] = { sedan: 0, taxi: 0, van: 0, truck: 0, bus: 0, container: 0, pickup: 0 };
+      if (!out.carTypesByDistrict[dk]) out.carTypesByDistrict[dk] = tally();
       out.carTypesByDistrict[dk][c.type] = (out.carTypesByDistrict[dk][c.type] || 0) + 1;
       const cc = c.cls || 'street';
       if (out.byClass[cc] != null) out.byClass[cc]++;

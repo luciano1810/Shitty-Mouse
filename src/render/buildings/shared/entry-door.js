@@ -730,6 +730,9 @@ const EntryPanels=(()=>{
       }
       return {solid:RIG.bake(parts),pane};
     }
+    // Shadow the entire rebate including the 19 mm track gap and centre seam.
+    // One simple caster per moving leaf follows its transform and visibility.
+    const shade=new THREE.BoxGeometry(1.012,head+.016,.058);
     const surround={solid:RIG.bake(frame)};
     const inside=[surround,leaf(left),leaf(right)];
     const outside=floor===0?[surround,leaf(left,true),leaf(right,true)]:inside;
@@ -739,7 +742,12 @@ const EntryPanels=(()=>{
       for(const {solid,pane} of courtyard?outside:inside){
         const mesh=new THREE.Mesh(solid,material);
         mesh.receiveShadow=true;
-        mesh.castShadow=courtyard;
+        mesh.castShadow=solid===surround.solid;
+        if(!mesh.castShadow){
+          const shutter=new THREE.Mesh(shade,material);
+          shutter.castShadow=shutter._shadowOnly=true;
+          mesh.add(shutter);
+        }
         if(pane){
           const glass=new THREE.Mesh(sheet,clear);
           glass.matrixAutoUpdate=false;

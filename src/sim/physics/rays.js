@@ -61,6 +61,7 @@ function contactRays(world){
     for(let j=Math.floor(min(z,to.z)-pad);j<=Math.floor(max(z,to.z)+pad);j++){
       for(let i=Math.floor(min(x,to.x)-pad);i<=Math.floor(max(x,to.x)+pad);i++){
         if(opening&&opening.distance(i+.5,j+.5)<0)continue;
+        if(floor===1&&beyondTerrace(i,j))continue;
         if(!solidTile(i,j,floor))continue;
         const ch=cell(i,j,floor);
         if(ch!=='#' && ch!=='V')continue;

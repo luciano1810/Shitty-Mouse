@@ -32,7 +32,7 @@ function fixtureTransforms({pieces,record,fixtures,sliders,project}){
       capture(owner,proxy,kind==='disc'?.5:0);
     }
   }
-  function hinge(owner,pivot){
+  function hinge(owner,pivot,joint,yawAt){
     const box=new THREE.Box3();
     for(const mesh of pivot.children){
       if(!mesh.isMesh)continue;
@@ -45,7 +45,7 @@ function fixtureTransforms({pieces,record,fixtures,sliders,project}){
     if(!list)pieces.set(owner,list=[]);
     list.push({x:pivot.position.x+du,z:pivot.position.z+dv,w:box.max.x-box.min.x,
       d:box.max.z-box.min.z,low:pivot.position.y+box.min.y,high:pivot.position.y+box.max.y,
-      pivotX:pivot.position.x,pivotZ:pivot.position.z,yawAt:()=>pivot.rotation.y,du,dv,yaw:0,disc:false});
+      pivotX:pivot.position.x,pivotZ:pivot.position.z,joint,yawAt,du,dv,yaw:0,disc:false});
   }
   // 仅在摊位、单车和路障发生动画时更新分桶。倒地后的姿态保持到恢复结束。
   const pivotWorld=new THREE.Matrix4();

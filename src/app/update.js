@@ -23,6 +23,7 @@ const roundSystems={
 
 function update(rawDt){
   const dt=advanceSimulation(rawDt,roundSystems);
+  Bite.tick();
   HomeDoors.advance(dt);
   let aboard=TIDE_ISLES.tick(dt);
   const runaway=TIDE_RUNAWAY.active();
@@ -67,7 +68,7 @@ function update(rawDt){
   profile?.mark('u.citycats');
   if (walkable){
     ratHitNPCs();
-    updateHouseholds(dt,updateOwner,nearestThreatOwner);
+    updateHouseholds(dt,(step,o)=>{if(!Bite.stepOther(o,step))updateOwner(step,o);},nearestThreatOwner);
     profile?.mark('u.owners');
     updateNPCs(dt);
     profile?.mark('u.npcs');

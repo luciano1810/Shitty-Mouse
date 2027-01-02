@@ -206,6 +206,6 @@ function oldTownScene({kit,fx},partition,building,doorState){
   }
   return {build,sync,blast,strike,setVisible,prepareCover,invalidateWalls(){lastSyncT=-1;},
     wallHeight:WALL_H,puddleAt:weather.puddleAt,nearWindows:windows.nearWindows,
-    slabs:roofs.slabs,oldRoofs:roofs.oldRoofs,ceilingAt:roofs.ceilingAt,roofAt:roofs.roofAt,
+    slabs:roofs.slabs,overhangs:facades.overhangs,oldRoofs:roofs.oldRoofs,ceilingAt:roofs.ceilingAt,roofAt:roofs.roofAt,
     removeFloor:roofs.removeFloor,syncFixtures:roofs.syncFixtures,clearBayFixtures};
 }

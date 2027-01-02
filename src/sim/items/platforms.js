@@ -5,7 +5,7 @@ const ItemPlatforms=(()=>{
   const furniture=new Set([
     'crate','carton','boxes','barrel','drum','pallet','bricks','materialPile','container',
     'bench','courtBench','chair','casterChair','armchair','stool','barstool','sofa','bed','bunk',
-    'coffee','table','desk','deskL','diningtable','meeting','workstation','cafeTable','stallTable',
+    'coffee','readingtable','linenpress','table','desk','deskL','diningtable','meeting','workstation','cafeTable','stallTable',
     'foodStall','taxiStand','counter','counter2','reception','island','hoststand','sideboard',
     'shelf','bookshelf','atticShelf','cabinet','wardrobe','nightstand','shoerack','toybox',
     'trunk','atticChest','drawerUnit','parcelLocker','utilityCabinet','newspaperBox',
@@ -17,6 +17,8 @@ const ItemPlatforms=(()=>{
     if(b.parkTop)return true;
     const o=b.owner;
     if(!o||b.tile||b.hinge||o.panel||o.cameraOnly||o.parapet||o.broken||o.thrown||o.gone||o.toppled)return false;
+    // 老城广场按池沿、水面和上盘登记实体。商场中庭的同名设施另有模型。
+    if(o.kind==='fountain')return !o.fixture;
     const kind=furniture.has(o.kind)?o.kind:o.type;
     if(!furniture.has(kind))return false;
     if(b.kinetic){

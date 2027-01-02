@@ -120,6 +120,12 @@ function buildRat(root,pose){
         new V(x*1.16,y-.0060,tip+.013*k)],[.0021,.0014,.0004],5),'#f6dfd0');
     }
   }
+  function pawJoint(parent,parts,y){
+    const foot=new THREE.Group(),mesh=meshOf(parts,limbFur);
+    foot.position.y=y;mesh.position.y=-y;
+    foot.add(mesh);parent.add(foot);
+    return foot;
+  }
   const front=[],rear=[],limbFur=SURFACE3.groom(matFur(),-1.28);
   for(const s of [-1,1]){
     const shoulder=new THREE.Group(),elbow=new THREE.Group(),lower=[];
@@ -127,21 +133,25 @@ function buildRat(root,pose){
     elbow.position.set(0,-.046,-.003);
     addPart(lower,sphG(1,10,6),'#ebb0a5',0,-.028,.012,-.34,0,0,.0105,.0105,.0135);
     paw(lower,-.033,.019,.95);
-    elbow.add(meshOf(lower,limbFur));
-    shoulder.add(elbow);pose.add(shoulder);front.push({shoulder,elbow});
+    const foot=pawJoint(elbow,lower,-.032);
+    shoulder.add(elbow);pose.add(shoulder);front.push({shoulder,elbow,foot});
 
     const hip=new THREE.Group(),hind=[];
     hip.position.set(s*.058,.09,-.122);
     addPart(hind,sphG(1,10,6),'#e8a89d',0,-.076,-.013,-.32,0,0,.012,.012,.020);
     paw(hind,-.079,.002,1.16,true);
-    hip.add(meshOf(hind,limbFur));pose.add(hip);rear.push(hip);
+    const knee=new THREE.Group();
+    knee.position.y=-.045;hip.add(knee);
+    const pawNode=pawJoint(knee,hind,-.033);
+    pawNode.children[0].position.y+=.045;
+    pose.add(hip);rear.push({hip,knee,foot:pawNode});
   }
 
   const legs=[];
   for(let i=0;i<2;i++){
     const s=i?1:-1;
-    legs.push({hip:front[i].shoulder,knee:front[i].elbow,s,front:true,a:.046,b:.032},
-      {hip:rear[i],s,front:false,a:.045,b:.033});
+    legs.push({hip:front[i].shoulder,knee:front[i].elbow,foot:front[i].foot,s,front:true,a:.046,b:.032},
+      {...rear[i],s,front:false,a:.045,b:.033});
   }
   HeroPelt.build('rat',pose,bodyMesh,headPivot,contact.geometry,headMesh.geometry,legs);
 
@@ -256,7 +266,7 @@ function buildRat(root,pose){
 
     pose.rotation.set(
       cur.prx + react.stop * 0.20 - react.bump * 0.30,
-      cur.pry + react.shake * 0.90,
+      cur.pry,
       cur.prz + react.loseRoll
     );
     const pitchLift = Math.max(0, Math.abs(S(pose.rotation.x)) - 0.12) * 0.24;
@@ -289,8 +299,8 @@ function buildRat(root,pose){
     front[1].shoulder.rotation.set(cur.frRX, 0, cur.frRZ);
     front[0].elbow.rotation.x = cur.flEB;
     front[1].elbow.rotation.x = cur.frEB;
-    rear[0].rotation.set(cur.rlRX, 0, cur.rlRZ);
-    rear[1].rotation.set(cur.rrRX, 0, cur.rrRZ);
+    rear[0].hip.rotation.set(cur.rlRX, 0, cur.rlRZ);
+    rear[1].hip.rotation.set(cur.rrRX, 0, cur.rrRZ);
     pose.updateMatrix();
     const plant=clamp(1-speedK*4,0,1);
     for(let i=0;i<2;i++){
@@ -301,7 +311,7 @@ function buildRat(root,pose){
       footContact(shoulder,elbow,plant);
       shoulder.position.z+=.044*cur.feed;
       shoulder.position.x*=1-.22*cur.feed;
-      footContact(rear[i],null,plant);
+      footContact(rear[i].hip,null,plant);
     }
 
     tailA.set(cur.tARX + react.tailX + react.bump * 0.38,
@@ -317,6 +327,8 @@ function buildRat(root,pose){
     blob.material.opacity = .86 - .25*air - .07*speedK;
   }
 
-  const soles=[...front.map(f=>f.elbow.children[0]),...rear.map(hip=>hip.children[0])];
-  return {bodyMesh,contact,headPivot,tailA,fitTail,apply,soles,anchors:[...front.map(f=>f.shoulder),...rear]};
+  const soles=[...front,...rear].map(l=>l.foot.children[0]);
+  return {bodyMesh,contact,headPivot,ears,jaw:jawPivot,tailA,fitTail,apply,soles,legs,
+    tail:{points:tp,refresh:()=>skin.reshape(tp,thickness)},
+    anchors:[...front.map(f=>f.shoulder),...rear.map(l=>l.hip)]};
 }

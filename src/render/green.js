@@ -2,7 +2,7 @@
 function parkScene(cityRef,props,roads,cityPart){
   const marketFixtures=[],jetGroups=[];
   // 五金、叶片、辐条和支架共享同一块材质和损毁记录。
-  const batch={jets:[],fine:()=>batch.detail.solid};
+  const batch={jets:[],fine:()=>batch.detail.close};
   let M,group,clock=0;
   const plan=parkPlots(cityRef,props,roads);
   const kit=parkKit(cityPart,plan,batch);
@@ -35,7 +35,7 @@ function parkScene(cityRef,props,roads,cityPart){
   function newBuckets() {
     return {
       solid: new Buf(false,true), close: new Buf(false,true), metal: new Buf(), mark: new Buf(false,true),
-      glow: new Buf(), add: new Buf(), water: new Buf(), mesh: new Buf()
+      lantern: new Buf(), glow: new Buf(), add: new Buf(), water: new Buf(), mesh: new Buf()
     };
   }
   function buildMesh(geo, mat, order, name) {
@@ -47,7 +47,7 @@ function parkScene(cityRef,props,roads,cityPart){
     m.renderOrder = order;
     return m;
   }
-  const MAT_ORDER = { close: 0, mark: -2, solid: 0, metal: 0, water: 1, mesh: 2, glow: 3, add: 4 };
+  const MAT_ORDER = { close: 0, mark: -2, solid: 0, metal: 0, water: 1, mesh: 2, lantern: 3, glow: 3, add: 4 };
   const MAT_KEY = { close:'solid', mark: 'flat' };
 
   function flushChunk(rec,plotEnds) {
@@ -192,6 +192,7 @@ function parkScene(cityRef,props,roads,cityPart){
     /* 串灯 / 霓虹呼吸 */
     const glowPulse = 0.86 + 0.14 * (0.5 + 0.5 * Math.sin(t * 1.6));
     M.glow.color.setScalar(glowPulse);
+    M.lantern.color.setScalar(.32+2.85*DAY3.view.street);
     M.add.opacity=(.55+.05*Math.sin(t*1.1+.6))*(DAY3.view.lamps);
     /* 水面轻微呼吸 */
     M.water.opacity = 0.79 + 0.05 * (0.5 + 0.5 * Math.sin(t * 0.9));

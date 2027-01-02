@@ -123,7 +123,7 @@ const BAYRAIL = (function(){
     session,trains,service,announce,pos,stairPoint,cabin,transit,farPeople,sameSpace,reachable,moveBelongings,...ride,
     ...seating
   });
-  const {witness,renderCrowd,updateCrowd}=crowd;
+  const {witness,visibleRiders,updateCrowd}=crowd;
   const actions=railActions({
     session,cabins,pos,stopMoving,localPoint,supplies,...access,...ride,...seating,...crowd
   });
@@ -155,7 +155,7 @@ const BAYRAIL = (function(){
       for(const cab of cabins.values())cab.reset();
       for(const t of trains){t.clock=0;t.disabled=false;t.slide=null;t.justReset=true;}
     }
-    farPeople.length=transit.people.length=0;session.nearPerson=null;if(session.commuters)session.commuters.group.visible=false;
+    farPeople.length=transit.people.length=0;session.nearPerson=null;
   }
   function build(env){
     env.stationLights=stationLights;
@@ -286,7 +286,7 @@ const BAYRAIL = (function(){
     fromDrain,nearDrain,fromStreet,fromTerminal,terminalOpen,marinaBridge,marinaBridgeOpen,wanxinliBridge,jinghuBridge,jinghuOpen,
     jinghuLens:access.jinghuLens,
     prepareCover:view=>session.marina?.prepareCover(view),
-    renderCrowd,actors:()=>transit,target,dropFood,sameSpace,reachable,witness,
+    visibleRiders,actors:()=>transit,target,dropFood,sameSpace,reachable,witness,
     somePassenger:test=>transit.people.some(test)||farPeople.some(p=>test(p.actor)),
     stationSpot:(u,v)=>{
       const s=session.active;

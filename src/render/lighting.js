@@ -13,7 +13,7 @@ const LIGHT3=(()=>{
       l.name='tide:practical';scene.add(l);bulbs.push(l);keepers.push(null);
     }
     for(let i=0;i<2;i++){
-      const spot=new THREE.SpotLight(0xffefd2,0,11,.405,.6,1.3);
+      const spot=new THREE.SpotLight(0xfff0d9,0,11,.345,.6,1.3);
       spot.name='tide:beam';scene.add(spot,spot.target);headlights.push(spot);
     }
     const geo=new THREE.CylinderGeometry(.065,1,1,20,1,true);
@@ -67,6 +67,15 @@ const LIGHT3=(()=>{
   function downlight(height,level=.40){
     return level*Math.pow(Math.max(.5,height),spotFalloff);
   }
+  // A downward outlet on the lower rim, in metres. The same part owns the
+  // visible diffuser and its light, including during destruction and reset.
+  function lantern(x,y,z,tint,level,angle,aim=null){
+    const part=CITYPARTS.current();
+    if(!part)return;
+    const lamp={x,y,z,tint,level,angle,aim};
+    (part.lanterns??=[]).push(lamp);
+    return lamp;
+  }
   function headlightsGain(v,height=0){
     return height<-1?1:v.headlights;
   }
@@ -115,9 +124,13 @@ const LIGHT3=(()=>{
       l.intensity+=((b?.power||0)-l.intensity)*fade;
     }
     // 只为最近车辆的前照灯投射真光束，其余车辆共用原有的实例化灯池。
-    let best=null, dist=15*15;
+    let best=null,dist=Infinity;
     for(const c of cars){
-      const d=((c.x-p.x)**2+(c.z-p.z)**2+4*(c.y-p.y)**2)*(spotOwner===c.id?.75:1);
+      const dx=p.x-c.x,dz=p.z-c.z,d2=dx*dx+dz*dz+4*(c.y-p.y)**2;
+      if(d2>=15*15||headlightsGain(v,c.y)<=.01)continue;
+      // 迎面驶来的车优先，降低已驶过的车抢占灯位的概率。
+      const ahead=dx*Math.sin(c.a)+dz*Math.cos(c.a);
+      const d=d2*(spotOwner===c.id?.75:1)*(ahead<0?1.55:1);
       if(d<dist){dist=d;best=c;}
     }
     const gain=headlightsGain(v,best?.y);
@@ -134,9 +147,10 @@ const LIGHT3=(()=>{
       for(let i=0;i<2;i++){
         const spot=headlights[i],offset=(2*i-1)*side;
         spot.position.set(offset,y,nose).applyMatrix4(carMatrix);
-        spot.target.position.set(offset,.05,nose+6).applyMatrix4(carMatrix);
+        // 左右光轴略微向外，交叠处保留柔和的亮度过渡。
+        spot.target.position.set(offset*1.42,.035,nose+5.6).applyMatrix4(carMatrix);
         if(spotOwner!==best.id)spot.intensity=0;
-        spot.intensity+=(gain*1.42-spot.intensity)*fade;
+        spot.intensity+=(gain*1.32-spot.intensity)*fade;
       }
       spotOwner=best.id;
     }else{
@@ -161,6 +175,6 @@ const LIGHT3=(()=>{
       shafts.instanceMatrix.needsUpdate=true;
     }
   }
-  return {init,update,cars,fixture,bar,downlight,spotFalloff,headlightsGain,roadLightsOn,
+  return {init,update,cars,fixture,bar,lantern,downlight,spotFalloff,headlightsGain,roadLightsOn,
     stats:()=>({bulbs:bulbs.map(b=>b.intensity),shafts:shafts.count,headlight:headlights[0].intensity*2})};
 })();

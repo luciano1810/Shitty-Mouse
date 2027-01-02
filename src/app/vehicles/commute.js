@@ -93,14 +93,15 @@ const Commute=(()=>{
     let count=0,queued=0,prelude=false;
     for(const c of G.cars){
       if(Math.hypot(c.x/T-x,c.y/T-z)>19)continue;
-      if(c.slipT>0)models.wiper(count++,c.x/T,c.deckY||0,c.y/T,carYaw(c),c.w/T,c.h/T,c.kind);
+      if(c.slipT>0){
+        if(!c.crashed&&!c.exploded&&!c.tow&&models.wiper(count,VehicleSupport.story(c),c.w/T,c.h/T,c.kind,CL3.vehicleModel(c.kind)))count++;
+      }
       else if(!c.crashed&&c.speed<12)queued++;
       if(c.crashed&&!c.exploded&&c.burning>0&&c.burning<=.5)prelude=true;
     }
-    CL3.impactCars(x,h,z,19,(c,m)=>{
+    CL3.impactCars(x,h,z,19,c=>{
       if(c.effect?.park)models.stripe(c.effect);
-      if(c.effect?.slipT>0)models.wiper(count++,c.x,c.y,c.z,c.yaw+(c.effect.skid||0),m.len*(c.scale||1),m.wid*(c.scale||1),c.type);
-      else if(!c.effect?.crashed&&!c.effect?.park&&c.speed<.3)queued++;
+      if(!c.effect?.slipT&&!c.effect?.crashed&&!c.effect?.park&&c.speed<.3)queued++;
       if(c.effect?.crashed&&!c.effect.exploded&&c.effect.burning>0&&c.effect.burning<=.5)prelude=true;
     });
     models.finish(count);

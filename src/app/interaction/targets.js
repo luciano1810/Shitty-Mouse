@@ -31,11 +31,20 @@ function interactables(){
           out.push({kind:'npc',ref:n,x:n.x,y:n.y,r:22,talk:true,label:'询问'+n.floorRole[1]});
         continue;
       }
+      if(!Bite.eligible(n))continue;
       out.push({
         kind:'npc', ref:n, x:n.x, y:n.y, r:22,
         label: n.name + ' · ' + (n.state==='walk' && n.routine ? n.kindName+' · '+(n.shiftExit?'离开':n.routine.label) : n.persona.label) +
                (n.carries ? '（拎着' + FOOD[n.carry].name + '）' : '')
       });
+    }
+  }
+  // 巡逻与追捕交接时同一名警员只出现一次。住户仍由家庭系统更新。
+  for(const list of [Bite.pursuers(),G.owners]){
+    for(const n of list){
+      if((n.floor??0)!==G.floor||dist(rx,ry,n.x,n.y)>Bite.reach(n)||
+          !Bite.eligible(n)||out.some(t=>t.ref===n)||!NpcSafety.sameLevel(n,WorldManager.playerSurface(),.55))continue;
+      out.push({kind:'npc',ref:n,x:n.x,y:n.y,r:22,label:n.name||'住户',pursuer:list!==G.owners,owner:list===G.owners});
     }
   }
   /* 20× 城市：建筑入口 / 电梯 / 出口 / 楼梯是虚拟目标，

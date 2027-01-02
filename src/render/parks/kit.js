@@ -112,6 +112,8 @@ function parkKit(cityPart,plan,batch){
     const g=MeshKit.geometry({position:this.p.slice(0,this.i),normal:this.n.slice(0,this.i),
       color:this.c.slice(0,count*channels),channels,uv,index,box:true});
     CITYPARTS.finish(this,g.attributes.position,channels===3?g.attributes.color:null);
+    // The first vertex of each radial fan is its centre, including after a dent.
+    for(const {offset,light} of this.outlets||[])light.mount=g.attributes.position.array.subarray(offset,offset+3);
     this.p = this.n = this.c = this.index = null;
     return g;
   };
@@ -404,6 +406,7 @@ function parkMaterials() {
     vertexColors: true, roughness: 0.18, metalness: 0.045, transparent: true, opacity: 0.82,
     side: THREE.DoubleSide, depthWrite: true
   });
+  M.lantern = new THREE.MeshBasicMaterial({ vertexColors:true, side:THREE.DoubleSide });
   M.glow = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   // 海面着色会覆盖法线和水色。小池和弧形水束保留各自的高光、顶点色。
   SURFACE3.group(M,{solid:'mixedProp',metal:'metal',flat:'mixedProp',paint:'plaster',water:'glass'});

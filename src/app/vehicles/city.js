@@ -83,6 +83,7 @@ const CL3 = (function(){
   function dispose(){
     if (!S) return;
     S.buses.clear();
+    for(const car of S.cars)Motorists.clear(car);
     S.instances.dispose();
     S = null;
   }
@@ -206,6 +207,7 @@ const CL3 = (function(){
     syncBenches(player);
     VehicleRoad.update(S,0);
     for(const car of S.buses.fleet)if(S.buses.available(car))BusPassengers.update(car,0);
+    Motorists.advance(S.cars,player,0);
     S.instances.draw(0,true);
     S.inited=true;
   }
@@ -261,6 +263,7 @@ const CL3 = (function(){
     S.traffic.advance(dt,player);
     VehicleRoad.update(S,dt);
     S.buses.advance(dt);
+    Motorists.advance(S.cars,player,dt);
     TrafficContact.carryRider('traffic');
     // 车辆在街区模拟之后移动，提交画面前同步车厢和车顶附着物。
     for(const p of WorldManager.streetActors().poops)if(p.onSupport)followPileSupport(p);
@@ -382,6 +385,7 @@ const CL3 = (function(){
       S.inited=false;
       S.pendingFrame=0;
       S.buses.clear();
+      for(const car of S.cars)Motorists.clear(car);
       for(const st of S.busNetwork.stops){st.broken=false;st.rewardAt=0;}
     },
     callAmbulance: (x,z,victim)=>!!S && S.dispatch.callAmbulance(x,z,victim),

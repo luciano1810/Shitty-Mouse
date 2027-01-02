@@ -48,6 +48,17 @@ const SceneLights=(()=>{
           add(b,b.wx+.045*b.nx,b.wy,b.wz+.045*b.nz,b.r<.06?0xbadaff:0xffbf84,.82*v.lamps,4.35,
             false,1.17,{x:b.wx+1.9*b.nx,y:.32,z:b.wz+1.9*b.nz});
         });
+        // Use the existing destruction index. It excludes hidden and broken
+        // owners and is queried only at street height when the lamps are on.
+        if(!inside && Math.abs(p.y)<3.3){
+          const near=PartIndex.collect(p.x-14,p.z-14,p.x+14,p.z+14,'street',o=>o.lanterns,[]);
+          for(const owner of near)for(const b of owner.lanterns){
+            if(!b.mount)continue;
+            const [x,cy,z]=b.mount,y=cy-(b.aim?.024:.02);
+            const power=LIGHT3.downlight(y,b.level)*lampK*(1-THREE.MathUtils.smoothstep(Math.abs(p.y),1.65,3.3));
+            add(b,x,y,z,b.tint,power,Math.max(3.4,y*2.24),false,b.angle,b.aim);
+          }
+        }
         CR3.nearLights(p.x,p.z,b=>pole(b,b.x,b.y,b.z,b.ground,b.c));
         CP3.nearLights(p.x,p.z,(b,it)=>{
           if(it.broken||it._hidden)return;

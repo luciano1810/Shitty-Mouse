@@ -104,6 +104,7 @@ src/render/rigs/rat/body.js
 src/render/rigs/rat.js
 src/render/rigs/human/motion.js
 src/render/rigs/human/clothing.js
+src/render/rigs/human/face.js
 src/render/rigs/human/body.js
 src/render/rigs/human/tools.js
 src/render/rigs/human/medical.js
@@ -112,6 +113,9 @@ src/render/rigs/cat/motion.js
 src/render/rigs/cat/body.js
 src/render/rigs/cat.js
 src/render/data/z4_mesh.js
+src/render/vehicles/fittings.js
+src/render/vehicles/fascia.js
+src/render/vehicles/coachwork.js
 src/render/vehicles/road.js
 src/render/player/model.js
 src/render/player/stains.js
@@ -323,6 +327,7 @@ src/app/items/search.js
 src/sim/encounters/timed.js
 src/content/encounters/timed.js
 src/sim/environment/weather.js
+src/app/scene/rain-cover.js
 src/app/weather.js
 src/sim/world/surface.js
 src/sim/player/energy.js
@@ -682,6 +687,7 @@ src/sim/roads/signals.js
 src/worldgen/roads/lanes.js
 src/sim/roads/traffic.js
 src/render/roads/instances.js
+src/render/vehicles/occupants.js
 src/render/vehicles/traffic-wheels.js
 src/render/vehicles/bus.js
 src/render/vehicles/bus-displays.js
@@ -704,6 +710,7 @@ src/app/vehicles/audit.js
 src/sim/transit/bus/cabin.js
 src/sim/transit/bus/service.js
 src/sim/transit/bus/operations.js
+src/app/npc/motorists.js
 src/app/npc/bus.js
 src/app/transit/bus.js
 src/app/vehicles/city.js
@@ -768,6 +775,7 @@ src/render/world/wayfinding.js
 src/render/world/bay-parts.js
 src/render/buildings/standard/roof/street-kit.js
 src/render/buildings/standard/roof/gables.js
+src/render/buildings/standard/street-frontage.js
 src/render/buildings/standard/tenements.js
 src/render/environment/seawall.js
 src/render/roads/crossings.js
@@ -857,6 +865,9 @@ src/sim/items/loose.js
 src/sim/physics/rigid.js
 src/sim/damage/loose.js
 src/app/items/placement.js
+src/app/interaction/door-pull.js
+src/app/player/stunts.js
+src/render/rigs/ragdoll.js
 src/app/physics/dynamics.js
 src/app/ui/notice.js
 src/app/ui/navigation.js

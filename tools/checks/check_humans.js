@@ -10,6 +10,43 @@
     return [palm(leftElbow),palm(rightElbow)];
   }
   const relaxed=hands=>hands.every(h=>h.y<.96 && Math.abs(h.z)<.19);
+  // 每种发型都要能与新面部、口罩和衣领共用一张蒙皮，包括投影简化档。
+  for(const [i,hairStyle] of HAIR_STYLES.entries()){
+    const look={seed:197+i*37,hairStyle,girth:i%2?.76:1.36,mask:i%4===0,
+      beard:[null,'full','goatee','stubble'][i%4],top:['shirt','hoodie','suit'][i%3]};
+    const actor=RIGHUMAN.create(look);
+    sample(actor,{state:'walk',walkSpeed:0},3);
+    const mesh=actor.group.getObjectByName('human:body');
+    for(const {geometry:g} of mesh.geometry.lods){
+      const {position,normal,color,skinIndex,skinWeight}=g.attributes;
+      const w=skinWeight.array;
+      let shared=0;
+      for(let j=0;j<w.length;j+=4){
+        assert.equal(w[j]+w[j+1]+w[j+2]+w[j+3],255,'骨骼权重必须归一化');
+        if(w[j]&&w[j+1])shared++;
+      }
+      assert.ok(shared>0,'简化档也要保留关节的混合权重');
+      for(const a of [position,normal,color])assert.ok(a.array.every(Number.isFinite),hairStyle);
+      assert.ok(g.index.array.every(k=>k<position.count),hairStyle+' 网格索引越界');
+      assert.ok(skinIndex.array.every(k=>k<mesh.skeleton.bones.length),hairStyle+' 骨骼索引越界');
+    }
+    if(look.mask)assert.ok(!actor.joints.jaw.children.some(o=>o.isMesh&&o.visible),'口罩下不应露出下唇');
+    actor.dispose();
+  }
+  // 空闲时双脚错开且贴地，切回同一行走相位后脚尖回正。
+  const offsets=[];
+  for(const seed of [237,873,981,99,771]){
+    const h=RIGHUMAN.create({seed});
+    sample(h,{state:'walk',walkSpeed:0},32);
+    const [l,r]=h.joints.legs.map(a=>a.ankle.getWorldPosition(new THREE.Vector3()));
+    assert.ok(Math.abs(l.y-.085)<.009&&Math.abs(r.y-.085)<.009,'换重心时踝关节应保持鞋底高度');
+    assert.ok(Math.abs(l.z-r.z)>.025,'两脚不能始终平行并排');
+    offsets.push(h.joints.upper.position.x);
+    sample(h,{state:'walk',walkSpeed:65,stepWeight:1,stepPhase:.4},20);
+    assert.ok(h.joints.legs.every(a=>Math.abs(a.ankle.rotation.y)<.001),'迈步后应交回步态');
+    h.dispose();
+  }
+  assert.ok(Math.max(...offsets)-Math.min(...offsets)>.04,'不同人物应有不同的惯用支撑脚');
   const m=RIGHUMAN.create({seed:23,phone:true,hatKind:'cap'});
   const stand={state:'walk',walkSpeed:0};
   assert.ok(relaxed(sample(m,stand,36)),'站立时双手应垂在身侧');
@@ -32,15 +69,40 @@
   assert.ok(hat.distanceTo(brim)<.025,'扶帽时手掌应碰到帽檐');
   for(const state of ['flee','panic','startle']){
     const n={state,walkSpeed:142,stepWeight:1,runMix:1,stepLength:1};
-    let low=Infinity,high=-Infinity;
+    let low=Infinity,high=-Infinity,flight=0,contacts=0,lead=0,heel=0;
+    const {arms,legs,upper}=m.joints;
+    const prev=[null,null];
     for(let j=0;j<240;j++){
       n.t=j*dt;
       n.stepPhase=(n.t*3.55*Math.PI)%(2*Math.PI);
       const [l,r]=sample(m,n,1);
       if(j<36)continue;
       assert.ok(Math.max(l.y,r.y)<1.39,state+' 逃跑时手不应高过肩');
+      assert.ok(upper.rotation.x>.18&&upper.rotation.x<.43,state+' 跑动时躯干前倾');
+      for(const arm of arms){
+        assert.ok(arm.wrist.rotation.y*arm.s<-1.15&&arm.fingers.rotation.x<-.96,state+' 两手应相向虚握');
+      }
+      const feet=legs.map(leg=>leg.ankle.getWorldPosition(new THREE.Vector3()));
+      const dz=feet[0].z-feet[1].z;
+      if(Math.abs(dz)>.56){
+        assert.ok((l.z-r.z)*Math.sign(dz)<-.24,state+' 跨步时对侧手应前摆');
+        lead++;
+      }
+      if(legs.every(leg=>!leg.step.planted))flight++;
+      for(let i=0;i<2;i++){
+        const q=legs[i].step,foot=feet[i];
+        if(foot.z<-.19)heel=Math.max(heel,foot.y);
+        if(q.planted){
+          const sole=foot.y-.085*Math.cos(q.pitch)-Math.max(-.097*Math.sin(q.pitch),.158*Math.sin(q.pitch));
+          assert.ok(Math.abs(sole)<.006,state+' 支撑脚应贴地');
+          if(prev[i]!==null)assert.ok(Math.abs(foot.z-prev[i]+3.55*dt)<.003,state+' 支撑脚不应滑动');
+          contacts++;
+        }
+        prev[i]=q.planted?foot.z:null;
+      }
       low=Math.min(low,l.z-r.z);high=Math.max(high,l.z-r.z);
     }
+    assert.ok(flight>20&&contacts>90&&lead>25&&heel>.375,state+' 应有完整的支撑、后蹬、收腿和腾空阶段');
     assert.ok(low<-.28 && high>.28,state+' 双臂应轮流前摆');
   }
   m.dispose();
@@ -335,13 +397,15 @@
     sm.dispose();
 
     // 全动作 3D 防穿模与防双腿交叉回归检查（仰躺/炸死/烧死/埋屎/炸飞/前扑/跺脚/坐台阶/惊醒）
-    const V=new THREE.Vector3(),inv=new THREE.Matrix4();
+    const V=new THREE.Vector3(),adjacent=new THREE.Vector3(),inv=new THREE.Matrix4();
     const minSkinnedY=model=>{
       const mesh=model.group.getObjectByName('human:body');
       const pos=mesh.geometry.attributes.position,si=mesh.geometry.attributes.skinIndex,bones=mesh.skeleton.bones;
       let lo=Infinity;
       for(let i=0;i<pos.count;i++){
         V.fromBufferAttribute(pos,i).applyMatrix4(bones[si.getX(i)].matrixWorld);
+        const blend=mesh.geometry.attributes.skinWeight.array[4*i+1];
+        if(blend)V.lerp(adjacent.fromBufferAttribute(pos,i).applyMatrix4(bones[si.getY(i)].matrixWorld),blend/255);
         if(V.y<lo)lo=V.y;
       }
       return lo;

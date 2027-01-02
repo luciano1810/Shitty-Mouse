@@ -71,7 +71,7 @@ const WRECK3=(()=>{
   function update(dt){
     Toppling.advance(dt);
     wrecks.update(dt);
-    view.update(dt,TIDE_DISTRICT.show(),TideFire.fuelPools(),G.weather.wind,WorldManager.streetVisible());
+    view.update(dt,TIDE_DISTRICT.show(),TideFire.fuelPools(),G.weather.wind,WorldManager.streetVisible(),DamageUtilities.lists.cementZones);
   }
   function reset(){Toppling.reset();wrecks.reset();view.reset();}
   function toppleProp(p,kind,dx,dz,dims,onLand){

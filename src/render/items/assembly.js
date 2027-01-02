@@ -2,7 +2,7 @@ function fixtureAssembly(kit,state,CONTACT3,recipes,hinges,lights,trees){
   const {Bake, Kit, PI, mEmit, mPool, mSpill} = kit;
   const {FURN,emitters,setBack}=recipes;
   const {addHingedParts}=hinges;
-  const overhangs=[];
+  const overhangs=[],jets=[];
   function registerOverhang(key,x,z,y,hw,hd){
     overhangs.push({key,owner:key.o,x,z,y,hw,hd,hidden:false});
   }
@@ -12,16 +12,18 @@ function fixtureAssembly(kit,state,CONTACT3,recipes,hinges,lights,trees){
   const floors=[];
   function buildStreet(){
     const bake=new Bake(),objs=MAP[0].objs;
-    overhangs.length=0;
+    overhangs.length=jets.length=0;
     for(const o of objs){
       if(FURN[o.kind]||o.kind==='lamp'||o.kind==='tree')continue;
       const {x,z,w,h}=fixtureCenter(o);
       bake.origin(x,0,z).beginObj(o);
       const draw=STREET[o.kind]||STREET.__fallback;
-      draw(new Kit(bake,w,h,o.kind==='trash'?{...o,_hinged:1}:o));
+      const part=draw(new Kit(bake,w,h,o.kind==='trash'?{...o,_hinged:1}:o));
+      if(o.kind==='fountain')jets.push({owner:o,group:part});
       bake.endObj();
     }
     street=bake.finish('street');
+    for(const jet of jets)street.add(jet.group);
     for(const o of objs)if(o.kind==='trash')addHingedParts(street,o);
     for(const rig of [lights,trees,signage]){
       const group=rig.build(objs);
@@ -73,6 +75,10 @@ function fixtureAssembly(kit,state,CONTACT3,recipes,hinges,lights,trees){
 
   function update(dt,near,nearLights){
     state.t+=dt;
+    for(const {owner,group} of jets){
+      group.visible=!owner.broken&&!owner.thrown&&!owner._hidden;
+      if(near&&group.visible)group.scale.y=.94+.15*Math.sin(state.t*3+owner.x);
+    }
     const {wind,wetness:wet}=G.weather;
     const k = Math.sin(state.t * 1.35);
     mEmit.color.setScalar(0.968 + 0.032 * k);

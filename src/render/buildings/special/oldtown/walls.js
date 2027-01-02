@@ -13,7 +13,7 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
   function isWallChar(ch){ return ch === '#' || ch === 'V'; }
 
   function collectWalls(grid, filter){
-    const out = [];
+    const out = [],level=grid===MAP[1].grid?1:0;
     for (let y = 1; y < WORLD_H - 1; y++){
       const row = grid[y];
       if (!row) continue;
@@ -21,7 +21,7 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
         const ch = row[x];
         if (!isWallChar(ch)) continue;
         if (filter && !filter(x, y)) continue;
-        const {w,d}=partition(x,y);
+        const {w,d}=partition(x,y,level);
         out.push({x,y,ch,w,d});
       }
     }
@@ -70,7 +70,7 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
         const {wy,nx}=t.window,low=wy-.43,high=wy+.43;
         function section(slot,u,y,width,height){
           m.makeScale(nx?t.w:width,height/h,nx?width:t.d)
-            .setPosition(t.x+.5+(nx?0:u),y,t.y+.5+(nx?u:0));
+            .setPosition(t.x+.5+(nx?0:u),baseY+y,t.y+.5+(nx?u:0));
           mesh.setMatrixAt(slot,m);
           mesh.setColorAt(slot,c);
         }
@@ -196,9 +196,10 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
           }
         }
       }
-      if(bay<2){
+      // 北墙从厨房门向东依次是挂画、壁灯、电视上方的双联层板和绿植。
+      if(bay===2||bay===3){
         ledge(1.637);
-        if(!bay){books(-.05,1.66,6);ivy(-.306,1.66,6);}
+        if(bay===2){books(-.05,1.66,6);ivy(-.306,1.66,6);}
         else{
           books(-.38,1.66,4);
           k.cyl(.162,1.746,.128,.111,.17,0x377775,'ceramic',0,0,.82);
@@ -209,24 +210,36 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
         k.box(0,1.607,.194,.82,.013,.044,0xffc273,'emit');
         const light=LIGHT3.bar(mount,0,1.586,.192,.82,0,1.24,null,null,1.91);
         light.color=0xffae59;light.legacyFloor=0;
-      }else if(bay===2){
-        // Ribbed glass wall lamp on a curved brass arm.
-        pin(0,1.43,.043,.137,ink);
-        pin(0,1.43,.054,.108);
-        k.beam([0,1.43,.05],[0,1.43,.231],.023,brass);
-        k.beam([0,1.41,.231],[0,1.265,.231],.021,brass);
-        k.cyl(0,1.247,.231,.063,.078,ink,'metal');
-        k.cyl(0,1.108,.231,.115,.226,0xffc470,'emit',0,0,1.09);
-        for(const y of [.988,1.22])k.cyl(0,y,.231,.134,.026,brass,'metal');
-        for(let i=0;i<12;i++){
-          const a=i*Math.PI/6;
-          k.beam([.117*Math.sin(a),.998,.231+.117*Math.cos(a)],
-            [.127*Math.sin(a),1.218,.231+.127*Math.cos(a)],.0043,edge);
+      }else if(bay===1){
+        // The mount origin is 13 mm in front of the plaster. Seat the
+        // backplate into it and carry the shade on a continuous elbow.
+        const rose=1.873,reach=.266,lip=1.526;
+        k.cyl(0,rose,.001,.113,.036,ink,'metal',Math.PI/2);
+        pin(0,rose,.023,.097);
+        pin(0,rose,.034,.073,ink);
+        for(const side of [-1,1])pin(.083*side,rose,.031,.008,edge);
+        const arm=[[0,rose,.033],[0,rose,.199],[0,rose-.009,.232],
+          [0,rose-.033,.257],[0,rose-.064,reach],[0,lip+.23,reach]];
+        for(let i=1;i<arm.length;i++)k.beam(arm[i-1],arm[i],.019,brass);
+        k.cyl(0,lip+.233,reach,.046,.063,ink,'metal');
+        k.cyl(0,lip+.218,reach,.104,.052,brass,'metal',0,0,.44);
+        k.cyl(0,lip+.191,reach,.109,.018,ink,'metal');
+        // Opal glass below a closed cap, with a flared brass skirt.
+        k.cyl(0,lip+.099,reach,.137,.175,0xffce85,'emit',0,0,.68);
+        for(let i=0;i<8;i++){
+          const a=(i+.5)*Math.PI/4,dx=Math.sin(a),dz=Math.cos(a);
+          k.beam([.138*dx,lip+.012,reach+.138*dz],
+            [.094*dx,lip+.185,reach+.094*dz],.0048,edge);
         }
-        k.ellipse(0,.985,.231,.218,.077,.218,linen,'emit');
-        const lamp=LIGHT3.fixture(mount,0,1.088,.344,1.86,2.84,false);
-        lamp.color.setHex(0xffac57);
-      }else if(bay===3){
+        k.cyl(0,lip+.009,reach,.147,.022,brass,'metal');
+        k.cyl(0,lip-.004,reach,.146,.009,ink,'metal');
+        k.ellipse(0,lip-.009,reach,.258,.032,.258,0xffe6b4,'emit');
+        // One downward cone just below the diffuser. The same wall tile
+        // owns the visual assembly and its light through damage and repair.
+        const lamp=LIGHT3.fixture(mount,0,lip-.027,reach,1.16,2.21,false,1.09);
+        lamp.color.setHex(0xffbc79);
+        lamp.userData.castPoolShadow=true;
+      }else if(bay===0){
         // A miniature harbour relief. The sun, headland and sails sit on
         // different planes, with a narrow shadow gap inside the walnut frame.
         board(0,1.42,.026,.895,1.089,.054);
@@ -347,9 +360,75 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
     root.add(street.group,house.group);
     return {street,house,tiles:wallTiles.concat(houseWallTiles)};
   }
+  // Fixed casements. The glazed opening is cut in the actual shadow wall.
+  // Each sash, sill and curtain belongs to the same destructible metre of wall.
+  function dressLoft(root,tiles){
+    const {Kit,branch}=TIDE_KIT;
+    const oak=0x72402d,honey=0xb97843,linen=0xffe1ae,gold=0xce9349;
+    for(const tile of tiles){
+      const x=tile.x-HOUSE.dx,z=tile.y-HOUSE.dy;
+      if(z===8&&x>=20&&x<=23){
+        const art=tile.parlour=branch(root,'loft:headwall',tile.x+.5,FLOOR1_Y,tile.y+.5+tile.d/2);
+        const k=new Kit(art,0);
+        // Painted timber panelling, capped at the same height as the headboard.
+        k.box(0,.54,.026,.999,1.08,.051,0x395958,'matte');
+        for(let i=0;i<5;i++)k.box(-.4+.2*i,.54,.058,.184,1.06,.022,0x486e68,'matte');
+        k.box(0,1.088,.049,1,.055,.115,oak,'wood');
+        k.box(0,1.12,.049,1,.012,.12,gold,'metal');
+        if(x===21||x===22){
+          const side=x===21?-1:1;
+          k.box(0,1.706,.032,.856,.923,.064,oak,'wood');
+          k.box(0,1.706,.069,.794,.86,.013,linen,'matte');
+          k.box(0,1.706,.079,.664,.73,.012,0x96bcad,'matte');
+          const sun=side<0?-.14:.14;
+          k.cyl(sun,1.856,.095,.111,.009,0xf6ad51,'matte',Math.PI/2);
+          for(let i=0;i<3;i++){
+            const y=1.656-i*.103;
+            k.panel([[-.332,1.341],[.332,1.341],[.332,y-.08],[side*.13,y+.093],[-.332,y+.02]]
+              .map(([u,v])=>[u,v,.107+i*.012]),[0,0,1],.005,[0x577d71,0x35605d,0x1c4041][i],'matte');
+          }
+        }
+        k.finish();
+        continue;
+      }
+      const start=z===0?(x<10?4:x<21?17:21):z===15?(x<16?8:21):-1;
+      if(start<0||x<start||x>=start+3)continue;
+      const wy=1.476,face=z===15?-1:1,depth=tile.d/2;
+      tile.window={wy,nx:0};
+      const group=tile.parlour=branch(root,'loft:sash',tile.x+.5,FLOOR1_Y+wy,tile.y+.5);
+      const k=new Kit(group,0);
+      k.glass(0,0,0,.626,.862,0xb4d4da);
+      for(const s of [-1,1]){
+        k.box(.327*s,0,0,.052,.936,tile.d+.062,oak,'wood');
+        k.box(0,.449*s,0,.706,.048,tile.d+.064,oak,'wood');
+        k.box(.3*s,0,0,.022,.853,.115,honey,'wood');
+      }
+      k.box(0,.128,0,.609,.034,.069,oak,'wood');
+      k.box(0,0,0,.024,.849,.057,oak,'wood');
+      k.box(0,-.498,0,.97,.059,tile.d+.324,honey,'wood');
+      if(z===15){
+        // Tied-back curtain folds keep the centre lights unobstructed.
+        const edge=x-start-1;
+        k.box(0,.613,-depth-.105,1,.033,.034,gold,'metal');
+        if(edge){
+          for(let i=0;i<6;i++){
+            const u=edge*(.315+i*.051),v=-depth-.113-.025*(i%2);
+            k.box(u,.048,v,.068,1.094,.067,i%2?0x285954:0x43756a,'cloth',0,0,-edge*.071);
+            k.box(u,-.66,v,.069,.355,.069,i%2?0x285954:0x43756a,'cloth',0,0,edge*.19);
+          }
+          k.box(edge*.409,-.477,-depth-.142,.329,.059,.124,gold,'cloth');
+        }
+      }else{
+        // A short Roman blind above the worktops.
+        for(let i=0;i<4;i++)k.box(0,.483-i*.039,face*(depth+.052+.012*(i%2)),.936,.055,.054,i===3?0x996037:linen,'cloth');
+      }
+      k.finish();
+    }
+  }
   function loft(root,w,h){
     const tiles=collectWalls(MAP[1].grid,(x,y)=>
       x>=HOUSE.dx && x<HOUSE.dx+w && y>=HOUSE.dy && y<HOUSE.dy+h);
+    dressLoft(root,tiles);
     const mat=new THREE.MeshStandardMaterial({color:0xbbab91,roughness:.91});
     SURFACE3.apply(mat,'loftWall');
     const wall=buildWallInstances(tiles,FLOOR1_Y,ATTIC_H,mat,true);

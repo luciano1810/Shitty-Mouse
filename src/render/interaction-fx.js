@@ -92,14 +92,6 @@ function interactionPose(env){
       const bite = Math.abs(Math.sin(p * PI * 3));
       oy = -0.010 * bite;
       rx = c.baseRotX - 0.10 * bite;
-    } else if (c.kind === 'poop'){
-      if (p < 0.10){
-        sy = 0.86; oy = -0.026; rx = c.baseRotX - 0.18;
-      } else {
-        const k = clamp01((p - 0.10) / 0.20);
-        rx = c.baseRotX + 0.30 * Math.sin(k * PI);   // 身体前压、屁股抬
-        oy = 0.012 * Math.sin(k * PI);
-      }
     } else if (c.kind === 'dash'){
       if (p < 0.08){
         const k = clamp01(p / 0.08);

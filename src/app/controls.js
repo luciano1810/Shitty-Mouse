@@ -81,7 +81,8 @@ Tide.command=cmd=>{
     }
     case 'interact':Interactions.use();break;
     case 'rebel':Capture.rebel();break;
-    case 'key':PlayInput.key(a,b);break;
+    case 'key':PlayInput.key(a,b,c);break;
+    case 'reduced_motion':Tide.reducedMotion=!!a;break;
     case 'pointer':PlayInput.pointer(a,b,c,d,e,f,g);break;
     case 'wheel':
       if(G3.started&&!G3.paused&&!G.over&&!CITYUI.isOpen())C3.wheel(a);
@@ -99,7 +100,7 @@ Tide.command=cmd=>{
       Tide.settingsDirty=true;
       break;
     case 'photo':Tide.photo=a;break;
-    case 'jolt':if(G3.started&&!G3.paused&&!G.over)TideDynamics.receive(a,b,c);break;
+    case 'jolt':if(G3.started&&!G3.paused&&!G.over)TideDynamics.receive(a,b,c,d);break;
     case 'inspect':if(Tide.inspect)Tide.inspect(a,b,c,d,e);break;
     case 'weather':WX.set(a,{instant:true});Tide.redraw=true;break;
     case 'replace_buildings':{

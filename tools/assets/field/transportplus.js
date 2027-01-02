@@ -521,15 +521,24 @@ function transportAxis(bend=false){
 
 
 // 在行驶中的道路车池切换指定车型，沿用路径、转向、渲染行及事故、消防系统。
+// views fleetview-gt=32 fleetview-gt-night=32
+// views fleetview-spill=68 fleetview-wipers=33
 // views motorpool-saloons=117 motorpool-haul=117 motorpool-svc=146
+// views fleetview-city=73 fleetview-outdoors=73 fleetview-city-night=73 fleetview-outdoors-night=73
+// views fleetview-saloons=73 fleetview-haul=73 fleetview-svc=91 fleetview-saloons-night=73 fleetview-haul-night=73 fleetview-svc-night=91
 {
-  routes.motorpool=family=>{
+  routes.fleetview=routes.motorpool=(family,subject)=>{
+    const inspect=subject==='fleetview';
     const kinds={
+      city:['compact','classic','fastback','wagon'],
+      outdoors:['offroad','camper','tipper','refuse'],
       saloons:['sedan','taxi','z4','pickup'],
       haul:['van','truck','container','bus'],
       svc:['fireTruck','ambulance','waterTruck','concreteMixer','fuelTruck']
     }[family];
-    const tint={fireTruck:0xd23227,ambulance:0xf2f2e9,fuelTruck:0xca4429,concreteMixer:0xf08c19,
+    const tint={compact:0x39b4ab,classic:0xa92e28,fastback:0x296dba,wagon:0x23665d,
+      offroad:0xe39537,camper:0x36a397,tipper:0xe08a1d,refuse:0x379458,
+      fireTruck:0xd23227,ambulance:0xf2f2e9,fuelTruck:0xca4429,concreteMixer:0xf08c19,
       waterTruck:0x4c98bb,bus:0x468985,taxi:0xecac35,van:0x7493aa,sedan:0xc59a71,z4:0x456884,container:0x387690,truck:0x4a8195,pickup:0x983524};
     let active=0,c,kind,set,start,meters,diff,cut,stationary,stored,seen;
     const tracked=new Set(),matrix=new THREE.Matrix4();
@@ -540,22 +549,96 @@ function transportAxis(bend=false){
       c=null;
       CL3.nearCars(rat.x/TILE,rat.y/TILE,920,o=>{
         if(!o.active||o.drop||o.effect||o.highway||o.fireJob||o.ambJob||o.body||tracked.has(o)||o.y<-.1||o.y>.272)return;
+        if(o.bus)return;
         let s=Math.min(8,o.speed)*3+(o.edge?.width||2)-Math.hypot(o.x-rat.x/TILE,o.z-rat.y/TILE)*.044;
         CL3.impactCars(o.x,o.y,o.z,10,near=>{if(o!==near)s-=near.effect?72:2;});
         if(s>score){score=s;c=o;}
       });
       if(!c)throw Error('no lane unit '+name);
       kind=name;set=CL3.vehicleModel(kind);tracked.add(c);
+      Motorists.clear(c);
       const scale=c.width3/set.wid;
       Object.assign(c,{type:kind,colorHex:tint[kind],length3:set.len*scale,height3:set.roof*scale,scale});
       start=[c.x,c.z];meters=diff=stationary=seen=0;cut=stored=null;
       Object.assign(rat,{x:(c.x+7.8)*TILE,y:(c.z+7.9)*TILE,inv:210,vx:0,vy:0,dashT:0});
     }
     function at(x,y,z){
-      const co=Math.cos(c.yaw),si=Math.sin(c.yaw);
+      const yaw=c.yaw+(c.effect?.skid||0);
+      const co=Math.cos(yaw),si=Math.sin(yaw);
       return [c.x+(co*x+si*z)*c.scale,c.y+y*c.scale,c.z+(co*z-si*x)*c.scale];
     }
     function lens(a,b,f){look(at(...a),at(...b),f);}
+    if(inspect&&family==='gt'){
+      // 在行驶中检查车顶轮廓、左右车门和前后灯，保留正式街景光照。
+      const angles=[
+        [[-.69,.304,.765],[0,.141,.033],42],
+        [[.68,.38,.686],[0,.143,.046],45],
+        [[.146,.216,.751],[0,.147,.265],47],
+        [[1.256,.162,0],[0,.162,0],34],
+        [[.63,.271,-.78],[0,.149,-.043],43],
+        [[-.753,.25,-.652],[0,.154,-.046],44]
+      ];
+      drive=()=>{
+        Tide.fieldShot='';
+        if(!frames)select('fastback');
+        const i=Math.floor(frames/5),view=angles[i];
+        if(!view)return;
+        lens(view[0].map(x=>x*set.len),view[1].map(x=>x*set.len),view[2]);
+        if(frames%5===4)Tide.fieldShot=label+'-'+i;
+      };
+      return;
+    }
+    if(inspect&&(family==='spill'||family==='wipers')){
+      const wet=family==='spill';
+      drive=()=>{
+        Tide.fieldShot='';
+        if(!frames){
+          select(wet?'concreteMixer':'z4');
+          if(wet){
+            CITYDAMAGE.addCementZone({x:c.x,z:c.z,base:c.y,scope:'street'},4.5,25);
+          }else{
+            c.colorHex=0xe54838;c.speed=4.8;
+            check(TrafficContact.skidTraffic(c,set,true,' '),'启动打滑雨刮');
+          }
+        }
+        const L=set.len;
+        if(wet){
+          c.speed=c.cruise=0;
+          lens(frames<26?[1.04*L,.34*L,.39*L]:frames<47?[-1.12*L,.74*L,-.24*L]:[.67*L,1.34*L,-.58*L],
+            [0,.112*L,0],53);
+        }else{
+          if(frames===8||frames===16||frames===20)note('wipers',{speed:c.speed,slip:c.effect?.slipT,active:R3.scene.getObjectByName('vehicle-wipers')?.visible});
+          lens(frames<13?[-.96*L,.27*L,.374*L]:frames<23?[.25*L,.423*L,.567*L]:[.762*L,.297*L,.512*L],
+            [0,.225*L,.066*L],frames<13?41:frames<23?35:46);
+        }
+        if((wet?[22,44,64]:[4,8,12,16,20,22,26,30]).includes(frames))Tide.fieldShot=label+'-'+frames;
+      };
+      return;
+    }
+    // 在正常街景光照下对比车头、车尾。独立于后面的爆炸和残骸路线。
+    if(inspect){
+      drive=()=>{
+        Tide.fieldShot='';
+        const i=Math.floor(frames/18),f=frames%18;
+        if(i>=kinds.length)return;
+        if(!f){
+          if(kinds[i]==='bus'){
+            c=CL3.busNetwork().runs.flatMap(r=>r.cars).find(o=>o.active&&o.bus.inService&&!o.effect&&Math.abs(o.y)<.2);
+            kind='bus';set=CL3.vehicleModel(kind);
+            CITYGAME.goto(c.x+3,c.z+3);
+          }else select(kinds[i]);
+        }
+        const L=set.len,h=set.roof*.53;
+        if(f<6)lens([-.69*L,h+.224*L,.751*L],[0,h-.024*L,.036*L],46);
+        else if(f<10)lens([(kind==='bus'?-.74:.77)*L,h+.272*L,-.684*L],[0,h-.02*L,-.045*L],46);
+        // 换到车道另一侧，避开行人、公交站顶棚与透视遮挡。
+        else if(f<14)lens([.676*L,h+.176*L,.722*L],[0,h-.031*L,.034*L],48);
+        else lens([(kind==='bus'?.545:-.667)*L,h+.203*L,-.747*L],[0,h-.028*L,-.037*L],47);
+        const angle={5:'front',9:'back',13:'right',17:'rear'}[f];
+        if(angle)Tide.fieldShot=label+'-'+kind+'-'+angle;
+      };
+      return;
+    }
     drive=()=>{
       Tide.fieldShot='';
       rat.inv=210;

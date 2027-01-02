@@ -6,7 +6,42 @@ function bayParts(root,chunks,cityPart){
   const body=new THREE.MeshLambertMaterial({color:0x7a8291});
   SURFACE3.apply(body,'plaster');
   const luminous=new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false});
+  const lantern=new THREE.MeshBasicMaterial({color:0xffffff});
   const parts=new Map(),colors=new Map();
+  const blocks=new Map();
+  function houseBlock(x,z,w,h,d,wall){
+    const key=Math.floor(x/unit)+','+Math.floor(z/unit);
+    let block=blocks.get(key);
+    if(!block){
+      block={key,lots:[],members:[],bounds:new THREE.Box3(),coarse:false};
+      blocks.set(key,block);
+    }
+    block.lots.push({x,z,w,h,d,wall});
+    return block;
+  }
+  // One instance per lot, with the existing skyline window shader and
+  // a continuous footprint. A modified batch always uses its real panels.
+  function finishBlocks(){
+    if(!blocks.size)return;
+    const geo=new THREE.BoxGeometry(1,1,1).translate(0,.5,0);
+    const mat=SURFACE3.apply(new THREE.MeshStandardMaterial({
+      color:0xffffff,roughness:.76,metalness:.08,emissive:0xffffff,emissiveIntensity:.86
+    }),'plaster');
+    mat.tideSurface.facade={pitch:2.75,strip:0};
+    for(const block of blocks.values()){
+      const mesh=block.mesh=new THREE.InstancedMesh(geo,mat,block.lots.length);
+      mesh.name='bay:row:'+block.key;
+      mesh.roadSurface=false;
+      mesh.visible=false;
+      mesh.userData.farLOD=true;
+      block.lots.forEach(({x,z,w,h,d,wall},i)=>{
+        mesh.setMatrixAt(i,matrix.makeScale(w,h,d).setPosition(x,0,z));
+        mesh.setColorAt(i,color(wall));
+      });
+      root.add(mesh);
+      block.lots=null;
+    }
+  }
   let stationBag=null;
   const matrix = new THREE.Matrix4();
   function captureStation(bag,fn){
@@ -34,9 +69,10 @@ function bayParts(root,chunks,cityPart){
     // 街屋的玻璃、墙板、楼板按同一个楼心分块，跨区块时不能先卸掉一面外墙。
     const kx=Math.floor((mode.house?.x??x)/unit), kz=Math.floor((mode.house?.z??z)/unit);
     const slot=((kz+2)*128+kx+2)*4+(lamp?1:0)+(mode.shell&&detail?2:0);
-    const key=template?template.name+'/'+slot:mode.shell?'house/'+slot:mode.pier?'pier/'+slot:slot;
+    const key=template?(mode.shell?'house/':'')+template.name+'/'+slot:mode.shell?'house/'+slot:mode.pier?'pier/'+slot:slot;
     let bin=parts.get(key);
     if(!bin){bin={kx,kz,lamp,detail:!!mode.shell&&detail,template,items:[]};parts.set(key,bin);}
+    if(mode.house)bin.block=mode.house.block;
     if(mode.pier)bin.pier=true;
     const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,L=Math.hypot(dx,dy,dz);
     if(L<0.0001)return;
@@ -72,6 +108,7 @@ function bayParts(root,chunks,cityPart){
       for(let i=0;i<bin.items.length;i++){
         const it=bin.items[i];
         mesh.setMatrixAt(i,matrix.fromArray(it.m));
+        if(it.outlet)it.outlet.mount=mesh.instanceMatrix.array.subarray(i*16+12,i*16+15);
         mesh.setColorAt(i,it.col?.isColor?it.col:color(it.col));
         const e=it.m;
         const dx=(Math.abs(e[0])+Math.abs(e[4])+Math.abs(e[8]))/2;
@@ -108,7 +145,11 @@ function bayParts(root,chunks,cityPart){
       if(mesh.userData.buildingShell&&(!shape||shape.name==='street-frame'||shape.name==='shop-frame'||
         shape.name?.startsWith('street-frame:')))mesh.castShadow=true;
       if(mesh.material.tideSurface?.window)mesh._windowBounds=bounds;
-      chunks.push({mesh,walls,bounds:bounds.expandByScalar(shape?.padding||.001),
+      if(bin.block){
+        bin.block.members.push(mesh);
+        bin.block.bounds.union(bounds);
+      }
+      chunks.push({mesh,walls,block:bin.block,detailReach:shape?.detailReach,bounds:bounds.expandByScalar(shape?.padding||.001),
         sweepBounds:hasHouses?bounds.clone().expandByScalar(14):null});
     }
     if(leafy.length){
@@ -145,6 +186,6 @@ function bayParts(root,chunks,cityPart){
     }
     parts.clear();
   }
-  return {unit,root,chunks,mode,panel,finishSheet,pt,local,segment,post,box,solid,color,plant,
-    cube,body,luminous,captureStation,flush};
+  return {unit,root,chunks,mode,blocks,houseBlock,finishBlocks,panel,finishSheet,pt,local,segment,post,box,solid,color,plant,
+    cube,body,luminous,lantern,captureStation,flush};
 }

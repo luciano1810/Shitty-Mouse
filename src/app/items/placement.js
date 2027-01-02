@@ -4,8 +4,9 @@ function loosePlacement({keys,conf,spawn,nearProps}){
   function seed(){
     interiors=CITY3D.buildings.filter(b=>b.liveInterior);
     // The fruit that the interaction prompt refers to can roll off the tray.
-    spawn('coffee-apple','apple',20.953,.422,15.485,'street',0);
-    spawn('coffee-orange','orange',21.044,.422,15.506,'street',0);
+    const tray=fixtureCenter(HOUSE_COFFEE);
+    spawn('coffee-apple','apple',tray.x-.047,.422,tray.z-.015,'street',0);
+    spawn('coffee-orange','orange',tray.x+.044,.422,tray.z+.006,'street',0);
     spawn('home-ball','ball',23.32,.016,15.08,'street');
     spawn('home-can','can',20.03,.012,16.06,'street');
     spawn('kitchen-bottle','bottle',25.32,.012,8.68,'street');

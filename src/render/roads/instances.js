@@ -138,6 +138,7 @@ function streetInstances(S, {streetActors, clock, contact, inHall}) {
     g.removeFromParent();
     const materials=new Set(),geometry=new Set();
     g.traverse(o=>{
+      if(o.isSkinnedMesh)o.skeleton?.dispose();
       if(o.geometry)geometry.add(o.geometry);
       if(o.material)for(const m of [].concat(o.material))materials.add(m);
     });

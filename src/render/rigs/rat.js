@@ -29,6 +29,7 @@ const RIGRAT = (function(){
     const {bodyMesh,headPivot,fitTail}=rig;
     for(const mesh of rig.soles)mesh.userData.sole=true;
     const shell=[rig.contact,...[id+':face','jaw','nose'].map(n=>headPivot.getObjectByName(n))].filter(o=>o?.geometry);
+    const feet={soles:rig.soles,anchors:rig.anchors,shell,coat:pose.getObjectByName(id+':coat'),braced:false};
     const stride=id==='rat'?1:HERO3.get(id).stepRate;
 
     /* ---- 实例状态 ---- */
@@ -37,7 +38,7 @@ const RIGRAT = (function(){
     const lowered = poseObj();
     const seed = (rand((Date.now() & 0xffff) + (Math.random() * 9999) | 0) * 100000) | 0;
 
-    let t = 0, phase = 0, lastPose = 'idle';
+    let t = 0, phase = 0, pullPhase = 0, lastPose = 'idle';
     let portrait;
     let forced = null;       // preview 强制动作
     let oneShot = null;      // playOnce / 待机小动作
@@ -131,10 +132,13 @@ const RIGRAT = (function(){
       const chargeK = charge ? charge.force : r.charging ? clamp(num(r.charge, 0) / .85, 0, 1) : 0;
       const visCharge = r.charging ? Math.max(chargeK, 0.28) : chargeK;
       const over=charge?.over||0;
-      const pressure=live&&!r.charging&&!root.userData.held&&!dash?
+      const straining=oneShot?.id==='strain'||forced==='strain';
+      const pressure=live&&!straining&&!r.charging&&!root.userData.held&&!dash?
         clamp((r.gut/CFG.gutMax-.85)/.15,0,1)*(1-speedK*.8):0;
       const tired = clamp(num(r.tired, 0), 0, 1);
-      const slipK = r.spray?0:clamp(num(r.slipT, 0) / 0.20, 0, 1);
+      // slipT 也用于排便减速。只有真正滑行才侧倾，站在污迹上不反复摔倒。
+      const skid = live ? clamp((sp-15)/95,0,1) : 1;
+      const slipK = r.spray || r.charging || straining ? 0 : skid*clamp(num(r.slipT, 0) / .20, 0, 1);
       const dazed = clamp(num(r.dazed, 0) / 0.9, 0, 1);
 
       /* ---- 1) 状态驱动的基础姿态 ---- */
@@ -149,39 +153,39 @@ const RIGRAT = (function(){
       phase += dt * stride * (3.2 + speedK * 21 + (dash ? 9 : 0)) * (1 - tired * 0.25);
 
       const bob = S(phase * 2) * 0.006 * speedK;
-      const crouch = visCharge * 0.026;
+      const crouch = visCharge * .010;
       tgt.by = bob - crouch;
       tgt.bsx = 1 + visCharge * 0.04 + dazed * 0.05;
       tgt.bsy = 1 - visCharge * 0.10 + S(t * 2.4) * 0.012 - dazed * 0.08;
       tgt.bsz = 1 + visCharge * 0.03 + (dash ? 0.04 : 0) - slipK * 0.03;
       tgt.bz = -visCharge * 0.02;
 
-      tgt.pry = S(t * 1.4) * 0.012;                 // 待机呼吸，蓄力抖动不写在这里
+      tgt.pry = S(t * 1.4) * .012 * speedK;
       tgt.prz = -slipK * 1.15;                       // 滑倒的侧翻交给惯性层缓动
       tgt.py = slipK * 0.075;
-      tgt.prx = tired * 0.06 + slipK * 0.10;
+      tgt.prx = tired * .06 * speedK + slipK * .10;
 
       /* 头：跑动时压住视线，晕的时候绕圈 */
       tgt.hRX = -speedK * 0.06 + S(phase * 2) * 0.02 * speedK + slipK * 0.15;
       tgt.hRY = S(t * 0.6) * 0.06 * (1 - speedK);
       tgt.hRZ = dazed * S(t * 1.7) * 0.22;
 
-      /* 四肢：对角交替；蓄力/滑倒时摊开 */
+      /* 四肢只在移动时摆动，静止时保留四个稳定落点。 */
       for (let i = 0; i < 4; i++){
         const isFront = i < 2;
         const ph = isFront ? (i === 0 ? 0 : PI) : (i === 2 ? PI * 0.5 : PI * 1.5);
         let swing;
         if (slipK > 0.02) swing = (isFront ? -1 : 1) * slipK * 1.1;
-        else swing = S(phase + ph) * (0.22 + speedK * 0.72) * (1 - tired * 0.35);
+        else swing = S(phase + ph) * (.22 * clamp(sp/60,0,1) + speedK * .72) * (1 - tired * .35);
         if (isFront){
           if (i === 0) tgt.flRX = swing; else tgt.frRX = swing;
         } else {
           if (i === 2) tgt.rlRX = swing; else tgt.rrRX = swing;
         }
       }
-      tgt.flRZ = visCharge * 0.35 + slipK * 0.5;
+      tgt.flRZ = slipK * .5;
       tgt.frRZ = -tgt.flRZ;
-      tgt.rlRZ = -visCharge * 0.35 - slipK * 0.5;
+      tgt.rlRZ = -tgt.flRZ;
       tgt.rrRZ = -tgt.rlRZ;
 
       /* 尾巴 */
@@ -259,7 +263,7 @@ const RIGRAT = (function(){
       if(!forced&&over>0){
         tgt.lid=Math.max(tgt.lid,.25+.62*over);
         tgt.tARX+=over*.35;
-        tgt.prx-=over*.12;
+        tgt.brx-=over*.046;
       }
       if(!forced&&r.spray){
         tgt.prx=.14;tgt.hRX=-.16;
@@ -402,7 +406,27 @@ const RIGRAT = (function(){
           applied.eRRX-=.43*(1-angle);
         }
       }
-      rig.apply(applied,react,speedK,t,phase,lastPose,slipK);
+      let pulling=0;
+      if(r.bite){
+        const {n,o,door}=r.bite;
+        const target=n||door;
+        const dx=(target?target.x:o.x*TILE)-r.x,dz=(target?target.y:o.z*TILE)-r.y;
+        const side=Math.sin(r.ang)*dx-Math.cos(r.ang)*dz;
+        const ahead=Math.cos(r.ang)*dx+Math.sin(r.ang)*dz;
+        applied=Object.assign(lowered,applied,{jaw:.34,hRX:.17,hRY:clamp(Math.atan2(side,ahead),-.68,.68)});
+        if(door||n&&id==='capybara'){
+          // 倒退时用实际后退距离推进步相，避免降速后四爪还在向前跑。
+          const back=Math.max(0,-(C(r.ang)*num(r.vx,0)+S(r.ang)*num(r.vy,0))/TILE);
+          pulling=clamp(back/.92,0,1);
+          pullPhase-=dt*Math.min(23,back*18/Math.max(.35,pulling));
+          applied.py-=.013*pulling;
+          applied.hRX-=.09*pulling;
+        }
+      }
+      // 只在四足站稳时允许高侧屈腿，不能把跳跃或主动抬起的爪拉回地面。
+      feet.braced=live&&!held&&!dash&&!r.bite&&sp<15&&!slipK&&!r.carFling&&applied.feed<.01&&
+        (!actId||actId==='strain'||actId==='charge')&&!(r.jumpY>0&&!r.onPlatform);
+      rig.apply(applied,react,speedK,t,pulling?pullPhase:phase,lastPose,slipK,pulling);
       if(live&&id==='rat'&&scene.portrait){
         const yaw=scene.portrait();
         if(yaw!=null&&!portrait){
@@ -460,7 +484,8 @@ const RIGRAT = (function(){
     }
 
     return makeModel(root, update, {
-      preview, playOnce, playing, poseId, reactInfo, fitTail, feet:{soles:rig.soles,anchors:rig.anchors,shell,coat:pose.getObjectByName(id+':coat')},
+      joints:{pose,head:headPivot,legs:rig.legs,ears:rig.ears,jaw:rig.jaw,tail:rig.tail,body:bodyMesh},
+      preview, playOnce, playing, poseId, reactInfo, fitTail, feet,
       /* 外部（交互/验收）也能显式触发一次落地压扁，power 0..1 */
       land(power){ landAmp = clamp(num(power, 0.8), 0.2, 1); landT = 0.12; },
       actionIds(){ return ACTIONS.map(a => a.id); }

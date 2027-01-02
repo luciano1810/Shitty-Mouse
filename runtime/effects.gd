@@ -57,6 +57,8 @@ func _ready() -> void:
 		fragment_meshes[name] = forms.wedge(name)
 	_build_slab_mesh()
 	blast_shadow_light = OmniLight3D.new()
+	# Short flashes and flickering fire leave trails in reprojected fog.
+	blast_shadow_light.light_volumetric_fog_energy = 0.
 	blast_shadow_light.visible = false
 	blast_shadow_light.shadow_enabled = true
 	blast_shadow_light.shadow_bias = .045
@@ -269,6 +271,7 @@ func _blast_front(b: Dictionary, wind: Vector3) -> void:
 func _fire_light(index: int, pos: Vector3, extent: float, intensity: float) -> void:
 	if index >= fire_lights.size():
 		var light = OmniLight3D.new()
+		light.light_volumetric_fog_energy = 0.
 		light.light_color = Color("#ff9a39")
 		light.omni_attenuation = 1.73
 		light.light_specular = .38
@@ -916,6 +919,7 @@ func flash(pos: Vector3, gain: float, duration: float, color: Color, cast_shadow
 	if active.size() >= [18,28,42,56][level]:
 		return
 	var l = OmniLight3D.new()
+	l.light_volumetric_fog_energy = 0.
 	l.position = pos
 	l.omni_range = minf(13.5,gain*.38+2.2)
 	l.light_color = color

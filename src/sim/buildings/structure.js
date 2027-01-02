@@ -70,7 +70,7 @@ const BuildingDamage=(()=>{
   }
   function roofFixture(r,o){
     if(o.wall?.dead||roofMissing(r.b,o.x,o.z))return false;
-    if(!r.ladder||o.kind!=='hatch')return true;
+    if(o.kind!=='ladder')return true;
     const x=Math.floor(o.x),z=Math.floor(o.z);
     return !r.b.floors.some(f=>!f.mezzanine&&open(r.b.id,f.level,x,z));
   }

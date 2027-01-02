@@ -2,29 +2,35 @@
    house —— 房子（一楼 + 二楼）
    ---------------------------------------------------------
    房子只占街区网格里左上角那一块地（bi=0, bj=0）。
-   内部用局部坐标画（1..33 / 1..15），再整体偏移 HOUSE.dx/dy，
+   房屋和院子用地块局部坐标画，再整体偏移 HOUSE.dx/dy，
    这样房子和街区其他部分互不干扰。
 
-   一楼：两室两厅 + 南面院子 + 院墙（能撞开）
-   二楼：同一套房间骨架 + 南面露台
+   一楼：两室两厅 + 东南两面院子 + 院墙（能撞开）
+   二楼：楼梯厅直通画室、洗衣间、卧室和南面露台
    ========================================================= */
 
 const ATTIC_GRID = [];
 const ATTIC_OBJS = [];
 
-// 房间边界同时供楼层网格和天花灯具使用。末两列为一楼与阁楼的地面。
+// 两层分别登记净空、地面和门洞。二楼的洗衣间和卧室各自从楼梯厅进入。
 const HOUSE_ROOMS=[
-  [1,1,11,7,'.','w'],  // 卧室、储藏间
-  [13,1,12,7,',','b'], // 厨房、晾衣区
-  [1,9,11,6,'.','*'],  // 盥洗走廊、过道
-  [13,9,12,6,',','r']  // 客厅、阁楼卧室
+  [1,1,11,7,'.'],[13,1,12,7,','],[1,9,11,6,'.'],[13,9,12,6,',']
+];
+const LOFT_ROOMS=[
+  [1,1,11,7,'w'],[13,1,12,7,'b'],[1,9,14,6,'*'],[16,9,9,6,'r']
+];
+const HOUSE_DOORS=[
+  [12,4,1,2,'.'],[5,8,2,1,'.'],[17,8,2,1,','],[12,11,1,2,','],
+  [5,15,2,1,'o'],[18,15,2,1,','],[HOUSE.iw,10,1,2,'t']
+];
+const LOFT_DOORS=[
+  [5,8,2,1,'w'],[13,8,2,1,'b'],[15,11,1,2,'r'],
+  [5,15,2,1,'t'],[18,15,2,1,'t']
 ];
 
-// 同一张开口表供楼层网格和木工装配使用。末两列分别为一楼与阁楼地面。
-const HOUSE_DOORS=[
-  [12,4,1,2,'.','w'],[5,8,2,1,'.','w'],[17,8,2,1,',','b'],
-  [12,11,1,2,',','*'],[5,15,2,1,'o','t'],[18,15,2,1,',','t']
-];
+// 只共享图纸。每局重新生成茶几实例，盘中的散件和第一章目标都按桌面中心定位。
+const HOUSE_COFFEE={kind:'coffee',x:HX(21),y:HY(11),w:2,h:1,solid:false,src:'coffee'};
+
 function buildHouseGround(g){
   /* ---- 外墙：北墙 + 西墙 ----
      街区最外一圈本来是人行道；房子要贴着自己的地界，
@@ -37,6 +43,11 @@ function buildHouseGround(g){
   /* ---- 房间 ---- */
   for(const r of HOUSE_ROOMS)carve(g,HX(r[0]),HY(r[1]),r[2],r[3],r[4]);
   carve(g, HX(1),  HY(16), 32, 2, 'o');    // 院子（2 行，北/西墙各让出一格）
+  // 保留临街人行道。东门外横向铺到街口，沿墙的小径通往南院。
+  const east=wx1+1, yardWidth=OldTownBuildings.home.lot.x1-east;
+  carve(g,east,HY(1),yardWidth,HOUSE.ih,'z');
+  carve(g,east,HY(10),yardWidth,2,'t');
+  carve(g,east,HY(12),2,5,'t');
 
   for(const d of HOUSE_DOORS)carve(g,HX(d[0]),HY(d[1]),d[2],d[3],d[4]);
 
@@ -44,27 +55,52 @@ function buildHouseGround(g){
   const objs = [
     { kind:'bed',      x:HX(1),  y:HY(1),  w:4, h:3 },
     { kind:'wardrobe', x:HX(7),  y:HY(1),  w:3, h:1 },
-    { kind:'desk',     x:HX(2),  y:HY(5),  w:2, h:1, src:'desk' },
+    { kind:'desk',     x:HX(5),  y:HY(1),  w:2, h:1, src:'desk' },
+    { kind:'chair',    x:HX(5),  y:HY(2),  w:1, h:1, flip:true },
+    { kind:'nightstand',x:HX(1), y:HY(4),  w:1, h:1 },
     { kind:'rug',      x:HX(5),  y:HY(4),  w:3, h:2, solid:false },
 
     { kind:'counter',  x:HX(13), y:HY(1),  w:4, h:1 },
-    { kind:'cabinet',  x:HX(18), y:HY(1),  w:2, h:1, src:'cabinet' },
+    { kind:'stove',    x:HX(17), y:HY(1),  w:1, h:1 },
+    { kind:'cabinet',  x:HX(19), y:HY(1),  w:2, h:1, src:'cabinet' },
     { kind:'fridge',   x:HX(22), y:HY(1),  w:2, h:2, src:'fridge' },
     { kind:'island',   x:HX(16), y:HY(4),  w:2, h:2 },
 
     { kind:'tub',      x:HX(1),  y:HY(9),  w:3, h:2 },
+    { kind:'bathmat',  x:HX(1),  y:HY(11), w:2, h:1, solid:false },
     { kind:'sink',     x:HX(9),  y:HY(9),  w:1, h:1 },
-    { kind:'bin',      x:HX(9),  y:HY(13), w:1, h:1, src:'bin' },
+    { kind:'toilet',   x:HX(10), y:HY(9),  w:1, h:1 },
+    { kind:'bin',      x:HX(8),  y:HY(9),  w:1, h:1, src:'bin' },
     { kind:'stairs',   x:HX(3),  y:HY(12), w:1, h:2, solid:false, to:1, label:'上楼' },
 
-    { kind:'sofa',     x:HX(13), y:HY(9),  w:3, h:1 },
-    { kind:'tv',       x:HX(19), y:HY(9),  w:2, h:1 },
-    { kind:'coffee',   x:HX(16), y:HY(11), w:2, h:1, solid:false, src:'coffee' },
-    { kind:'planter',  x:HX(23), y:HY(13), w:1, h:1 },
+    // 西侧靠厨房用餐，南侧读书。中间两行直通西门，厨房门和院门之间留出过道。
+    { kind:'sideboard', x:HX(13), y:HY(9),  w:1, h:2 },
+    { kind:'diningtable',x:HX(14),y:HY(9),  w:2, h:2 },
+    { kind:'plantbig',  x:HX(16), y:HY(9),  w:1, h:1 },
+    { kind:'bookshelf', x:HX(13), y:HY(13), w:1, h:2 },
+    { kind:'armchair',  x:HX(15), y:HY(14), w:1, h:1, flip:true },
+    { kind:'nightstand',x:HX(14), y:HY(14), w:1, h:1 },
 
-    /* ---- 院子 ---- */
+    // 东侧窗前的双人沙发朝北，茶几和电视共用中线，沙发后留一米通道。
+    { kind:'sofa',     x:HX(21), y:HY(13), w:2, h:1, flip:true },
+    { kind:'tv',       x:HX(21), y:HY(9),  w:2, h:1 },
+    { ...HOUSE_COFFEE },
+    { kind:'planter',  x:HX(24), y:HY(9),  w:1, h:1 },
+
+    /* ---- 东院：树下长椅、沿街矮篱和菜畦，东南角留给露台落地 ---- */
+    { kind:'hedge',    x:HX(26), y:HY(1),  w:3, h:1 },
+    { kind:'hedge',    x:HX(30), y:HY(1),  w:3, h:1 },
+    { kind:'tree',     x:HX(30), y:HY(4),  w:1, h:1 },
+    { kind:'bench',    x:HX(28), y:HY(5),  w:2, h:1 },
+    { kind:'hedge',    x:HX(32), y:HY(5),  w:1, h:4 },
+    { kind:'garden',   x:HX(26), y:HY(7),  w:1, h:2 },
+    { kind:'planter',  x:HX(30), y:HY(9),  w:2, h:1 },
+    { kind:'garden',   x:HX(30), y:HY(13), w:2, h:1 },
+    { kind:'hedge',    x:HX(32), y:HY(12), w:1, h:3 },
+
+    /* ---- 南院 ---- */
     { kind:'hedge',    x:HX(2),  y:HY(16), w:2, h:1 },
-    { kind:'planter',  x:HX(28), y:HY(16), w:2, h:1, breakable:true, hp:4 },
+    { kind:'planter',  x:HX(29), y:HY(15), w:2, h:1, breakable:true, hp:4 },
     { kind:'hole',     x:HX(25), y:HY(16), w:1, h:1, solid:false, label:'洞' },
     { kind:'garden',   x:HX(31), y:HY(16), w:2, h:1, src:'garden' },
 
@@ -84,7 +120,7 @@ function buildHouseGround(g){
     if (o.breakable){ o.hp = o.hp || 3; o.maxHp = o.hp; o.broken = false; }
     // 记下原本的格子类型，打烂后还原
     const cx = clamp(o.x + (o.w>>1), 1, COLS-2);
-    const cy = clamp(o.y + o.h, 1, ROWS-2);
+    const cy = clamp(o.y, 1, ROWS-2);
     o.floorCh = g[cy] ? g[cy][cx] : '.';
     if (BLOCK.has(o.floorCh)) o.floorCh = '.';
     CITY_OBJS.push(o);
@@ -94,10 +130,10 @@ function buildHouseGround(g){
 
 function buildHouseAttic(g){
   /* ---- 房间（二楼） ---- */
-  for(const r of HOUSE_ROOMS)carve(g,HX(r[0]),HY(r[1]),r[2],r[3],r[5]);
-  carve(g, HX(1),  HY(16), 33, 2, 't');    // 露台
+  for(const [x,y,w,h,ch] of LOFT_ROOMS)carve(g,HX(x),HY(y),w,h,ch);
+  carve(g,TERRACE.x0,TERRACE.r0,HOUSE.iw,2,'t');
 
-  for(const d of HOUSE_DOORS)carve(g,HX(d[0]),HY(d[1]),d[2],d[3],d[5]);
+  for(const [x,y,w,h,ch] of LOFT_DOORS)carve(g,HX(x),HY(y),w,h,ch);
 
   // 长栏和梁按原图纸连续装配，每个支点只归自己脚下的一格。仍共用楼层合批。
   function row(kind,x,y,length){
@@ -106,36 +142,69 @@ function buildHouseAttic(g){
       lamp:kind==='beam'&&i===Math.floor(length/2)}));
   }
   const objs = [
-    { kind:'atticShelf', x:HX(4), y:HY(3), w:1, h:1, solid:false, src:'atticShelf' },
-    { kind:'boxes', x:HX(2),  y:HY(6),  w:2, h:1 },
-    { kind:'crate', x:HX(9),  y:HY(2),  w:1, h:2, breakable:true, hp:4 },
-    { kind:'junk',  x:HX(6),  y:HY(6),  w:2, h:1 },
+    // 北窗下画画，右侧收纳画材和旧箱。门口留出通往窗边的直路。
+    { kind:'atticShelf', x:HX(8), y:HY(1), w:3, h:1, solid:false, src:'atticShelf' },
+    { kind:'desk', x:HX(5), y:HY(1), w:2, h:1 },
+    { kind:'chair', x:HX(5), y:HY(2), insetZ:-0.24, w:1, h:1, flip:true },
+    { kind:'easel', x:HX(3), y:HY(2), w:1, h:1 },
+    { kind:'stool', x:HX(3), y:HY(3), w:1, h:1 },
+    { kind:'plantbig', x:HX(1), y:HY(1), w:1, h:1 },
+    { kind:'boxes', x:HX(1), y:HY(5), w:2, h:2 },
+    { kind:'crate', x:HX(3), y:HY(6), w:1, h:2, breakable:true, hp:4 },
+    { kind:'crate', x:HX(8), y:HY(7), w:2, h:1, breakable:true, hp:5 },
+    { kind:'boxes', x:HX(10), y:HY(7), w:2, h:1 },
+    { kind:'trunk', x:HX(11), y:HY(3), w:1, h:1, solid:false, src:'trunk' },
 
-    ...row('beam',13,3,9),
-    { kind:'boxes',     x:HX(20), y:HY(5),  w:2, h:2 },   // 让开北侧那道横梁
-    { kind:'atticChest',x:HX(15), y:HY(6),  w:1, h:1, solid:false, src:'atticChest' },
-    { kind:'junk',      x:HX(18), y:HY(6),  w:2, h:1 },
+    // 东北洗衣间。洗、晾、叠依次沿北窗和东墙展开。南墙收纳，门前不放衣篮。
+    ...row('beam',13,3,12),
+    { kind:'laundrybasket', x:HX(14), y:HY(1), w:1, h:1 },
+    { kind:'washer', x:HX(15), y:HY(1), w:1, h:1 },
+    { kind:'sink', x:HX(16), y:HY(1), w:1, h:1 },
+    { kind:'linenpress', x:HX(17), y:HY(1), w:3, h:1 },
+    { kind:'plantbig', x:HX(24), y:HY(1), w:1, h:1 },
+    { kind:'dryingrack', x:HX(21), y:HY(2), w:3, h:1 },
+    { kind:'laundrybasket', x:HX(20), y:HY(2), w:1, h:1 },
+    { kind:'bathmat', x:HX(15), y:HY(2), w:2, h:1, solid:false },
+    { kind:'coatrack', x:HX(24), y:HY(7), w:1, h:1 },
+    { kind:'atticChest', x:HX(23), y:HY(7), w:1, h:1, solid:false, src:'atticChest' },
+    { kind:'linenpress', x:HX(24), y:HY(4), w:1, h:3 },
 
-    { kind:'stairs', x:HX(3),  y:HY(12), w:1, h:2, solid:false, to:0, label:'下楼' },
+    // 南窗阅读区。楼梯、画室与露台之间的纵向通道和通往卧室的横向通道在地毯西北角相交。
+    { kind:'stairs', x:HX(3), y:HY(12), w:1, h:2, solid:false, to:0, label:'下楼' },
+    { kind:'bookshelf', x:HX(1), y:HY(9), insetZ:-0.66, w:3, h:1 },
+    { kind:'bookshelf', x:HX(7), y:HY(9), insetZ:-0.66, w:3, h:1 },
+    { kind:'desk', x:HX(10), y:HY(9), insetZ:-0.51, w:2, h:1 },
+    { kind:'chair', x:HX(10), y:HY(10), insetZ:-.56, insetX:.13, w:1, h:1, flip:true },
+    { kind:'rug', x:HX(7), y:HY(12), insetZ:0.55, w:5, h:2, solid:false, inner:0x35625c, woven:true },
+    { kind:'sofa', x:HX(8), y:HY(14), w:2, h:1, flip:true },
+    { kind:'nightstand', x:HX(7), y:HY(14), w:1, h:1, lamp:true },
+    { kind:'readingtable', x:HX(8), y:HY(13), insetZ:-.35, w:2, h:1 },
+    { kind:'armchair', x:HX(11), y:HY(14), w:1, h:1, flip:true },
+    { kind:'plantbig', x:HX(12), y:HY(14), w:1, h:1 },
+    { kind:'jar', x:HX(13), y:HY(14), w:2, h:1, src:'jar', insetZ:.49 },
 
-    { kind:'bed',      x:HX(20), y:HY(10), w:4, h:3 },
-    { kind:'wardrobe', x:HX(13), y:HY(10), w:2, h:1 },
-    { kind:'table',    x:HX(17), y:HY(13), w:2, h:1 },
-    { kind:'jar',      x:HX(23), y:HY(13), w:1, h:1, solid:false, src:'jar' },
+    // 卧室只有西侧入口和私人露台门。西侧更衣梳妆，东侧床组与床尾地毯居中对齐。
+    { kind:'wardrobe', x:HX(16), y:HY(9), insetZ:-0.39, w:2, h:1 },
+    { kind:'table', x:HX(18), y:HY(9), insetZ:-0.41, w:2, h:1, vanity:true },
+    { kind:'stool', x:HX(18), y:HY(10), insetZ:-.53, insetX:.5, w:1, h:1 },
+    { kind:'bed', x:HX(21), y:HY(9), insetZ:-0.39, w:2, h:3, cover:0x497881 },
+    { kind:'nightstand', x:HX(20), y:HY(9), insetZ:-0.49, w:1, h:1, lamp:true },
+    { kind:'nightstand', x:HX(23), y:HY(9), insetZ:-0.49, w:1, h:1, lamp:true },
+    { kind:'rug', x:HX(20), y:HY(11), insetZ:-.14, w:4, h:2, solid:false, inner:0x315866, woven:true },
+    { kind:'plantbig', x:HX(24), y:HY(14), w:1, h:1 },
 
-    // 露台在世界行 20..21（TERRACE），南边第 22 行是街面：栏杆放 21
-    ...row('rail',1,17,33),
-    { kind:'planter',   x:HX(3),  y:HY(16), w:2, h:1, breakable:true, hp:4 },
-    ...row('beam',12,16,8),
-    { kind:'crate',     x:HX(26), y:HY(16), w:2, h:1, breakable:true, hp:5 },  // 高度收成 1，避开y17的栏杆
-    { kind:'trunk',     x:HX(31), y:HY(16), w:1, h:1, solid:false, src:'trunk' }
+    // 露台在世界行 20..21。东端留作起跳区。
+    ...row('rail',1,17,HOUSE.iw),
+    { kind:'rail', x:TERRACE.x1, y:TERRACE.r0, w:1, h:2, solid:false, support:'floor' },
+    { kind:'planter', x:HX(3), y:HY(16), w:2, h:1, breakable:true, hp:4 },
+    ...row('beam',12,16,8)
   ];
 
   for (const o of objs){
     o.floor = 1;
     if (o.breakable){ o.hp = o.hp || 3; o.maxHp = o.hp; o.broken = false; }
     const cx = clamp(o.x + (o.w>>1), 1, COLS-2);
-    const cy = clamp(o.y + o.h, 1, ROWS-2);
+    const cy = clamp(o.y, 1, ROWS-2);
     o.floorCh = g[cy] ? g[cy][cx] : '*';
     if (BLOCK.has(o.floorCh) || o.floorCh === 'V') o.floorCh = '*';
     ATTIC_OBJS.push(o);

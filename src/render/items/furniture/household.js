@@ -67,6 +67,56 @@ function householdModels({C, CONTACT3, FURN, PI, shadowAlong}){
     K.form(RoadModels.bicycle(C.red,CONTACT3.record,b._cur||b.collider,b.ox,b.oz,yaw),0xffffff,0,0,0,'metal',yaw);
   };
 
+  // 两只木脚撑起晾杆，毛巾搭过杆身，前后两片留出不同的垂边。
+  FURN.dryingrack = function(K){
+    const span=K.w-.32,top=1.47;
+    for(const side of [-1,1]){
+      const x=side*span/2;
+      K.box(.081,.064,.75,C.woodD,x,.032,0);
+      K.box(.058,top,.058,C.wood,x,top/2,0);
+      for(const s of [-1,1])K.box(.036,.416,.036,C.woodL,x,.22,s*.123,{rx:-s*.67});
+    }
+    K.box(span+.18,.047,.05,C.woodL,0,top,0);
+    K.box(span,.043,.043,C.woodD,0,.17,0);
+    for(const [x,w,h,col] of [[-.86,.64,.81,0x437e85],[0,.91,1.08,0xe2c599],[.88,.55,.72,0xb45e45]]){
+      const cloth={fin:'cloth'};
+      K.box(w,.032,.103,col,x,top+.037,0,cloth);
+      for(const s of [-1,1]){
+        const len=h+(s>0?0:-.18),z=s*.045;
+        K.box(w,len,.019,col,x,top+.023-len/2,z,cloth);
+        for(const hem of [.071,.108])K.box(w,.019,.022,C.cream,x,top-len+hem,z,cloth);
+      }
+    }
+  };
+
+  FURN.linenpress = function(K){
+    const span=K.L-.11;
+    // The shelves at the east wall open towards the room, the bench faces south.
+    const front=K.alongX?1:-1,levels=K.alongX?2:4;
+    const h=levels*.424;
+    K.lbox(span,.047,h,C.woodD,0,-front*.284,h/2);
+    for(const s of [-1,1])K.lbox(.061,.621,h,C.wood,s*(span/2-.031),0,h/2);
+    for(let j=0;j<=levels;j++){
+      const y=.043+j*.424;
+      K.lbox(span,.648,.052,C.woodL,0,0,y);
+      if(j===levels)break;
+      for(let i=0;i<4;i++){
+        const t=(i-1.5)*span/4;
+        if(i<3)K.lbox(.036,.59,.386,C.wood,t+span/8,0,y+.212);
+        if((i+j)%3===0){
+          K.lbox(.558,.467,.245,0xb0814a,t,.018*front,y+.151);
+          K.lbox(.562,.474,.031,C.woodD,t,.018*front,y+.272);
+          K.lbox(.133,.015,.049,C.cream,t,.259*front,y+.165);
+        }else{
+          for(let n=0;n<3;n++){
+            const tint=[0x52847f,0xdebc8c,0xad6346,0xe1d2af][(i+j+n)%4];
+            K.lbox(.49,.419,.086,tint,t+n*.009,.04*front,y+.069+n*.086,{soft:true,fin:'cloth'});
+          }
+        }
+      }
+    }
+  };
+
   FURN.laundrybasket = function(K){
     const r = Math.min(K.w, K.h) * 0.28;
     K.cyl(r, 0.46, C.wood, 0, 0.23, 0, { seg: 10 });
@@ -109,6 +159,27 @@ function householdModels({C, CONTACT3, FURN, PI, shadowAlong}){
   };
 
   FURN.easel = function(K){
+    if(K.o.floor===1){
+      // The three legs meet behind the stretcher. The board sits inside the
+      // lower lip and carries a small harbour study in the room's palette.
+      for(const s of [-1,1])K.box(.043,1.68,.046,C.woodD,s*.203,.828,.014,{rz:s*.168});
+      K.box(.044,1.69,.051,C.woodD,0,.828,-.155,{rx:.204});
+      K.box(.861,.058,.189,C.wood,0,.767,.096);
+      K.box(.861,.049,.023,C.woodL,0,.788,.182);
+      K.box(.76,.828,.046,C.cream,0,1.21,.079);
+      K.box(.682,.742,.008,0x82bdbb,0,1.21,.105);
+      K.cyl(.104,.007,0xffb435,-.125,1.422,.113,{rx:PI/2,seg:24});
+      K.box(.682,.342,.008,0x27575c,0,1.011,.116);
+      K.box(.35,.075,.008,0xa7482b,.044,1.064,.126);
+      K.box(.014,.401,.009,C.woodD,.034,1.258,.129);
+      for(let i=0;i<13;i++){
+        const w=.215-i*.015;
+        K.box(w,.023,.008,C.cream,.015-w/2,1.171+i*.022,.138);
+        K.box(w*.72,.018,.008,0xf2c66f,.055+w*.36,1.171+i*.017,.138);
+      }
+      for(let i=0;i<5;i++)K.box(.121,.008,.006,0x93b6a4,.18*Math.cos(i*2),.892+.027*i,.132);
+      return;
+    }
     const H = 1.65;
     for (const s of [-1, 0, 1]){
       K.box(0.05, H, 0.05, C.woodD, s * 0.28, H / 2, s === 0 ? -0.10 : 0.04,

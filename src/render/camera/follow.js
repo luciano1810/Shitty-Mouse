@@ -23,6 +23,7 @@ function chaseCamera(world){
 
   const pivot = new THREE.Vector3(50, 0.30, 50);   // 老鼠头顶，平滑后的目标点
   let arm = settings.dist;          // 当前实际臂长
+  let incident=null,turn=0,lastShotTime=0;
 
   // 抓捕临时使用抓取点和推近比例，离开演出时清空。
   let targetOffX = 0, targetOffZ = 0, targetLift = 0, captureMix = 0;
@@ -69,7 +70,7 @@ function chaseCamera(world){
       camera.updateProjectionMatrix();
     }
   }
-  function orbitPos(p, a, out){
+  function orbitPos(p, a, out, azimuth=yaw){
     const elev = Math.max(0, p);
     const cp = Math.cos(elev), sp = Math.sin(elev);
     const lowFloor = baseY + Math.max(0.11, (HERO3.active.eye) * 0.65);
@@ -78,9 +79,9 @@ function chaseCamera(world){
       : pivot.y + sp * a;
     const dist = p < 0 ? a * (1 - 0.16 * cl(-p / LOOK_UP_PULL_END, 0, 1)) : a;
     out.set(
-      pivot.x + Math.sin(yaw) * cp * dist,
+      pivot.x + Math.sin(azimuth) * cp * dist,
       y,
-      pivot.z + Math.cos(yaw) * cp * dist
+      pivot.z + Math.cos(azimuth) * cp * dist
     );
     return out;
   }
@@ -199,7 +200,7 @@ function chaseCamera(world){
   };
 
   function look(dx,dy){
-    if(!dx&&!dy)return;
+    if((!dx&&!dy)||world.accident?.())return;
     const s=settings.sens;
     yaw-=dx*s;
     pitch=cl(pitch+dy*s*(settings.invertY?-1:1),...VIEW_PITCH);
@@ -218,6 +219,7 @@ function chaseCamera(world){
     look(dx*(locked?.0036:.0055),dy*(locked?.0028:.004));
   };
   api.wheel=delta=>{
+    if(world.accident?.())return;
     settings.dist=cl(settings.dist+delta*.0022,LIM.dist[0],LIM.dist[1]);
     CameraSettings.save();
   };
@@ -241,7 +243,22 @@ function chaseCamera(world){
     camTime = 0;
   };
 
-  function normalOrbit(dt,under,cap,hero,d0,p0,ceiling){
+  // 只改本帧的取景方向，移动输入、玩家的俯仰和跟拍臂长继续使用原视角。
+  function incidentYaw(shot){
+    const dx=pivot.x-shot.x,dz=pivot.z-shot.z,d=Math.hypot(dx,dz);
+    const heading=Math.atan2(dx,dz);
+    if(incident!==shot){
+      incident=shot;
+      turn=CityMath.angleDiff(yaw,heading)*CityMath.smooth01((d-.25)/.7);
+    }else if(d>.95){
+      // 正后方跨过 ±π 时沿原转向继续。经过撞击点时避免镜头突然掉头。
+      const limit=6*Math.max(0,shot.elapsed-lastShotTime);
+      turn+=cl(CityMath.angleDiff(yaw+turn,heading),-limit,limit);
+    }
+    lastShotTime=shot.elapsed;
+    return yaw+turn*shot.mix;
+  }
+  function followArm(dt,d0,p0){
     // 墙角和家具只限制跟随距离，沿玩家选定的方向收放镜头。
     orbitPos(p0, d0, _to);
     const safe = Math.min(safeOrbit(pivot, _to), furnitureDistance(pivot, _to));
@@ -255,9 +272,15 @@ function chaseCamera(world){
       arm = damp(arm, armTarget, PUSH_RATE, dt);
       if (arm > armTarget) arm = armTarget;
     }
-
-    /* 最终机位。室内夹一下高度，别顶穿天花板；仰视时允许贴近地面 */
-    orbitPos(p0, arm, _pos);
+  }
+  function placeEye(under,cap,hero,d0,ceiling,shot,azimuth,elevation){
+    if(shot){
+      // 保留原方向的避障距离，另沿临时机位检查遮挡，回转时不会残留收臂。
+      const reach=CityMath.lerp(arm,d0,shot.mix);
+      orbitPos(elevation,reach,_to,azimuth);
+      const limit=Math.min(safeOrbit(pivot,_to),furnitureDistance(pivot,_to));
+      orbitPos(elevation,cl(limit,MIN_ARM,reach),_pos,azimuth);
+    }else orbitPos(elevation,arm,_pos);
     const lowFloor = baseY + Math.max(0.11, hero.eye * 0.65);
     if(under){
       _pos.y=cl(_pos.y,baseY+.108,baseY+cap-lensRadius()-.012);
@@ -315,6 +338,9 @@ function chaseCamera(world){
     const sp = Math.hypot(rat.vx || 0, rat.vy || 0);
 
     /* 自动回正：默认关闭。开启后也必须站住 + 2.5s 没碰鼠标才动 */
+    const shot=world.accident?.();
+    if(shot)lastUserT=camTime;
+    else incident=null;
     if (settings.autoCenter && !dragging && sp < 20 && camTime - lastUserT > 2.5){
       const a = (isFinite(rat.ang)) ? rat.ang : 0;
       const want = Math.atan2(-Math.cos(a), -Math.sin(a));
@@ -324,9 +350,14 @@ function chaseCamera(world){
     // 钻进低矮物体下方时减小仰角，车轮、桌腿仍要截断镜头。
     const d0=under?Math.min(baseDist(),1.74):baseDist();
     const p0=under?cl(Math.asin(cl((baseY+cap-lensRadius()-.027-pivot.y)/d0,0,1)),.016,.255):pitch;
+    const azimuth=shot?incidentYaw(shot):yaw;
+    const elevation=shot&&!under?CityMath.lerp(p0,.31,shot.mix):p0;
     if (inSewer){
       arm = world.sewer.clampCamera(pivot, _pos, yaw, cl(d0, 1.8, 3.0), cl(p0, 0.22, 0.58));
-    }else normalOrbit(dt,under,cap,hero,d0,p0,ceiling);
+    }else{
+      followArm(dt,d0,p0);
+      placeEye(under,cap,hero,d0,ceiling,shot,azimuth,elevation);
+    }
 
     /* 屏幕震动（多频冲击抖动 + 轻微滚动回弹，尊重减弱动效设置） */
     const calm = !!(Tide.reducedMotion);
@@ -353,7 +384,7 @@ function chaseCamera(world){
       }
       if (kickT <= 0) kickAmp = 0;
     }
-    const kRightX = Math.cos(yaw), kRightZ = -Math.sin(yaw);
+    const kRightX = Math.cos(azimuth), kRightZ = -Math.sin(azimuth);
 
     camera.position.set(_pos.x + kRightX * (sRight + kx), _pos.y + sy + ky, _pos.z + kRightZ * (sRight + kx));
     if (world.sewer.active()) {
@@ -364,22 +395,33 @@ function chaseCamera(world){
     if(residual<1){
       camera.position.lerp(pivot,1-Math.max(.001,residual-.001));
       // 下一帧从实际被截短的位置缓慢回拉，不能从墙后的理想位置重新开始。
-      arm=Math.min(arm,camera.position.distanceTo(pivot));
+      if(!shot)arm=Math.min(arm,camera.position.distanceTo(pivot));
     }
     /* 看向老鼠前方一点：老鼠落在画面偏下，视野更朝前；仰视（负俯角）时视线向上抬 */
     // 前视量随实际臂长等比缩放，滚轮缩放或贴墙收臂时保持相同的取景方向。
-    const fwd = arm / 7;
+    const length=shot?camera.position.distanceTo(pivot):arm;
+    const fwd = length / 7;
     _look.set(
-      pivot.x - Math.sin(yaw) * fwd,
-      pivot.y + arm*.008,
-      pivot.z - Math.cos(yaw) * fwd
+      pivot.x - Math.sin(azimuth) * fwd,
+      pivot.y + length*.008,
+      pivot.z - Math.cos(azimuth) * fwd
     );
     // 仰视时机位有地面限高，直接用实际水平距离保持视线斜率。
-    if (!inSewer && p0 < 0){
+    if (!inSewer && elevation < 0){
       const hd = Math.hypot(camera.position.x - _look.x, camera.position.z - _look.z);
-      _look.y = camera.position.y - Math.tan(p0) * hd;
+      _look.y = camera.position.y - Math.tan(elevation) * hd;
     }
-    if(!under)world.aim(camera.position,_look,pitch);
+    if(shot){
+      // 用视角而非世界距离分配画幅，远处事故靠近中央，主角仍留在下方。
+      const eye=camera.position;
+      const span=Math.hypot(eye.x-_look.x,eye.z-_look.z);
+      const site=Math.atan2(shot.y-eye.y,Math.hypot(eye.x-shot.x,eye.z-shot.z));
+      const player=Math.atan2(pivot.y-eye.y,Math.hypot(eye.x-pivot.x,eye.z-pivot.z));
+      const halfFov=settings.fov*Math.PI/360;
+      const margin=cl(halfFov*.94-Math.atan2(hero.eye,length),0,halfFov*.68);
+      const aim=player+cl((site-player)*.8,-margin,margin);
+      _look.y=CityMath.lerp(_look.y,eye.y+Math.tan(aim)*span,shot.mix);
+    }else if(!under)world.aim(camera.position,_look,pitch);
     camera.lookAt(_look);
     if (kRoll) camera.rotateZ(kRoll);
 
@@ -400,7 +442,7 @@ function chaseCamera(world){
     const f=contactFraction(pivot,camera.position);
     if(f>=1)return;
     camera.position.lerp(pivot,1-Math.max(.001,f-.001));
-    arm=Math.min(arm,camera.position.distanceTo(pivot));
+    if(!incident)arm=Math.min(arm,camera.position.distanceTo(pivot));
     camera.updateMatrixWorld();
   };
 
@@ -428,7 +470,7 @@ function chaseCamera(world){
     look(x*3.12*dt,y*1.52*dt);
   };
   api.controllerCenter = function(angle){
-    if(!Number.isFinite(angle))return;
+    if(!Number.isFinite(angle)||world.accident?.())return;
     yaw=Math.atan2(-Math.cos(angle),-Math.sin(angle));
     pitch=settings.pitch;
     lastUserT=camTime;
@@ -465,6 +507,7 @@ function chaseCamera(world){
   /* 只把跟随点拍到位（重生/换位用），不动机位朝向 —— 换局用 reset，
      但 reset 会把 yaw 拧回出生朝向，被抓后重生不该突然转镜头。 */
   api.snap = function(){
+    incident=null;
     const bx = w3x(rat.x);
     const bz = w3z(rat.y);
     api.setCapture();

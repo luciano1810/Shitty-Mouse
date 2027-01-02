@@ -5,6 +5,24 @@ function decorModels({C, FURN, PI, lampShade, roundProfile}){
   FURN.rug = function(K){
     const w = K.w - 0.08, d = K.h - 0.08;
     const weave={fin:'cloth'};
+    if(K.o.woven){
+      const ground=K.o.inner,edge=0xc79359,ivory=0xe7cc92;
+      K.box(w,.013,d,ground,0,.007,0,weave);
+      for(const s of [-1,1]){
+        for(const [inset,width,col] of [[.052,.016,edge],[.172,.033,ivory],[.233,.012,edge]]){
+          K.box(w-2*inset,.003,width,col,0,.015,(d/2-inset)*s,weave);
+          K.box(width,.003,d-2*inset,col,(w/2-inset)*s,.015,0,weave);
+        }
+        for(let i=0;i<24;i++)K.box(.066,.007,.031,ivory,s*w/2,.005,(i-11.5)*.076,weave);
+      }
+      for(let i=-1;i<=1;i++){
+        const x=i*(w-.8)/3;
+        for(const [r,col,y] of [[.594,edge,.015],[.51,ground,.017],[.245,ivory,.019],[.159,0xad5638,.021]]){
+          K.box(r,.003,r,col,x,y,0,{...weave,ry:PI/4});
+        }
+      }
+      return;
+    }
     /* 毯底压边：一圈深木色把地毯从木地板上“切”出来，
        否则两个色块亮度太近，远看就是一块地板 */
     K.box(w + 0.10, 0.010, d + 0.10, C.woodD, 0, 0.005, 0, weave);
@@ -107,7 +125,12 @@ function decorModels({C, FURN, PI, lampShade, roundProfile}){
   FURN.plantlittle=K=>plantPot(K,false);
 
   FURN.jar=function(K){
-    K.shadow(.365,.365);
+    // 二楼茶水柜和罐子共用同一件可翻找、可破坏的家具。
+    const y=K.b.oy;
+    if(K.w===2){
+      FURN.sideboard(K,-1);
+      K.b.oy+=.865;
+    }else K.shadow(.365,.365);
     roundProfile(K,[[0,.093],[.01,.107],[.028,.111],[.185,.111],[.207,.099],[.22,.078],[.233,.077]],
       0x95b5b4,'glass');
     K.cyl(.08,.025,C.gold,0,.242,0,{fin:'metal'});
@@ -115,7 +138,9 @@ function decorModels({C, FURN, PI, lampShade, roundProfile}){
       const a=i*2.4;
       K.ico(.032,i%2?0x95704a:0xd5ac77,Math.cos(a)*.052,.041+i*.019,Math.sin(a)*.052,{sy:.75});
     }
-    K.box(.104,.048,.003,C.cream,0,.125,.11);
-    K.box(.078,.012,.002,C.rust,0,.125,.112);
+    const face=K.w===2?-1:1;
+    K.box(.104,.048,.003,C.cream,0,.125,.11*face);
+    K.box(.078,.012,.002,C.rust,0,.125,.112*face);
+    K.b.oy=y;
   };
 }

@@ -3,7 +3,9 @@ const FocusView=(()=>{
   const {tracked}=ActorModels;
   function doorFor(t){
     const o=t?.kind==='source'&&t.ref.obj;
-    return o?OldFixtures.anim(o):null;
+    const anim=o?OldFixtures.anim(o):null;
+    // 已经手动拉开的门保持原角度，翻找不再合上另一扇门。
+    return anim?.kind==='door'&&anim.state()>0?null:anim;
   }
 
   function itemFx(ref, lift, scale){
@@ -59,7 +61,7 @@ const FocusView=(()=>{
   function modelAnchor(t, map){
     const mdl = map ? map.get(t.ref) : t.ref;
     if (!mdl || !mdl.group) return null;
-    if (map === tracked.npcs){
+    if (map === tracked.npcs||map===tracked.pursuers||map===tracked.owners){
       const pos = mdl.group.position, sc = t.ref?.look?.scale || 1;
       const lying = !!(t.ref?.dead || t.ref?.state === 'downed' || t.ref?.state === 'slip');
       const height = (lying ? .42 : 1.72) * sc;
@@ -119,7 +121,7 @@ const FocusView=(()=>{
         const n=t.ref;
         return {x:w3x(n.x),z:w3z(n.y),base:n.deckY,r:.44,h:1.92*n.look.scale-.34*n.seatMix};
       }
-      const a = modelAnchor(t, tracked.npcs);
+      const a = modelAnchor(t,t.pursuer?tracked.pursuers:t.owner?tracked.owners:tracked.npcs);
       if (a) return a;
       return { x: w3x(t.x), z: w3z(t.y), base: baseFloor, r: 0.46, h: 2.0 };
     }
@@ -179,7 +181,12 @@ const FocusView=(()=>{
     switch(t.kind){
       case 'source':return (/冰箱|冷柜/.test(name)?'打开':name==='果盘'?'偷吃':'翻找')+name;
       case 'item':return t.ref?.verb || ('使用'+name);
-      case 'npc':return t.talk?t.label:t.verb?.startsWith('顺走')?t.verb:(t.verb||'扑向')+t.ref.name;
+      case 'npc':
+        if(t.talk)return t.label;
+        if(t.ref.rail)return t.verb?.startsWith('顺走')?t.verb:t.verb+t.ref.name;
+        if(t.ref.role==='police')return '按住咬警察裤脚';
+        return t.ref.carries&&!t.ref.dropped?'轻点顺走 · 按住咬裤脚':'按住咬裤脚';
+      case 'loose':return t.label+' · 按住拖拽';
       case 'hole':return G.inHole?'钻出鼠洞':'钻进鼠洞';
       case 'station':return '呼叫电梯';
       case 'street':return (t.ref?.machine||t.ref?.column) ? t.label+' · '+t.verb : t.label;
@@ -207,6 +214,9 @@ const FocusView=(()=>{
   }
   function update(){
     if (!G3.started) return;
+    if(rat.bite){
+      UI3.setFocus(null);UI3.setPrompt('');return;
+    }
     const f=Interactions.update();
     const t = f ? f.t : null;
 

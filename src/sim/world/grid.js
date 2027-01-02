@@ -35,10 +35,10 @@ function installTerrain({cols,rows,coast,legacy,ground,roadsX,roadsY},contact){
   extend(CITY.roadsY,roadsY);
 }
 
-/* 房子的位置：内部局部坐标 1..33 / 1..15，整体偏移到地块里 */
-const HOUSE = { dx:4, dy:4, iw:33, ih:15 };
+/* 老宅东墙在局部 x=25，墙外至地块边界是露天侧院。 */
+const HOUSE = { dx:4, dy:4, iw:25, ih:15 };
 /* 二楼露台：局部 y16..17 */
-const TERRACE = { r0: 20, r1: 21, x0: 5, x1: 37 };
+const TERRACE = { r0:HY(16), r1:HY(17), x0:HX(1), x1:HX(HOUSE.iw) };
 
 const BLOCK = new Set(['#','X','V','~']);  // 外海不可涉水，老城的 w2 仍是浅水
 
@@ -104,6 +104,10 @@ function onTerraceEdge(){
   if (G.floor !== 1) return false;
   const cy = rat.y / TILE;
   return cy >= TERRACE.r1 - 0.35 && cy <= TERRACE.r1 + 1.2;
+}
+// 露台南侧是街道，东侧是侧院。阁楼地图在楼板以外用 # 填充，那里没有实体墙。
+function beyondTerrace(x,z){
+  return x>=TERRACE.x0 && z>=TERRACE.r0 && (x>=TERRACE.x1+1 || z>=TERRACE.r1+1);
 }
 /* 某个世界坐标是不是落在路上（横路或纵路都算）
    只看坐标，不看楼层：二楼露台往下扔东西时也要用它判落点。 */

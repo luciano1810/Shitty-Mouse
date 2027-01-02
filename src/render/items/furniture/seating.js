@@ -97,6 +97,20 @@ function seatingModels({C, CONTACT3, FURN, PI, book, chair, lampShade, mug, shad
         {ry:-s*.26,rz:K.alongX?s*-.19:.14,rx:K.alongX?-.14:s*.19,soft:true});
     }
   };
+  FURN.readingtable = function(K){
+    const H=.407;
+    K.lbox(1.26,.623,.042,C.woodL,0,0,H-.021);
+    for(const s of [-1,1]){
+      K.lbox(.049,.514,H-.04,C.woodD,s*.52,0,(H-.04)/2);
+      K.lbox(1.12,.042,.073,C.wood,0,.234*s,H-.077);
+    }
+    K.lbox(1.052,.415,.034,C.wood,0,0,.112);
+    book(K,-.24,-.012,H,.302,.202,.034,0x803728,-.09);
+    book(K,-.22,-.015,H+.034,.258,.172,.026,0x324f57,.08);
+    mug(K,.248,.032,H);
+    shadowAlong(K,1.42,.78);
+  };
+
   FURN.coffee = function(K){
     const L=Math.min(1.24,K.L-.16),D=Math.min(.615,K.S-.14),H=.407;
     K.lbox(L,D,.043,C.wood,0,0,H-.0215);
@@ -129,6 +143,26 @@ function seatingModels({C, CONTACT3, FURN, PI, book, chair, lampShade, mug, shad
         K.lbox(.061,.061,H-.048,C.woodD,a,b,(H-.048)/2);
         shadowAlong(K,.214,.22,a,b);
       }
+    }
+    if(K.o.vanity){
+      // Mirror frame stands on two turned posts behind the usable surface.
+      for(const side of [-1,1]){
+        K.cyl(.022,.68,C.woodD,side*.393,H+.34,-.31);
+        K.cyl(.037,.074,C.gold,side*.393,H+.066,-.31,{fin:'metal'});
+        K.cyl(.038,.047,C.gold,side*.393,H+.545,-.31,{fin:'metal'});
+        K.box(.743,.16,.602,C.wood,side*.38,H-.119,0);
+        K.box(.713,.128,.022,C.woodL,side*.38,H-.119,.307);
+        K.box(.115,.017,.044,C.gold,side*.38,H-.119,.331,{fin:'metal'});
+      }
+      K.cyl(.391,.056,C.woodD,0,H+.535,-.311,{rx:PI/2,seg:24});
+      K.cyl(.361,.011,C.gold,0,H+.535,-.278,{rx:PI/2,seg:24,fin:'metal'});
+      K.cyl(.349,.012,0x9ab3b6,0,H+.535,-.267,{rx:PI/2,seg:24,fin:'gloss'});
+      for(const [x,h,c] of [[.522,.154,0x417e72],[.64,.105,0xb36545],[.401,.087,C.cream]]){
+        K.cyl(.049,h,c,x,H+h/2,-.046,{fin:'gloss'});
+        K.cyl(.029,.032,C.gold,x,H+h+.016,-.046,{fin:'metal'});
+      }
+      lampShade(K,-.608,H,-.137);
+      return;
     }
     for(const s of [-1,1]){
       K.lmodel(LivingModels.model('bayPlace'),s*L*.214,H,(dine?.19:.09)*s,1,1,1,s>0?0:PI);

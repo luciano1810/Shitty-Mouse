@@ -137,25 +137,44 @@ const RIG = (function(){
     return m;
   }
 
-  // 每组的局部顶点随一个原有关节刚性运动。关节仍控制表情、手持物等子节点。
+  // 刚性件只用一个关节。连续衣料的两端可分别向相邻关节过渡。
   function skinOf(segments, mat, projected=false){
     const parts=segments.flatMap(s=>s.parts),geo=bake(parts);
     const count = geo.attributes.position.count;
     const indices = new Uint16Array(count * 4);
     const weights = new Uint8Array(count * 4);
-    let v = 0;
-    const bones = segments.map(({ joint, parts }, i) => {
+    const bones=[];
+    function bind(joint,offset){
       const bone = new THREE.Bone();
+      if(offset)bone.position.copy(offset);
       joint.add(bone);
-      for (const { g } of parts){
+      return bones.push(bone)-1;
+    }
+    let v = 0;
+    const p=geo.attributes.position;
+    for(const {joint,parts} of segments){
+      const i=bind(joint);
+      for (const { g,flex } of parts){
+        // 同一段网格内使用同一局部坐标，偏移将相邻关节换算到该段的绑定姿势。
+        const lower=flex&&bind(flex.lower,flex.lowerOffset);
+        const upper=flex&&bind(flex.upper,flex.upperOffset);
         const end = v + g.attributes.position.count;
         for (; v < end; v++){
-          indices[v * 4] = i;
-          weights[v * 4] = 255;
+          const a=v*4;
+          indices[a]=i;
+          weights[a]=255;
+          if(!flex)continue;
+          // 负值向远端过渡，正值向躯干过渡。量化后两项的总和始终为 255。
+          const w=flex.weight(p.getX(v),p.getY(v));
+          const k=Math.round(Math.min(1,Math.abs(w))*255);
+          if(k){
+            weights[a]=255-k;
+            indices[a+1]=w<0?lower:upper;
+            weights[a+1]=k;
+          }
         }
       }
-      return bone;
-    });
+    }
     geo.setAttribute('skinIndex', new THREE.BufferAttribute(indices, 4));
     geo.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4, true));
     // 旧版 Three 用静态包围球做裁剪。覆盖站立、俯身和摆臂，不用局部原点的烘焙边界。

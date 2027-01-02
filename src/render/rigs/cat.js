@@ -608,10 +608,11 @@ const RIGCAT = (function(){
     }
     function comicPose(k,ctx,forced,dt){
       const now=G.t,elapsed=stamp=>stamp==null?Infinity:now-stamp;
-      const on=!forced&&!ctx.dead&&!k.onFire&&!k.launched&&!k.jetLift;
-      const boxed=on&&k.boxUntil>now;
+      const active=!ctx.dead&&!k.onFire&&!k.launched&&!k.jetLift;
+      const on=active&&!forced;
+      const boxed=active&&(!forced||forced==='bite'&&!previewId)&&(k.boxUntil>now||k.boxCatchAt!=null);
       const glass=on?elapsed(k.glassAt):Infinity;
-      const toy=on&&!boxed&&!ctx.slide&&!ctx.stun?elapsed(k.toyAt):Infinity;
+      const toy=on&&!ctx.slide&&!ctx.stun?elapsed(k.toyAt):Infinity;
       fluff(on&&k.huffUntil>now+18?k.huffs:0);
       if(tongue)tongue.visible=false;
       if(boxed&&!carton)makeCarton();
@@ -620,7 +621,9 @@ const RIGCAT = (function(){
         carton.rotation.z=now<k.boxStill?.018*Math.sin(27*t):.054*Math.sin(phase*2);
         carton.position.y=now<k.boxStill?0:Math.abs(Math.sin(phase))*.026;
       }
-      bodyMesh.visible=headPivot.visible=legMesh.visible=!boxed;
+      const peeking=boxed&&(forced==='bite'||toy<1.45);
+      bodyMesh.visible=legMesh.visible=!boxed;
+      headPivot.visible=!boxed||peeking;
       const catchKind=toy<1.45?k.wrongCatch||'duck':null;
       if(catchKind==='duck'&&!duck)makeDuck();
       if(catchKind==='slipper'&&!slipper)makeSlipper();
@@ -638,12 +641,12 @@ const RIGCAT = (function(){
       }
       const flat=glass>=0&&glass<1?Math.sin(Math.PI*Math.min(1,glass/.98))**.42:0;
       headPivot.scale.set(1+.47*flat,1+.24*flat,1-.72*flat);
-      headPivot.position.z=.168+.093*flat;
+      headPivot.position.z=peeking?.324:.168+.093*flat;
       const skid=on&&ctx.chase&&elapsed(k.driftAt)<.45?Math.sin(elapsed(k.driftAt)*Math.PI/.45)*k.drift:0;
       driftYaw=damp(driftYaw,skid,22,dt);
       pose.rotation.y=-.95*driftYaw;
       if(!on)return;
-      if(boxed){
+      if(boxed&&!peeking){
         resetPose(P);
         P.tailAx=-.32;P.tailAz=.42*Math.sin(t*9);P.tailBx=.72;
         P.legRate=10;P.puff=1.42;
@@ -759,7 +762,8 @@ const RIGCAT = (function(){
       stateNow = dead ? 'dead' : (slide ? 'slide' : (stun ? 'stun' : (chase ? 'chase' : (lured ? 'lured' : 'patrol'))));
 
       if (stun && onceId==='bite') onceId=null;
-      const forced = onceId || previewId;
+      const boxBite=k.boxCatchAt!=null&&!previewId;
+      const forced = boxBite?'bite':onceId || previewId;
       const forcedState = !!(forced && STATE_IDS[forced]);
 
       const ctx = { state, dead, stun, slide, chase, lured, speedK, t, seed, stopK: 0,
@@ -776,7 +780,10 @@ const RIGCAT = (function(){
 
       resetPose(P);
 
-      if (onceId){
+      if (boxBite){
+        onceId=null;
+        ACTS.bite(P,clamp((G.t-k.boxCatchAt)/1.2,0,1),t,ctx);
+      } else if (onceId){
         onceT += dt;
         const act = ACT_MAP[onceId];
         const dur = onceDur || (act && act.dur) || 1.5;
@@ -801,7 +808,7 @@ const RIGCAT = (function(){
       }
 
       /* ---- 反应层：受惊炸毛 0.4s + 头部锁定老鼠（±70°，8Hz 低通） ---- */
-      if (!previewId && !onceId){
+      if (!boxBite && !previewId && !onceId){
         if (scareT > 0){
           const e = scareT / 0.4;
           P.arch = Math.max(P.arch, 0.55 * e);
@@ -973,7 +980,8 @@ const RIGCAT = (function(){
     return makeModel(root, update, {
       preview, playOnce, playing, poseId, actionIds, debugParts, reactInfo,
       fitTail(fit){fit(root,spine,knots,radii,hide,tailThickness,.016,support);},
-      joints: { headPivot, jawPivot, earMesh, lidMesh, eyeMesh, legMesh, tailMesh, spine }
+      joints: { cat:true,pose,head:headPivot,headPivot,jawPivot,earMesh,lidMesh,eyeMesh,legMesh,tailMesh,spine,
+        legs:LEGS,tail:{points:knots,refresh:()=>hide.reshape(knots,tailThickness)} }
     });
   }
 

@@ -129,6 +129,14 @@ function worksFixtures(cityPart,layout,materials,paving){
       detail(sign*len*.5,0,.016,wid*.967,.527,.128,C.steel);
     }
     for(let j=0;j<4;j++)detail(-len*.5-.012,0,.017,wid*.504,.796+j*.104,.041,C.dark);
+    for(const side of [-1,1]){
+      const end=(opts.reverse?-1:1)*len*.5;
+      detail(end*.91,side*1.057,.11,.27,2.129,.052,C.dark);
+      detail(end*.91,side*1.163,.114,.104,1.82,.352,C.dark);
+      detail(end*.894,side*1.163,.038,.089,1.859,.261,C.steelXL);
+      detail(end,side*wid*.3,.069,.386,.61,.223,C.dark);
+      detail(-end,side*wid*.32,.054,.285,.694,.178,C.dark);
+    }
     /* 轮 */
     var wheelOpts = axisOpt(s, dir === 'v' ? 'u' : 'v');
     wheelOpts.seg = 16;

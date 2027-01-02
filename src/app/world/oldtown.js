@@ -1,11 +1,12 @@
-// 两层门洞共用房间表。玩家按 E、房东沿路径开门，切镜头、上下楼、路过均不改变目标。
+// 各层门扇与本层的墙共用门洞表。玩家按 E、房东沿路径开门，切镜头、上下楼、路过均不改变目标。
 const HomeDoors=(()=>{
   const levels=[[],[]],moving=new Set();
   function reset(){
     moving.clear();
     for(const [floor,list] of levels.entries()){
       list.length=0;
-      for(const [i,j,w,d] of HOUSE_DOORS){
+      for(const door of floor?LOFT_DOORS:HOUSE_DOORS){
+        const [i,j,w,d]=door;
         list.push({floor,x:HX(i)+w/2,z:HY(j)+d/2,across:w===2,k:0,target:0,boxes:[]});
       }
     }
@@ -82,7 +83,7 @@ const HomeDoors=(()=>{
   }
   // 只登记门洞内的活动部分，入墙后的部分不扩大原隔断。
   function collect(out,x0,z0,x1,z1,low,high,floor){
-    if(x0>HX(21)||x1<HX(4)||z0>HY(16)||z1<HY(3)||high<=.02)return;
+    if(x0>HX(HOUSE.iw+1)||x1<HX(4)||z0>HY(16)||z1<HY(3)||high<=.02)return;
     const top=(floor?2.45:2.7)-.165;
     if(low>=top)return;
     const list=levels[floor];

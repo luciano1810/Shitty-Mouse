@@ -1,5 +1,5 @@
 function commuteModels(group){
-  const {addPart,meshOf,boxG,torusG,matBody,matGlow}=RIG;
+  const {addPart,meshOf,boxG,torusG,matBody}=RIG;
   const T=TILE;
   const slots=new Map(),glass=[];
   function stripe(c){
@@ -45,40 +45,82 @@ function commuteModels(group){
     bikes.userData.support=support;
     return bikes;
   }
-  function wiper(index,x,y,z,yaw,L,W,kind){
-    if(index>=6)return;
+  // 雨刮的固定端、连杆和胶条都从该车前窗三角面取样。不同车长、坡度和侧倾由整车变换处理。
+  const wipes=new WeakMap();
+  function fit(model,kind){
+    const {wid:W,len:L,screen}=model;
+    const v=new THREE.Vector3(),ray=new THREE.Ray(new THREE.Vector3(),new THREE.Vector3(0,0,-1));
+    function triangles(g,accept){
+      const out=[],p=g.attributes.position,idx=g.index?.array;
+      for(let i=0;i<(idx?.length??p.count);i+=3){
+        const point=j=>new THREE.Vector3().fromBufferAttribute(p,idx?idx[j]:j);
+        const a=point(i),b=point(i+1),c=point(i+2);
+        if(accept(a,b,c))out.push([a,b,c]);
+      }
+      return out;
+    }
+    const front=triangles(screen,(a,b,c)=>Math.max(a.z,b.z,c.z)>0);
+    const bus=kind==='bus',z4=kind==='z4';
+    const cabin=RoadFleet.cabin(kind,L,W);
+    const bottom=bus?.869:z4?.493*W:cabin.belt+.019*W+(cabin.roof-cabin.belt)*.066;
+    const rise=bus?.381:z4?.096*W:Math.min(.257*W,(cabin.roof-cabin.belt-.054*W)*.666);
+    // 沿用车灯本身的发光面，避免打滑提示在车头外另悬两个色块。
+    const pts=[];
+    for(const tri of triangles(model.lightMesh.geometry,a=>Math.abs(a.x)>.218*W&&a.y<.647*W&&a.z>.35*L)){
+      for(const p of tri)pts.push(p.x,p.y,p.z+.0015*W);
+    }
+    const flash=new THREE.BufferGeometry();
+    flash.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
+    flash.computeVertexNormals();
+    const sweep=[];
+    function blades(frame){
+      if(sweep[frame])return sweep[frame];
+      const parts=[],angle=.106+frame/20*1.35;
+      for(const pivot of [-.26,.048]){
+        const path=[];
+        for(let i=0;i<=10;i++){
+          const t=i/10,x=(z4?-1:1)*(pivot+.246*t*Math.cos(angle))*W,y=bottom+rise*t*Math.sin(angle);
+          ray.origin.set(x,y,L);
+          let z=-Infinity;
+          for(const [a,b,c] of front)if(ray.intersectTriangle(a,b,c,false,v))z=Math.max(z,v.z);
+          if(!Number.isFinite(z))break;
+          path.push(new THREE.Vector3(x,y,z+.004*W));
+        }
+        if(path.length!==11)continue;
+        addPart(parts,FORM3.tube(path.slice(0,7),.004*W,6),'#222b34');
+        addPart(parts,FORM3.tube(path.slice(3),.006*W,6),'#121a20');
+      }
+      return sweep[frame]=parts.length?RIG.bake(parts):null;
+    }
+    return {flash,blades};
+  }
+  function wiper(index,pose,L,W,kind,model){
+    if(index>=6||!model?.screen)return;
+    let kit=wipes.get(model);
+    if(!kit){kit=fit(model,kind);wipes.set(model,kit);}
+    const blades=kit.blades(Math.round((1+Math.sin(G.t*17))*10));
+    if(!blades)return;
     let rig=glass[index];
     if(!rig){
-      const mount=new THREE.Group(),arms=[];
-      for(const sign of [-1,1]){
-        const arm=new THREE.Group(),bits=[];
-        addPart(bits,boxG(.017,.21,.023),'#151e29',0,.106,0);
-        addPart(bits,boxG(.024,.215,.021),'#31373b',0,.205,0);
-        arm.add(meshOf(bits,matBody()));arm.position.x=sign*.185;
-        mount.add(arm);arms.push(arm);
-      }
-      const lights=[];
-      for(const sign of [-1,1])addPart(lights,boxG(.115,.063,.04),'#ffb638',sign*.375,.34,.499);
-      const flash=meshOf(lights,matGlow());flash.castShadow=false;
-      const root=new THREE.Group();group.add(root);root.add(mount,flash);
-      rig={root,mount,arms,flash};glass.push(rig);
+      const root=new THREE.Group(),arm=new THREE.Mesh(blades,matBody());
+      const flash=new THREE.Mesh(kit.flash,new THREE.MeshBasicMaterial({color:0xffa62b}));
+      root.name='vehicle-wipers';root.add(arm,flash);group.add(root);
+      glass[index]=rig={root,arm,flash};
     }
-    const truck=kind==='truck'||kind==='container',van=kind==='van',pickup=kind==='pickup';
-    const bottom=truck?.62:van?.57:pickup?.564:.518;
-    const dy=truck?.46:van?.41:pickup?.31:.238;
-    const dz=(truck?.037:van?.089:.128)*L;
-    rig.root.visible=true;rig.root.position.set(x,y,z);rig.root.rotation.y=yaw;
-    rig.mount.position.set(0,(bottom+.027)*W,L*(truck?.458:van?.355:pickup?.312:.273)+.018);
-    rig.mount.rotation.x=-Math.atan2(dz,dy*W);
-    rig.mount.scale.setScalar(Math.min(W,Math.hypot(dz,dy*W)*2.8));
-    for(const arm of rig.arms)arm.rotation.z=Math.sin(G.t*17)*.89;
-    rig.flash.scale.set(W,W,L);rig.flash.visible=Math.sin(G.t*21)>0;
+    rig.arm.geometry=blades;
+    rig.flash.geometry=kit.flash;
+    rig.flash.visible=Math.sin(G.t*21)>0&&kit.flash.attributes.position.count>0;
+    rig.root.visible=true;
+    rig.root.position.copy(pose);
+    rig.root.rotation.set(-pose.slope,pose.yaw,pose.roll,'YXZ');
+    rig.root.scale.set(W/model.wid,W/model.wid,L/model.len);
+    return true;
   }
   function finish(count){
     for(const [c,lines] of slots)if(!c.park){
       slots.delete(c);RIG.disposeModel(lines);
     }
-    for(let i=count;i<glass.length;i++)glass[i].root.visible=false;
+    for(let i=count;i<glass.length;i++)if(glass[i])glass[i].root.visible=false;
   }
   return {stripe,parcel,rack,wiper,finish};
 }

@@ -20,7 +20,7 @@ const CONTACT3 = (function(){
   // 铰链的矩阵属于场景，索引只接收更新后的朝向和中心。
   function updateHinge(b){
     const p=b.hinge;
-    const yaw=p.yawAt();
+    const yaw=b.restYaw+p.yawAt(b.owner);
     b.c=Math.cos(yaw);b.s=Math.sin(yaw);
     b.x=b.ax+b.c*p.du+b.s*p.dv;b.z=b.az-b.s*p.du+b.c*p.dv;
   }
@@ -388,6 +388,12 @@ const CONTACT3 = (function(){
     if(o.feet?.length)return o.feet.some(b=>Math.hypot(x-b.x,z-b.z)<=r+b.r);
     return true;
   }
+  function doorLeaves(x,z,r){
+    begin();
+    local(G.floor)?.collect(x-r,z-r,x+r,z+r,0,2);
+    // 后续视线查询会复用 candidates，取出当前楼层的独立门扇引用。
+    return candidates.filter(b=>b.hinge&&distanceSq(b,x,z)<=r*r);
+  }
   function nearOwners(x,y,z,r,up,f=G.floor){
     near(x-r,z-r,x+r,z+r,y,y+up,f);
     const out=new Set();
@@ -454,6 +460,8 @@ const CONTACT3 = (function(){
   }
   function probe(x,z,r,f,low,high,mantle=0,mouse=null){
     for(let j=Math.floor(z-r);j<=Math.floor(z+r);j++)for(let i=Math.floor(x-r);i<=Math.floor(x+r);i++){
+      // 只让玩家跨出阁楼网格，行人和猫仍受楼层边界限制。木栏由下面的实体部件检测。
+      if(f===1&&mouse&&beyondTerrace(i,j))continue;
       const tile=solidAt(i,j,f,low,high);
       if(!tile)continue;
       // 薄墙天台的矮墙正好在地图边界，跳过墙顶后鼻尖可以先探出地图。
@@ -566,7 +574,7 @@ const CONTACT3 = (function(){
       fixtures:outdoorFixtures.count,indoorFixtures:indoorFixtures.get(activePlan)?.count||0,
       room:activeRoom?.count||0,movable:debris.size,layer:activePlan?.level??null};
   }
-  return {wreckParts:measurements.wreckParts,physicalScene,ruins,fixtureSupportAt,get mouse(){return HERO3.active.body;},canFit,nearOwners,touches,cityPart,trackingPart,streetFurniture,record,capture,captureModel,fixture,releaseFixture,syncFixture,hinge,bindLegacy,room,setRoom,blocked,occupied,resolve,move,aiBlocked,
+  return {wreckParts:measurements.wreckParts,physicalScene,ruins,fixtureSupportAt,get mouse(){return HERO3.active.body;},canFit,doorLeaves,nearOwners,touches,cityPart,trackingPart,streetFurniture,record,capture,captureModel,fixture,releaseFixture,syncFixture,hinge,bindLegacy,room,setRoom,blocked,occupied,resolve,move,aiBlocked,
     active,partition,wallFace,fitPose,fitStreet,clearance,cameraFraction,carHit,carWheelHit,carSurfaceHeight,roofPoint,carUnderClearance,carBeltHeight,carWheelSpec,CAR_SAFE_SPEED,remember,carActor,fitTail,floorKind,stats,smash,sight,airClear,overheadClear,wall,roomBlocked,
     bayFixture(plan,x,z,w,d,low,high,yaw,disc,owner=null){
       const part=shape(owner,x,z,w,d,low,high,yaw,disc);

@@ -10,7 +10,7 @@ function playerSupport(support=null){
 function jumpMotion({slam,canRatJump,queryCarSupport,inSewerPipe,takeoff,land,rumble,dropFloor}){
   const groundTolerance=.025;
   function tryJump(){
-    if (!canRatJump()) return false;
+    if (rat.carFling||!canRatJump()) return false;
     if(slam.dive())return true;
     rat.jumpBuf = 0.14;
     return true;

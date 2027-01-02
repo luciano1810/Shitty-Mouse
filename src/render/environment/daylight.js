@@ -66,15 +66,15 @@ const DAY3=(()=>{
     if(s.runoff<.002)s.runoff=0;
     const sunlit=1-s.cloud*.84, warmth=g*sunlit, veil=day*s.cloud;
     const room=s.indoor, outside=1-room;
-    zenith.copy(color(0x08142c)).lerp(color(0x665583),d*.67).lerp(color(0x3986d7),day*(1-.67*d))
+    zenith.copy(color(0x071333)).lerp(color(0x665583),d*.67).lerp(color(0x1966ba),day*(1-.67*d))
       .lerp(color(0x95a7be),veil*.94).lerp(color(0x986957),hot*.62);
-    horizon.copy(color(0x273753)).lerp(color(0xd6edfa),day).lerp(color(0xff9960),d*(1-.72*s.cloud))
+    horizon.copy(color(0x464577)).lerp(color(0xffebca),day).lerp(color(0xff9960),d*(1-.72*s.cloud))
       .lerp(color(0xc2cdd7),veil*.85).lerp(color(0xd89b73),hot*.64);
     solarColor.copy(color(CityTime.hour<12?0xffab64:0xff8752)).lerp(color(0xffefd4),1-g)
       .lerp(color(0xffd0af),.42*day*sunlit);
     m.fogColor.lerp(horizon,day*.92+(1-day)*(.38+.58*d)).lerp(districtColor,.016*outside*(1-day));
     m.fogDensity*=mix(1,.78,day);
-    m.hemiSky.lerp(color(0xb6caf1),.40).lerp(color(0xa6caff),day).lerp(color(0xb6bacd),veil*.84);
+    m.hemiSky.lerp(color(0xb6caf1),.40).lerp(color(0x92bcff),day).lerp(color(0xb6bacd),veil*.84);
     m.hemiGround.lerp(color(0x705862),.14).lerp(color(0xcdad92),day*.83);
     m.ambientColor.lerp(color(0xa7c5f0),.38).lerp(color(0xefedff),day*.92);
     // Keep the skylight cool opposite the sun. Warm low-angle light returns
@@ -89,9 +89,9 @@ const DAY3=(()=>{
     m.ambientIntensity=mix(m.ambientIntensity+.10,.38,day)+room*(.18+.17*(1-day))+.10*nightFill;
     // 日月交替时先收掉直射，避免同一束光在地平线两端翻转。
     m.moonColor.lerp(solarColor,ease(-.025,.025,solar.y));
-    const direct=2.43*sunlit*(.59+.41*Math.max(0,solar.y));
+    const direct=2.55*sunlit*(.59+.41*Math.max(0,solar.y));
     const moon=m.moonIntensity*(1-.76*s.cloud)*(.72+.28*Math.max(0,-solar.y));
-    m.moonIntensity=1.33*(solar.y>0?direct:moon)*ease(.012,.155,Math.abs(solar.y))*(1-room*(.67-.43*day*sunlit));
+    m.moonIntensity=1.33*(solar.y>0?direct:moon*.76)*ease(.012,.155,Math.abs(solar.y))*(1-room*(.67-.43*day*sunlit));
     if(s.underground){
       m.moonIntensity=0;
       m.hemiSky.copy(color(0xb4cadb));m.ambientColor.copy(color(0xf5ece1));

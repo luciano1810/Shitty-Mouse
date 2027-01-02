@@ -15,6 +15,7 @@ function resetSimulation(burrow,weather){
   burrow.reset();
   G.fall=null;
   G.tvT = 0; G.washT = 0; G.quietT = 0; G.lampBoost = 0;
+  G.slowLeft=G.slowLock=0;G.actionRate=1;
   G.hitStop = 0; G.chainBonus = 0;
   G.shake = 0; G.shakeT = 0; G.flash = 0;
   G.evt = null; G.evtT = 0; G.evtNext = rnd(9,14);
@@ -81,7 +82,7 @@ function resetPlayer(){
   rat.dashT = 0; rat.dashCd = 0; rat.charging = false; rat.charge = 0;
   rat.chargeSrc=null;rat.spray=rat.poopTrail=null;rat.leakCd=G.drips=0;
   rat.still = 0; rat.hidden = 0; rat.slipT = 0; rat.smashCool = 0; rat.deck = null;
-  rat.roadPass = rat.pushed = null;
+  rat.bitePending = rat.bite = rat.roadPass = rat.pushed = null;
   rat.slack = 0; rat.tired = 0; rat.dazed = 0;
   rat.prankLift=0; rat.windowCat=null;
   rat.jumpY=0; rat.jumpVy=0; rat.jumpBuf=0; rat.coyoteT=0; rat.glideT=0; rat.landSquash=0; rat.airPoops=0;

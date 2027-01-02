@@ -143,9 +143,9 @@ function updateNPCs(dt,background=false){
     npcObserve(n,playerD,dt,playerD<260 && !n.burning && n.state!=='downed' && n.state!=='slip');
 
     /* ---- 状态机 ---- */
-    if(!background&&Antics.step(n,dt)){npcSlipCheck(n,dt);continue;}
+    if(!background&&rat.bite?.n!==n&&Antics.step(n,dt)){npcSlipCheck(n,dt);continue;}
 
-    npcAct(n,dt,background,playerD,spreadNow,stepPX,stepPY);
+    if(background||!Bite.resist(n,dt))npcAct(n,dt,background,playerD,spreadNow,stepPX,stepPY);
     /* ---- 惊慌传染 ---- */
     if (!background && spreadNow && n.fear > 0.75 && n.persona.spread > 0.5){
       for (const o of G.npcs){

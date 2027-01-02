@@ -8,7 +8,7 @@ function buildBusGeo(){
   const {addPart,addSeg,boxG,cylG,torusG,bake}=RIG;
   const box=(set,c,x,y,z,w,h,d)=>addPart(set,boxG(w,h,d),c,x,y,z);
   const bar=(c,a,b,r=.011)=>addSeg(trim,new THREE.Vector3(...a),new THREE.Vector3(...b),r,r,c,7);
-  const wheel={R:.218,tire:.133,track:.466,axles:[-L*.34,L*.26]};
+  const wheel={rim:'steel',R:.218,tire:.133,track:.466,axles:[-L*.34,L*.26]};
   // 轴间底盘、轮罩及弧形车顶。门槛、过道和立柱都从同一地板标高装配。
   box(trim,rubber,0,.181,0,.774,.083,4.79);
   box(trim,'#435356',0,floor-.039,0,1.037,.078,4.948);
@@ -17,10 +17,11 @@ function buildBusGeo(){
     box(trim,yellow,side*.181,floor+.004,-.097,.009,.003,4.54);
     for(const z of wheel.axles){
       box(trim,dark,side*.39,.345,z,.205,.198,.494);
-      for(let i=0;i<8;i++){
-        const a=(i+.5)*Math.PI/8;
-        addPart(trim,boxG(.034,.032,.094),rubber,side*.528,.218+.239*Math.sin(a),z+.239*Math.cos(a),-a-Math.PI/2);
-      }
+      const arc=Array.from({length:25},(_,i)=>{
+        const a=i*Math.PI/24;
+        return new THREE.Vector3(side*.53,.218+.239*Math.sin(a),z+.239*Math.cos(a));
+      });
+      addPart(trim,FORM3.tube(arc,.016,8),rubber);
     }
   }
   addPart(paint,FORM3.loft('z',[
@@ -135,28 +136,57 @@ function buildBusGeo(){
   box(trim,steel,.192,1.358,2.274,.189,.067,.013);
   box(trim,rubber,0,1.503,2.429,.908,.193,.187);
   box(trim,rubber,0,1.495,-2.505,.88,.156,.064);
-  box(panes,'#90c9d8',0,1.129,2.508,.934,.566,.018);
+  const bow=x=>2.527-.138*x*x;
+  const windshield=FORM3.loft('x',Array.from({length:21},(_,j)=>{
+    const x=(j-10)*.0467;
+    return [x,.283,.009,1.129,bow(x)];
+  }),12,.19);
+  addPart(panes,windshield,'#90c9d8');
+  // 低地板车没有长机盖，沿前围向两侧包折到门柱，灯口由前围末端截面裁出。
+  const wrap=(x,y)=>.15*x*x+.08*(y-.53)**2;
+  const nose=FORM3.loft('z',[[2.367,.519,.305,0,.547],[2.44,.525,.31,0,.547],
+    [2.48,.507,.31,0,.547],[.496*L,.48,.303,0,.547]],24,.29);
+  const a=nose.attributes.position,outline=[];
+  for(let j=0;j<24;j++){
+    const i=72+j,x=a.getX(i)/W,y=a.getY(i)/W;
+    outline.push([x,y]);
+    a.setZ(i,.496*L-W*wrap(x,y));
+  }
+  nose.setIndex(Array.from(nose.index.array).slice(0,-22*3));
+  nose.computeVertexNormals();
+  addPart(paint,nose,white);
+  vehicleFascia({kind:'bus',body:paint,trim,lights,paint:white,black:rubber,L,W,lightY:.577,detail:true},1,outline,wrap);
+  addPart(trim,FORM3.loft('z',[[2.429,.512,.061,0,.343],[2.509,.521,.073,0,.343],
+    [2.549,.482,.068,0,.343],[2.57,.331,.059,0,.343]],20,.32),rubber);
+  box(trim,cream,0,.344,2.572,.212,.056,.009);
+  box(paint,white,0,.547,-2.444,.945,.621,.112);
+  addPart(trim,FORM3.bevel(1.016,.135,.123,.035),rubber,0,.343,-2.493);
+  box(trim,cream,0,.346,-2.555,.212,.056,.009);
   box(panes,'#90c9d8',0,1.134,-2.508,.927,.565,.018);
   for(const s of [-1,1]){
-    box(paint,white,0,.547,s*2.444,.945,.621,.112);
-    box(trim,rubber,0,.343,s*2.493,1.016,.135,.123);
-    box(trim,cream,0,.39,s*2.561,.238,.067,.017);
     box(trim,rubber,s*.488,1.549,2.394,.172,.027,.109);
     box(trim,rubber,s*.553,1.411,2.403,.047,.279,.091);
     box(trim,steel,s*.553,1.421,2.353,.036,.187,.015);
-    box(trim,rubber,s*.346,.571,2.511,.219,.129,.058);
-    box(lights,'#ffe5bf',s*.351,.579,2.541,.181,.079,.014);
-    box(lights,'#ffab32',s*.447,.68,2.519,.031,.111,.028);
-    box(lights,'#ed452e',s*.409,.594,-2.521,.084,.278,.036);
+    addPart(trim,FORM3.bevel(.129,.331,.043,.016),rubber,s*.394,.592,-2.509);
+    for(const [y,c] of [[.491,'#f4402b'],[.589,'#ffad42'],[.687,'#f4402b']])
+      box(lights,c,s*.394,y,-2.534,.089,.074,.018);
     box(lights,'#ff3828',s*.423,1.612,-2.487,.055,.035,.034);
-    box(trim,rubber,s*.234,1.054,2.531,.365,.016,.014);
-    bar(rubber,[s*.184,.879,2.534],[s*.276,1.054,2.534],.009);
   }
-  for(let i=-1;i<=1;i++)box(trim,steel,0,.581+i*.055,2.512,.423,.016,.012);
   for(let j=0;j<6;j++)box(trim,rubber,0,.498+j*.047,-2.512,.643,.027,.032);
   box(lights,'#ff3828',0,1.618,-2.507,.365,.036,.028);
-  box(trim,'#cbd0d0',0,1.809,-.609,.793,.187,1.43);
-  for(let j=-4;j<=4;j++)box(trim,rubber,0,1.904,-.61+j*.133,.676,.019,.048);
+  // 俯视可见的双风机组，护网和叶轮都在机罩高度内。
+  addPart(trim,FORM3.loft('z',[[-1.325,.352,.041,0,1.773],[-1.21,.399,.082,0,1.806],
+    [-.091,.399,.082,0,1.806],[.108,.359,.031,0,1.762]],12,.31),'#d4dbd8');
+  for(const z of [-.94,-.368]){
+    addPart(trim,cylG(.252,.258,.031,20),rubber,0,1.877,z);
+    for(let i=0;i<7;i++){
+      const a=i*Math.PI*2/7;
+      addPart(trim,boxG(.086,.009,.182),'#627679',Math.sin(a)*.131,1.895,z+Math.cos(a)*.131,0,a+.46);
+    }
+    addPart(trim,cylG(.063,.071,.018,12),steel,0,1.9,z);
+    for(const x of [-.18,-.09,0,.09,.18])
+      box(trim,steel,x,1.905,z,.012,.008,2*Math.sqrt(.25**2-x*x));
+  }
   for(const z of [-1.79,.773])box(trim,steel,0,1.748,z,.632,.043,.483);
   // 四折门的每片独立绕铰链转动。门上小窗与车厢玻璃同时保留透视。
   for(const d of [-1,1])box(leaf,rubber,0,.909,d*.061,.024,1.264,.014);
@@ -168,5 +198,5 @@ function buildBusGeo(){
     if(part.c===fabric||part.c===shell||part.c==='#b66338')part.finish=SURFACE3.codes.cloth;
   }
   return {paint:bake(paint),trim:RoadModels.bakeTrim(trim),lights:bake(lights),glass:bake(panes),
-    leaf:RoadModels.bakeTrim(leaf),len:L,wid:W,mount:{side:.368,y:.579,nose:2.541},roof:1.91,wheel};
+    leaf:RoadModels.bakeTrim(leaf),len:L,wid:W,mount:{side:.339,y:.577,nose:2.567},roof:1.91,wheel};
 }

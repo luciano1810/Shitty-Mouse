@@ -13,7 +13,7 @@ const PATROL3=(()=>{
     NpcRoster.remove(G.pursuit.units,u);
   }
   function respawn(u){
-    if(!u.reserve && (actorInView(u.home.x,u.home.y)||!NpcSafety.canStand(u.home))){
+    if(actorInView(u.x,u.y)||!u.reserve && (actorInView(u.home.x,u.home.y)||!NpcSafety.canStand(u.home))){
       u.deadT=Math.max(u.deadT||0,.8);
       return;
     }
@@ -91,18 +91,31 @@ const PATROL3=(()=>{
     if(!p.watch || G.inBuilding || G.floor)return units;
     return units.filter(u=>!u.duty).concat(p.watch.local);
   }
-  // 只惊动脚边的执勤者，不改变全城等级，也不派出增援。
+  // 咬住时立即检查，拖拽期间随街面巡逻更新，包含已经倒地的路人。
+  function witnessBite(){
+    const victim=rat.bite?.n;
+    if(victim && !G.inBuilding && !G.floor && G.npcs.includes(victim))provoke();
+  }
+  // 巡警看主角，警犬只对脚边的排便有反应。只动用在场的执勤者。
   function provoke(atFeet){
     const p=G.pursuit;
     if(!p?.watch || G.inHole || rat.hidden>0 || rat.deck || rat.siteY!=null || TideSewer.active() || Capture.active())return;
     for(const u of p.watch.local){
-      if(u.altitude || NpcRoster.incapacitated(u) || u.jetLift || u.slipT>0 || !atFeet(u) || !sees(u))continue;
-      u.provokedUntil=G.t+7;
+      if(u.altitude || NpcRoster.incapacitated(u) || u.jetLift || u.slipT>0)continue;
+      const police=u.role==='police';
+      const inRange=police ? distance(u,rat)<=3*TILE : atFeet?.(u);
+      if(!inRange || !sees(u))continue;
+      const continuing=!atFeet && u.engaged && u.provokedUntil>G.t;
+      u.provokedUntil=Math.max(u.provokedUntil||0,G.t+7);
+      if(continuing)continue;
+      if(police){
+        u.memory={x:rat.x,y:rat.y,until:u.provokedUntil};
+        if(!u.engaged)engageLocal(u,p);
+      }
       if(u.attack || u.grossCd>G.t)continue;
       u.grossCd=G.t+2;
-      u.recoilUntil=G.t+.48;
-      if(u.role==='police')u.stinkUntil=u.recoilUntil;
-      popText(u.x,u.y-24,u.role==='dog'?'汪汪！':'呕！站住！','#ffe69a',18);
+      if(!police)u.recoilUntil=G.t+.48;
+      popText(u.x,u.y-24,!police?'汪汪！':atFeet?'站住！':'松口！站住！','#ffe69a',18);
     }
   }
   function offDuty(u,dt){
@@ -134,15 +147,18 @@ const PATROL3=(()=>{
     if(!dt || Capture.active())return;
     const exposed=!hidden && !rat.jetLift && rat.siteY==null && !TideSewer.active() && ground(rat.x,rat.y);
     if(!exposed)recall(p);
-    else scent(w);
+    else{
+      scent(w);
+      witnessBite();
+    }
     for(let i=w.local.length-1;i>=0;i--){
       const u=w.local[i];
       if(u.role==='police' && npcStepPolice(u,dt))continue;
       if(u.engaged)continue;
+      if(Bite.stepOther(u,dt))continue;
       if(!exposed)u.provokedUntil=u.recoilUntil=0;
       if(u.provokedUntil>G.t && !u.slipT && !NpcRoster.incapacitated(u) && !p.units.some(v=>v.role===u.role)){
-        u.localResponse=p.units.length>=capacity(p);
-        engage(u,p);
+        engageLocal(u,p);
       }else offDuty(u,dt);
     }
     if(exposed&&p.level===1&&p.region?.memory>G.t&&G.t>=w.scanAt){
@@ -155,7 +171,7 @@ const PATROL3=(()=>{
     const occupied=new Set(p.units.map(u=>u.role));
     let best=null,score=Infinity;
     for(const u of w.local){
-      if(u.engaged || NpcRoster.incapacitated(u) || u.slipT>0 || u.restUntil>G.t || occupied.has(u.role) || !PURSUIT.unlocked(u.role))continue;
+      if(u.engaged || rat.bite?.n===u || NpcRoster.incapacitated(u) || u.slipT>0 || u.restUntil>G.t || occupied.has(u.role) || !PURSUIT.unlocked(u.role))continue;
       const d=distance(u,rat);
       if(d>=score || distance(u.home,rat)>23*TILE || !detect(u,p,d))continue;
       best=u;score=d;
@@ -164,6 +180,10 @@ const PATROL3=(()=>{
     // 选中前已经按岗位行进过。追捕本帧只接管目标，下帧才有新的移动时间。
     engage(best,p);
     return best;
+  }
+  function engageLocal(u,p){
+    u.localResponse=p.units.length>=capacity(p);
+    engage(u,p);
   }
   function engage(best,p){
     stand(best);
@@ -241,5 +261,5 @@ const PATROL3=(()=>{
     }
     return true;
   }
-  return {roles,investigate,provoke,recoil,evade,update,visible,recall,release,disengage,respawn,policeList,capacity,sees,chase,pounce,witnessTip};
+  return {roles,investigate,provoke,witnessBite,recoil,evade,update,visible,recall,release,disengage,respawn,policeList,capacity,sees,chase,pounce,witnessTip};
 })();

@@ -154,7 +154,8 @@
     poopLandedAtFeet(fresh);
     const model=PURSUIT_ART.create(local);
     tick();model.update(local,dt);
-    assert.ok(local.engaged && local.recoilUntil>G.t && !PURSUIT.unlocked(role));
+    assert.ok(local.engaged && !PURSUIT.unlocked(role));
+    assert.equal(local.recoilUntil>G.t,role==='dog','巡警立即追，警犬保留后退反应');
     assert.equal(G.pursuit.level,1);
     rat.inv=9;tick(240);
     assert.ok(!local.engaged && !G.pursuit.units.length);
@@ -311,10 +312,79 @@
       rat.jumpY=0;rat.onCar=false;
       cop.x=37.5*TILE;cop.y=30.5*TILE;
       assert.ok(!PATROL3.sees(cop),'玩家躲在车底地面时警察视线应被车身遮挡');
+      bp.watch.local=[cop];
+      poopLandedAtFeet({x:cop.x,y:cop.y,floor:0,type:'normal',r:20,grip:2,fromRat:true});
+      assert.ok(!cop.provokedUntil,'两米内看不见主角，即使粪便落在脚下也不能算目击');
+      const victim={x:rat.x,y:rat.y};
+      G.npcs=[victim];rat.bite={n:victim};
+      PATROL3.witnessBite();
+      assert.ok(!cop.provokedUntil,'车身遮挡时不能目击咬人');
+      CONTACT3.vehicles.beginCars();
+      PATROL3.witnessBite();
+      assert.ok(cop.provokedUntil>G.t,'视线恢复后无需松口重咬');
+      rat.bite=null;G.npcs=[];
     }finally{
       CONTACT3.vehicles.beginCars();
       rat.jumpY=0;rat.onCar=false;
       if(!hadContact)CONTACT3.clearLegacy();
     }
+  }
+  // 在直路上实际排便，覆盖正对、背对、侧对和三米边界。
+  {
+    const x=58.5*TILE,y=28.5*TILE;
+    const post={id:'test:witness',role:'police',x:x/TILE,z:y/TILE,route:[{x,y},{x,y:y+TILE}]};
+    Object.assign(G,{news:[],killfeed:[],foods:[],items:[],quest:null,evt:null,total:0,chain:0,hitStop:0,washT:0});
+    Casebook.reset();Evidence.reset();Senses.reset();
+    FX3.init(new THREE.Scene(),new THREE.PerspectiveCamera());
+    PATROL_POSTS.near=()=>[post];
+    try{
+      for(const d of [.9,3,3.01])for(const ang of [-Math.PI/2,Math.PI/2,0]){
+        PURSUIT.reset();Stains.reset();G.poops=[];resetPlayer();
+        Object.assign(rat,{hero:'rat',x,y:y+d*TILE,ang,gut:80,siteY:null});
+        tick();
+        const [officer]=PATROL3.policeList();
+        officer.x=x;officer.y=y;
+        assert.ok(PATROL3.sees(officer));
+        assert.ok(releasePile(0));
+        assert.equal(officer.engaged,d<=3,'目击距离 '+d+' 米，主角朝向 '+ang);
+        assert.equal(G.pursuit.level,1);
+        tick();
+        if(d<=3)assert.ok(officer.state==='chase' && officer.y>y,'目击后第一步就向主角移动');
+        else assert.ok(!officer.engaged && !officer.provokedUntil);
+      }
+      // 同一次咬住跨过三米边界，距离按主角而非被拖的路人计算。
+      G3.paused=false;
+      for(const mode of ['near','drag','down','released']){
+        PURSUIT.reset();Stains.reset();G.poops=[];resetPlayer();
+        const victim=Object.assign(spawnNPC('walker',58,31),{floor:0,x,state:mode==='down'?'downed':'walk',
+          carries:false,post:null,seatMix:0,eventNpc:null,vehicleSeat:null});
+        G.npcs=[victim];
+        const place=d=>{rat.x=x;rat.y=y+d*TILE;victim.y=rat.y+22;};
+        place(mode==='near'?2:4);
+        tick();
+        const [officer]=PATROL3.policeList();
+        officer.x=x;officer.y=y;
+        Bite.press({kind:'npc',ref:victim},'click');
+        assert.equal(rat.bite?.n,victim);
+        assert.equal(officer.engaged,mode==='near','当面咬住立即追，远处咬住不追');
+        if(mode!=='near'){
+          if(mode==='released')Bite.drop();
+          place(3.01);Bite.tick();tick();
+          assert.ok(!officer.engaged);
+          officer.y=y;
+          place(3);Bite.tick();tick();
+          if(mode==='released'){
+            assert.ok(!officer.engaged,'进入视野前松口不追');
+            continue;
+          }
+          assert.equal(rat.bite?.n,victim);
+          assert.ok(officer.engaged && officer.y>y,'拖入三米时马上追捕 '+mode);
+        }
+        tick(3);
+        assert.equal(G.pursuit.units.filter(u=>u===officer).length,1);
+        Bite.drop();tick();
+        assert.ok(officer.engaged && G.pursuit.level===1,'目击后松口仍会追捕');
+      }
+    }finally{PATROL_POSTS.near=near;}
   }
 })();

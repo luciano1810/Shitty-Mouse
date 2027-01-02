@@ -28,6 +28,8 @@
   const rain=view(),drops=Tide.view.rainfall;
   assert.ok(drops.count>0&&drops.count===rain.rain&&rain.rainScreen===0,'远近雨滴共用一批世界空间实例');
   assert.ok(!Tide.view.mist&&drops.offset.every(Number.isFinite)&&drops.velocity[1]>0);
+  const cover=drops.cover;
+  assert.ok(cover&&cover.heights.length===cover.size**2&&cover.heights.every(Number.isFinite),'雨丝收到相机周围的遮雨高度');
   const rainRange=Tide.view.weatherRange;
   assert.ok(rainRange>Graphics.shadowDistance&&rainRange<far&&Tide.view.far===far,'只略过雨幕外的绘制');
   Tide.command(['detail',1,2,2,2,60,false]);
@@ -45,6 +47,7 @@
   WX3.setQuality(.35);
   const low=view();
   assert.ok(low.rain>0&&low.rain<rain.rain&&low.rainCap===rain.rainCap,'降档不重建雨滴池');
+  assert.ok(!Tide.view.rainfall.cover,'原地重绘不重复传输遮雨高度');
   assert.deepEqual(Tide.view.rainfall.offset,drops.offset,'相同模拟时刻重绘不移动雨丝');
   WX3.setQuality(1);
   const shelter=BusRide.shelter;
@@ -55,6 +58,35 @@
     assert.deepEqual(cabin.center,[12,3,9]);
     assert.deepEqual(cabin.axes.map(a=>a[3]),[1,.8,4],'倾斜车厢挡雨使用局部半长');
   }finally{BusRide.shelter=shelter;}
+  // 街上看向屋檐、桥下时，只裁掉遮挡范围内、顶面以下的雨。
+  const covered=RainCover.sheltered;
+  const tx=TERRACE.x0+.5,tz=TERRACE.r1+.5;
+  RainCover.update(tx,tz);
+  assert.ok(covered(tx,1,tz)&&!covered(tx,FLOOR1_Y+.2,tz),'露台挡住下层的雨，台面仍然露天');
+  assert.ok(!covered(tx,1,tz+1),'露台外仍然下雨');
+  const house=CITY3D.buildings.find(b=>b.production==='standard'&&!b.complex&&b.w<23&&b.d<23&&CB3.buildingAt(b.id)?.front.width>2);
+  const {front,entranceEdge}=CB3.buildingAt(house.id);
+  const x=front.x+entranceEdge.nx*front.projection/2,z=front.z+entranceEdge.nz*front.projection/2;
+  RainCover.update(x,z);
+  assert.ok(covered(x,1,z),'门前雨棚覆盖地契外的入口');
+  assert.ok(covered(house.x0+house.w/2,1,house.y0+house.d/2),'玩家在外面时屋内不下雨');
+  const bridge=CITY3D.bridges[0],s=bridge.length/2,p=bridge.point(s);
+  const lower=bridge.height(s),upper=bridge.roadY(s);
+  const packet={};
+  RainCover.submit(packet,p.x,p.z);
+  const {left,top,span,size,heights}=packet.cover;
+  const cell=Math.floor((p.z-top)*size/span)*size+Math.floor((p.x-left)*size/span);
+  assert.ok(Math.abs(heights[cell]-upper)<.2,'高度图取实际跨海桥上层桥面');
+  assert.ok(covered(p.x,lower+1,p.z)&&!covered(p.x,upper+.5,p.z),'双层桥下层遮雨，上层露天');
+  const side=bridge.point(s,-Math.sign(bridge.railOffset)*(bridge.half+3));
+  assert.ok(!covered(side.x,1,side.z),'桥边空中仍有雨');
+  try{
+    RoadCuts.insert({...RoadCuts.bridgeCut(bridge,s,true,3,false),bridge:true});
+    RainCover.update(p.x,p.z);
+    assert.ok(!covered(p.x,lower+1,p.z)&&covered(p.x,lower-1,p.z),'上层断开后雨落到下层桥面');
+  }finally{RoadCuts.reset();}
+  RainCover.update(p.x,p.z);
+  assert.ok(covered(p.x,lower+1,p.z),'修复桥面后恢复遮雨');
   WX.set('fog');
   assert.equal(G.weather.fogAmt,WX.profile('rain').fogAmt,'开始过渡时雾量不跳变');
   for(let i=0;i<50;i++)WX.update(.05);

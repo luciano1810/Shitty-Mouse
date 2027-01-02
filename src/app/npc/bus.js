@@ -7,22 +7,7 @@ const BusPassengers=(()=>{
   const vacant=(car,seat)=>!(rat.ride?.car===car&&rat.ride.seat===seat)&&
     !car.bus.passengers.some(n=>n.vehicleSeat.seat===seat);
 
-  function surface(x,z,expected){
-    let deck=null;
-    const ground=streetGround(x*TILE,z*TILE,expected<-1);
-    if(expected>ground+1){
-      deck=CITYDECK.below(x,z,expected+.65);
-      if(!deck||Math.abs(deck.y-expected)>.76)return null;
-      if(deck.h.id==='fy-dep'){
-        deck=CITYDECK.curb(x,z);
-        if(!deck)return null;
-      }
-    }
-    const y=deck?.y??ground;
-    if(Math.abs(y-expected)>.85||!NpcSafety.safePoint(x*TILE,z*TILE,y,'street'))return null;
-    if(!deck&&CONTACT3.ready&&CONTACT3.blocked(x*TILE,z*TILE,10,0,1.56))return null;
-    return {x,z,y,deck};
-  }
+  const {surface,create}=RoadPassengers;
   function landing(stop,side,exits=[]){
     for(const along of [1.04,1.72,2.4,.68,-1.04,-1.72]){
       const p=berth(stop,along*side);
@@ -41,14 +26,6 @@ const BusPassengers=(()=>{
     }
     const p=point(car,-.96,0,0);
     return {x:p.x,z:p.z,y:streetGround(p.x*TILE,p.z*TILE)};
-  }
-  function create(car,kind,seed){
-    const n=spawnNPC(kind,Math.floor(car.x),Math.floor(car.z),{seed});
-    n.floor=0;n.state='walk';
-    Object.assign(n.look,{prop:'none',phone:false,bag:false,hasUmb:false});
-    if(kind==='staff')Object.assign(n.look,{shirt:'#285774',pants:'#172b39',hatKind:'cap',hatColor:'#1b394d'});
-    n.look.sig=npcLookKey(n.look);
-    return n;
   }
   function board(car,n,seat,from=null){
     const b=car.bus;
@@ -80,18 +57,7 @@ const BusPassengers=(()=>{
   }
   function drop(car,n,p,alarm){
     NpcRoster.remove(car.bus.passengers,n);
-    Passengers.leave(n);
-    if(!p)return;
-    n.x=p.x*TILE;n.y=p.z*TILE;n.deck=p.deck;n.deckY=p.deck?.y;
-    n.vx=n.vy=0;n.walkSpeed=0;
-    n.cityHome={x:p.x-.5,y:p.z-.5};
-    n.path=[];n.pathT=0;n.t=0;
-    DAILY3.assign(n);
-    n.state=alarm?'flee':'walk';
-    if(alarm)n.fear=1;
-    n.busVisitor=true;
-    NpcRoster.join(list(),n);
-    visitors.add(n);
+    RoadPassengers.alight(n,p,alarm);
   }
   function evacuate(car){
     BusRide.evacuate(car);
@@ -102,13 +68,6 @@ const BusPassengers=(()=>{
     for(const n of car.bus.passengers)Passengers.leave(n);
     car.bus.passengers.length=0;
     car.bus.served=null;
-  }
-  const visitors=new Set();
-  function retire(){
-    for(const n of visitors){
-      if(Math.hypot(n.x-rat.x,n.y-rat.y)<58*TILE||CL3.inView(n.x/TILE,n.y/TILE,n.deckY||0))continue;
-      NpcRoster.remove(list(),n);visitors.delete(n);
-    }
   }
   function exchange(car){
     const b=car.bus,q=b.call,stop=q.stop;
@@ -212,6 +171,10 @@ const BusPassengers=(()=>{
       n.walkSpeed=0;
     }
     if(car.bus.call&&(p.leave||p.x<-.27&&p.path?.length))car.bus.hold=Math.max(car.bus.hold,.82);
+    syncSeat(car,n,angle);
+  }
+  function syncSeat(car,n,angle){
+    const p=n.vehicleSeat;
     const pos=point(car,p.x,p.h,p.z);
     if(n.attention&&p.yaw!=null)n.lookAngle-=CityMath.angleDiff(p.yaw,car.roadPose.yaw);
     p.yaw=car.roadPose.yaw;
@@ -231,8 +194,15 @@ const BusPassengers=(()=>{
   }
   function append(out,range){
     if(!G.floor&&!G.inBuilding)CL3.nearCars(rat.x/TILE,rat.y/TILE,range+4,car=>{
-      if(car.bus?.inService)out.push(...car.bus.passengers);
+      if(!car.bus?.inService)return;
+      for(const n of car.bus.passengers){
+        // 出楼或切换街区时，绘制名单可能比车流的近景判定早一帧。只同步座位，不推进乘降。
+        const p=n.vehicleSeat;
+        if(!car._near||p.y==null||!car.roadPose)
+          syncSeat(car,n,p.yaw==null?0:Math.PI/2-p.yaw-n.ang);
+        out.push(n);
+      }
     });
   }
-  return {seed,update,clear,append,evacuate,surface,landing,roadside,vacant,spill,retire,reset(){visitors.clear();}};
+  return {seed,update,clear,append,evacuate,surface,landing,roadside,vacant,spill,retire:RoadPassengers.retire,reset:RoadPassengers.reset};
 })();

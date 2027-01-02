@@ -431,6 +431,8 @@ func interaction(h: Dictionary) -> void:
 		var chip=Rect2(mid-width*.5,foot-21.,width,42.)
 		box(chip,HUD,7,MINT,1.5)
 		center(hint,chip,19,MINT,2)
+		if h.slamHint.ends_with("再点甩出") or h.slamHint.ends_with("再点松口"):
+			register(chip,["interact"])
 		foot-=52.
 	if h["catch"]:
 		var bar=Rect2(mid-265,hud_size.y*.68,530,118)

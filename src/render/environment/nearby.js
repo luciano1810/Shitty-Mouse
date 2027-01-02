@@ -165,7 +165,7 @@ const NEAR3=(()=>{
   function spit(x,y,z,vx,vy,vz,life){
     if(spray.length<124)spray.push({x,y,z,vx,vy,vz,life,max:life});
   }
-  function water(p,dt,interior,floor){
+  function water(p,dt,interior,floor,sheltered){
     const wet=near.wet*(G.weather?.rain||0);
     if(!interior && wet>.05)damp=1;
     else damp=Math.max(0,damp-dt*.19);
@@ -190,7 +190,7 @@ const NEAR3=(()=>{
       rainT=.055/Math.max(.2,wet*Graphics.presets[Graphics.fx].detail);
       if(drips.length){
         const d=drips[Math.floor(random()*drips.length)];
-        spit(d.x,d.y+2.46,d.z,0,-1,0,.6);
+        if(!sheltered(d.x,d.y,d.z))spit(d.x,d.y+2.46,d.z,0,-1,0,.6);
       }
       for(const c of LIGHT3.cars){
         if(Math.hypot(p.x-c.x,p.z-c.z)>8 || Math.abs(c.id.speed||0)<.65)continue;
@@ -248,7 +248,7 @@ const NEAR3=(()=>{
         instance(b.name,b.x+.13*lift,b.y+.008+.18*lift,b.z+.1*Math.sin(t*3+b.a)*lift,b.a+lift*2,s,.43*lift);
       }else instance(b.name,b.x,b.y,b.z,b.a,s);
     }
-    water(p,dt,indoor,floor);
+    water(p,dt,indoor,floor,world.sheltered);
     for(const a of kinds.values()){
       a.visible=a.count>0;
       if(a.visible&&a._dirtyNow)a.instanceMatrix.needsUpdate=true;

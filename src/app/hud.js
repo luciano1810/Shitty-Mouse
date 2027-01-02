@@ -41,6 +41,15 @@ const HUD=(()=>{
     if(title!==fields.notice?.[0])fields.notice=title?[title,'']:null;
   }
   function slamHint(){
+    if(rat.bite){
+      const b=rat.bite;
+      if(b.door)return '';
+      if(b.n){
+        const pull=b.down?'拖拽':rat.hero==='capybara'?'后退拽倒':'牵制';
+        return '咬住裤脚 · '+pull+(b.source==='click'?' · 再点松口':' · 松开 E 放手');
+      }
+      return '咬住'+b.name+(b.source==='click'?' · 再点甩出':b.source==='pad'?' · 松开 E 甩出':' · 松开 E 甩出 · Q 放下');
+    }
     const s=rat.slam;
     if(!s||s.diving||Tide.mobile||rat.charging)return '';
     if(s.mark?.grip>0)return s.chain===2?'空格 · 第三弹回满体力':'空格 · 屁股墩反弹';

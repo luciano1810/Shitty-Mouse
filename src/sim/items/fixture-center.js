@@ -1,7 +1,8 @@
 // 旧城平面中的 x、y 是物件矩形的左上角，以米计。模板以底部中心为原点。
 function fixtureCenter(o){
   const w=o.w||1,h=o.h||1;
-  return {x:o.x+w/2,z:o.y+h/2,w,h};
+  // 网格只记录占地。薄墙边的家具、铰链和实体碰撞共用实际摆放中心。
+  return {x:o.x+w/2+(o.insetX||0),z:o.y+h/2+(o.insetZ||0),w,h};
 }
 
 // 旧城装卸场和工地共用同一张局部高度网。模型、脚下采样和刚体三角面

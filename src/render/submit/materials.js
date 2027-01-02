@@ -114,6 +114,7 @@ function surfaceUpload(gpu,world){
     if(core?.curtainWall)u[23]=6;
     if(core?.lobbyPane)u[23]=1;
     if(core?.housePanel)u[23]=7;
+    if(core?.vehicle)u[23]=7.5;
     if(core?.window){
       u[23]=3;
       u[24]=core.window.clear;u[25]=core.window.opaque;

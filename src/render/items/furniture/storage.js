@@ -82,13 +82,13 @@ function storageModels({C, FURN, PI, emitter, roundProfile, shadowAlong}){
     shadowAlong(K,L+.065,D+.094);
   };
 
-  FURN.sideboard = function(K){
+  FURN.sideboard = function(K,front=1){
     const L = K.L - 0.14, D = Math.min(K.S - 0.12, 0.50), H = 0.84;
     K.lbox(L, D, H - 0.06, C.wood, 0, 0, (H - .06) / 2);
     K.lbox(L + 0.03, D + 0.02, 0.05, C.woodL, 0, 0, H);
     for (let i = 0; i < 3; i++){
-      K.lbox(L / 3 - 0.04, 0.02, H - 0.18, C.woodD, -L / 3 + i * L / 3, D / 2 + 0.005, H / 2);
-      K.lbox(0.10, 0.025, 0.025, C.gold, -L / 3 + i * L / 3, D / 2 + 0.03, H * 0.55);
+      K.lbox(L / 3 - 0.04, 0.02, H - 0.18, C.woodD, -L / 3 + i * L / 3, front*(D / 2 + 0.005), H / 2);
+      K.lbox(0.10, 0.025, 0.025, C.gold, -L / 3 + i * L / 3, front*(D / 2 + 0.03), H * 0.55);
     }
     // 盆栽跟随柜面长轴，窄边朝街时仍落在台面上。
     const x=K.alongX?-L*.30:0,z=K.alongX?0:-L*.30;
@@ -132,11 +132,29 @@ function storageModels({C, FURN, PI, emitter, roundProfile, shadowAlong}){
     K.box(w, H, 0.04, C.woodD, 0, H / 2, -K.h / 2 + .04);
     for (const y of [0.42, 0.92, 1.42]){
       K.box(w, 0.05, d, C.wood, 0, y, -K.h / 2 + .04 + d / 2);
-      const n = Math.max(2, Math.round(w / 0.3));
-      for (let i = 0; i < n; i++){
-        const x = -w / 2 + (i + .5) * w / n;
-        K.cyl(0.06, 0.16, i % 2 ? C.glass : C.cream, x, y + 0.11, -K.h / 2 + .04 + d / 2,
-          { seg: 8, fin: i % 2 ? 'glass' : 'rough' });
+      // Sketchbooks, pigment tins and paper files grouped by shelf.
+      const colors=[0x245859,0xa64937,0xcd985a,0x435974,0x9a754c],z=-K.h/2+.04+d/2;
+      const n=Math.max(1,Math.floor(w/.59)),span=(w-.09)/n;
+      for(let i=0;i<n;i++){
+        const x=(i+.5-n/2)*span,kind=(i+Math.round(2*y))%3;
+        if(kind===0){
+          K.box(span*.85,.198,.252,0xaa7450,x,y+.124,z);
+          K.box(span*.89,.038,.267,0x74432e,x,y+.236,z);
+          K.box(.117,.049,.007,C.cream,x,y+.132,z+.128);
+        }else if(kind===1){
+          for(let j=-1;j<=1;j++){
+            const h=.132+j*.018,t=x+j*.153;
+            K.cyl(.063,h,colors[(i+j+2)%5],t,y+.025+h/2,z,{seg:12});
+            K.cyl(.065,.022,C.gold,t,y+.036+h,z,{seg:12,fin:'metal'});
+            K.box(.071,.045,.012,C.cream,t,y+.097,z+.059);
+          }
+        }else{
+          for(let j=0;j<5;j++){
+            const h=.206+.026*((i+j*5)%4),t=x+(j-2)*.073;
+            K.box(.068,h,.204,colors[(i+j)%5],t,y+.025+h/2,z);
+            K.box(.052,.012,.006,C.cream,t,y+.072,z+.103);
+          }
+        }
       }
     }
     for (const s of [-1, 1]){

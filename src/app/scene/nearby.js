@@ -1,5 +1,6 @@
 // 近景取实际通行层。上桥仍能看见桥下地面，进入独立的乘坐空间才隐藏。
 const NearbyGround={
+  sheltered:RainCover.sheltered,
   height:(x,z)=>CITYGAME.groundYAt(x*TILE,z*TILE),
   wallFace:(i,j,dx,dz,floor)=>CONTACT3.wallFace(i,j,dx,dz,floor),
   openCutAt:(x,z)=>RoadSurface.openCutAt(x,z),

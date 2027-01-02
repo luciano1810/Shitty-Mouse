@@ -41,6 +41,12 @@ function worksStorage(materials,fixtures){
       s.box(cab+end*.79,v+side*.639,.077,.079,y+1.39,.68,col,trim);
     s.box(cab,v,1.73,wid*.93,y+2.056,.105,col,trim);
     s.box(u - len * 0.42, v, 0.5, wid * 0.9, y + 0.2, 0.55, shadeC(col, 0.7));
+    for(const side of [-1,1]){
+      s.box(cab+.83,v+side*.537,.115,.182,y+1.929,.113,C.dark,trim);
+      s.box(cab+.892,v+side*.537,.027,.132,y+1.954,.069,C.warm2,{family:'glow',flatColor:true});
+      s.box(u+.21,v+side*.778,3.702,.026,y+.674,.095,C.offwhite,trim);
+      for(let j=0;j<3;j++)s.box(u-.286,v+side*.793,.553,.116,y+.12+j*.185,.045,C.steelL,trim);
+    }
     /* 大轮 */
     var wopt = axisOpt(s, 'v'); wopt.seg = 14;
     for (var a = -1; a <= 1; a += 2) for (var b = -1; b <= 1; b += 2) {
@@ -305,8 +311,9 @@ function worksStorage(materials,fixtures){
       for (var lr = -1; lr <= 1; lr += 2) {
         s.cyl(u + len * 0.16 + lr * len * 0.12, v + sd2 * (w / 2 + 0.09), 0.035, 0.8, h - 0.4, '#b7b09c', { seg: 5, family: 'metal' });
       }
-      /* 编号牌 */
-      s.box(u - len * 0.26, v + sd2 * (w / 2 + 0.06), 0.9, 0.03, 1.8, 0.4, C.offwhite, { family: 'glow', flatColor: true });
+      // 铁路货车用反光牌，避免整块编号牌在夜里自发光。
+      s.box(u-len*.26,v+sd2*(w/2+.06),.9,.03,1.8,.4,C.offwhite,{family:'metal'});
+      for(const end of [-1,1])s.box(u+end*len*.431,v+sd2*(w/2+.045),.262,.021,.681,.074,C.amber,{family:'metal'});
       s.box(u - len * 0.24, v + sd2 * (w / 2 + 0.08), 0.55, 0.03, 1.55, 0.12, '#4d4a40');
     }
     /* 端梯 + 端板 */

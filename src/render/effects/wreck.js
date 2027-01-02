@@ -10,7 +10,7 @@ function wreckView(layer,vehicleModel,carWrecks){
     water:[0x70c4e6,0x97dcf6,0xcfefff,0x41acc7],
     fire:[0xffbc42,0xff6b29,0xffdd92,0xe44516]
   };
-  let opaque,oil,bright,billows,haze,glass,drops,wreckMaterial,time=0;
+  let opaque,oil,cement,bright,billows,haze,glass,drops,wreckMaterial,time=0;
   const chips=[],clouds=[],marks=[],blasts=[];
   const readingBatches=new Map();
   const wreckBatches=new Map(),batchSize=16;
@@ -48,6 +48,35 @@ function wreckView(layer,vehicleModel,carWrecks){
     map.needsUpdate=true;
     return new THREE.MeshStandardMaterial({map,alphaTest:.45,roughness:.19,metalness:.22});
   }
+  // 浆体和零星飞溅共用一个有真实边界的网格，薄边回落到路面，不投射方形阴影。
+  function slurry(){
+    const position=[],color=[],index=[];
+    function puddle(x,z,r,n,seed){
+      const start=position.length/3;
+      for(let j=0;j<n;j++){
+        const a=2*Math.PI*j/n;
+        const size=r*(.78+.081*Math.sin(a*3+seed)+.063*Math.sin(a*7)+.044*Math.cos(a*13+seed)+.05*hash(j));
+        for(const [scale,h,v] of [[0,.021,.88],[.46,.017,.93],[.84,.012,1],[.969,.008,.88],[1,0,.57]]){
+          const t=scale*size,k=(v+.092*hash(17*j+seed))*.107;
+          position.push(x+t*Math.cos(a),h*Math.min(1,r*8),z+t*Math.sin(a));
+          color.push(k,k*1.04,k*1.025);
+        }
+        const u=start+j*5,v=start+((j+1)%n)*5;
+        for(let i=0;i<4;i++){
+          if(i)index.push(u+i,v+i,u+i+1);
+          index.push(u+i+1,v+i,v+i+1);
+        }
+      }
+    }
+    puddle(0,0,1,112,2);
+    for(let i=0;i<38;i++){
+      const a=i*2.4,d=.74+.24*hash(i+7);
+      puddle(d*Math.cos(a),d*Math.sin(a),.009+.052*hash(39+i)**2,10,i);
+    }
+    const g=MeshKit.geometry({position,color,index});
+    g.computeVertexNormals();
+    return g;
+  }
   function drawOil(p){
     const u=Math.min(1,p.age/1.35),seed=hash(p.x*11.3+p.z*9.7);
     const radius=p.r*(1-.77*(1-u)**3)*Math.min(1,p.life/1.2);
@@ -58,7 +87,7 @@ function wreckView(layer,vehicleModel,carWrecks){
   function build(scene){
     if(opaque){
       if(scene && opaque.parent!==scene){
-        for(const m of [opaque,oil,bright,billows,haze,glass,drops,...readingBatches.values(),...wreckMeshes()])if(m)scene.add(m);
+        for(const m of [opaque,oil,cement,bright,billows,haze,glass,drops,...readingBatches.values(),...wreckMeshes()])if(m)scene.add(m);
         RubbleView.attach(scene);
       }
       return;
@@ -80,6 +109,8 @@ function wreckView(layer,vehicleModel,carWrecks){
     opaque=batch(stoneMat,1480,'solids',block);
     oil=batch(oilMaterial(),64,'oil',new THREE.PlaneGeometry(1,1));
     oil.receiveShadow=true;
+    cement=batch(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.405,metalness:.015}),64,'cement',slurry());
+    cement.receiveShadow=true;
     opaque.castShadow=true;
     opaque.receiveShadow=true;
     bright=batch(new THREE.MeshBasicMaterial({toneMapped:false}),360,'sparks');
@@ -320,13 +351,6 @@ function wreckView(layer,vehicleModel,carWrecks){
         const a=i*2.4+p.x,rad=1.25+hash(i+p.z)*1.55,s=.08+hash(i+p.x)*.16;
         debris.push([p.x+Math.cos(a)*rad,base+.042,p.z+Math.sin(a)*rad,
           s,.045,s*.75,(i%3?colors.metal:colors.stone)[i%4],a,.12]);
-      }
-    }else if(kind==='cement'){
-      // 湿水泥滩：浅灰厚浆覆盖路面
-      const s0=hash(p.x*9.1+p.z*13.3)*3.14;
-      for(let i=0;i<4;i++){
-        const a=s0+i*.78,w=2.3+hash(i+p.x)*1.3,d=1.9+hash(i+p.z)*1.2;
-        debris.push([p.x+(hash(i+7)-.5)*.9,base+.022+i*.003,p.z+(hash(i+13)-.5)*.9,w,.026,d,i%2?0x9ba0a3:0x868c90,a,0]);
       }
     }else if(kind==='floorHole'){
       // 室内 2F+ 炸穿楼板的黑洞与周边碎混凝土缘口
@@ -616,7 +640,7 @@ function wreckView(layer,vehicleModel,carWrecks){
     if(!frame.parent)R3.add(frame);
     disabled.push(frame);
   }
-  function update(dt,view,pools,wind,street){
+  function update(dt,view,pools,wind,street,cementZones=[]){
     if(!opaque)return;
     const scope=layer(),px=view?.x??rat.x/TILE,pz=view?.z??rat.y/TILE;
     const camera=typeof Tide!=='undefined'&&Tide.inspectionCamera||R3.camera;
@@ -632,13 +656,20 @@ function wreckView(layer,vehicleModel,carWrecks){
     }
     GearBreak.update(dt,visible,px,pz);
     for(const frame of disabled)frame.visible=street&&near(frame.position);
+    cement.count=0;
+    for(const p of cementZones)if(visible(p.scope)&&near(p)){
+      const u=Math.min(1,(p.maxLife-p.life)/1.2),seed=hash(p.x*11.3+p.z*9.7);
+      const r=p.r*(1-.84*(1-u)**3)*Math.min(1,p.life/.75);
+      const y=p.scope==='street'&&RoadCuts.sites.length?RoadCuts.height(p.x,p.z,p.base):p.base;
+      add(cement,p.x,y+.004+seed*.003,p.z,r,1,r,0xffffff,seed*6.28);
+    }
     oil.count=0;
     for(const p of pools){
       if(visible(p.scope) && near(p))drawOil(p);
     }
     for(const m of readingBatches.values()){m.count=0;m.visible=false;}
-    if(!oil.count&&!chips.length&&!clouds.length&&!marks.length&&!blasts.length&&!fallen.length){
-      opaque.visible=oil.visible=bright.visible=billows.visible=haze.visible=glass.visible=drops.visible=false;return;
+    if(!cement.count&&!oil.count&&!chips.length&&!clouds.length&&!marks.length&&!blasts.length&&!fallen.length){
+      opaque.visible=oil.visible=cement.visible=bright.visible=billows.visible=haze.visible=glass.visible=drops.visible=false;return;
     }
     time+=dt;
     opaque.count=bright.count=billows.count=haze.count=glass.count=drops.count=0;
@@ -742,7 +773,7 @@ function wreckView(layer,vehicleModel,carWrecks){
         }
       }
     }
-    for(const m of [opaque,oil,bright,billows,haze,glass,drops,...readingBatches.values()]){
+    for(const m of [opaque,oil,cement,bright,billows,haze,glass,drops,...readingBatches.values()]){
       m.visible=m.count>0;
       if(m.visible){
         m.instanceMatrix.needsUpdate=true;
@@ -756,7 +787,7 @@ function wreckView(layer,vehicleModel,carWrecks){
     for(const frame of disabled)frame.removeFromParent();
     disabled.length=0;
     chips.length=clouds.length=marks.length=blasts.length=0;time=0;
-    if(opaque)for(const m of [opaque,oil,bright,billows,haze,glass,drops,...readingBatches.values(),...wreckMeshes()])if(m){m.count=0;m.visible=false;}
+    if(opaque)for(const m of [opaque,oil,cement,bright,billows,haze,glass,drops,...readingBatches.values(),...wreckMeshes()])if(m){m.count=0;m.visible=false;}
   }
   return {build,disabledTank,scatter,plume,wave,scar,collapse,prepareWreck,update,reset};
 }

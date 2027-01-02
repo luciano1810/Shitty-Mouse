@@ -1,7 +1,7 @@
 // 沿用行人的关节、衣物材质与双臂 IK。以床面为局部零点，+Z 指向脚端。
 function medicalPose(look,S,rig){
-  const {root,pose,legs,upper,headPivot,arms,handPivot,lidPivot,lidMesh,jawPivot,
-    EYE_Y,gaze,clothMat,blob,gripRoot,phoneMesh}=rig;
+  const {root,pose,legs,upper,headPivot,arms,handPivot,jawPivot,
+    gaze,clothMat,blob,gripRoot,phoneMesh}=rig;
   const {addPart,meshOf,V3}=RIG;
   const {rise}=HumanMotion;
   const {care,duty}=look;
@@ -65,7 +65,6 @@ function medicalPose(look,S,rig){
     const awake=!j.asleep||up>.25;
     headPivot.rotation.set(.042+.011*Math.sin(time*.83),awake?-.35*(a.gazeOffset||0)+.085*Math.sin(time*.55):0,0);
     if(!awake){
-      lidMesh.visible=true;lidMesh.scale.y=1;lidPivot.position.y=EYE_Y;
       jawPivot.rotation.x=0;gaze(0,0,0,0,1);
     }
     for(let i=0;i<2;i++){
@@ -74,7 +73,7 @@ function medicalPose(look,S,rig){
       leg.pivot.rotation.set(-Math.PI*.5*(1-stand)-pitch-.054*(1-stand),0,0);
       leg.knee.rotation.set(.104*(1-stand),0,0);
       leg.ankle.rotation.set(.22*(1-stand),s*.09*(1-stand),0);
-      arms[i].pivot.position.y=.502;
+      arms[i].pivot.position.y=arms[i].y;
       if(op&&up<1)gripRoot(i,s*.706,.018,-.422,1-up,true);
       else if(up<1)gripRoot(i,s*.227,.085,-.014,1-up,true);
       if(up>0)gripRoot(i,s*.273,hip+.021,.154,up,false);
@@ -133,7 +132,7 @@ function medicalPose(look,S,rig){
         1.06+.088*check+.024*Math.sin(time*2.74+i),.32+.01*i,1,false);
     }
     else return;
-    handPivot.visible=true;phoneMesh.visible=false;
+    phoneMesh.visible=false;
   };
 }
 

@@ -22,3 +22,24 @@ routes.seedbed=view=>{
     check(CONTACT3.bounds(box).high<.38,'flowers block movement');
   };
 };
+
+// views squarejet-low=12 squarejet-rim=16 squarejet-upper=16
+routes.squarejet=view=>{
+  const fountain=MAP[0].objs.find(o=>o.kind==='fountain'&&!o.fixture);
+  const {x,z}=fixtureCenter(fountain);
+  CITYGAME.goto(x-.5,z+1.7);
+  const r=view==='low'?2.14:view==='rim'?1.25:.27;
+  const px=x-r*.6,pz=z+r*.8;
+  const support=CONTACT3.fixtureSupportAt(px,pz,0,1.52,-1);
+  playerSupport(support);
+  Object.assign(rat,{x:px*TILE,y:pz*TILE,ang:.45,vx:0,vy:0,inv:30,jumpVy:0});
+  rat.jumpY=support?support.top-WorldManager.playerBase():0;
+  if(view==='low')look([x+.48,.94,z+3.84],[x,.73,z],33);
+  else if(view==='rim')look([x+.98,1.72,z+3.35],[x,.71,z],37);
+  else look([x-2.5,2.47,z+2.21],[x,.73,z],41);
+  report=()=>{
+    const y=WorldManager.playerBase()+rat.jumpY;
+    note('fountain',{x,z,y,platform:rat.onPlatform});
+    if(view!=='low')check(rat.onPlatform&&Math.abs(y-(view==='rim'?.455:1.03))<.002,'lost fountain support');
+  };
+};

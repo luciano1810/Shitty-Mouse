@@ -54,10 +54,13 @@ def main():
     subset.add_argument("--newbay", action="store_true", help="Check New Bay City shops and both island transfers")
     subset.add_argument("--frontages", action="store_true", help="Capture six additional standard building types")
     subset.add_argument("--assets", action="store_true", help="Check close-up models, material channels and destruction")
+    subset.add_argument("--lighting", action="store_true", help="Render the lighting presets and fixed-camera comparisons")
     subset.add_argument("--soak", action="store_true", help="Render 30+ minutes of trips and record native and GPU allocations")
     args = cli.parse_args()
     if args.soak and not args.capture:
         cli.error("--soak requires --capture DIRECTORY for a rendered run")
+    if args.lighting and not args.capture:
+        cli.error("--lighting requires --capture DIRECTORY for a rendered run")
     with check_project() as (dest, run):
         if args.soak:
             for file in ("native_soak.js", "native_soak.gd"):
@@ -66,6 +69,13 @@ def main():
                 scripts.write("\nnative_soak.js\n")
             run("gameplay_checks.gd", ["--soak"], capture=args.capture, frames=500000,
                 size="1360x850", timeout=5400, markers=["[SOAK] end", "[PASS] gameplay checks"])
+            return
+        if args.lighting:
+            shutil.copy2(ROOT / "tests/harness/diagnostics.js", dest)
+            with (dest / "runtime/scripts.lst").open("a") as scripts:
+                scripts.write("\ndiagnostics.js\n")
+            run("gameplay_checks.gd", ["--lighting"], capture=args.capture, frames=1200,
+                size="1360x850", timeout=300, markers=["[LIGHT]", "[PASS] gameplay checks"])
             return
         if args.story:
             shutil.copy2(CHECKS / "story_checks.js", dest)

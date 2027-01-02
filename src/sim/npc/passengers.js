@@ -425,6 +425,8 @@ function railPassengers(queries){
         p.idleTime=speed<.12?p.idleTime+dt:0;
         p.yaw=yaw;p.x=x;p.y=y;p.z=z;p.pace=speed;
         p.walk=clamp(speed/1.26);
+        humanStride(p.actor,speed*dt,dt,p.grade);
+        p.phase=p.actor.stepPhase??p.phase;
         return;
       }
       const k=p.placed?1-Math.exp(-dt*10):1;
@@ -735,8 +737,12 @@ function railPassengers(queries){
       const atDoor=t.stop && c.served!==t.leg && exchange(t,c.i)===k;
       const f=atDoor?0:outbound?clamp((t.eta-.18)/2.48):clamp((since-2.06)/2.43);
       const sign=k===1?1:-1,bench=k!==2;
+      // 先站在坐垫前方转身，屈膝后才向后坐。起身沿相反的路径回到过道。
+      const sit=bench&&!car.fittings['seat:'+sign+':'+sign]?.broken?smooth((f-.79)/.21):0;
       let x=bench?sign*1.86*smooth(f/.58):.65*smooth(f/.74);
-      let z=bench?sign*.71*smooth((f-.49)/.32):-.56*smooth((f-.19)/.62);
+      // 配送箱比肩背多占约 12 cm，站位向过道让出相应深度，手仍抓同一根杆。
+      const wallGap=a.look.prop==='deliverybox'?.43:.56;
+      let z=bench?sign*(.292*smooth((f-.51)/.26)+.343*sit*sit):-wallGap*smooth((f-.19)/.62);
       if(since<2.06){
         // 横向对准门口后才过门槛，绝不穿过车厢侧壁。
         x=1.14*t.leg.st.orient*(1-smooth(since/.96));
@@ -759,7 +765,7 @@ function railPassengers(queries){
       const face=outbound?next.side*next.st.orient:sideOf(t);
       let bearing=f<.1?(face>0?0:pi):bench && sign>0?pi:0;
       if(fall&&Math.abs(dz)>Math.abs(dx))bearing=z>0?pi:0;
-      else if(moving && speed>.18 && (!bench || f<.68 || shift))bearing=Math.atan2(dx,dz);
+      else if(moving && speed>.18 && (!bench || f<.53 || shift))bearing=Math.atan2(dx,dz);
       else if(shift&&shift.stand>.9)bearing=-p.away*pi/2;
       if(p.car!==car){
         Passengers.board(a,car,k);
@@ -770,7 +776,7 @@ function railPassengers(queries){
         }
       }
       p.st=entering && Math.abs(z)>1.08?t.stop:null;p.flow=null;p.localX=x;p.localZ=z;
-      p.sit=bench && !car.fittings['seat:'+sign+':'+sign]?.broken?smooth((f-.79)/.21):0;
+      p.sit=sit;
       // 起步和制动时重心反向移动。站在扶杆旁的人只有在扶杆完好时才会伸手。
       p.surge+=(c.acceleration-p.surge)*(1-Math.exp(-dt*5.8));
       p.brace=!bench && !car.fittings['pole:1:-1']?.broken?smooth((f-.78)/.22):0;
@@ -786,7 +792,7 @@ function railPassengers(queries){
         const delta=1-smooth(since);
         local.x+=delta*p.from.x;local.y+=delta*p.from.y;local.z+=delta*p.from.z;
       }
-      locate(p,local.x,local.y,local.z,car.rotation.y+bearing,speed,dt,fast);
+      locate(p,local.x,local.y,local.z,car.rotation.y+bearing,p.sit?0:speed,dt,fast);
     }
     let stepSerial=0;
     function update(dt,nearEntrance=null){

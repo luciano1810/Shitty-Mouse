@@ -30,6 +30,7 @@ const Interactions=(()=>{
   function reachable(t){
     if(!t)return false;
     if(t.kind==='hole')return Burrow.atDoor(t);
+    if(t.kind==='npc'&&!t.talk&&!t.ref.rail)return dist(rat.x,rat.y,t.x,t.y)<Bite.reach(t.ref);
     if(t.kind==='homeDoor'||t.kind==='loose'||t.kind==='marinaService'||t.kind==='district'||t.kind==='ebike'||t.ref?.airport||
        t.ref?.jinghu||t.ref?.wanxinli||t.ref?.machine||t.ref?.column||t.ref?.isle)return dist(rat.x,rat.y,t.x,t.y)<=t.r;
     const sp=view.focusSpotFor(t);
@@ -60,9 +61,9 @@ const Interactions=(()=>{
       hit=view.nearestTarget(260,true,list)||view.nearestTarget(reach,false,list);
     }
     if(!G.fall&&!G.inBuilding?.riding&&!rat.stairway){
-      if(!hit||!reachable(hit.t)||hit.t.ref?.service==='cart'){
+      if(!hit||!reachable(hit.t)||hit.t.ref?.service==='cart'||hit.t.kind==='npc'&&!hit.t.talk){
         const loose=TideDynamics.target();
-        if(loose&&(!hit||!reachable(hit.t)||loose.ref.airportCart&&
+        if(loose&&(!hit||!reachable(hit.t)||(loose.ref.airportCart||hit.t.kind==='npc')&&
             dist(rat.x,rat.y,loose.x,loose.y)<dist(rat.x,rat.y,hit.t.x,hit.t.y))){
           const candidate=projected(loose,loose.anchor);
           if(candidate.screen||loose.ref.airportCart)hit=candidate;
@@ -90,7 +91,7 @@ const Interactions=(()=>{
     if(t.kind==='ebike')return !r.retired&&!r.crashed;
     if(t.kind==='item')return ItemStore.usable(r)&&G.items.includes(r);
     if(t.kind==='source')return ItemStore.searchable(r);
-    if(t.kind==='npc')return !r.rail&&WorldManager.contactNpcs().includes(r);
+    if(t.kind==='npc')return !r.rail&&(t.talk?WorldManager.contactNpcs().includes(r):Bite.present(r));
     if(t.kind==='loose')return r?.scope===WorldManager.layer();
     if(t.kind==='carSabotage'){
       if(!rat.underCar)return false;
@@ -147,8 +148,9 @@ const Interactions=(()=>{
     };
     return I3.play(kind,t,commit);
   }
-  function use(){
+  function use(source='click'){
     if(!G3.started||G3.paused||G.over||CITYUI.isOpen()||G.fall)return;
+    if(rat.bite||rat.bitePending){if(source==='click')Bite.release(source);return;}
     const exclusiveActive=TIDE_RUNAWAY.active()||TIDE_ISLES.locked()||BAYRAIL.active();
     if(exclusiveActive){
       if(I3.state())I3.discard();
@@ -159,10 +161,16 @@ const Interactions=(()=>{
     }
     if(Capture.active()||I3.busy())return;
     const hit=scan();
-    if(!hit?.reach)return;
-    const t=hit.t;
+    // 只在按下时探测门沿，不向界面注册额外的交互目标。轻点仍交给原来的容器。
+    const t=hit?.reach?hit.t:null;
+    if(!t||t.kind==='source'){
+      const tap=t?()=>{if(valid(t)&&reachable(t))handlers.get('source').use(t);}:null;
+      if(Bite.pressDoor(source,tap)){focus=null;return;}
+    }
+    if(!t)return;
     focus=null;
-    handlers.get(t.kind).use(t);
+    if(t.kind==='loose'||t.kind==='npc')handlers.get(t.kind).use(t,source);
+    else handlers.get(t.kind).use(t);
   }
   // Probed first for the under-car geometry, chosen after all story actions.
   register(['carSabotage'],{scan:()=>TrafficContact.underCarOffer(),priority:20,force:true,
@@ -171,8 +179,8 @@ const Interactions=(()=>{
   register(['roofView'],{use:t=>ROOFS3.toggleView(t)});
   register(['roofAction'],{use:t=>ROOFS3.use(t)});
   register(['hole'],{use:t=>Burrow.interact(t,PlayInput.movement(0))});
-  register(['loose'],{use:t=>animated(t,'item',a=>TideDynamics.kick(a.ref))});
-  register(['npc'],{use:t=>t.talk?CityFixtures.talk(t.ref):animated(t,t.kind,a=>npcPounce(a.ref))});
+  register(['loose'],{use:(t,source)=>Bite.press(t,source)});
+  register(['npc'],{use:(t,source)=>t.talk?CityFixtures.talk(t.ref):Bite.press(t,source)});
   register(['homeDoor'],{use:t=>HomeDoors.use(t)});
   register(['source'],{use:t=>animated(t,t.kind,a=>searchSource(a.ref))});
   register(['item'],{use:t=>animated(t,t.kind,a=>useItem(a.ref))});

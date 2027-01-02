@@ -102,7 +102,8 @@ function mischief(api){
 
   function beginSlide(actor,source){
     const root=Evidence.of(source);
-    if(G.pursuit&&root?.kind==='drop'&&local(actor)&&local(source))slides.set(actor,root);
+    if(G.pursuit&&local(actor)&&(root?.kind==='drop'&&local(source)||
+      root?.kind==='bite'&&root.scope===WorldManager.layer()))slides.set(actor,root);
     else slides.delete(actor);
   }
   function rolling(a){

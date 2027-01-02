@@ -36,10 +36,10 @@ const Equipment=(()=>{
     // 二层
     { id:'fan2',    support:'ceiling', name:'老吊扇',   verb:'打开老吊扇', floor:1, tx:HX(6),  ty:HY(6),  hint:'转起来，灰都飞了' },
     { id:'box2',    name:'旧木箱',   verb:'钻进旧木箱', floor:1, tx:HX(10), ty:HY(5),  hint:'钻进去，猫看不见你' },
-    { id:'can2',    name:'饼干盒',   verb:'打开饼干盒', floor:1, tx:HX(18), ty:HY(2),  hint:'开一盒，掉出吃的' },
+    { id:'can2',    name:'饼干盒',   verb:'打开饼干盒', floor:1, tx:HX(8),  ty:HY(13),  hint:'开一盒，掉出吃的' },
     { id:'lamp2',   name:'煤油灯',   verb:'点亮煤油灯', floor:1, tx:HX(2),  ty:HY(13), hint:'点亮，猫怕光' },
-    { id:'clock',   name:'老座钟',   verb:'敲响老座钟', floor:1, tx:HX(10), ty:HY(3),  hint:'敲一声，把猫引过来' },
-    { id:'bell',    support:'ceiling', name:'风铃',     verb:'摇响风铃',   floor:1, tx:HX(19), ty:HY(3),  hint:'响一下，猫会竖起耳朵' }
+    { id:'clock',   name:'老座钟',   verb:'敲响老座钟', floor:1, tx:HX(6),  ty:HY(1),  hint:'敲一声，把猫引过来' },
+    { id:'bell',    support:'ceiling', name:'风铃',     verb:'摇响风铃',   floor:1, tx:HX(21), ty:HY(3),  hint:'响一下，猫会竖起耳朵' }
   ];
   const byId=new Map(templates.map(d=>[d.id,d]));
   function place(id,p,city=!!p){

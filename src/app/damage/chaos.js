@@ -54,6 +54,7 @@ const CX=(()=>{
     const a=Math.atan2(rat.y-y,rat.x-x);
     rat.vx+=Math.cos(a)*220*power;
     rat.vy+=Math.sin(a)*220*power;
+    if(power>=1&&d>lethal)tumblePlayer(a,Math.min(440,190*power),Math.min(6,2.8*power));
     rat.dazed=Math.max(rat.dazed||0,.45);
   }
   function blast(x,y,floor=0,opts={}){
@@ -65,6 +66,7 @@ const CX=(()=>{
     const here=G.floor===floor&&p.scope===WorldManager.layer()&&p.scope!=='metro'&&!G.inBuilding?.riding;
     const separate=p.scope==='street'&&Math.abs(base)>=.55;
     const reachesPlayer=here&&(p.scope!=='street'||Math.abs(WorldManager.playerBase()-base)<=1.3);
+    if(reachesPlayer&&power>=1.25)AccidentTime.start(p,24);
     const out = { npcs: 0, cats: 0, owners: 0, cars: 0, objs: 0, walls: 0, debris: 0 };
 
     if(!floor&&opts.from!=='lightning'&&p.scope==='street'){
@@ -106,6 +108,7 @@ const CX=(()=>{
 
     /* ---- 连坐播报：一次炸死/炸飞多个人时给一条汇总，避免刷屏 ---- */
     const victimCount = out.npcs + out.cats + out.owners;
+    if(victimCount>=2)AccidentTime.start(p);
     if (victimCount > 0){
       advanceCombo();
       if (victimCount >= 2){

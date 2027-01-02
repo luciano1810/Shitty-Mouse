@@ -24,7 +24,7 @@ const DistrictPopulation=(()=>{
     }
     for(let i=state.npcs.length-1;i>=0;i--){
       const n=state.npcs[i];
-      if(n.airportStaff||n.fromCrowd||n.ebikeTemp||n.busVisitor||n.eventTemp||n.state!=='walk'||n.dead||n.meeting||n.onFire||n.burning||n.launched||n.alarm||n.fear>0)continue;
+      if(n.airportStaff||n.fromCrowd||n.ebikeTemp||n.roadVisitor||n.eventTemp||n.state!=='walk'||n.dead||n.meeting||n.onFire||n.burning||n.launched||n.alarm||n.fear>0)continue;
       daily.assign(n);
       if(away(n) && hidden(n)){offDuty.add(n);state.npcs.splice(i,1);}
     }

@@ -143,8 +143,21 @@ const StructuralFalls=(()=>{
   }
   function player(){
     if(G.inBuilding)return CITYGAME.dropFloor();
-    if(!G.floor||G.inHole||G.fall||rat.stairway||rat.jumpVy>0||rat.jumpY>.2||rat.onCar)return false;
+    if(!G.floor||G.inHole||G.fall||rat.stairway)return false;
     const x=rat.x/TILE,z=rat.y/TILE;
+    if(beyondTerrace(x,z)){
+      // 脚下离开楼板时接续抛物线，越过栏杆后沿外法线落到侧院或街面。
+      const east=x>=TERRACE.x1+1,ux=east?1:0,uz=east?0:1;
+      const height=FLOOR1_Y+rat.jumpY,speed=-rat.jumpVy;
+      const distance=east?2.2:1.6;
+      const duration=2*distance/Math.max(CFG.ratSpeed/TILE,(ux*rat.vx+uz*rat.vy)/TILE);
+      switchFloor(0);
+      playerSupport();
+      rat.jumpY=rat.jumpVy=rat.jumpBuf=rat.coyoteT=rat.dashT=rat.glideT=0;
+      G.fall={height,speed,launch:{x:rat.x,y:rat.y,ux,uz,distance,duration,lipEnd:0,t:0}};
+      return true;
+    }
+    if(rat.jumpVy>0||rat.jumpY>.2||rat.onCar)return false;
     if(!BuildingDamage.missing(OldTownBuildings.home.id,1,x,z))return false;
     const height=FLOOR1_Y+CONTACT3.footing(x,z,1)+rat.jumpY;
     switchFloor(0);

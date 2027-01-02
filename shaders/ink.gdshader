@@ -30,17 +30,10 @@ void fragment() {
 	}
 
 	vec2 c_card = vec2(z_px + z_nx, z_py + z_ny) - 2.0 * z;
-	float card_span = max(max(abs(z_px - z), abs(z_nx - z)), max(abs(z_py - z), abs(z_ny - z)));
-	vec2 c_diag = vec2(0.0);
-	if (card_span > near_z * 0.0018) {
-		float z_pp = texelFetch(depths, clamp(tc_d + ivec2(1, 1), ivec2(0), d_lim), 0).r;
-		float z_nn = texelFetch(depths, clamp(tc_d - ivec2(1, 1), ivec2(0), d_lim), 0).r;
-		float z_pn = texelFetch(depths, clamp(tc_d + ivec2(1, -1), ivec2(0), d_lim), 0).r;
-		float z_np = texelFetch(depths, clamp(tc_d + ivec2(-1, 1), ivec2(0), d_lim), 0).r;
-		c_diag = (vec2(z_pp + z_nn, z_pn + z_np) - 2.0 * z) * 0.85;
-	}
-	float outer_d = max(max(c_card.x, c_card.y), max(c_diag.x, c_diag.y));
-	float inner_d = max(max(-c_card.x, -c_card.y), max(-c_diag.x, -c_diag.y)) * 0.26;
+	// Keep the stroke on one contour. The diagonal ring doubled thin
+	// mullions and caught distant wires twice at oblique camera angles.
+	float outer_d = max(c_card.x, c_card.y);
+	float inner_d = max(-c_card.x, -c_card.y) * .22;
 	float lap_d = max(outer_d, inner_d);
 
 	// Since grazing >= 1.0, rel_depth <= lap_d / near_z. If both depth_line and near_detail are 0,
@@ -72,12 +65,12 @@ void fragment() {
 		vec3 n_py = decode_normal(texelFetch(normal_roughness, min(tc_n + ivec2(0, 1), nr_lim), 0).xyz);
 		vec3 n_ny = decode_normal(texelFetch(normal_roughness, max(tc_n - ivec2(0, 1), ivec2(0)), 0).xyz);
 		float crease_n = max(length(n_px + n_nx - 2.0 * n_c), length(n_py + n_ny - 2.0 * n_c));
-		struct_line = smoothstep(0.84, 1.26, crease_n) * near_detail * 0.44;
+		struct_line = smoothstep(0.78, 1.30, crease_n) * near_detail * 0.53;
 	}
 
 	float horizon_fade = smoothstep(0.00012, 0.00032, near_z);
 	float distance_weight = smoothstep(0.00028, 0.0026, near_z);
-	float silhouette_alpha = depth_line * horizon_fade * (0.42 + 0.54 * distance_weight);
+	float silhouette_alpha = depth_line * horizon_fade * (0.32 + 0.58 * distance_weight);
 	float ink_alpha = clamp(max(silhouette_alpha, struct_line), 0.0, 0.94);
 	if (ink_alpha < 0.012) {
 		discard;
@@ -85,7 +78,7 @@ void fragment() {
 
 	// Style A: deep vintage Tide Bay petrol-teal ink matching the editorial UI palette.
 	vec3 night_ink = vec3(0.012, 0.026, 0.048);
-	vec3 day_ink = vec3(0.028, 0.064, 0.078);
+	vec3 day_ink = vec3(0.012, 0.042, 0.063);
 	vec3 room_ink = vec3(0.052, 0.034, 0.032);
 	vec3 ink_col = mix(night_ink, day_ink, tide_climate.y);
 	ink_col = mix(ink_col, room_ink, tide_climate.w * 0.65);

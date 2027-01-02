@@ -60,7 +60,7 @@ Windows x64 预览包使用 [rtx-godot 4.8 stable](https://github.com/bailaiOWO/
 在「游戏设置 → 画质设置 → 图形质量 → DLSS 与硬件光追」选择模式并应用。默认关闭，切换画质预设也会关闭。仅支持超分时只显示前两档。显卡支持 Vulkan 光追本身不足以启用路径追踪，还需要 Forward+、引擎路径追踪接口和 Streamline 光线重建支持。
 
 - **DLSS** 接管抗锯齿。在「显示与帧率」将渲染比例调至 67% 可测试超分。实际比例受动态分辨率和窗口缩放影响，最低为 50%。100% 原生输入使用 DLAA。
-- **DLSS + 路径追踪** 同时启用硬件路径追踪和 DLSS 光线重建，暂停 SSAO、SSR 和 SSIL。关闭后恢复原有抗锯齿与屏幕空间设置。
+- **DLSS + 路径追踪** 同时启用硬件路径追踪和 DLSS 光线重建，暂停 SSAO、SSR、SSIL 和体积光。关闭后恢复原有抗锯齿与[光照设置](RT_LIGHTING.md)。
 
 运行 Check-Game.cmd 自动进入机场、开关地图并等待光追着色器编译。日志中的 RTX TLAS instances 应大于零，pending 应为零，最后应显示 Release PASS。首次进入光追场景会显示「正在准备光追场景」，等待模型提交和光线重建稳定后再开始计时。若渲染器持续没有可用场景，等待达到 15 秒后会临时切换至 DLSS，保留原有的磁盘设置。同步编译期间渲染线程可能暂时阻塞。运行 Check-RTX.cmd 单独检查显卡和引擎。脚本用一个立方体依次测试关闭、超分、路径追踪、恢复 MSAA，要求路径追踪时 TLAS 实例数大于零。普通 Godot 下可运行 `godot --script tools/checks/check_rtx.gd` 测试回退。
 

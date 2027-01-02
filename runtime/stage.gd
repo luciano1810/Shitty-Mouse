@@ -15,7 +15,15 @@ var skyline = MeshInstance3D.new()
 var distance_fade = ShaderMaterial.new()
 var rain = MultiMeshInstance3D.new()
 var rain_material = ShaderMaterial.new()
+var rain_cover: ImageTexture
 var traced := false
+# Shared with the settings notebook and runs without a saved display profile.
+const LIGHTING_PRESETS = [
+	{"ssao":false, "ssil":false, "volumetric":false},
+	{"ssao":true,  "ssil":false, "volumetric":false},
+	{"ssao":true,  "ssil":true,  "volumetric":true},
+	{"ssao":true,  "ssil":true,  "volumetric":true}]
+var volume_requested := false
 var last_quality = -1
 var aerial_sampling := false
 var graphics: Dictionary = {}
@@ -106,6 +114,7 @@ func prewarm_begin(level: int, scale: float, extra_mats: Array = []) -> void:
 	distance_fade.set_shader_parameter("far_plane",camera.far)
 	update_sky(Vector3(0.55, 0.68, 0.78), Vector3(0.22, 0.44, 0.68), live_dir, Vector4(1.0, 0.15, 0.0, 0.0), 0.0)
 	env.fog_enabled = graphics.get("fog", true)
+	env.volumetric_fog_enabled = volume_requested
 	point_pool(1, 1)
 	if points.size() > 0:
 		points[0].position = Vector3(0.0, 0.4, -1.8)
@@ -161,6 +170,7 @@ func prewarm_begin(level: int, scale: float, extra_mats: Array = []) -> void:
 			warm_nodes.append(m)
 
 func prewarm_end() -> void:
+	env.volumetric_fog_enabled = false
 	rain.visible = false
 	skyline.visible = false
 	lens.visible = false
@@ -216,17 +226,20 @@ func _build_editorial_lut() -> ImageTexture3D:
 			for ri in N:
 				var r := float(ri) / float(N - 1)
 				var lum := r * 0.299 + g * 0.587 + b * 0.114
-				var sh := 1.0 - smoothstep(0.03, 0.54, lum)
-				var hi := smoothstep(0.42, 0.94, lum)
-				# Vintage petrol-teal shadow harmony & warm cream newsprint highlights
-				var nr := r * lerpf(1.0, 0.988, sh) * lerpf(1.0, 1.026, hi)
-				var ng := g * lerpf(1.0, 0.992, sh) * lerpf(1.0, 1.012, hi)
-				var nb := b * lerpf(1.0, 1.072, sh) * lerpf(1.0, 0.993, hi)
-				# Subtle warm-paper lifted black floor (matches printed ink on cream stock)
-				nr = clampf(nr * 0.984 + 0.016, 0.0, 1.0)
-				ng = clampf(ng * 0.982 + 0.018, 0.0, 1.0)
-				nb = clampf(nb * 0.976 + 0.024, 0.0, 1.0)
-				img.set_pixel(ri, gi, Color(nr, ng, nb))
+				# Build the palette once. Preserve the toe for the dark fur and
+				# night streets, separate cool shade from ivory sunlit surfaces.
+				var shade := 1.0 - smoothstep(.19,.64,lum)
+				var sun := smoothstep(.47,.87,lum)
+				var mid := smoothstep(.035,.32,lum) * (1.0 - smoothstep(.65,.98,lum))
+				var curve := mid * (.115 * (lum-.48) - .012)
+				var sea := smoothstep(.02,.34,b-r) * smoothstep(.04,.45,g)
+				var leaf := smoothstep(.025,.27,g-maxf(r,b))
+				var warm := smoothstep(.02,.38,r-b)
+				var sat := 1.0 + mid * (.14 - .085 * warm)
+				var nr := lerpf(lum,r,sat) + curve + .012 + .032*sun - .047*shade*mid - .022*sea
+				var ng := lerpf(lum,g,sat) + curve + .027*shade + .062*sea + .009*sun
+				var nb := lerpf(lum,b,sat) + curve + .053*shade + .057*leaf - .047*sun - .017*sea
+				img.set_pixel(ri, gi, Color(clampf(nr,0.,1.),clampf(ng,0.,1.),clampf(nb,0.,1.)))
 		slices.append(img)
 	var lut := ImageTexture3D.new()
 	lut.create(Image.FORMAT_RGB8, N, N, N, false, slices)
@@ -272,21 +285,28 @@ func _ready() -> void:
 	env.fog_aerial_perspective = 0.22
 	env.fog_sky_affect = 0
 	env.fog_sun_scatter = 0.14
+	# Near-field single scattering. The existing distance veil owns the skyline.
+	env.volumetric_fog_density = .0024
+	env.volumetric_fog_albedo = Color("#fff9f0")
+	env.volumetric_fog_anisotropy = .46
+	env.volumetric_fog_sky_affect = .12
+	env.volumetric_fog_ambient_inject = .12
+	env.volumetric_fog_gi_inject = 0.
+	env.volumetric_fog_temporal_reprojection_enabled = true
+	env.volumetric_fog_temporal_reprojection_amount = .78
 	env.adjustment_enabled = true
 	env.adjustment_color_correction = _build_editorial_lut()
 	env.glow_intensity = 0.28
-	env.glow_hdr_threshold = 1.18
+	env.glow_hdr_threshold = 1.38
 	env.glow_hdr_scale = 1.75
 	env.glow_bloom = 0.005
 	RenderingServer.environment_glow_set_use_bicubic_upscale(false)
-	env.ssao_radius = 0.38
-	env.ssao_intensity = 1.38
-	env.ssao_power = 1.52
-	env.ssao_detail = 0.83
-	env.ssao_light_affect = 0.61
+	env.ssao_power = 2.28
+	env.ssao_detail = 1.12
+	env.ssao_light_affect = 0.72
 	env.ssao_sharpness = 0.78
 	env.ssil_radius = 1.34
-	env.ssil_intensity = .68
+	env.ssil_intensity = .84
 	env.ssil_sharpness = .88
 	env.ssr_max_steps = 32
 	env.ssr_depth_tolerance = 0.14
@@ -376,6 +396,48 @@ void fragment(){
 	lens.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	paper_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+func configure_lighting(level: int) -> void:
+	var preset: Dictionary = LIGHTING_PRESETS[level]
+	var raster: bool = forward_plus and not traced
+	env.ssao_enabled = raster and graphics.get("ssao",preset.ssao)
+	env.ssil_enabled = raster and graphics.get("ssil",preset.ssil)
+	if env.ssao_enabled:
+		var occlusion = clampi(int(graphics.get("ssao_quality",level)),0,3)
+		var grades = [RenderingServer.ENV_SSAO_QUALITY_LOW,RenderingServer.ENV_SSAO_QUALITY_LOW,
+			RenderingServer.ENV_SSAO_QUALITY_MEDIUM,RenderingServer.ENV_SSAO_QUALITY_HIGH]
+		env.ssao_radius = .78 if occlusion == 3 else .68
+		env.ssao_intensity = [1.54,1.85,2.44,2.58][occlusion]
+		RenderingServer.environment_set_ssao_quality(grades[occlusion],occlusion<3,.5,1 if occlusion<3 else 2,32.,48.)
+	if env.ssil_enabled:
+		# Diffuse bounce tolerates half resolution even on the highest preset.
+		var grade := RenderingServer.ENV_SSIL_QUALITY_MEDIUM if level == 3 else RenderingServer.ENV_SSIL_QUALITY_LOW
+		RenderingServer.environment_set_ssil_quality(grade,true,.5,1,18.,30.)
+	volume_requested = raster and graphics.get("volumetric",preset.volumetric)
+	if volume_requested:
+		# Keep the grid stable across dynamic resolution changes and camera motion.
+		var ultra := level == 3
+		RenderingServer.environment_set_volumetric_fog_volume_size(112 if ultra else 80,64 if ultra else 48)
+		env.volumetric_fog_length = 32. if ultra else 24.
+	else:
+		env.volumetric_fog_enabled = false
+
+func update_volume(view: Dictionary, cinematic: bool) -> void:
+	var active: bool = volume_requested and not view.underground and not cinematic and not aerial_sampling
+	if env.volumetric_fog_enabled != active:
+		env.volumetric_fog_enabled = active
+	if not active:
+		return
+	# Use actual weather even when the separate distance fog switch is off.
+	var haze := maxf(float(view.get("mist",0.)),.65 * float(view.get("rain",0.)))
+	var density := lerpf(.0022,.00032,view.day) + .008 * haze
+	var height_fade := 1. - smoothstep(8.,14.,camera.position.y)
+	var target_density := lerpf(density,.0016,view.room) * height_fade
+	if not is_equal_approx(env.volumetric_fog_density,target_density):
+		env.volumetric_fog_density = target_density
+	var scatter := lerpf(1.6,2.4,view.room)
+	if not is_equal_approx(sunlight.light_volumetric_fog_energy,scatter):
+		sunlight.light_volumetric_fog_energy = scatter
+
 func set_quality(level: int, scale: float, aerial: bool = false) -> void:
 	var viewport = get_viewport()
 	# The window already has physical pixels. Apply the player's percentage once.
@@ -389,22 +451,14 @@ func set_quality(level: int, scale: float, aerial: bool = false) -> void:
 		if rr_denoiser >= 0 and not traced:
 			env.set("pathtracing_enabled",false)
 			viewport.set("use_pathtracing",false)
-		env.ssao_enabled = forward_plus and not traced and graphics.get("ssao",level >= 2)
-		env.ssil_enabled = forward_plus and not traced and graphics.get("ssil",false)
+		configure_lighting(level)
 		env.ssr_enabled = forward_plus and not traced and graphics.get("ssr",false)
 		env.ssr_max_steps = [12,20,32,56][graphics.get("ssr_quality",level)]
 		ink_edges.visible = forward_plus and graphics.get("outline",true)
 		env.adjustment_enabled = true
-		env.adjustment_saturation = 1.071*graphics.get("color_saturation",1.)
-		env.adjustment_contrast = 1.048*graphics.get("contrast",1.)
+		env.adjustment_saturation = 1.047*graphics.get("color_saturation",1.)
+		env.adjustment_contrast = 1.076*graphics.get("contrast",1.)
 		env.glow_enabled = graphics.get("bloom",level > 0)
-		env.ssao_radius = 0.41 if level > 2 else 0.37
-		env.ssao_intensity = 2.18 if level > 2 else 1.94
-		if env.ssao_enabled:
-			var occlusion = clampi(int(graphics.get("ssao_quality",level)),0,3)
-			var grades = [RenderingServer.ENV_SSAO_QUALITY_LOW,RenderingServer.ENV_SSAO_QUALITY_LOW,
-				RenderingServer.ENV_SSAO_QUALITY_MEDIUM,RenderingServer.ENV_SSAO_QUALITY_HIGH]
-			RenderingServer.environment_set_ssao_quality(grades[occlusion],occlusion<3,.5,1 if occlusion<3 else 2,32.,48.)
 		var shadow = int(graphics.get("shadow",level))
 		var sq := RenderingServer.SHADOW_QUALITY_SOFT_LOW if shadow >= 3 else RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW
 		var sun_filters = [sq,RenderingServer.SHADOW_QUALITY_SOFT_LOW,
@@ -464,12 +518,14 @@ func srgb(a: Array, offset: int=0) -> Color:
 func point_pool(count: int, spot_count: int) -> void:
 	while points.size() < count:
 		var lamp = OmniLight3D.new()
+		lamp.light_volumetric_fog_energy = 0.
 		lamp.omni_attenuation = 1.73
 		lamp.light_specular = 0.38
 		add_child(lamp)
 		points.append(lamp)
 	while spots.size() < spot_count:
 		var cone = SpotLight3D.new()
+		cone.light_volumetric_fog_energy = 0.
 		cone.light_specular = .42
 		cone.shadow_bias = .035
 		cone.shadow_normal_bias = .75
@@ -498,7 +554,10 @@ func apply_lights(items: Array, shadow_count: int, falloff: float) -> void:
 		var l
 		if item[11] > 0:
 			l = spots[s]
-			l.shadow_enabled = s < shadow_count
+			# Only the ranked shadow casters can occlude their shafts behind walls.
+			if l.shadow_enabled != (s < shadow_count):
+				l.shadow_enabled = s < shadow_count
+				l.light_volumetric_fog_energy = 1.8 if l.shadow_enabled else 0.
 			l.spot_attenuation = falloff
 			s += 1
 			l.position = vector(item)
@@ -573,6 +632,18 @@ func present_rain(view: Dictionary) -> void:
 	rain.visible = shower != null and not view.underground
 	if not rain.visible:
 		return
+	# 遮雨高度按世界坐标缓存，只有采样窗口或遮挡物发生变化时才上传。
+	if shower.has("cover"):
+		var cover: Dictionary = shower.cover
+		var heights := PackedFloat32Array(cover.heights)
+		var width := int(cover["size"])
+		var pixels := Image.create_from_data(width,width,false,Image.FORMAT_RF,heights.to_byte_array())
+		if rain_cover == null:
+			rain_cover = ImageTexture.create_from_image(pixels)
+			RenderingServer.global_shader_parameter_set("tide_rain_cover",rain_cover)
+		else:
+			rain_cover.update(pixels)
+		RenderingServer.global_shader_parameter_set("tide_rain_area",Vector3(cover.left,cover.top,1.0/cover.span))
 	rain.multimesh.visible_instance_count = int(shower.count)
 	rain_material.set_shader_parameter("travel",vector(shower.offset))
 	rain_material.set_shader_parameter("velocity",vector(shower.velocity))
@@ -600,6 +671,8 @@ func portrait_mode() -> void:
 	env.tonemap_exposure = .73
 	env.glow_enabled = false
 	env.fog_enabled = false
+	env.volumetric_fog_enabled = false
+	env.ssil_enabled = false
 	env.ssao_enabled = false
 	sunlight.shadow_enabled = false
 	for pair in [[Vector3(3,3,-4),Color("#ffcf94"),1.46],[Vector3(1,1,4),Color("#d7efff"),.30]]:
@@ -749,7 +822,8 @@ func present(view: Dictionary, level: int, scale: float, dt: float, playing: boo
 	camera.near = maxf(.005,view.near)
 	camera.far = view.far
 	var live_dir: Vector3 = vector(view.dir).normalized()
-	if view.has("portrait") or sun_shadow_dir == Vector3.ZERO or sun_shadow_dir.dot(live_dir) < 0.999994:
+	# Even small angle steps make long street shadows jump. Skip only unchanged directions.
+	if sun_shadow_dir != live_dir:
 		sun_shadow_dir = live_dir
 		sunlight.global_position = Vector3.ZERO
 		var sun_up: Vector3 = Vector3.FORWARD if absf(sun_shadow_dir.y) > 0.996 else Vector3.UP
@@ -781,7 +855,7 @@ func present(view: Dictionary, level: int, scale: float, dt: float, playing: boo
 		sunlight.directional_shadow_split_1 = near_split
 	# Broader, lower contrast shadows as the sky covers the directional source.
 	var overcast := smoothstep(.24, .97, float(view.cloud))
-	sunlight.shadow_blur = lerpf(1.48, 1.92, overcast)
+	sunlight.shadow_blur = lerpf(1.21, 1.84, overcast)
 	sunlight.shadow_opacity = lerpf(.986, .80, overcast)
 	if not is_equal_approx(sunlight.directional_shadow_max_distance,view.shadowDistance):
 		sunlight.directional_shadow_max_distance = view.shadowDistance
@@ -800,47 +874,49 @@ func present(view: Dictionary, level: int, scale: float, dt: float, playing: boo
 	# Sky-facing surfaces receive blue daylight. Keep the lamp temperature
 	# and the ambient floor of underground spaces independent of the sun.
 	if not view.underground:
-		fill *= Vector3(1.02,.994,1.06).lerp(Vector3(1.06,1.01,.99),room)
+		fill *= Vector3(.86,1.016,1.125).lerp(Vector3(1.06,1.01,.99),room)
 	env.ambient_light_color = Color(fill.x,fill.y,fill.z).linear_to_srgb()
 	env.ambient_light_sky_contribution = view.skyMix
 	# Preserve the night and interior floor, deepen outdoor contact in sunlight.
 	var sunlit: float = day * (1.0 - room) * (1.0 - overcast)
-	env.ambient_light_energy = view.ambientEnergy * (1.0 - .14 * sunlit)
+	env.ambient_light_energy = view.ambientEnergy * (1.0 - .32 * sunlit)
 	if not view.underground:
-		env.ambient_light_energy *= 1.0 + .064*day*room - .056*(1.0-day)
+		env.ambient_light_energy *= 1.0 - .09*day*room - .115*(1.0-day)
 	if traced:
 		env.ambient_light_energy *= .88 if view.underground else lerpf(.84,.74,room)
 	env.tonemap_exposure = view.exposure*graphics.get("exposure",1.)
 	if not view.underground:
-		env.tonemap_exposure *= 1.046 + .054*day + .044*sunlit
-	env.fog_enabled = graphics.get("fog",true) and view.density > 0.0001 and not view.underground
-	env.fog_light_color = srgb(view.fog).lerp(Color("#a8cafa"),.32*day)
+		env.tonemap_exposure *= 1.056 + .032*day + .022*sunlit
+	var fog_allowed: bool = graphics.get("fog",true) and view.density > 0.0001 and not view.underground
+	env.fog_light_color = srgb(view.fog).lerp(Color("#a8cafa"),.44*day)
 	var eff_density = maxf(0.0005, view.density * (.58 - .42 * room))
 	env.fog_density = maxf(.0,view.density*(.54-.38*room))
-	env.fog_depth_begin = clampf(0.18 / eff_density, 6.0, 42.0)
+	env.fog_depth_begin = clampf((0.18 + .06*sunlit) / eff_density, 6.0, 57.0)
 	env.fog_depth_end = clampf(1.55 / eff_density, 48.0, 290.0)
 	# 高处远眺让海面渐隐到天空，保留雾天和地下空间原有的能见度。
 	var altitude := smoothstep(8., 70., camera.position.y)
-	var mist := float(view.get("mist",0.)) if env.fog_enabled and not wave else 0.
-	var weather_range := float(view.get("weatherRange",0.)) if env.fog_enabled and not wave else 0.
-	var air: float = (1.0 - room) * day * (1.0 - .84 * overcast) if env.fog_enabled and not wave and level >= 1 else 0.0
-	var veil := mist > .001 or weather_range > 0. or air > .01
+	var mist := float(view.get("mist",0.)) if fog_allowed and not wave else 0.
+	var weather_range := float(view.get("weatherRange",0.)) if fog_allowed and not wave else 0.
+	# Clear streets use the actual sky. A distant wall and its roof
+	# retain the same atmospheric depth, including in elevated shots.
+	var veil := mist > .001 or weather_range > 0.
+	env.fog_enabled = fog_allowed and (veil or wave != null)
 	skyline.visible = (not wave.opening and not wave.ending) if wave else (altitude > 0. or veil) and not view.underground
 	if skyline.visible:
-		var aerial := altitude * (1. - smoothstep(.010, .022, view.density)) if env.fog_enabled and not wave else 0.
+		var aerial := altitude if not wave and not veil else 0.
 		env.fog_depth_end = lerpf(env.fog_depth_end, 1150., aerial)
 		# 雨雾也要盖住远处的窗玻璃和灯晕。近处雨丝和水花在雾后绘制。
 		distance_fade.render_priority = -3 if wave else (5 if veil else -124)
 		distance_fade.set_shader_parameter("far_plane", camera.far)
 		distance_fade.set_shader_parameter("cinematic", wave != null)
 		distance_fade.set_shader_parameter("aerial", aerial)
-		distance_fade.set_shader_parameter("sun_haze", air)
 		distance_fade.set_shader_parameter("mist", mist)
 		distance_fade.set_shader_parameter("weather_range", weather_range)
 	env.fog_aerial_perspective = 0.34 * day * (1.0 - room)
 	env.fog_light_energy = .69
+	update_volume(view,wave != null)
 	apply_lights(view.lights,view.shadowCount,view.spotFalloff)
-	env.glow_intensity = .48 + .09 * sunlit + .074 * (1. - day)
+	env.glow_intensity = .39 + .45 * (1. - day)
 	var blast_ring = view.get("shock")
 	if wave:
 		local_shock.visible = false

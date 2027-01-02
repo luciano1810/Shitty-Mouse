@@ -488,10 +488,10 @@ const RIGPETS = (function(){
       return low;
     }
 
-    function apply(cur,react,speedK,t,phase,action){
+    function apply(cur,react,speedK,t,phase,action,slipK,pulling=0){
       const gait=action==='run'||action==='dash'||action==='idle';
       const preview=gait&&action!=='idle'&&speedK===0;
-      const travel=preview?(action==='run'?.69:1):sat(speedK*1.34);
+      const travel=pulling?1.32*pulling:preview?(action==='run'?.69:1):sat(speedK*1.34);
       const phi=preview?t*(big?13:24)*(action==='dash'?1.35:1):phase;
       const bob=cur.by*(big?1.1:.55)-react.land*(big?.025:.008);
       const weight=big?.61:.86;
@@ -504,13 +504,13 @@ const RIGPETS = (function(){
       }
       pose.position.z=.016*sit;
       pose.rotation.set(weight*(cur.prx+react.stop*.18-react.bump*.26)-sit*.43,
-        weight*(cur.pry+react.shake*.8),wobble+cur.prz+react.loseRoll*.83);
+        weight*cur.pry,wobble+cur.prz+react.loseRoll*.83);
       pose.updateMatrix();
       const hit=react.land*.12;
       bodyMesh.position.set(0,bob,(cur.bz-react.bump*.034)*(big?1:.52));
       bodyMesh.scale.set(1+(cur.bsx-1)*weight+hit*.4,1+(cur.bsy-1)*weight-hit,
         1+(cur.bsz-1)*(big?.56:.72)+hit*.45);
-      bodyMesh.rotation.set(cur.brx*weight,0,cur.brz*weight+react.bump*react.side*.05);
+      bodyMesh.rotation.set(cur.brx*weight,0,cur.brz*weight+react.bump*react.side*.05+react.shake*.18);
       headPivot.position.y=neck+bob*.78+cur.hY*weight+(cur.bsy-1-hit)*neck*.42;
       headPivot.rotation.set(cur.hRX*weight+.018*sin(t*(big?2.5:6))-pose.rotation.x*.19
           +(big?-.026:.044)+travel*(big?.031:.073)
@@ -557,7 +557,7 @@ const RIGPETS = (function(){
       blob.material.opacity=.76-.26*sat((pose.position.y+support)/neck);
     }
     const ordered=[legs[0],legs[2],legs[1],legs[3]];
-    return {bodyMesh,contact,headPivot,apply,soles:ordered.map(l=>l.foot.children[0]),anchors:ordered.map(l=>l.hip)};
+    return {bodyMesh,contact,headPivot,ears,jaw,apply,legs,soles:ordered.map(l=>l.foot.children[0]),anchors:ordered.map(l=>l.hip)};
   }
   return {build};
 })();

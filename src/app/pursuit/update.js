@@ -122,7 +122,7 @@ const PURSUIT=(()=>{
         continue;
       }
       u.cooldown-=dt;
-      if(checkSlip(u,dt))continue;
+      if(Bite.stepOther(u,dt)||checkSlip(u,dt))continue;
       if(u.duty && PATROL3.recoil(u,dt))continue;
       u.activity=null;
       if(G.inHole||rat.hidden>0)u.attack=null;

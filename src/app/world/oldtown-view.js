@@ -58,6 +58,11 @@ const OldTownView=(()=>{
       if(it.city)continue;
       // 粗格记录的是家具所在区域。把物件摆在可用台面内，避开电视、砧板和水果。
       if(it.id==='pot'){it.x-=.467*TILE;it.y-=.30*TILE;}
+      if(it.id==='can2'){
+        const tray=fixtureCenter(MAP.attic.objs.find(o=>o.kind==='readingtable'));
+        it.x=tray.x*TILE;it.y=tray.z*TILE;
+      }
+      if(it.id==='clock')it.x-=.32*TILE;
       itemLift.set(it,it.support==='ceiling'?FLOOR1_Y:surfaceYAt(it.x,it.y,it.floor));
     }
   }

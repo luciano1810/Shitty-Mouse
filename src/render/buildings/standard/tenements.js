@@ -328,7 +328,7 @@ function streetRoofModels(){
   const tiles=model('tiles',(lod,box)=>{
     for(let j=1;j<36;j++)box(j%3?0x964e38:0x9f5b40,0,0,j/36-.5,1,1,.0034,'ceramic');
   },[0]);
-  return {coping,flashing,fan,turbine,louvers,garden,solar,monitor,nursery,gable,tiles,...streetRoofKit(model)};
+  return {coping,flashing,fan,turbine,louvers,garden,solar,monitor,nursery,gable,tiles,...streetRoofKit(model),frontage:streetFrontageKit(model)};
 }
 function streetTenements(city,kit,shells,roads,fixtures){
   const {pane,solidPane,templates}=streetBayPanels();
@@ -339,7 +339,12 @@ function streetTenements(city,kit,shells,roads,fixtures){
   const addressPlates=[];
   const paint=['#cfb695','#bfa28b','#caa78d','#9eadac','#abc2b8','#c7b893','#d4c7af','#b29e90'];
   const cladding=['#9aadb2','#c7b8a1','#759798','#af8066','#858fa0','#b1b8ae'];
-  const marketCovers=[];
+  const marketCovers=[],frontage=roofModels.frontage;
+  // segment 的局部 Z 指向窗外。四个朝向均沿真实墙面排布。
+  function ornament(source,x,y,z,nx,nz,width,height=1){
+    segment(pt(x-nz*width/2,y,z+nx*width/2),pt(x+nz*width/2,y,z-nx*width/2),
+      1,height,0xffffff,false,true,source);
+  }
   function fitStreetRoof({r,face,ns,sign,w,d,red,dock,bb,options}){
     const b=r.b,h=b.height,seed=b.style.seed>>>0,side=seed&8?1:-1;
     const x=(b.x0+b.x1+1)*.5,z=(b.y0+b.y1+1)*.5;
@@ -466,6 +471,7 @@ function streetTenements(city,kit,shells,roads,fixtures){
     const seed=Math.abs(b.x0*13+b.y0*7);
     const trim=b.use==='restaurant'?'#a45240':['#367c72','#b56c4c','#517986','#b5894b','#52795e'][seed%5];
     const stone=['#e6d5b2','#d1dfd3','#efdbc5'][seed%3], iron='#374947';
+    const canvas=b.use==='restaurant'||seed%5===1?frontage.clay:frontage.sea;
     function cover(a,c){
       if(limit<.5)return;
       const u=(a+c)/2,l=c-a,cols=Math.ceil(l/.48),rows=Math.ceil(limit/.36);
@@ -481,12 +487,16 @@ function streetTenements(city,kit,shells,roads,fixtures){
       }
       if(depth<.5)return;
       const p=at(u,depth/2);
-      marketCovers.push({x:p.x,z:p.z,rx:(ns?l:depth)/2,rz:(ns?depth:l)/2});
+      const awning={x:p.x,z:p.z,rx:(ns?l:depth)/2,rz:(ns?depth:l)/2,y:3.03};
+      marketCovers.push(awning);
+      (mode.shell.awnings??=[]).push(awning);
       const lip=front+depth;
       face(u,front+depth/2-.045,2.95,l,depth+.09,.16,stone);
-      face(u,lip-.077,2.796,l,.152,.235,trim);
-      face(u,lip-.032,2.95,l,.089,.065,stone,false,true);
-      face(u,lip-.086,2.658,l,.157,.044,iron,false,true);
+      // 承重边梁缩在帆布内侧，布边低于梁底，保留原有檐顶高度和步行净空。
+      face(u,lip-.112,2.797,l,.144,.219,trim);
+      face(u,lip-.035,2.977,l,.084,.069,stone,false,true);
+      const edge=at(u,depth+.018,2.926);
+      ornament(canvas,edge.x,edge.y,edge.z,ns?0:sign,ns?sign:0,l-.012);
       // 回挑托架只接墙与檐底，最低点高于门楣。街面没有另加柱脚或碰撞。
       for(const side of [-1,1]){
         const k=Math.max(-half+.2,Math.min(half-.2,u+side*(l*.5-.17)));
@@ -515,10 +525,27 @@ function streetTenements(city,kit,shells,roads,fixtures){
         for(const s of [-1,1])face(u+s*(pane/2+.043),front+.008,1.42,.086,.119,2.05,iron,false,true);
         face(u,front+.04,2.394,step-.08,.157,.172,trim,false,true);
         face(u,front+.032,.475,step-.09,.178,.097,stone,false,true);
+        // 以橱窗净宽收边，柱脚和线脚落在玻璃外侧的实墙。
+        face(u,front+.04,.197,step-.023,.124,.349,trim,false,true);
+        face(u,front+.107,.201,step-.235,.024,.207,iron,false,true);
+        face(u,front+.126,.2,step-.304,.022,.152,trim,false,true);
+        for(const s of [-1,1]){
+          const post=u+s*(step*.5-.068);
+          face(post,front+.062,1.414,.118,.173,2.412,trim,false,true);
+          face(post,front+.154,1.435,.023,.018,1.956,stone,false,true);
+          face(post,front+.074,2.493,.134,.214,.134,stone,false,true);
+        }
       }
     }
     face(0,front,2.567,w,.15,.11,stone,false,true);
-    if(b.floorCount>1)face(0,front,b.height-.31,w,.157,.112,stone,false,true);
+    // 门楣围住门洞，不改变门扇、门槛或门牌的可见范围。
+    for(const s of [-1,1]){
+      const u=door+s*1.143;
+      face(u,front+.039,1.306,.427,.129,2.507,trim,false,true);
+      face(u,front+.112,1.327,.292,.035,2.097,iron,false,true);
+      face(u,front+.14,1.327,.228,.031,2.014,trim,false,true);
+      for(const y of [.177,2.463])face(u,front+.081,y,.484,.213,.169,stone,false,true);
+    }
   }
   function tenement(b,i){
     if(b.production==='special')return;
@@ -546,6 +573,18 @@ function streetTenements(city,kit,shells,roads,fixtures){
     const profile=generated?selectFacade(b,red):null;
     const wall=profile&&(dock||glass)?cladding[(b.style.seed>>>9)%cladding.length]:
       glass?['#728899','#647e90','#8c949a','#839897'][i%4]:dock?'#809098':paint[Math.abs(i*7+Math.floor(x))%paint.length];
+    // The distant shell spans the same lot from grade to the top slab.
+    // The original floor, panel and damage records stay on this block.
+    mode.house.block=kit.houseBlock(x,z,b.w-.1,h,b.d-.1,wall);
+    const shopfront=streetShop(b),historic=b.marketShop||b.district==='oldtown'||b.district==='cape-village';
+    const seed=b.style.seed>>>0;
+    // 相接的山墙不挂窗饰，檐口在地块边界内相接。
+    const joined=side=>{
+      const u=side*(w*.5+.27);
+      return !!city.buildingAt(ns?x+u:x,ns?z:z+u);
+    };
+    const leftJoined=historic||shopfront?joined(-1):false;
+    const rightJoined=historic||shopfront?joined(1):false;
     const paintTone=new THREE.Color(wall);
     if(THREE.ColorManagement.legacyMode)paintTone.convertSRGBToLinear();
     const roof=red?'#a25940':glass?'#536671':dock?'#657987':'#918d80';
@@ -585,6 +624,23 @@ function streetTenements(city,kit,shells,roads,fixtures){
       instance(0,base+span*.5,pitch,.18,span,StreetExposure.tint(exposure,loss,paintTone.clone()),shape);
       const tint=bright?litGlass:coolGlass;
       instance(.023,base+span*(.5+shape.mid),pitch*shape.width,.01,span*shape.h,tint,glazing);
+      if(!j||dock||glass||pitch<1.7||j>3)return;
+      const street=!cross&&side===1;
+      const sill=base+span*(.5+shape.mid-shape.h*.5),height=span*shape.h;
+      const fit=(source,y,width=pitch,scale=1)=>ornament(source,X+nx*.09,y,Z+nz*.09,nx,nz,width,scale);
+      const index=Math.round(u/pitch+((cross?d-.36:w)/pitch-1)*.5);
+      if(shape===templates.street){
+        if(historic&&(street||(cross&&!(side<0?leftJoined:rightJoined))))fit(frontage.arch,sill+height);
+        if(street&&(historic||shopfront)){
+          // 铁栏布置在首个居住层，部分开间改用独立花架。高层留白。
+          const garden=(index+j+(seed>>>4))%3===0;
+          if(j===1&&!garden)fit(frontage.rail,sill);
+          if(garden&&(j===1||!(seed&2)))fit(frontage.planter,sill-.041);
+        }
+      }else if(!cross&&(shape===templates.shop||shape===templates.tall)){
+        fit(frontage.hood,sill,pitch*shape.width,height);
+        if(j===1&&(index+seed)%3===0)fit(frontage.planter,sill+.012,pitch*shape.width);
+      }
     }
     face(door,d*.5-.09,2.44+(storey-.174-2.44)/2,2*jamb,.18,storey-.174-2.44,wall);
     for(const s of [-1,1])face(door+s*.884,d*.5-.493,1.22,.049,.986,2.44,wall);
@@ -661,6 +717,7 @@ function streetTenements(city,kit,shells,roads,fixtures){
             for(let k=0;k<count;k++)bay(a+(k+.5)*pitch,0,pitch,1,false,lit,true);
           }
           face(0,v,2.76,w*.99,.8,.21,stripe);
+          shell.awnings=[{x:ns?x:x+sign*v,z:ns?z+sign*v:z,rx:ns?w*.495:.4,rz:ns?.4:w*.495,y:2.865}];
           face(0,v+.38,2.63,w*.99,.10,.115,stripe,glass,true);
         }else{
           const panes=streetBayCount(profile,w,false,glass),spacing=w/panes;
@@ -689,6 +746,32 @@ function streetTenements(city,kit,shells,roads,fixtures){
       for(let r=0;r<n;r++)bay((r-(n-1)*.5)*width,j,width,k,true,(i+j*7+k+r)%5===1);
     }
     if(profile)facadeRelief(b,profile,box);
+    if(!dock&&!glass&&b.floorCount>1&&(historic||shopfront)){
+      // 双层压檐转过街角。立柱布置在整跨外侧，顶端托住挑檐。
+      const stone=historic?'#f4dcb5':'#d5d7c6',fascia=historic?'#975837':'#38585c';
+      const top=h-.067,lo=storey-.141,high=h-.286;
+      for(const [y,t,out,c] of [[top,.123,.3,stone],[h-.187,.114,.205,fascia],[h-.272,.056,.141,stone]]){
+        const l=leftJoined?.049:out,r=rightJoined?.049:out;
+        face((r-l)*.5,d/2+out*.5-.012,y,w+l+r,out+.024,t,c,false,true);
+        for(const s of [-1,1]){
+          if(s<0?leftJoined:rightJoined)continue;
+          face(s*(w/2+out*.5-.009),-.013,y,out+.018,d-.026,t,c,false,true);
+        }
+      }
+      if(!profile){
+        for(const s of [-1,1]){
+          const u=s*(w/2-.128);
+          face(u,d/2+.061,(lo+high)/2,.249,.16,high-lo,stone,false,true);
+          face(u,d/2+.147,(lo+high)/2,.108,.027,high-lo,fascia,false,true);
+          for(const y of [lo+.112,high-.106])
+            face(u,d/2+.084,y,.348,.212,.181,stone,false,true);
+        }
+        for(let j=1;j<b.floorCount;j++){
+          face(0,d/2+.054,j*storey-.076,w,.128,.151,stone,false,true);
+          face(0,d/2+.033,j*storey-.184,w,.088,.058,fascia,false,true);
+        }
+      }
+    }
     mode.shell=mode.house=null;
   }
   city.fringe.lots.forEach(tenement);

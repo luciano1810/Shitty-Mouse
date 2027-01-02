@@ -23,7 +23,7 @@ function trainCarModel({cube,luminous,color,carFinish}){
     const part=RIG.addPart;
     for(const b of boxes){
       let g;
-      if(b.slot?.startsWith('seat:')&&b.l>.6&&b.h>.07&&['#867661','#9a846a','#ca4767','#e15a77'].includes(b.c))g=FORM3.cushion(b.l,b.h,b.w);
+      if(b.slot?.startsWith('seat:')&&b.l>.6&&b.h>.07&&['#386573','#51888c','#ca4767','#e15a77'].includes(b.c))g=FORM3.cushion(b.l,b.h,b.w);
       else if(b.l===.045 && b.h>1.9)g=RIG.cylG(.022,.022,b.h,10);
       else if(b.l>6 && b.h===.042)g=RIG.cylG(.021,.021,b.l,10);
       else if(b.c==='#e8be70')g=RIG.torusG(.072,.013,6,15);
@@ -57,6 +57,12 @@ function trainCarModel({cube,luminous,color,carFinish}){
         }
         // 接线盒与车轴的端盖同轴，二系悬挂落在轴间的构架上。
         const bx=RailSection.profile.bogie*s,bz=m*.777;
+        // 侧裙下的空气弹簧与制动拉杆，保持在轮缘和站台限界内。
+        part(paint,RIG.cylG(.1,.112,.09,10),tire,bx,.346,bz);
+        part(paint,RIG.cylG(.121,.121,.018,10),chrome,bx,.373,bz);
+        part(paint,RIG.boxG(.662,.034,.031),chrome,bx,.248,bz+m*.057);
+        part(paint,RIG.boxG(.819,.108,.054),tire,s*.686,.367,m*.826);
+        for(let j=-2;j<=2;j++)part(paint,RIG.boxG(.053,.079,.012),chrome,s*.686+j*.134,.373,m*.857);
         part(paint,FORM3.bevel(1.24,.105,.101,.024),'#303d45',bx,.307,bz);
         for(const d of [-1,1]){
           const ax=bx+d*RailSection.profile.axle;
@@ -93,6 +99,10 @@ function trainCarModel({cube,luminous,color,carFinish}){
         for(const k of [-1,1]){
           wind(paint,FORM3.bevel(.187,.81,.15,.042),frame,1.836,k*.929);
           const y=1.124,z=k*.687;
+          part(paint,FORM3.bevel(.118,.245,.505,.051),band,s*3.494,y,z);
+          part(emit,RIG.boxG(.018,.019,.325),s>0?'#d2efff':'#ff4635',s*3.582,1.223,z,0,k*.09);
+          part(paint,RIG.boxG(.032,.063,.143),frame,s*3.552,.821,k*.548);
+          part(emit,RIG.boxG(.024,.026,.108),s>0?'#fff1cb':'#fe443a',s*3.588,.821,k*.548);
           part(paint,FORM3.bevel(.14,.173,.409,.062),frame,s*3.518,y,z);
           for(const j of [-1,1]){
             const lamp=s>0 ? (j===1?'#fff6da':'#c6e5ee'):'#ec5947';
@@ -111,8 +121,8 @@ function trainCarModel({cube,luminous,color,carFinish}){
     }
     const finish=SURFACE3.codes;
     for(const p of paint){
-      if(['#867661','#9a846a','#ca4767','#e15a77'].includes(p.c))p.finish=finish.cloth;
-      else if(p.c==='#30393d'||p.c==='#283337'||p.c==='#3c4448'||p.c==='#a3a6a1'||p.c===tire)p.finish=finish.rubber;
+      if(['#386573','#51888c','#ca4767','#e15a77'].includes(p.c))p.finish=finish.cloth;
+      else if(p.c==='#30393d'||p.c==='#283337'||p.c==='#3c4448'||p.c==='#a3a6a1'||p.c==='#526975'||p.c===tire)p.finish=finish.rubber;
       else if(p.c==='#445059'||p.c==='#e8be70')p.finish=finish.plastic;
       else if(p.c===chrome||p.c==='#a4aeb0'||p.slot?.startsWith('pole:')||p.g.type==='CylinderGeometry')p.finish=finish.metal;
       else p.finish=finish.gloss;
@@ -133,6 +143,15 @@ function trainCarModel({cube,luminous,color,carFinish}){
     const enamel='#e6e9e5',chrome='#a4aeb0',trim='#445059',rubber='#3c4448';
     piece(0,belly+.13,0,length,.26,width,'#3d484f');
     piece(0,carFloor-.024,0,6.86,.048,2.04,'#a3a6a1');
+    // Contrasting anti-slip inlay and brass threshold edging. The aisle and
+    // door openings still use the original single contact plane.
+    piece(0,carFloor+.001,0,6.849,.002,.889,'#526975');
+    for(const s of [-1,1]){
+      piece(0,carFloor+.002,s*.442,6.849,.003,.021,'#d6b56a');
+      piece(0,carFloor+.002,s*.397,6.849,.003,.009,'#aec0bc');
+      for(const x of [-2.281,-1.144,1.144,2.281])
+        piece(x,carFloor+.002,s*.211,.011,.002,.422,'#344d59');
+    }
     piece(0,roof-.09,0,length+.02,.18,width,enamel);
     piece(-.22,2.85,0,2.28,.15,1.34,chrome);
     for(const side of [-1,1]){
@@ -140,6 +159,17 @@ function trainCarModel({cube,luminous,color,carFinish}){
       LIGHT3.bar(group,0,2.54,side*.61,6.74,0,.62,null,null,2.94);
       piece(0,2.43,side*.95,6.81,.34,.127,enamel);
       piece(0,2.43,side*.88,6.81,.065,.035,band);
+      // Enamel route ribbons follow the line colour above both seat banks.
+      for(const sign of [-1,1]){
+        const u=sign*2.128;
+        piece(u,2.427,side*.849,2.16,.201,.028,trim);
+        piece(u,2.427,side*.831,2.108,.165,.014,'#e6dfc9');
+        piece(u,2.425,side*.82,1.896,.029,.012,band);
+        for(let j=-4;j<=4;j++){
+          piece(u+j*.234,2.425,side*.812,.047,.053,.01,j===0?'#c94730':trim);
+          piece(u+j*.234,2.425+(j%2?.058:-.058),side*.818,.104,.015,.013,trim);
+        }
+      }
       piece(0,2.25,side*.4,6.37,.042,.042,chrome);
       piece(0,.609,side*.86,1.77,.041,.083,'#dec064');
       piece(0,carFloor+.003,side*1.019,1.762,.011,.134,chrome);
@@ -177,12 +207,12 @@ function trainCarModel({cube,luminous,color,carFinish}){
         for(let j=0;j<7;j++)piece(x+(j-3)*.286,.764,side*.694,.213,.041,.021,'#586069');
         for(let j=-1;j<=1;j++){
           const priority=side===k&&j===k,center=x+.708*j;
-          piece(center,1.04,side*seatV,.702,.094,.393,priority?'#ca4767':'#867661');
-          piece(center,1.244,side*.916,.702,.336,.072,priority?'#e15a77':'#9a846a');
+          piece(center,1.04,side*seatV,.702,.094,.393,priority?'#ca4767':'#386573');
+          piece(center,1.244,side*.916,.702,.336,.072,priority?'#e15a77':'#51888c');
           piece(center,1.404,side*.935,.683,.024,.044,trim);
-          piece(center,1.037,side*.558,.617,.007,.008,priority?'#e15a77':'#9a846a');
+          piece(center,1.037,side*.558,.617,.007,.008,priority?'#e15a77':'#51888c');
           for(const s of [-1,1])piece(center+s*.274,1.246,side*.879,.014,.268,.005,
-            priority?'#ca4767':'#867661');
+            priority?'#ca4767':'#386573');
           if(priority){
             for(const sign of [-1,1])piece(center+sign*.063,1.306,side*.875,.09,.051,.016,'#fff1dd');
             for(let m=0;m<4;m++)piece(center,1.26-.041*m,side*.875,.252-.063*m,.043,.016,'#fff1dd');

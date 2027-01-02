@@ -5,15 +5,25 @@ function trafficWheels(group,capacity,thresholds){
   const levels=tyre.geometry.lods;
   // 行驶时轮辐转动很显眼，保留到约 20 像素再切换成最简轮毂。
   const cuts=thresholds(levels.map(level=>level.pixels*.46));
-  const batches=levels.map(({geometry})=>{
-    const wheels=new THREE.InstancedMesh(geometry,tyre.material,0);
+  const batches=[];
+  function batchFor(geometry,material){
+    const wheels=new THREE.InstancedMesh(geometry,material,0);
     wheels.name='cars-wheels';
     wheels.frustumCulled=false;
     wheels._tideWheels=new Float32Array(capacity*16);
     wheels._tideWheelsVer=0;
     group.add(wheels);
+    wheels.count=wheels._tideWheelCars=0;
+    batches.push(wheels);
     return wheels;
-  });
+  }
+  const standard=levels.map(({geometry})=>batchFor(geometry,tyre.material));
+  const rims={};
+  function select(style,lod){
+    if(!style||lod===levels.length-1)return standard[lod];
+    const levelsForStyle=rims[style]??=[];
+    return levelsForStyle[lod]??=batchFor(RoadModels.rimGeometry(style,lod),RoadModels.vehicleFinish());
+  }
   function begin(){
     for(const batch of batches)batch.count=batch._tideWheelCars=0;
   }
@@ -23,7 +33,7 @@ function trafficWheels(group,capacity,thresholds){
     const previous=car.wheelLevel??cuts.length-1;
     const lod=camera?ModelProjection.level(cuts[previous],camera,x,y+R*scale,z,R*scale):0;
     car.wheelLevel=lod;
-    const batch=batches[lod],data=batch._tideWheels;
+    const batch=select(wheel.rim,lod),data=batch._tideWheels;
     const i=batch._tideWheelCars++*16;
     data[i]=x;data[i+1]=y;data[i+2]=z;
     data[i+3]=yaw;data[i+4]=slope;data[i+5]=scale;

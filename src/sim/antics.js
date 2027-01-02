@@ -141,13 +141,13 @@ function actorAntics(api){
     }
     if(c.slideT>0||c.stun>0||c.chaos>0||Capture.active())return false;
     if(c.cleanPaw){c.cleanPaw=false;c.groomAt=G.t;}
-    if(c.boxUntil>G.t)return false;
-    if(c.robotSeat&&ride?.c===c){
+    const boxed=c.boxUntil>G.t;
+    if(!boxed&&c.robotSeat&&ride?.c===c){
       if(c.hunt&&Senses.sees(c,Math.hypot(c.x-rat.x,c.y-rat.y)))endRide();
       else return true;
     }
     const d=Math.hypot(c.x-rat.x,c.y-rat.y);
-    if(d<10*TILE&&c.state==='chase'&&!(c.hissAfter>G.t)&&!(c.sniffAt>G.t-.8)){
+    if(!boxed&&d<10*TILE&&c.state==='chase'&&!(c.hissAfter>G.t)&&!(c.sniffAt>G.t-.8)){
       for(const b of G.cats){
         if(c===b||!live(b)||b.slideT>0||b.stun>0||b.robotSeat||b.boxUntil>G.t||b.hissAfter>G.t)continue;
         if(!near(b,c,18)||!lineOfSight(c.x,c.y,b.x,b.y)||
@@ -172,6 +172,7 @@ function actorAntics(api){
       !(G.t<c.tryAfter)&&lineOfSight(c.x,c.y,rat.x,rat.y)){
       c.strikeAt=G.t;c.tryAfter=G.t+3.7;
     }
+    if(boxed)return false;
     if(c.state==='search'&&d<16*TILE&&!(c.nextSniff>G.t)){
       c.nextSniff=G.t+.18;
       const p=Senses.sniff(c);

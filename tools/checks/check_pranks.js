@@ -29,7 +29,8 @@
     const streaks=G.poops.filter(d=>d.moppedBy===n);
     assert.ok(streaks.length>=2&&streaks.at(-1).r>streaks[0].r);
     assert.ok(streaks.every(d=>d.prank&&Evidence.of(d)===root));
-    const walker=spawnNPC('walker',17.5,17.5);
+    // 第五步也要落在餐桌与书架间的过道，避开阅读椅。
+    const walker=spawnNPC('walker',HX(14),HY(11));
     G.npcs.push(walker);Pranks.emit('shoe',{p,n:walker});
     const count=G.poops.filter(d=>d.prank&&d.r<13).length;
     for(let i=0;i<5;i++){walker.x+=.4*T;tick();}

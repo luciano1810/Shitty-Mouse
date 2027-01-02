@@ -221,10 +221,10 @@ const FORM3 = (function(){
     for(let i=0;i<p.count;i++){
       const x=p.getX(i),y=p.getY(i),z=p.getZ(i),a=variant*1.86;
       const lobe=Math.sin(3.2*x+1.5*y+a)*Math.cos(3.5*z-1.3*y)+.40*Math.sin(4.2*y+3.0*z-x*2.6-a);
-      const r=.965+.095*lobe;
-      p.setXYZ(i,r*x+.052*y,r*y+.035*x*z,r*z);
+      const r=.937+.148*lobe;
+      p.setXYZ(i,r*x+.092*y,r*y+.084*x*z,r*z+.075*y);
       // 球面化外推树冠法线，用 80 面轻量网格即可获得饱满顺滑的卡通云团受光面。
-      v.set(x*.92+.05*y*z,y*1.08+.15+.04*lobe,z*.92-.04*x).normalize();
+      v.set(x*.92+.19*y*z,y*1.08+.18+.32*lobe,z*.92-.14*x).normalize();
       n.setXYZ(i,v.x,v.y,v.z);
     }
     return foliage[variant]=geo;

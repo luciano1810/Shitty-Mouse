@@ -1,4 +1,4 @@
-function restModels({C, FURN, PI, cabinetShell, dim, shadowAlong}){
+function restModels({C, FURN, PI, cabinetShell, dim, lampShade, shadowAlong}){
   FURN.bed = function(K){
     const {L,D,t}=bedSize(K.w,K.h),wood=K.o.wood||C.wood;
     const cover=K.o.cover||0x91514b;
@@ -97,6 +97,7 @@ function restModels({C, FURN, PI, cabinetShell, dim, shadowAlong}){
       K.lbox(.045,.045,.128,C.woodD,s*(L/2-.047),u*(D/2-.046),.064);
     K.lbox(L-.024,D-.022,.40,C.woodD,0,0,.328);
     K.lbox(L,D,.036,C.woodL,0,0,.546);
+    if(K.o.lamp)lampShade(K,0,.564,0);
     for(const y of [.232,.425]){
       K.lbox(L-.045,.026,.178,C.wood,0,D/2-.003,y);
       K.lbox(.093,.024,.014,C.gold,0,D/2+.021,y+.026,{fin:'metal'});

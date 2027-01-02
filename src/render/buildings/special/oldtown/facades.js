@@ -533,5 +533,5 @@ function oldTownFacades(OUTDOOR,kit){
   function remove(tile){
     kit.removeParts(facadeGroup,tile,FACADE_OVERHANGS);
   }
-  return {build:buildFacades,update,remove};
+  return {build:buildFacades,update,remove,overhangs:FACADE_OVERHANGS};
 }

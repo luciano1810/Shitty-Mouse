@@ -57,6 +57,7 @@ const PlayInput=(()=>{
 
   /* 暂停 / 失焦 / 换层：按键、蓄力、摇杆一次性清干净，不留“粘键” */
   function clearKeys(keepCharge=false){
+    Bite.drop();
     CITYIMPACT.follow(false);
     C3.endDrag();
     joy.x=joy.y=0;joy.run=false;
@@ -85,6 +86,7 @@ const PlayInput=(()=>{
     pressCharge('pad');
   }
   function releaseController(){
+    if((rat.bite||rat.bitePending)?.source==='pad')Bite.drop();
     // A disconnected controller must not fire a charged action, nor release
     // a simultaneous keyboard charge or the player's physical Shift key.
     joy.x=joy.y=0;joy.run=false;
@@ -131,8 +133,9 @@ const PlayInput=(()=>{
   function locked(){
     return !Tide.mobile&&G3.started&&!G.over&&!G3.paused&&!CITYUI.isOpen();
   }
-  function key(code,down){
+  function key(code,down,source){
     if(!down){
+      if(code==='KeyE')Bite.release(source||'keyboard');
       if(movementKeys.has(code))keys[code]=false;
       return;
     }
@@ -158,7 +161,11 @@ const PlayInput=(()=>{
     if(movementKeys.has(code)){keys[code]=true;return;}
     if(caught)return;
     if((code.startsWith('Arrow')||code==='Enter')&&TIDE_DECK.key(code))return;
-    if(code==='KeyE')Interactions.use();
+    if(code==='KeyQ'){
+      if(rat.bite||rat.bitePending)Bite.drop();
+      else if(!rat.jumpY)tumblePlayer(rat.ang,clamp(Math.hypot(rat.vx,rat.vy),112,410),3.25);
+    }
+    if(code==='KeyE')Interactions.use(source||'keyboard');
     if(code==='Space')tryJump();
   }
   function touch(type,id,x,y){

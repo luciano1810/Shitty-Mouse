@@ -386,7 +386,7 @@ const HumanMotion = (() => {
 
   /* 只有受惊的第一拍会护胸。之后回到与落脚同步的跑姿。 */
   ANIM.panicRun = function(ph,P,t){
-    const recoil=rise(t,0,.11)*fall(t,.16,.51);
+    const recoil=rise(t,0,.075)*fall(t,.105,.27);
     P.arm0x+=(-.44-P.arm0x)*recoil;P.arm1x+=(-.29-P.arm1x)*recoil;
     P.arm0z-=.19*recoil;P.arm1z+=.13*recoil;
     P.elbow0+=(1.41-P.elbow0)*recoil;P.elbow1+=(1.19-P.elbow1)*recoil;
@@ -928,7 +928,7 @@ const HumanMotion = (() => {
   // 脚跟着地到脚尖蹬离为支撑相。此时脚相对髋向后走的速度正好抵消根节点前进。
   // 摆动相用端点速度连续的曲线送脚，跑步时缩短支撑相、增加腾空和屈膝。
   function footPath(out,phase,length,run,weight,grade){
-    const u=phase/TAU3%1,duty=.586-.246*run;
+    const u=phase/TAU3%1,duty=.586-.266*run;
     const reach=length*duty*weight,heel=.145-.072*run,toe=.38+.33*run;
     let z,pitch,lift=0;
     if(u<=duty){
@@ -939,8 +939,12 @@ const HumanMotion = (() => {
       const v=(u-duty)/(1-duty),arc=Math.sin(Math.PI*v);
       z=reach*(2*ease(v)-1)-2*length*weight*(1-duty)*v*(1-v)*(1-2*v);
       pitch=toe*(1-ease(v*1.6))-.17*rise(v,.45,.82)+(.17-heel)*rise(v,.82,1);
-      lift=arc*arc*(.083+.16*run+.14*Math.abs(grade))*(1.14-.38*v)*weight;
+      // 离地后先折膝收脚跟，脚尖朝下经过身后，再向前送膝、回勾脚尖。
+      pitch+=run*(.42*bump(v,0,.62)+.24*bump(v,.15,.74));
+      lift=arc*arc*(.083+.143*run+.14*Math.abs(grade))*(1.14-.38*v+run*(.56-1.17*v))*weight;
     }
+    // 快跑时落点收回髋下，步长留给后蹬。整个周期平移同一距离以保留贴地速度。
+    z-=run*weight*length*.078;
     pitch*=weight;
     out.z=z;out.pitch=pitch;out.planted=u<=duty;
     const slope=Math.sin(pitch);
@@ -955,8 +959,7 @@ const HumanMotion = (() => {
     q.ankle=q.pitch-q.thigh-q.knee;
   }
   // 按已有坐垫髋高解算膝踝。矮个子够不到地时小腿自然下垂，避免大腿扎入座面。
-  function seatedLeg(q,scale,side){
-    const hip=Passengers.seatedHip/scale;
+  function seatedLeg(q,scale,side,hip=Passengers.seatedHip/scale){
     const hanging=Math.max(0,hip-.493);
     q.pitch=Math.min(.164,hanging*1.11);
     q.z=.395+(side?.021:-.016)-Math.min(.068,.47*hanging);
@@ -977,11 +980,20 @@ const HumanMotion = (() => {
     q.thigh=-Math.atan2(z,y)-Math.atan2(.37*Math.sin(q.knee),.384+.37*Math.cos(q.knee));
     q.ankle=footPitch+theta-q.thigh-q.knee;
   }
+  // 临近伸直时逆解对腿长极敏感。提前平滑压低髋部，避免在双脚腾空时突然换边锁膝。
+  function easeLimit(height,limit,margin){
+    const near=Math.max(0,margin-Math.abs(height-limit));
+    return Math.min(height,limit)-near*near/(4*margin);
+  }
   function gaitPose(left,right,phase,length,run,weight,grade,duck){
     footPath(left,phase,length,run,weight,grade);
     footPath(right,phase+Math.PI,length,run,weight,grade);
-    const rise=.832-weight*(.026+.019*Math.cos(phase*2-.42)+run*(.037+.046*Math.sin(phase*2)));
-    const hip=Math.min(left.limit,right.limit,rise-duck-.065*Math.abs(grade));
+    const walkDrop=.026+.019*Math.cos(phase*2-.42);
+    const runDrop=.049+.043*Math.cos(phase*2-1.77);
+    const height=.832-weight*(walkDrop+(runDrop-walkDrop)*run)-duck-.065*Math.abs(grade);
+    const margin=.058*run*weight;
+    const hip=margin>0?easeLimit(height,easeLimit(left.limit,right.limit,margin),margin):
+      Math.min(left.limit,right.limit,height);
     solveLeg(left,hip);solveLeg(right,hip);
     return hip;
   }

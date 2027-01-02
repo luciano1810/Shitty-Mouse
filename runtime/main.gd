@@ -48,6 +48,15 @@ var benchmark = false
 var no_pointer = false
 var editor_session = false
 var halted = false
+var action_rate := 1.0
+var sent_reduced_motion := false
+
+# 只对场景物理应用慢速。输入、菜单、音乐和 JS 的真实时间不重复缩放。
+func _set_action_rate(rate: float) -> void:
+	if rate != action_rate:
+		Engine.time_scale *= rate / action_rate
+		action_rate = rate
+
 var loading = true
 var script_frame = 0
 var deferred_map_dt := 0.0
@@ -437,6 +446,7 @@ func _process_tv(info: Dictionary, step: float) -> void:
 	tv_player.volume_linear = 0.0 if muted else tv_gain * TV_LEVEL * entrance
 
 func _fail(message: String) -> void:
+	_set_action_rate(1.)
 	halted = true
 	_stop_sound()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -634,6 +644,7 @@ func _finish_prepare() -> bool:
 	return true
 
 func _process(dt: float) -> void:
+	dt /= action_rate
 	if loading or halted or runtime == null:
 		return
 	if launch_stage != LaunchStage.IDLE:
@@ -793,6 +804,9 @@ func _process(dt: float) -> void:
 		var physical = physics_world.feedback()
 		if physical:
 			commands.push_front(physical)
+	if stage and sent_reduced_motion != stage.reduced_motion:
+		sent_reduced_motion = stage.reduced_motion
+		commands.push_front(["reduced_motion",sent_reduced_motion])
 	var events = commands
 	commands = []
 	var step = 0.0 if launch_stage == LaunchStage.WARM_WORLD else (1.0/60.0 if inspect_mode or verify_mode or benchmark else dt)
@@ -800,6 +814,7 @@ func _process(dt: float) -> void:
 	if halted:
 		return
 	snapshot = info
+	_set_action_rate(clampf(float(info.get("actionRate",1.)),.3,1.))
 	var timer = Time.get_ticks_usec()
 	if info.has("env"): 
 		last_world = info.env
@@ -824,7 +839,7 @@ func _process(dt: float) -> void:
 			physics_world = preload("res://runtime/physics.gd").new()
 			add_child(physics_world)
 		physics_world.particle_quality = stage.graphics.get("fx",-1)
-		physics_world.sync(info.physics,info.quality,step)
+		physics_world.sync(info.physics,info.quality,step*action_rate)
 	elif physics_world:
 		var p_serial = int(info.get("physicsSerial", physics_world.serial))
 		if p_serial != physics_world.serial:
@@ -955,6 +970,7 @@ func _notification(what: int) -> void:
 		get_tree().quit()
 
 func _exit_tree() -> void:
+	_set_action_rate(1.)
 	if not no_pointer and is_instance_valid(runtime) and runtime.has_method(&"set_game_input"):
 		runtime.set_game_input(false)
 	if tv_player:

@@ -58,6 +58,15 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     if(S.viewValid&&inView(x,z,2.4,y))av.carInView++;
   }
 
+  const finishes={
+    compact:[0x39b4ab,0xe97456,0x95c54f,0xf5bc40,0x829fd5],
+    classic:[0xa92e28,0x228383,0x224069,0xe7ac5a,0x46816b],
+    fastback:[0x296dba,0xb7212b,0xf08c26,0x343b48,0xb8c2cc],
+    wagon:[0x23665d,0x9d3829,0x5b7697,0x384052,0xc7b69e],
+    offroad:[0x57735a,0xe39537,0xbb4431,0xb2a079,0x2a4148],
+    camper:[0x36a397,0xe7903d,0xb64842,0x4f8bb5],
+    tipper:[0xe08a1d,0xb84827,0xe5b634],refuse:[0x379458,0x157b78,0x96b74a]
+  };
   function pickCarType(dkind, cls){
     const dk = normDistrict(dkind);
     // 特殊功能车辆（油罐车/水泥搅拌车/洒水车）按道路等级和区特征自然出现（约 6%~9%）
@@ -73,6 +82,14 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     }
     /* 区特征优先：保证一眼能认出这是哪个区的车 */
     const pick = S.rng();
+    // 沿用同一个随机样本，保留城区的出租车、集装箱和皮卡配额。
+    if(cls!=='local'&&dk==='industrial'&&pick>=.62&&pick<.83)return pick<.758?'tipper':'refuse';
+    if(dk==='waterfront'&&pick>=.52&&pick<.81)return pick<.68?'offroad':'camper';
+    if(dk==='commercial'&&pick>=.48&&pick<.71)return pick<.63?'compact':cls==='local'?'wagon':'refuse';
+    if(dk==='downtown'&&pick>=.58&&pick<.81)return pick<.697?'fastback':'compact';
+    if(dk==='civic'&&pick>=.42&&pick<.68)return pick<.55?'wagon':'fastback';
+    if(dk==='residential'&&pick<.41)return pick<.15?'wagon':pick<.247?'offroad':pick<.355?'compact':'camper';
+    if(dk==='oldtown'&&pick<.39)return pick<.18?'classic':pick<.31?'compact':'wagon';
     if (dk === 'industrial' && cls !== 'local'){
       if (pick < 0.34) return 'container';
       if (pick < 0.62) return 'truck';
@@ -124,6 +141,8 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
   }
 
   function pickCarColor(dkind, type){
+    const palette=finishes[type];
+    if(palette)return palette[Math.floor(S.rng()*palette.length)];
     if (type === 'ambulance') return 0xf6f8fa;
     if (type === 'fireTruck') return 0xd6261d;
     if (type === 'z4') return Z4_COLORS[(S.rng() * Z4_COLORS.length) | 0];
@@ -146,7 +165,7 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     // 首次出车就固定比例，不随行驶中的路宽变化。后视镜也要留会车余量。
     const clr=maxClearance!=null?Math.min(laneClearance(edge),maxClearance):laneClearance(edge);
     const wide=car.highway||clr>=1.74;
-    const special=car.type==='bus'||car.type==='container'||car.type==='fuelTruck'||car.type==='concreteMixer'||car.type==='waterTruck'||car.type==='ambulance'||car.type==='fireTruck';
+    const special=g.cargo||car.type==='bus'||car.type==='container'||car.type==='fuelTruck'||car.type==='concreteMixer'||car.type==='waterTruck'||car.type==='ambulance'||car.type==='fireTruck';
     const nominal=special?(wide?RoadFleet.heavyScale:1.205):car.highway?1.34:wide?1.19:1;
     const maxWidth=car.highway?1.84:(clr-.065)/1.062;
     car.scale=Math.min(variation*nominal,maxWidth/g.wid);
@@ -359,7 +378,7 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     const mod = ({ downtown: 1.05, commercial: 1.0, residential: .88, industrial: .93, waterfront: .96, civic: .9, oldtown: .82 }[normDistrict(edge.dkind)] || 1);
     const clsSpeed = (ROAD_CLASS_INFO[edge.cls] || ROAD_CLASS_INFO.street).speed;
     car.cruise = clsSpeed * mod * (0.88 + S.rng() * 0.24);
-    if (car.type === 'truck' || car.type === 'fuelTruck' || car.type === 'concreteMixer' || car.type === 'waterTruck') car.cruise *= 0.80;
+    if (RoadFleet.fleet[car.type]?.cargo || car.type === 'truck' || car.type === 'fuelTruck' || car.type === 'concreteMixer' || car.type === 'waterTruck') car.cruise *= 0.80;
     if (car.type === 'fireTruck') car.cruise *= 0.86;
     if (car.type === 'container') car.cruise *= 0.76;
     if (car.type === 'pickup') car.cruise *= 0.94;
@@ -712,8 +731,8 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     car.colorHex = pickCarColor(dk, car.type);
     sizeTraffic(car, null, .973 + S.rng() * .072);
     // 高速路车速显著高于地面：轿车/出租 40–47 格/秒，皮卡/面包 34–41，卡车/箱货/公交 27–35。
-    const base = car.type === 'container' ? 29.0 : (car.type === 'truck' || car.type === 'fuelTruck' || car.type === 'concreteMixer' || car.type === 'waterTruck') ? 31.0 :
-      car.type === 'van' ? 36.0 : car.type === 'pickup' ? 38.0 : 43.0;
+    const base = car.type === 'container' ? 29.0 : (RoadFleet.fleet[car.type]?.cargo || car.type === 'truck' || car.type === 'fuelTruck' || car.type === 'concreteMixer' || car.type === 'waterTruck') ? 31.0 :
+      car.type === 'van' || car.type === 'camper' ? 36.0 : car.type === 'pickup' ? 38.0 : 43.0;
     car.cruise = base * (0.93 + S.rng() * 0.16);
     car.speed = car.cruise * (0.85 + S.rng() * 0.14);
     if (loop.gates && p.y < 2.7) car.speed = 6.5;

@@ -20,10 +20,13 @@
       x>1.07&&x<3.2&&h<.5&&z>(h<.4?.695:.558);
   }
   function measure(mesh,fps,step,scale){
-    const {position,skinIndex}=mesh.geometry.attributes;
+    const {position,skinIndex,skinWeight}=mesh.geometry.attributes;
+    const other=new THREE.Vector3();
     const bones=mesh.skeleton.bones.map(b=>new THREE.Matrix4().multiplyMatrices(inv,b.matrixWorld));
     for(let i=0;i<position.count;i++){
       v.fromBufferAttribute(position,i).applyMatrix4(bones[skinIndex.getX(i)]);
+      const weight=skinWeight.array[4*i+1];
+      if(weight)v.lerp(other.fromBufferAttribute(position,i).applyMatrix4(bones[skinIndex.getY(i)]),weight/255);
       if(penetratesCabin()){
         assert.fail(`乘客身体穿入车厢构件（${fps} 帧，第 ${step} 步，体型 ${scale}）`+[v.x,v.y-carFloor,v.z].map(q=>q.toFixed(3)));
       }
@@ -46,6 +49,46 @@
       }
     });
   }
+  // 远景进入互动范围时应保留人物引用，且不修改交互名单。
+  {
+    const near=[],far=[],visible=railCrowdModels(near,far);
+    const eye=new THREE.PerspectiveCamera(55,1,.1,160);
+    const p={actor:{x:0,y:-800},x:0,y:0,z:-20};
+    far.push(p);
+    assert.equal(visible(eye)[0],p.actor);
+    assert.equal(near.length,0);
+    near.push(far.pop().actor);
+    assert.deepEqual(visible(eye),[p.actor]);
+  }
+  // 用不同体型检查带包落座和扶杆换重心。车厢内测量完整蒙皮、鞋底及手提物。
+  const shifts=[];
+  for(const sit of [0,1])for(const [seed,scale,girth,top,prop] of [
+    [237,.78,.78,'hoodie','backpack'],[873,1.11,1.23,'suit','briefcase'],
+    [17,1.11,1.35,'coat','shopping'],[771,.88,1.1,'raincoat','cane'],
+    [99,1.11,1.35,'raincoat','deliverybox'],[829,1,1,'shirt','none']
+  ]){
+    const z=sit?-.635:prop==='deliverybox'?-.43:-.56;
+    const n={state:'walk',rail:true,aisle:true,railCar:car,vehicleSeat:{vehicle:car},railRest:true,
+      seatMix:sit,brace:1-sit,poleX:poleU-.65,poleZ:-poleV-z,walkSpeed:0,x:rat.x,y:rat.y};
+    const h=RIGHUMAN.create({seed,scale,girth,top,prop,hand:'left',hatKind:prop==='deliverybox'?'helmet':null});
+    const mesh=h.group.getObjectByName('human:body');
+    h.group.position.set(sit?-1.86:.65,carFloor,z);
+    for(let j=0;j<80;j++){
+      n.surge=j<32?0:Math.sin((j-32)*.16);
+      h.update(n,1/60);
+      if(j<32||j%6)continue;
+      h.group.updateMatrixWorld(true);
+      measure(mesh,60,j,scale);
+      measureParts(h,prop+(sit?' 坐姿':' 扶杆'));
+      if(!sit){
+        const hand=h.joints.arms[1].fingers.getWorldPosition(v);
+        assert.ok(Math.hypot(hand.x-poleU,hand.z+poleV)<.073,'换重心时不能松开扶杆');
+      }
+    }
+    if(!sit)shifts.push(h.joints.upper.position.x);
+    h.dispose();
+  }
+  assert.ok(Math.max(...shifts)-Math.min(...shifts)>.025,'车厢内要保留不同的支撑脚');
   for(const fps of [30,60,15])for(const [x,z,vx,vz,scale,prop] of [
     [.65,-.56,6,-8,1.11],[-1.75,.1,-9,1,1],[2.65,-.13,6,-4,.78],[0,0,.02,9,1.11],
     [-2.6,.12,-7,5,1.08,'phone'],[1.9,-.28,-6,-4,.92,'cup'],[-.7,.43,4,-8,1,'suit'],

@@ -5,16 +5,13 @@ function roadMaterials(){
   const S = 256;
   const c = inkCanvas(S, S), g = c.getContext('2d');
   g.fillStyle = '#6e7176'; g.fillRect(0, 0, S, S);
-  // 粗细骨料 + 轻微纵向轮胎磨损带，近看有真实沥青质感
+  // 世界坐标平铺的底图只画骨料，避免固定方向的轮迹重复穿过弯道。
   const img = g.getImageData(0, 0, S, S);
   const d = img.data;
   for (let i = 0; i < d.length; i += 4){
-    const x = (i / 4) % S;
-    const wheel = -Math.exp(-Math.pow((x - S * 0.28) / 26, 2)) * 8
-                  - Math.exp(-Math.pow((x - S * 0.72) / 26, 2)) * 8;
     const coarse = (hash(i * 0.017) - 0.5) * 40 + (hash(i * 0.071) - 0.5) * 22;
     const fleck = hash(i * 0.137) > 0.965 ? 24 : (hash(i * 0.193) < 0.035 ? -20 : 0);
-    const n = coarse + fleck + wheel;
+    const n = coarse + fleck;
     d[i] = clamp(d[i] + n, 28, 168);
     d[i + 1] = clamp(d[i + 1] + n, 28, 168);
     d[i + 2] = clamp(d[i + 2] + n * 1.04, 28, 172);

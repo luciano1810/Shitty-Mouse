@@ -15,8 +15,8 @@ const SOURCE_LABEL = {
   trash:'垃圾桶', dumpster:'街边垃圾箱',
   fridge: '冰箱', cabinet: '橱柜', bin: '垃圾桶', desk: '抽屉',
   shelf: '货架', freezer: '冰柜', counter2: '柜台', island: '料理台',
-  coffee: '果盘', garden: '花池', atticShelf: '旧书架', atticChest: '旧衣柜',
-  jar: '腌菜罐', trunk: '旧木箱', gutter: '排水沟',
+  coffee: '果盘', garden: '花池', atticShelf: '旧书架', atticChest: '旧衣箱',
+  jar: '点心罐', trunk: '旧木箱', gutter: '排水沟',
   /* 下面这几个以前没写，界面上直接显示成"容器" —— 名字对不上物件。 */
   bookshelf: '书架', counter: '料理台', washer: '洗衣机',
   nightstand: '床头柜', boxes: '纸箱', crate: '木箱',
@@ -43,14 +43,16 @@ function buildSources(){
       if (!o.src) continue;
       const cx = o.x + Math.floor(o.w/2);
       const cy = o.y + Math.floor(o.h/2);
+      const center=o.kind==='coffee'||o.insetX||o.insetZ?fixtureCenter(o):null;
       const stock=o.loot||PANTRY[o.kind]||DEFAULT_LOOT;
       ItemStore.addSource({
         obj: o, key: o.src,
         label: SOURCE_LABEL[o.kind] || '容器',
         floor,
         tx: cx, ty: cy,
-        x: cx*TILE + TILE/2,
-        y: cy*TILE + TILE/2,
+        // 果盘在两格交界处，翻找和掉落以盘心为准。
+        x: (center?.x??cx+.5)*TILE,
+        y: (center?.z??cy+.5)*TILE,
         stock: o.stock || 6,
         per: [...stock],
         searchTime: 0.55,

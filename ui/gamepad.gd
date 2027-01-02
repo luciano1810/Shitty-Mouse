@@ -275,6 +275,8 @@ func button(id: int,key: int,on: bool) -> void:
 	if not on:
 		buttons.erase(key)
 		suppressed.erase(key)
+		if key==JOY_BUTTON_X and ui.modal=="play":
+			ui.game.enqueue(["key","KeyE",false,"pad"])
 		if key==JOY_BUTTON_A:
 			drag={}
 			if ui.modal=="play":
@@ -322,7 +324,7 @@ func _play_button(key: int) -> void:
 		JOY_BUTTON_A:
 			ui.game.enqueue(["key","Space",true,"pad"])
 		JOY_BUTTON_X:
-			_tap("KeyE")
+			ui.game.enqueue(["key","KeyE",true,"pad"])
 		JOY_BUTTON_START:
 			ui._dispatch(["pause",true])
 		JOY_BUTTON_Y:

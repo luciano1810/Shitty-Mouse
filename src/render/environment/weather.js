@@ -26,9 +26,9 @@ const WX3=(()=>{
     frame.anchor.z = frame.camera.position.z + _fwd.z * 8;
   }
 
-  function init(scene,camera,weather,outside){
+  function init(scene,camera,weather,outside,rainCover){
     if(ready)return api;
-    Object.assign(frame,{scene,camera,outdoorWorld:outside,textures:weatherTextures()});
+    Object.assign(frame,{scene,camera,rainCover,outdoorWorld:outside,textures:weatherTextures()});
     rain.buildSnow();
     wind.buildAsh();
     wind.buildGust();

@@ -27,11 +27,28 @@
   rat.inv=0;
   const cat=makeCat('orange',rat.x/TILE+.18,rat.y/TILE,G.floor);
   const dist=C3.dist;
+  const model=RIGCAT.create(cat);
+  ActorModels.tracked.cats.set(cat,model);
+  model.group.position.set(w3x(cat.x),0,w3z(cat.y));
+  cat.boxUntil=G.t+.2;
+  model.update(cat,dt);
   assert.ok(Capture.catchCat(cat));
-  Capture.update(.46);
+  const carton=model.group.getObjectByName('cat:carton');
+  for(const step of [dt,.46]){
+    G.t+=step;
+    model.update(cat,step);
+    Capture.update(step);
+    assert.ok(carton.visible&&model.joints.headPivot.visible&&!model.joints.legMesh.visible,'叼住玩家期间纸箱持续可见');
+    const pos=ActorModels.player.group.position;
+    assert.ok(Math.hypot(pos.x-model.group.position.x,pos.z-model.group.position.z)>.32*model.group.scale.z);
+  }
   close(C3.dist,dist,'抓捕推近不覆盖设置');
   C3.wheel(100);
   Capture.releaseCaptor(cat);
+  model.update(cat,dt);
+  assert.ok(!carton.visible&&model.joints.legMesh.visible,'放开玩家后已到期的箱子正常消失');
+  ActorModels.tracked.cats.delete(cat);
+  model.dispose();
   close(C3.dist,dist+.22,'挣脱后保留滚轮设置');
   close(Preferences.json('sm3.cam').dist,C3.dist,'保存的是玩家选择的距离');
   C3.update(dt);
@@ -51,6 +68,7 @@
   });
   const shelf={kind:'bookshelf'};
   const rig=chaseCamera({
+    accident:()=>AccidentTime.shot(),
     contacts:{ready:false,active:o=>o===shelf,bounds:()=>null,clearance:rays.clearance},
     ground:()=>base,layerHeight:()=>base,ceiling:()=>top,ownSpace:()=>false,
     carried:()=>false,sewer:{active:()=>false},fraction:rays.cameraFraction,aim(){},finish(){}
@@ -64,6 +82,47 @@
     close(cam.position.distanceTo(pivot),d,'无遮挡时的实际距离');
     return cam.getWorldDirection(new THREE.Vector3());
   }
+  // 身后的事故要真的进入画面。结束时检查机位和视线，不能只核对设置值。
+  const site={x:pivot.x,z:pivot.z+11,y:base+.65,base:WorldManager.playerBase(),scope:WorldManager.layer()};
+  const aim=new THREE.Vector3(site.x,site.y,site.z);
+  rig.pitch=-.15;
+  rig.setZoom(2.45);rig.snap();rig.update(dt);
+  const original=cam.getWorldDirection(new THREE.Vector3()),eye=cam.position.clone(),move=rig.forward();
+  G.hitStop=.05;
+  AccidentTime.start(site);
+  assert.equal(AccidentTime.step(dt),1);
+  rig.update(dt);
+  close(eye.distanceTo(cam.position),0,'命中停顿先保留原视角');
+  G.hitStop=0;
+  for(let i=0;i<51;i++){
+    const rate=AccidentTime.step(dt);
+    rig.update(dt*rate);
+    rig.finishFrame();
+    assert.deepEqual(rig.forward(),move,'镜头转向不改变移动坐标');
+    if(i===6){
+      assert.ok(cam.position.distanceTo(eye)>.2&&cam.position.z>pivot.z,'平滑转入');
+      AccidentTime.start({...site,x:site.x+8,z:pivot.z});
+      rig.controllerLook(1,1,dt);rig.touchLook(80,80);rig.wheel(100);
+      const paused=cam.position.clone();
+      rig.update(0);
+      close(paused.distanceTo(cam.position),0,'暂停重绘保持机位');
+    }
+    if(i===22){
+      assert.ok(ScreenProjection.visible(cam,aim.x,aim.y,aim.z,.25),'背后事故进入中央区域');
+      assert.ok(ScreenProjection.visible(cam,pivot.x,base,pivot.z),'主角仍在画面中');
+      assert.ok(cam.position.z<pivot.z&&cam.position.distanceTo(pivot)>2,'保持第三人称');
+      obstacles.push(ContactMath.shape(null,pivot.x,pivot.z-1,6,.3,0,4));
+    }
+    if(i===24){
+      assert.ok(cam.position.z>pivot.z-.85,'转镜避开墙体');
+      obstacles.length=0;
+    }
+    if(i===43)assert.ok(cam.position.distanceTo(eye)>.1&&cam.position.z>pivot.z,'平滑转回');
+  }
+  close(eye.distanceTo(cam.position),0,'慢镜头结束恢复位置');
+  close(original.distanceTo(cam.getWorldDirection(new THREE.Vector3())),0,'慢镜头结束恢复视线');
+  close(rig.dist,2.45,'临时转镜不覆盖玩家缩放');
+  rig.pitch=.42;
   const forward=shot(1.4);
   top=base+4;
   close(forward.distanceTo(shot(3.6)),0,'进屋和缩放不改变视线');

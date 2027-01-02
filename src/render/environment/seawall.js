@@ -2,6 +2,7 @@ function waterfrontEdges(city,kit){
   const observation=TIDE_SITE.wetlandSite;
   const atDeck=(p,r)=>observation.overlaps(p.x,p.z,r);
   const {box,chunks,color,local,panel,plant,post,pt,root,segment,solid,unit}=kit;
+  const lantern={name:'quay-lantern',geometry:kit.cube,material:kit.lantern};
   const board=FORM3.bevel(2.28,.058,.11,.009).clone().scale(1/2.28,1/.058,1/.11);
   board.computeBoundingSphere();
   board.lods=[{pixels:63,geometry:board},{pixels:0,geometry:new THREE.BoxGeometry(1,1,1)}];
@@ -30,7 +31,7 @@ function waterfrontEdges(city,kit){
   // One metre of turf, shared by the whole shore. The medium mesh keeps
   // the same roots and tips. Below that size only the painted ground remains.
   function grassPatch(coarse){
-    const position=[],normal=[],color=[],index=[];
+    const position=[],normal=[],color=[],index=[],uv=[];
     const noise=t=>.5+.5*Math.sin(t*19.93+7.21*Math.cos(t*7.17));
     for(let i=0;i<42;i++){
       if(coarse&&i%3)continue;
@@ -45,7 +46,8 @@ function waterfrontEdges(city,kit){
         function vertex(along,up,width,light){
           position.push(x+along*dx-width*dz,up,z+along*dz+width*dx);
           normal.push(dx*.38,.925,dz*.38);
-          color.push(.024+light*(.119+.224*hue),.071+light*(.261+.19*hue),.026+light*(.039+.047*hue));
+          uv.push(light,2);
+          color.push(.019+light*(.081+.191*hue),.084+light*(.228+.196*hue),.038+light*(.063+.053*hue));
         }
         vertex(.008,-.012,-w,0);vertex(.008,-.012,w,0);
         if(!coarse){
@@ -55,7 +57,7 @@ function waterfrontEdges(city,kit){
         vertex(r,h,0,1);
       }
     }
-    return MeshKit.geometry({position,normal,color,index});
+    return MeshKit.geometry({position,normal,color,index,uv});
   }
   const grass=grassPatch(false),empty=new THREE.BufferGeometry();
   empty.setAttribute('position',new THREE.BufferAttribute(new Float32Array(0),3));empty.setIndex([]);
@@ -283,7 +285,7 @@ function waterfrontEdges(city,kit){
       if(inner){
         strip(2.75,.06,2.97,.06,'#d7c999');
         // Use the same batch and damage ranges, with an explicit grass finish.
-        strip(2.97,.059,5.9,.022,'#628349',.059,.022,{tone:'#436946',kind:'foliage',low:3,high:4});
+        strip(2.97,.059,5.9,.022,'#517d45',.059,.022,{tone:'#355f49',kind:'foliage',low:3,high:4});
         for(let row=0;row<3;row++){
           const offset=3.46+row*.97,l=edge(a,offset,0),r=edge(b,offset,0);
           const dx=r.x-l.x,dz=r.z-l.z,len=Math.hypot(dx,dz);
@@ -370,7 +372,16 @@ function waterfrontEdges(city,kit){
         CITYPARTS.group('lamp',()=>{
           const p=edge(a,inner?2.89:.27,0),y=inner||beach||rock?1.04:old?2.74:3.36;
           post(p,.04,y,.13,'#2d4149');
-          post(p,y-.4,y,.22,'#ffe2a4',true);
+          const glass=color('#ffd497');
+          box(p.x,y-.20,p.z,.22,.40,.22,glass,true,false,lantern);
+          // A shielded reading light under the landward rim. Use the actual
+          // tangent of the walk, not a fixed compass bearing or camera vector.
+          const path=edge(a,inner?1.82:1.32,0);
+          const x=p.x+.168*(path.x-p.x),z=p.z+.168*(path.z-p.z);
+          box(x,y-.365,z,.152,.062,.152,'#38505d',false,true);
+          const lens=box(x,y-.405,z,.136,.022,.136,glass,true,false,lantern);
+          lens.outlet=LIGHT3.lantern(x,y-.429,z,glass.toArray(),y<1.1?1.91:.68,1.19,
+            {x:path.x,y:.04,z:path.z});
           box(p.x,y+.025,p.z,.27,.075,.27,'#38505d');
           if(inner||old){
             box(p.x,.128,p.z,.247,.165,.247,'#364750',false,true);
@@ -445,15 +456,27 @@ function waterfrontEdges(city,kit){
             segment(pt(p.x,h*(.438+i*.073),p.z),fork,.145,.124,bark,false,true);
             segment(fork,pt(p.x+.92*u,h-.04,p.z+.92*v),.091,.084,bark,false,true);
           }
-          // Branch tips carry smaller sunward sprays, leaving gaps between trees.
-          for(let j=0;j<4;j++){
-            const t=a.s*2.11+j*1.571,r=.936+.19*Math.sin(t*3);
-            plant(p.x+r*Math.cos(t),h+.26+.51*Math.sin(3*t),p.z+r*Math.sin(t),
-              .495+.116*Math.cos(t),.471,j===0?'#98b94d':j===1?'#629c51':j===2?'#3c896a':'#6a9840');
+          // Grow asymmetric shelves on the same three forks. The underside
+          // stays dark and the small, pale flushes stay on top of the bough.
+          // Small groves of flowering trees and golden rain trees alternate
+          // with the evergreen windbreak. Use the same nine crown instances.
+          const grove=Math.sin(a.s*.232+.84)+.42*Math.cos(a.s*.71);
+          const bloom=grove>.73,gold=grove<-.78;
+          const tips=bloom?['#f89383','#ffcbad','#e96b66']:gold?['#e4a635','#ffda65','#d2872d']:
+            s>0?['#75b854','#adda58','#469f5c']:['#609649','#8ac152','#60a361'];
+          const lower=bloom?'#a23f52':gold?'#9d6229':'#206553';
+          const middle=bloom?'#dc6260':gold?'#da8b24':s>0?'#36824e':'#297768';
+          for(let j=0;j<3;j++){
+            const t=a.s*7.32+j*2.094,u=Math.cos(t),v=Math.sin(t);
+            const r=.84+.14*Math.sin(t*4),rise=.008+j*.208+.116*Math.sin(t*2);
+            const w=.862+.106*Math.cos(3.5*t);
+            plant(p.x+r*u,h+rise,p.z+r*v,w,.54+.071*v,j===0?lower:middle);
+            plant(p.x+(r+.14)*u-.22*v,h+rise+.287,p.z+(r+.14)*v+.22*u,
+              w*.74,.346+.073*u,tips[j]);
           }
-          plant(p.x,h,p.z,1.15+.19*c,.967-.185*c,s>0?'#3f8055':'#557a3f');
-          plant(p.x+.58*c,h+.79,p.z+.58*s,.925,.823,c>0?'#709852':'#568863');
-          plant(p.x-.85*c,h+.02,p.z-.85*s,.79,.83,'#52804e');
+          plant(p.x,h+.215,p.z,1.12,.855,middle);
+          plant(p.x+.26*c,h+.793,p.z+.26*s,bloom?1.13:.975,gold?.82:.61,tips[0]);
+          plant(p.x-.39*c,h+(gold?1.29:1.037),p.z-.39*s,bloom?.864:.724,gold?.57:.426,tips[1]);
         });
         plantAt=a.s+2.34+Math.sin(a.s)*.85;
       }

@@ -351,13 +351,17 @@ function playerGroundContact(world,body){
     if(useCache)liftHeightCache.clear();
     // 直立、躬身时仍有承重爪。腾空或翻身时不向下伸腿。
     const planted=abs(p.y-center)<.004&&pose.matrixWorld.elements[5]>.5;
-    let lift=planted&&!action?-body.step*.28:0;
+    // 静止跨路沿时，允许高侧先屈腿，低侧伸腿。不要让单只爪决定全身高度。
+    const brace=planted&&!flat&&!action&&feet.braced;
+    const bend=brace?body.step*.32:0;
+    let lift=brace?-body.step*.8:planted&&!action?-body.step*.28:0;
     const ceiling=max(high,edge)+.006;
     for(let i=0;i<4;i++){
       // 同一缓存格可能跨过标线边缘，趾尖按真实投影单独取高。
-      correction[i]=requiredLift(soles[i],center,deck,ceiling,.0015,-.055,flat,false);
-      lift=max(lift,correction[i]);
+      correction[i]=requiredLift(soles[i],center,deck,ceiling,.0015,brace?-body.step*1.5:-.055,flat,false);
+      lift=max(lift,correction[i]-bend);
     }
+    if(brace)lift=max(lift,(correction[0]+correction[1]+correction[2]+correction[3])*.25);
     for(const part of shell){
       const clearance=max(.003,(part.userData.furLength||0)*1.08);
       lift=requiredLift(part,center,deck,ceiling,clearance,lift,flat,useCache);
@@ -374,9 +378,9 @@ function playerGroundContact(world,body){
     // 躯干转动会同时抬高四个关节。以当前姿态最低的爪为参照，保留其他爪主动抬起的高度。
     const soleY=action?max(.0015,lowest):.0015;
     for(let i=0;i<4;i++){
-      const raised=max(0,footRest[i]-soleY);
+      const raised=brace?0:max(0,footRest[i]-soleY);
       if(raised>.0165||!Number.isFinite(correction[i]))continue;
-      const reach=clamp(lift-correction[i]-raised,0,body.step*.44);
+      const reach=clamp(lift-correction[i]-raised,-bend,body.step*(brace?.69:.44));
       anchors[i].position.addScaledVector(sample.set(e[4],e[5],e[6]),-reach);
     }
     if(!flat)fitCoat(root,feet.coat,anchors,center,deck,ceiling);

@@ -71,6 +71,7 @@ const I3=(()=>{
 
     cur = {
       kind: kind,
+      jointsOnly: kind==='poop',
       target: target || null,
       commit: (typeof commit === 'function') ? commit : null,
       committed: false,
@@ -96,6 +97,11 @@ const I3=(()=>{
       baseRotX: g ? num(g.rotation.x, 0) : 0,
       baseRotZ: g ? num(g.rotation.z, 0) : 0
     };
+    // 原地发力只驱动骨架。第一帧就接管姿态，不能先演一帧减速侧翻。
+    if(cur.jointsOnly && cur.phases[0]?.t===0){
+      const ph=cur.phases[cur.nextPhase++];
+      setPose(ph.id,ph.dur);
+    }
     return true;
   };
 
@@ -123,7 +129,7 @@ const I3=(()=>{
     if (c.door) c.door.set(0);
     if (c.itemMoved && c.itemRef) env.itemFx(c.itemRef, 0, 1);
     const g = view.groupOf();
-    if (g){
+    if (g && !c.jointsOnly){
       view.restore(g,c);
       g.rotation.y=PI/2-rat.ang;
     }
@@ -153,7 +159,7 @@ const I3=(()=>{
     }
 
     if(cur!==c)return;
-    view.applyPose(c,dt);
+    if(!c.jointsOnly)view.applyPose(c,dt);
 
     if (c.t >= c.dur){
       finish();

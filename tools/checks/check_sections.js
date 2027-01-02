@@ -172,20 +172,20 @@
   const drawn=o=>railMesh.ranges.get(o).some(r=>
     railMesh.meshes[r.fin].geometry.attributes.position.getY(r.start)>-1);
   const west=rails[0],east=rails.at(-1);
-  const hatch=ROOFS3.hatch(home);
-  assert.ok(hatch&&onRail(west)&&onRail(east)&&drawn(west)&&drawn(east));
+  const ladderTop=ROOFS3.roof(home).ladder.part;
+  assert.ok(ladderTop&&onRail(west)&&onRail(east)&&drawn(west)&&drawn(east));
   const ladder=R3.scene.getObjectByName('w3:roof-access');
-  function hasHatch(){
+  function hasLadder(){
     const p=ladder.instanceMatrix.array;
     for(let j=0;j<ladder.count*16;j+=16){
-      if(Math.hypot(p[j+12]-hatch.x,p[j+13]-hatch.top,p[j+14]-hatch.z)<.05)return true;
+      if(Math.hypot(p[j+12]-ladderTop.x,p[j+13]-ladderTop.top,p[j+14]-ladderTop.z)<.05)return true;
     }
     return false;
   }
-  assert.ok(hasHatch());
-  assert.ok(damageWall(Math.floor(hatch.x),Math.floor(hatch.z),8,false,true));
+  assert.ok(hasLadder());
+  assert.ok(damageWall(Math.floor(ladderTop.x),Math.floor(ladderTop.z),8,false,true));
   W3.sync(.02);
-  assert.ok(!ROOFS3.hatch(home)&&!ROOFS3.visit(home)&&!hasHatch(),'固定墙被破坏后不能看见或使用检修梯');
+  assert.ok(!BuildingDamage.roofFixture(ROOFS3.roof(home),ladderTop)&&!hasLadder(),'固定墙被破坏后撤掉检修梯和梯顶支撑面');
   rat.x=46*TILE;rat.y=34*TILE;
   for(const cell of old.support[0].zones.get('sw')){
     const [x,z]=cell.split(':')[1].split(',').map(Number);
@@ -213,7 +213,7 @@
   for(const o of [west,east]){
     assert.ok(!onRail(o)&&!drawn(o),'连续坍塌后两侧栏杆均不应留下模型或碰撞');
   }
-  assert.ok(!hasHatch()&&!covered(px,pz),'后续坍塌不能恢复旧梯子或原缺口');
+  assert.ok(!hasLadder()&&!covered(px,pz),'后续坍塌不能恢复旧梯子或原缺口');
   assert.ok(!ItemStore.searchable(jar),'坍塌后不能在原楼层搜索容器');
   const firstStep=TideDynamics.snapshot().dynamic;
   assert.ok(firstStep.some(a=>a[0]===dropLoose.id&&a[3]<.5),'在范围外坠落的纸箱不能等玩家回来才掉落');
@@ -239,7 +239,8 @@
   gameOver('cat');
   step(['again',false]);
   assert.ok(covered(px,pz)&&MAP.ground.grid[home.z0][home.x0+1]==='#'&&!BuildingDamage.states.has(home.id));
-  assert.ok(ROOFS3.hatch(home)&&onRail(MAP.attic.objs.find(o=>o.kind==='rail')));
+  const restoredRoof=ROOFS3.roof(home);
+  assert.ok(BuildingDamage.roofFixture(restoredRoof,restoredRoof.ladder.part)&&onRail(MAP.attic.objs.find(o=>o.kind==='rail')));
   assert.deepEqual(MAP.attic.free,upstairsBefore,'新一局恢复阁楼原有可达格和顺序');
 
   function breakWing(b,corner){

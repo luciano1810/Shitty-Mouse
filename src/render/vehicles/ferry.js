@@ -304,6 +304,26 @@ const TIDE_FERRY_ART=(()=>{
       k.at(-10.849,y+1.018,j*.687,0,screen=>instrument(screen,j),0,.211);
       for(let i=-2;i<=2;i++)k.cyl(-10.674,y+.854,j*.687+i*.082,.024,.055,i===2?red:snow);
     }
+    // Recessed console doors, ventilation grilles and twin throttle levers.
+    for(let j=-2;j<=2;j++){
+      const v=j*.736;
+      k.box(-10.54,y+.382,v,.032,.566,.701,ink,'metal');
+      k.box(-10.518,y+.382,v,.026,.521,.661,0x267c80,'metal');
+      k.box(-10.495,y+.581,v,.033,.034,.195,steel,'metal');
+      for(let i=0;i<4;i++)k.box(-10.501,y+.189+i*.041,v,.012,.017,.421,ink);
+    }
+    k.box(-10.497,y+.755,0,.063,.064,3.877,timber,'wood');
+    for(const side of [-1,1]){
+      const v=side*1.809;
+      k.box(-10.736,y+.88,v,.326,.116,.138,ink,'metal');
+      k.beam([-10.714,y+.926,v],[-10.631,y+1.127,v],.022,steel);
+      k.ellipse(-10.631,y+1.127,v,.099,.072,.079,side>0?orange:tyre,'gloss');
+      k.box(x,y+2.393,side*1.114,w-.42,.063,.193,steel,'metal');
+      k.box(x,y+2.356,side*1.114,w-.49,.018,.126,0xffedc5,'emit');
+      LIGHT3.bar(k.root,x,y+2.34,side*1.114,w-.49,0,.66,null,null,2.67).color=0xffedc5;
+      k.box(x,y+.128,side*1.991,w,.101,.055,timber,'wood');
+      k.box(x,y+.767,side*1.99,w,.041,.096,steel,'metal');
+    }
     const wheel=branch(g,'驾驶室 · 舵轮',d.wheel,y+.861,0),rim=new Kit(wheel,0);
     rim.cyl(-.134,0,0,.073,.361,gold,'metal',0,PI/2);
     rim.cyl(.037,0,0,.104,.058,timber,'wood',0,PI/2);

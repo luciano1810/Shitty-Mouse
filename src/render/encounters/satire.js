@@ -78,7 +78,18 @@ const SatireScene = (() => {
       RIG.addPart(trim,RIG.boxG(.06,.82,.06),'#242a32',s*.56,1.26,.86,-.12,0,0);
       RIG.addPart(trim,RIG.boxG(.06,.80,.06),'#242a32',s*.56,1.26,.08);
       // 前置双旋转扫地刷盘 + 刷臂
-      RIG.addPart(trim,RIG.cylG(.32,.34,.14,14),'#e6b325',s*.48,.09,1.16);
+      RIG.addPart(trim,RIG.cylG(.29,.34,.099,18),'#343e45',s*.48,.063,1.16);
+      trim.at(-1).finish=SURFACE3.codes.rubber;
+      RIG.addPart(trim,RIG.cylG(.251,.296,.054,18),'#e6b325',s*.48,.132,1.16);
+      for(let j=0;j<12;j++){
+        const a=j*P/6;
+        RIG.addPart(trim,RIG.boxG(.046,.082,.043),'#667379',s*.48+.313*Math.cos(a),.062,1.16+.313*Math.sin(a),0,-a,-.35);
+      }
+      RIG.addPart(trim,RIG.boxG(.024,.062,1.003),'#ffdda2',s*.632,.972,-.423);
+      for(let j=0;j<5;j++)RIG.addPart(trim,RIG.boxG(.019,.032,.293),'#24323a',s*.63,.641+.052*j,-.659);
+      RIG.addPart(trim,RIG.boxG(.029,.063,.166),'#c5d3cf',s*.59,.811,.248);
+      RIG.addPart(trim,RIG.boxG(.176,.033,.049),'#283644',s*.616,1.531,.832);
+      RIG.addPart(trim,FORM3.bevel(.079,.196,.081,.017),'#283644',s*.676,1.45,.834);
       RIG.addPart(trim,RIG.cylG(.11,.11,.22,10),'#353d47',s*.48,.22,1.16);
       RIG.addPart(trim,RIG.boxG(.08,.06,.32),'#4d5762',s*.44,.32,.96);
       RIG.addPart(lights,FORM3.bevel(.18,.09,.04,.01),'#fff1c2',s*.38,.66,.96);

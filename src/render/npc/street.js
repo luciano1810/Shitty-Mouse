@@ -328,11 +328,12 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
       if(!p){
         const l=kind==='owners'?RIGHUMAN.ownerLook(n):n.look||{};
         const girth=clamp(l.girth||1,.72,1.42);
+        const {shoulders,spacing}=humanFrame(girth,l.gait,l.seed??n.seed??11);
         const hat=headwearOf(l);
         const acc=packOf(l)||(l.prop==='briefcase'?'briefcase':l.prop==='camera'?'camera':l.bag||l.prop==='bag'?'bag':null);
         p={active:true,id:n.seed||0,scale:l.scale||1,pose:'stand',idleSeed:n.bob||0,
           // 肩、髋宽度与 humanBody 的关节间距一致，换档时不改变体型。
-          width:.84+.16*girth,armOff:.198*(.92+.10*girth),legOff:.092*(.94+.14*girth),
+          width:shoulders/.354,armOff:.487*shoulders,legOff:spacing,
           // 角色蒙皮与实例着色都读线性值。行人配置（含奇遇）提供的是 sRGB。
           look:{shirt:RIG.colorOf(l.shirt,0x95634e),pants:RIG.colorOf(l.pants,0x394554),
             hair:RIG.colorOf(l.hair,0x382d28),skin:RIG.colorOf(l.skin,0xe1b28b),
@@ -538,7 +539,10 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
       }else if(n.lookBoth)headYaw=n.lookBoth*.78;
 
       const hipY = baseY + 0.86 * s;
-      const swing = p.swing;
+      const drive=p.moving&&!p.lying&&!isSit&&!p.crate&&!p.phone&&!p.gesture&&!n.aisle?
+        (n.runMix||0)*(n.stepWeight||0):0;
+      // 远景是整条手臂实例，取近景肩到手的连线方向，保留同一落脚节拍。
+      const swing=p.swing*.72*(1-drive)+.76*Math.cos(p.phase+.53)*drive;
       const legOff = p.legOff * s;
       const shY = baseY + 1.335 * s;
       const armOff = p.armOff * s;
@@ -582,7 +586,7 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
       /* 臂 */
       for (let side = 0; side < 2; side++){
         const sign = side === 0 ? -1 : 1;
-        let ang = -sign * swing * 0.72;
+        let ang = -sign*swing-.52*drive;
         let zRot = sign * 0.10;
         if(saddle){
           const reach=saddle.grip.z-saddle.z,lower=saddle.hip+shY-hipY-saddle.grip.y;
@@ -648,6 +652,17 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
         umbCount++;
       }
       p._skipSafe = !p.carrier && !p.lying && !isSit && _b0 === bandCount && _h0 === hatCount && _ph0 === phoneCount && _u0 === umbCount;
+      if(drive){
+        // 只绕髋向前倾，脚底仍使用步态解算的位置。衣帽、背包同步跟随。
+        const pitch=-.22*drive/(PI*.5);
+        lieTrs(tTorso,i,p.x,hipY,p.z,hipY,sinY,cosY,pitch);
+        lieTrs(tHead,i,p.x,hipY,p.z,hipY,sinY,cosY,pitch);
+        lieTrs(tHair,i,p.x,hipY,p.z,hipY,sinY,cosY,pitch);
+        for(let j=2*i;j<2*i+2;j++)lieTrs(tArms,j,p.x,hipY,p.z,hipY,sinY,cosY,pitch);
+        if(_h0!==hatCount)lieTrs(tHat,_h0,p.x,hipY,p.z,hipY,sinY,cosY,pitch);
+        if(_b0!==bandCount)lieTrs(tBand,_b0,p.x,hipY,p.z,hipY,sinY,cosY,pitch);
+        if(accOn)lieTrs(tAcc,i,p.x,hipY,p.z,hipY,sinY,cosY,pitch);
+      }
       if (p.lieFrac > 0.02){
         const f = p.lieFrac;
         const oy = p.y + .86 * s, dy = p.y + .19 * s;

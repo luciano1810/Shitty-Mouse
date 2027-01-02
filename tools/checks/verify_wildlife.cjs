@@ -17,7 +17,10 @@ function runCase(file) {
   if (/\/check_(cars|recovery)\.js$/.test(file)) {
     run(fs.readFileSync(path.join(__dirname,'vehicle_scene.js'),'utf8'),'vehicle_scene.js');
   }
-  run(fs.readFileSync(path.join(root,file),'utf8'),file);
+  const result=run(fs.readFileSync(path.join(root,file),'utf8'),file);
+  // Pass actual model dimensions to the native joint/impact check when requested.
+  if(file==='tools/checks/check_stunts.js'&&process.env.TIDE_STUNT_FIXTURE)
+    fs.writeFileSync(process.env.TIDE_STUNT_FIXTURE,result);
 }
 
 const args = process.argv.slice(2);

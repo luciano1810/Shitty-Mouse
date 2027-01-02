@@ -153,6 +153,8 @@ const ActorModels=(()=>{
       const base=o.eventNpc?.seatAnchor?.y??o.deckY??room?.plan.floorY??
         (fromStreet?itemLift.get(o)??CITYGAME.groundYAt(o.x,o.y):floor);
       let mdl = map.get(o);
+      const keepPose=mdl?.doll&&(!mdl.doll.retired||mdl.doll.weight>0);
+      const viewY=base+(o.launched?.z||0);
       const hidden = shouldHide && shouldHide(o);
       let d = 0;
       if (!hidden){
@@ -160,7 +162,7 @@ const ActorModels=(()=>{
         // 看台另一侧仍在场内视野中。就座者已有固定标高，无需再采样远处地面。
         const reach2=pitch?Infinity:o.matchTeam!=null||o.eventNpc?.seatAnchor?(70*TILE)**2:maxDistPx2;
         let distant=!complete&&reach2!==Infinity&&d2>reach2;
-        if(!complete&&!pitch&&!distant&&streetView&&(!G.inBuilding||fromStreet)&&!o.eventNpc&&!o.vehicleSeat&&!o.launched&&
+        if(!complete&&!pitch&&!distant&&streetView&&!keepPose&&(!G.inBuilding||fromStreet)&&!o.eventNpc&&!o.vehicleSeat&&!o.launched&&
            !o.prankLift&&(!interacting||d2>9*TILE*TILE)){
           const eye=streetView.position;
           const dx=w3x(o.x)-eye.x,dy=base+.84-eye.y,dz=w3z(o.y)-eye.z;
@@ -197,7 +199,7 @@ const ActorModels=(()=>{
           // never stall 30-60ms in a single frame. Always allow at least 1 close actor per frame.
           // 坦克由共享刚性部件装配，不占人形骨骼的逐帧生成名额。
           if (isHeavy && !complete && !noBudget && o.role!=='tank'){
-            if (d > 7 && !CL3.inView(w3x(o.x), w3z(o.y), base)) continue;
+            if (d > 7 && map!==tracked.riders && !CL3.inView(w3x(o.x), w3z(o.y), viewY)) continue;
             if (d > 6.5 && (heavySpawnBudget <= 0 || heavySpawnMs >= 1.2)) continue;
             if (d <= 6.5 && nearSpawned >= 1 && heavySpawnMs >= 3.2) continue;
           }
@@ -220,13 +222,14 @@ const ActorModels=(()=>{
         }
       }
       mdl.syncPass = pass;
-      if (map === tracked.npcs && !complete && d > 10 && !noBudget && !CL3.inView(w3x(o.x), w3z(o.y), base)){
+      if (map === tracked.npcs && !complete && !keepPose && d > 10 && !noBudget && !CL3.inView(w3x(o.x), w3z(o.y), viewY)){
         mdl.group.visible = mdl.group.matrixWorldAutoUpdate = false;
         continue;
       }
       mdl.group.matrixWorldAutoUpdate = true;
       // 只在坐稳时缩短乘客轮廓的投影参考高度。离座、起身和失去座椅立即还原。
-      if(map===tracked.npcs)mdl.cabinSeated=o.vehicleSeat?.seat?.terminal==='cabinSeat'&&
+      if(map===tracked.riders)mdl.cabinSeated=o.seatMix>.96&&!o.railFall;
+      else if(map===tracked.npcs)mdl.cabinSeated=o.vehicleSeat?.seat?.terminal==='cabinSeat'&&
         !o.vehicleSeat.seat.broken&&o.seatMix>.96&&!o.launched;
       // 床在本帧被移走时，作息可能还没更新。只有床垫和睡姿都在时才显示被子。
       const sleeping=map===tracked.owners && o.state==='sleep';
@@ -240,9 +243,9 @@ const ActorModels=(()=>{
         const followShot=firing||mdl._firing;
         if(o.role==='tank')mdl._firing=firing;
         if (isHeavy && !followShot && !mdl.fitRoad && mdl._poseTick !== undefined && d > 4.0 &&
-            !(o.post?.leaving || o.post?.drop || o.railFall || o.state === 'slip' || o.state === 'downed' || o.state === 'burn' || o.launched || o.onFire || o.burning || (o.hopUntil && o.hopUntil > G.t))){
+            !(mdl.doll || o.post?.leaving || o.post?.drop || o.railFall || o.state === 'slip' || o.state === 'downed' || o.state === 'burn' || o.launched || o.onFire || o.burning || (o.hopUntil && o.hopUntil > G.t))){
           const outOfView = !CL3.inView(w3x(o.x), w3z(o.y), base);
-          if (outOfView) stride = 16;
+          if (outOfView&&map!==tracked.riders) stride = 16;
           else if (d > 12) stride = 4;
           else if (d > 7) stride = 2;
         }
@@ -252,6 +255,7 @@ const ActorModels=(()=>{
         } else {
           const stepDt = displayDt + (mdl._accDt || 0);
           mdl._accDt = 0;
+          if(mdl.doll)Ragdoll.restore(mdl);
           mdl.update(sleeping && !bed?{...o,state:'routine'}:o, stepDt);
           mdl._poseVer = (mdl._poseVer || 0) + 1;
           didUpdatePose = true;
@@ -275,6 +279,13 @@ const ActorModels=(()=>{
       }
       const bounce=(map===tracked.foods||map===tracked.items)?Comedy.jiggle(o):0;
       mdl.group.position.set(w3x(o.x), y+bounce, w3z(o.y));
+      // 大摊落在后腿下时压低堆尖，走开后逐渐露出。半径、落点和打滑判定不变。
+      if(ratModel&&map===tracked.poops&&o.fromRat&&!o.drip&&!o.trail){
+        const b=HERO3.active.body,h=ratModel.group.position.y-y;
+        const r=poopRadius3(o),overlap=CityMath.smooth01((r*.72+b.hip-d)/(.56*r));
+        const load=overlap*CityMath.smooth01(1-Math.abs(h)/(b.height+.07));
+        mdl.group.scale.y=1-load*(1-Math.min(1,b.height*.13/r));
+      }
       if(map===tracked.items&&!fromStreet&&(!room||room.state===G))CONTACT3.item(o,mdl.solids,y);
       // 人和车辆经过镜头时照常由近裁面裁切，不能按脚底到相机的距离整组隐藏。
       if (!complete && (map===tracked.items || map===tracked.poops || map===tracked.foods) &&
@@ -302,11 +313,21 @@ const ActorModels=(()=>{
         mdl.group.position.set(bed.x,(o.floor===1?FLOOR1_Y:CITYGAME.floorBaseY())+bed.y,bed.z);
         mdl.group.rotation.y=bed.yaw;
       }
+      if(didUpdatePose&&mdl.joints?.pose&&!fromStreet&&(!room||room.state===G)&&(d<15||mdl.doll)){
+        Ragdoll.update(mdl,o,G.hitStop>.015?0:displayDt);
+      }
       if (isHeavy && mdl.group.visible){
         const cs = mdl.group._cullSphere || (mdl.group._cullSphere = new THREE.Sphere());
         const gp = mdl.group.position;
-        cs.center.set(gp.x, gp.y + 0.95, gp.z);
-        cs.radius = 1.65;
+        const j=mdl.joints;
+        if(j?.upper&&j.pose){
+          // 与蒙皮共用髋部世界坐标，抛飞或贴地翻滚时脚下的站立包围球已不适用。
+          cs.center.copy(j.upper.position);
+          for(let node=j.pose;node!==mdl.group;node=node.parent)
+            cs.center.multiply(node.scale).applyQuaternion(node.quaternion).add(node.position);
+          cs.center.multiply(mdl.group.scale).applyQuaternion(mdl.group.quaternion).add(gp);
+        }else cs.center.set(gp.x, gp.y + .95, gp.z);
+        cs.radius = 1.65*Math.max(1,mdl.group.scale.x);
       }
     }
     for (const [o, mdl] of map){
@@ -395,6 +416,7 @@ const ActorModels=(()=>{
   }
 
   api.syncWorld = function(){
+    Ragdoll.begin();
     syncFrame++;
     roomLayers.clear();
     heavySpawnBudget = 1;
@@ -406,6 +428,7 @@ const ActorModels=(()=>{
       ratModel.group.position.set(w3x(rat.x),rat.jetLift||(y+(rat.prankLift||0)+(rat.jumpY||0)),w3z(rat.y));
       if(TIDE_FRAME.inside())TIDE_AIRPORT.seatPose(ratModel.group.position);
       ratModel.group.userData.held=Capture.active();
+      if(ratModel.doll)Ragdoll.restore(ratModel);
       ratModel.update(rat,displayDt);
       if (ratModel.group.rotation){
         const heading=CITYGAME.stairHeading(ratModel.group.position,modelYawOf(rat),ratVisYaw);
@@ -445,7 +468,7 @@ const ActorModels=(()=>{
     }
 
     const transit=BAYRAIL.actors();
-    syncList(transit.people, tracked.riders, o=>RIGHUMAN.create(o.look,null), Infinity, yOf);
+    syncList(BAYRAIL.visibleRiders(Tide.inspectionCamera||R3.camera), tracked.riders, o=>RIGHUMAN.create(o.look,null), Infinity, yOf);
     syncList(transit.foods, tracked.railFoods, newFood, 24, yOf);
     syncList(transit.poops, tracked.railPoops, StainModel.createPoop, 26, yOf);
     const streetRange=BAYRAIL.active()?(Tide.strictVerify?26:14):30;

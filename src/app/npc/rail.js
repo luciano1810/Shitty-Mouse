@@ -127,6 +127,8 @@ function railPeople({
     n.brace=p.brace;
     // 门框位于车厢中心线外约一米，接近时收臂、屈膝，跨过去再直起身。
     n.aisle=!!p.car || p.stage==='alighting';
+    // 姿态只在站稳后放松，跨门槛、转身和避让时收回到通行姿态。
+    n.railRest=p.stage==='riding'||p.stage==='waiting'||p.stage==='platform'||p.stage==='hall';
     n.doorway=clamp(Math.min((p.threshold-.14)/.48,(1.83-p.threshold)/.5),0,1);
     // 运动速度取自步行路线或相对车厢的位移。车速不应让座位上的人奔跑。
     n.walkSpeed=p.pace*TILE;n.vx=Math.sin(p.yaw)*n.walkSpeed;n.vy=Math.cos(p.yaw)*n.walkSpeed;
@@ -186,13 +188,10 @@ function railPeople({
   function createCrowd(){
     const geo=CL3.peopleGeometry();
     if(!geo)return;
-    const crowd=BAYCOMMUTERS.create({city:CITY3D,trains,stops,service,sideOf,pos,stairPoint,
+    return BAYCOMMUTERS.create({city:CITY3D,trains,stops,service,sideOf,pos,stairPoint,
       spacing,platformY,stairV,start,end,dwell,headway,poops:transit.poops});
-    return {...crowd,...railCrowdModels(crowd,geo,session.env)};
   }
-  function renderCrowd(view){
-    if(session.commuters)session.commuters.render(view,farPeople,session.time);
-  }
+  const visibleRiders=railCrowdModels(transit.people,farPeople);
   function updateCrowd(dt){
     farPeople.length=0;
     const previous=session.nearPerson;
@@ -254,5 +253,5 @@ function railPeople({
     if(dt>0)passengerConversations(dt);
     EventNPCs.syncRail(dt,transit.people);
   }
-  return {witness,passengerKey,passengerTarget,passengerAction,renderCrowd,updateCrowd};
+  return {witness,passengerKey,passengerTarget,passengerAction,visibleRiders,updateCrowd};
 }

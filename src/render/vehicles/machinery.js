@@ -35,7 +35,8 @@ function yardVehicles(kit){
         const k=[.49,.68,1.16,1.42][i];
         return [k,k,k];
       }),glass,0,0,0);
-      put(FORM3.bevel(w+.1,.14,d+.18,.05),color,0,h,0);
+      put(FORM3.loft('y',[[h-.074,w*.492,d*.51],[h-.045,w*.519,d*.539],
+        [h+.023,w*.516,d*.537],[h+.064,w*.484,d*.504],[h+.077,w*.41,d*.425]],24,.29),color,0,0,0);
       box(0,h-.1,d*.53,w,.14,.105,ink);
       for(const k of [-1,1]){
         for(const m of [-1,1])put(FORM3.section('mullion'),color,k*w*.476,h/2,m*d*.47,.074,h,.089);
@@ -67,6 +68,16 @@ function yardVehicles(kit){
         beam([x,.331*h,d*.505],[x+.141*w,.564*h,d*.507],.023,ink);
         box(x+.084*w,.54*h,d*.508,w*.292,.028,.016,ink,0,0,.11);
       }
+      // 顶棚遮阳檐、侧窗防护栏和门把手跟随驾驶室旋转。
+      put(FORM3.bevel(w+.068,.058,.197,.017),ink,0,h-.049,d*.537);
+      for(const side of [-1,1]){
+        const x=side*(w*.5+.028);
+        for(const y of [.427,.71])beam([x,y,-d*.36],[side*w*.473,y,-d*.36],.027,steel,true);
+        beam([x,.426,-d*.36],[x,.714,-d*.36],.027,yellow,true);
+        box(side*w*.482,.374,0,.046,.044,d*.887,ink);
+        box(side*w*.482,.307,d*.252,.047,.052,d*.144,amber);
+        box(side*w*.358,h+.069,-d*.047,.054,.038,d*.756,steel);
+      }
       // Separate the lens, foot and guard of the rotating beacon.
       cyl(w*.33,h+.086,0,.117,.041,ink);
       cyl(w*.33,h+.146,0,.088,.108,amber);
@@ -80,15 +91,22 @@ function yardVehicles(kit){
   }
   function truck(c){
     box(0,.8,0,1.72,.42,7,ink);
-    box(0,1.16,2.5,2.24,.74,2.1,c);
+    put(FORM3.loft('z',[[1.45,1.048,.318],[1.53,1.126,.369],[3.27,1.127,.37],
+      [3.473,1.092,.365],[3.561,.987,.314]],28,.286),c,0,1.16,0);
     cab(0,1.46,2.52,2.19,1.44,1.99,c);
-    box(0,1.21,3.569,1.52,.64,.075,ink);
-    box(0,.69,3.6,2.34,.32,.18,silver);
-    for(let n=0;n<4;n++)box(0,.99+n*.14,3.615,1.49,.035,.03,steel);
+    put(FORM3.bevel(1.464,.635,.099,.045),steel,0,1.21,3.537);
+    put(FORM3.bevel(1.39,.562,.077,.031),ink,0,1.21,3.566);
+    put(FORM3.bevel(2.313,.32,.315,.074),silver,0,.69,3.53);
+    for(let n=0;n<4;n++)box(0,.99+n*.14,3.61,1.284,.024,.026,steel);
     for(const s of [-1,1]){
       box(s*1.109,1.875,2.577,.065,.134,1.807,c===white?teal:white);
       for(let i=0;i<5;i++)box(s*1.224,1.175,-1.08-i*.47,.058,.126,.35,i%2?red:white);
-      lamp(s*.91,.95,3.58,.37,.18,.07,0xffedbd);
+      put(FORM3.bevel(.436,.255,.086,.031),ink,s*.91,.95,3.551);
+      for(const dx of [-.079,.079]){
+        cyl(s*.91+dx,.95,3.601,.073,.029,silver,half,0,12);
+        lamp(s*.91+dx,.95,3.621,.099,.092,.022,0xffedbd);
+      }
+      lamp(s*1.061,.959,3.596,.052,.111,.019,amber);
       lamp(s*.93,.85,-3.48,.31,.14,.085,red);
       box(s*1.1,1.12,2.49,.26,.15,1.48,ink);
       box(s*1.08,.45,1.57,.31,.1,.57,steel);
