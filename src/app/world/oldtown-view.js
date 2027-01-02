@@ -62,6 +62,7 @@ const OldTownView=(()=>{
         const tray=fixtureCenter(MAP.attic.objs.find(o=>o.kind==='readingtable'));
         it.x=tray.x*TILE;it.y=tray.z*TILE;
       }
+      if(it.id==='lamp2')it.y=HY(8.95)*TILE;
       if(it.id==='clock')it.x-=.32*TILE;
       itemLift.set(it,it.support==='ceiling'?FLOOR1_Y:surfaceYAt(it.x,it.y,it.floor));
     }

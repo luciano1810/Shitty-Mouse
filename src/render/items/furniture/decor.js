@@ -96,7 +96,6 @@ function decorModels({C, FURN, PI, lampShade, roundProfile}){
   FURN.lampitem = function(K){
     const x=(K.r()-.5)*(K.w-.4),z=(K.r()-.5)*(K.h-.4);
     lampShade(K,x,0,z);
-    K.glow(x,.276,z,0xffc07a);
   };
   function plantPot(K,big){
     const r=Math.min(K.S*.26,big?.237:.132),h=big?.363:.203;
@@ -104,6 +103,9 @@ function decorModels({C, FURN, PI, lampShade, roundProfile}){
     roundProfile(K,[[0,.74*r],[.018,.79*r],[h*.48,r*.847],[h*.84,r*.944],
       [h*.846,r],[h*.98,r],[h,.974*r],[h,.86*r],[h*.85,r*.832]],big?0xa7694b:0xac9983);
     K.cyl(r*.846,h*.08,0x39291c,0,h*.893,0,{fin:'stone'});
+    leaves(K,big,h,0,0,0);
+  }
+  function leaves(K,big,h,cx,base,cz){
     const n=big?13:9;
     for(let i=0;i<n;i++){
       const a=2.39996*i+.215*K.r(),s=i/(n-1),len=(.19+K.r()*.085)*(big?1.85:1)*(1-.45*s);
@@ -112,13 +114,13 @@ function decorModels({C, FURN, PI, lampShade, roundProfile}){
       const off=(big?.059:.046)*(1-.42*s);
       const x=Math.sin(a)*off,z=Math.cos(a)*off;
       K.form(FORM3.tube([new THREE.Vector3(0,h*.894,0),new THREE.Vector3(x*.67,y-stem*.213,z*.67),
-        new THREE.Vector3(x,y,z)],[big?.009:.005,.005,.004],5),0x50603c);
+        new THREE.Vector3(x,y,z)],[big?.009:.005,.005,.004],5),0x50603c,cx,base,cz);
       // 中脉抬起，两边向下卷。叶尖随植株高度由垂落过渡到上扬。
       K.form(FORM3.loft('z',[[0,.004,.003,0,0],[len*.27,k*.75,.009,0,lift*.55],
         [len*.57,k,.016,.008,lift*.871],[len*.81,k*.68,.009,.009,lift-.058*(1-s)],
         [len,.001,.001,.018,lift-(big?.205:.08)*(1-s)]],6,1,
         (i,u,v)=>[.78+.26*v,.86+.21*v+.032*i,.81+.21*v]),
-        [0x52733b,0x466e46,0x789047,0x3b6247][i%4],x,y,z,'foliage',a);
+        [0x52733b,0x466e46,0x789047,0x3b6247][i%4],cx+x,base+y,cz+z,'foliage',a);
     }
   }
   FURN.plantbig=K=>plantPot(K,true);
@@ -142,5 +144,17 @@ function decorModels({C, FURN, PI, lampShade, roundProfile}){
     K.box(.104,.048,.003,C.cream,0,.125,.11*face);
     K.box(.078,.012,.002,C.rust,0,.125,.112*face);
     K.b.oy=y;
+  };
+
+  // 柜面高度为托盘底面，釉盆下收，折沿内的泥土承接每一根叶柄。
+  return function tabletopPlant(K,x,y,z){
+    K.form(FORM3.loft('y',[[0,.087,.087],[.005,.108,.108],[.018,.117,.117],
+      [.024,.117,.117],[.024,.105,.105],[.009,.098,.098]],20),0x9a5034,x,y,z,'ceramic');
+    K.form(FORM3.loft('y',[[.009,.072,.072],[.024,.075,.075],[.037,.085,.085],
+      [.121,.104,.104],[.155,.101,.101],[.16,.109,.109],[.175,.109,.109],
+      [.179,.102,.102],[.179,.09,.09],[.143,.087,.087]],20),0x267578,x,y,z,'ceramic');
+    K.cyl(.106,.009,0xe6c28e,x,y+.145,z,{seg:20,fin:'ceramic'});
+    K.cyl(.089,.019,0x382820,x,y+.155,z,{seg:20,fin:'stone'});
+    leaves(K,false,.176,x,y,z);
   };
 }

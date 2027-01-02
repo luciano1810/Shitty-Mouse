@@ -18,7 +18,11 @@ const RoadFleet=(()=>{
     van:{len:3.54,wid:1.317},ambulance:{len:3.88,wid:1.34},truck:{len:4.13,wid:1.346},pickup:{len:3.82,wid:1.329},
     fuelTruck:{len:4.25,wid:1.36},concreteMixer:{len:4.22,wid:1.36},waterTruck:{len:4.18,wid:1.35},fireTruck:{len:4.42,wid:1.36}
   };
+  // 清岬的两部车只由警局调度，不参加普通道路随机选车。
+  const patrol={len:4.66,wid:1.947,belt:.546,roof:.865,back:-.372,front:.273,topBack:-.236,topFront:.115,
+    half:.369,color:0xbac7cd,wheel:{R:.382,tire:.255,track:.858,axles:[-1.43,1.408]}};
   function carHeight(kind,W){
+    if(kind==='patrol')return W*patrol.roof;
     if(fleet[kind]?.roof)return W*fleet[kind].roof;
     return W*({sedan:.812,taxi:.901,z4:.701,van:1.041,ambulance:1.12,truck:1.45,pickup:.93,fuelTruck:1.45,concreteMixer:1.48,waterTruck:1.42,fireTruck:1.48}[kind]||.812);
   }
@@ -35,7 +39,7 @@ const RoadFleet=(()=>{
   // 车窗、座椅和人物共用同一组座舱截面。跑车内饰已烘焙在原模型里。
   function cabin(kind,L,W){
     if(kind==='z4')return {belt:.465*W,roof:.701*W,cabBack:-.21*L,topFront:.062*L};
-    const spec=fleet[kind];
+    const spec=kind==='patrol'?patrol:fleet[kind];
     if(spec?.belt){
       const topFront=L*spec.topFront,topBack=L*spec.topBack;
       // 长后舱不拉长前排，座椅、方向盘和乘员锚点沿用同一段纵深。
@@ -85,5 +89,5 @@ const RoadFleet=(()=>{
     sweeper:{kind:'sweeper',len:2.08,wid:1.26,roof:1.77},
     fruit:{kind:'pickup',len:4.0,wid:1.64,roof:1.65}
   };
-  return {fleet,dimensions,variants,cabin,steering,frontSeats,carHeight,heavyScale:1.457};
+  return {fleet,patrol,dimensions,variants,cabin,steering,frontSeats,carHeight,heavyScale:1.457};
 })();

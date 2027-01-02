@@ -95,7 +95,9 @@ function catTerritories(places,site,query){
         if(core)entries.push({x:plan.x0+core.gx,y:plan.y0+core.gy,w:core.w,h:core.h+1});
       }
       for(const p of plan.doors)entries.push({x:p.x,y:p.y,gap:.85});
-    }else entries.push({x:HX(3)+.5,y:HY(13),gap:2});
+    }else{
+      for(const o of map.objs)if(o.kind==='stairs')entries.push({x:o.x,y:o.y-1,w:o.w,h:o.h+1});
+    }
     const free=map.free.filter(({x,y})=>clearOfEntries(entries,x+.5,y+.5) &&
       (plan ? !contactWorld.roomBlocked(plan,x+.5,y+.5,.32) :
         !contactWorld.aiBlocked(x,y,1) && !isBlockedAt(center(x),center(y),13)));

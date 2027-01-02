@@ -6,7 +6,11 @@ function leafyCrown(variant=0){
   const core=FORM3.crown(variant%3).attributes;
   const pos=[],normal=[],color=[];
   const vertex=(x,y,z,nx,ny,nz,k)=>{
-    pos.push(x,y,z);normal.push(nx,ny,nz);color.push(k*.96,k,k*.94);
+    // 以冠心区分冷色内叶和暖色新梢。同位置共用色阶，不沿三角边断开。
+    const skin=Math.min(1,Math.max(0,(Math.hypot(x,y,z)-.79)*2.65));
+    const light=Math.min(1,Math.max(0,.43+.43*y+.32*skin));
+    pos.push(x,y,z);normal.push(nx,ny,nz);
+    color.push(k*(.62+.61*light),k*(.82+.24*light),k*(1.23-.55*light));
   };
   for(let i=0;i<core.position.count;i++){
     const v=i*3,p=core.position.array,n=core.normal.array;
@@ -71,8 +75,9 @@ function leafyCrown(variant=0){
     const base=at(.74,0,-.05);
     for(let j=-1;j<=1;j++){
       const turn=j*.284+.08*(hash(i+3,j+8)-.5);
-      const reach=1.081+.149*hash(i+7,j+6)-.047*Math.abs(j);
-      const lift=.018+.25*hash(i+11,j+40);
+      // 直立的中央新叶与下垂的侧叶错层，保留原来的折面数。
+      const reach=1.11+.168*hash(i+7,j+6)-.087*Math.abs(j);
+      const lift=(j===0?.137:-.074)+.233*hash(i+11,j+40);
       const tip=at(reach,turn,lift),ridge=at(1.01,turn*.54,lift*.45+.092);
       const l=at(.969,turn*.56-.108,lift*.4),b=at(.969,turn*.56+.108,lift*.4);
       const k=(1.06+.32*hash(i+10,j+17))*(.96+h*.25);

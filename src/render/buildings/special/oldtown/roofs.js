@@ -3,8 +3,8 @@ function oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar,building,partition}){
   let root,atticFloor,roofMat,ceilingLightMat;
   // 阁楼仅在实际木梯上方留出贯通梯井。
   function stairOpening(){
-    const s=OldStairs.shape(MAP.attic.objs.find(o=>o.kind==='stairs'));
-    return [[s.x-s.width/2,s.z,s.x+s.width/2,s.z+s.run]];
+    const s=OldStairs.shape(HOUSE_STAIRS);
+    return [[s.mid-s.width,s.z,s.mid+s.width,s.end]];
   }
   function atticSurface(w,h,gaps){
     const pos=[],uv=[],idx=[],{dx,dy}=HOUSE;
@@ -205,15 +205,14 @@ function oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar,building,partition}){
     for(const m of SUPERMARKETS)for(let x=m.bx0+3;x<m.bx1;x+=4)
       for(let z=m.by0+2;z<m.by1;z+=4)lights.push([x,WALL_H,z,1.5]);
     for(const h of RESIDENCES)lights.push([(h.ix0+h.ix1+1)/2,WALL_H,h.iy1-1,.85]);
-    // 沿房间长边等距布灯，楼梯洞口上方只保留阁楼顶灯。
-    for(const [u,v,width,depth] of HOUSE_ROOMS){
-      const count=Math.ceil(width/4),z=dy+v+depth/2;
-      for(let i=0;i<count;i++){
-        const x=dx+u+width*(i+.5)/count;
-        const opening=gaps.some(([l,t,r,b])=>x+.52>l&&x-.52<r&&z+.145>t&&z-.145<b);
-        if(!opening)lights.push([x,WALL_H,z,1.04]);
-      }
-    }
+    // 一楼灯位随活动区布置。梯井上方留空，卫浴和玄关分别照明。
+    const homeLights=[
+      [3.9,4.75,.68],[8.35,3.41,.68],[9.18,6.51,.48],
+      [15,2.46,.84],[19.68,2.46,.84],[17,5.33,.68],[23,6,.48],
+      [3.36,9.58,.52],[6,13.37,.52],[9.48,14.19,.5],[9.73,10.38,.55],
+      [15,10.19,.64],[18.98,12,1.04],[22,12,1.04]
+    ];
+    for(const [x,z,w] of homeLights)lights.push([dx+x,WALL_H,dy+z,w]);
     // The loft has its own partitions. Keep warm, compact ceiling lights off
     // the reading nook, the headboard and the laundry room pendant.
     for(const [u,v,width,depth,ch] of LOFT_ROOMS){
@@ -221,7 +220,8 @@ function oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar,building,partition}){
       for(let i=0;i<count;i++){
         const x=dx+u+width*(i+.5)/count,z=dy+v+depth/2;
         if(ch==='b'&&i===1)continue;
-        lights.push([x,top,z,.46]);
+        if(ch==='*'&&i===0)lights.push([dx+2.5,top,dy+13.84,.52]);
+        else lights.push([x,top,z,.46]);
       }
     }
 

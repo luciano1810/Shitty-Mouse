@@ -51,7 +51,33 @@ function hospitalShell(k,plan){
     const angle=Math.atan2(u,v),l=Math.hypot(b[0]-a[0],b[1]-a[1])
     const glass=i===0||step?C.window:i>4||j%7!==0?C.glass:C.window
     const warm=(j+i*4)%11<4&&i!==4&&!(v>.9&&i>3&&Math.abs(q[0]-10)<3.88)
-    segment(k.playable&&warm?C.litPane:glass,a,b,y+h/2,h-.016,.039)
+    if(!i&&k.glazing)k.glazing(glass,q[0],y+h/2,q[1],l,h-.016,angle)
+    else segment(k.playable&&warm?C.litPane:glass,a,b,y+h/2,h-.016,.039)
+    // Follow the actual cut pane edges, including the radius at the ends.
+    // Keep the doors, eye line and the opening across the two wings clear.
+    if(k.playable&&i===0){
+     const face=(c,t,hh,d,off=0)=>box(c,q[0]+u*off,y+t,q[1]+v*off,l,hh,d,angle)
+     const court=isWest?u>.97:u<-.97
+     const entry=v<-.96
+     face(deep,.216,.412,.118)
+     face(steel,.441,.046,.147)
+     face(court?teal:ink,3.677,.207,.153)
+     face(C.brass,3.546,.035,.136)
+     // Silk-screened safety stripe interrupted at each glazing bead.
+     box(court?C.foam:teal,q[0]+u*.025,y+1.102,q[1]+v*.025,l*.965,.109,.016,angle)
+     if(len>1&&j%2===0){
+      const fin=(c,dx,t,w,hh,d)=>box(c,a[0]+u*dx,y+t,a[1]+v*dx,w,hh,d,angle)
+      fin(ink,.087,2.24,.174,4.46,.182)
+      fin(court?oak:white,.187,2.29,.131,3.62,.057)
+      fin(deep,.097,.45,.231,.886,.261)
+      fin(C.brass,.112,.904,.219,.048,.232)
+      fin(C.light,.222,3.127,.064,.49,.024)
+     }
+     if(!entry){
+      face(court?wood:deep,4.105,.524,.088)
+      for(const t of [3.915,4.093,4.271])face(court?oak:steel,t,.052,.121,.064)
+     }
+    }
     if(len>1||j%2===0){
      box(ink,a[0],y+h/2,a[1],.054,h,.097,angle)
      box(steel,a[0]+u*.052,y+h/2,a[1]+v*.052,.029,h,.042,angle)
@@ -92,7 +118,44 @@ function hospitalShell(k,plan){
    slab(white,u,y+3.783,front-1.12,s+1.36,.242,2.722,.665)
    slab(color,u,y+3.67,front-1.112,s+1.33,.32,2.724,.67)
    sign(label,u,y+3.731,front-2.492,s*.914,.425,pi,C.white,color)
-   box(light,u,y+3.561,front-2.227,s,.06,.078)
+   if(k.playable){
+    // The old light was fully inside the canopy. Expose the diffuser below the slats.
+    slab(deep,u,y+3.49,front-1.206,s+.864,.056,2.338,.418)
+    const count=Math.floor((s+.21)/.152)
+    for(let j=0;j<count;j++){
+     box(j%3===0?oak:wood,u+(j-(count-1)*.5)*.152,y+3.433,front-1.238,.105,.073,1.682)
+    }
+    for(const dir of [-1,1]){
+     const a=u+dir*s*.5
+     box(steel,a,y+1.733,front-.164,.218,3.426,.163)
+     box(color,a,y+.422,front-.192,.247,.82,.181)
+     box(pearl,a,y+.848,front-.195,.253,.046,.183)
+     box(deep,a,y+1.347,front-.264,.148,.389,.065)
+     box(C.led,a,y+1.442,front-.302,.083,.04,.016)
+     box(ink,a,y+1.294,front-.302,.093,.116,.016)
+     for(const v of [.177,2.68])box(steel,u+dir*.365*s,y+v,front-.069,.24*s,.044,.044)
+     for(let i=0;i<5;i++)box(white,u+dir*s*(.276+i*.043),y+1.163,front-.09,s*.019,.041,.015)
+     box(deep,u,y+3.436,front-1.24+dir*.904,s+.39,.116,.147)
+     box(light,u,y+3.369,front-1.24+dir*.904,s+.13,.034,.088)
+     cross(u+dir*(s*.5-.234),y+3.046,front-.189,.29,white)
+    }
+    // Two folded brackets run from the jambs to the outer canopy rail.
+    for(const side of [-1,1]){
+     const x=u+side*(s*.5+.193)
+     box(deep,x,y+1.72,front-.11,.228,3.426,.307)
+     box(color,x,y+1.721,front-.28,.18,3.37,.064)
+     box(C.light,x,y+2.146,front-.319,.056,1.78,.019)
+     line(steel,[x,y+2.49,front-.23],[x,y+3.395,front-1.98],.064,8)
+     box(deep,x,y+3.398,front-1.157,.162,.136,2.07)
+     box(color,x,y+2.51,front-.322,.187,.237,.161)
+    }
+    box(color,u,y+4.169,front-.074,s+.714,.809,.197)
+    cross(u,y+4.164,front-.188,.608,C.white)
+    for(const side of [-1,1])box(C.light,u+side*(s*.25+.218),y+4.16,front-.185,s*.5-.626,.057,.033)
+    box(ink,u,y+2.783,front-.139,s,.084,.108)
+    box(deep,u,y+2.775,front-.224,.467,.137,.089)
+    box(C.led,u,y+2.77,front-.274,.196,.034,.016)
+   }else box(light,u,y+3.561,front-2.227,s,.06,.078)
   }
  }
  function plantedDeck(rect,y,first,last,step){
@@ -116,6 +179,25 @@ function hospitalShell(k,plan){
    const z=-3.87,{x:mid,width:reach}=k.playable?plan.span(i):{x:-3,width:3.94}
    box(white,mid,y-.211,z,Math.max(reach,4.2),.39,3.71)
    box(i===garden?oak:pearl,mid,y-(k.playable?.008:.013),z,reach+.006,.026,3.49)
+   if(k.playable&&i===1){
+    // Timber soffit within the bridge footprint. All hardware belongs to B1.
+    box(ink,mid,y-.457,z,reach,.114,3.68)
+    for(let r=-8;r<=8;r++){
+     const w=reach/17
+     box(r%3===0?oak:wood,mid+r*w,y-.556,z,w*.76,.119,3.47)
+    }
+    for(const side of [-1,1]){
+     const edge=z+side*1.815
+     box(deep,mid,y-.626,edge,reach,.47,.16)
+     box(C.brass,mid,y-.861,edge,reach,.052,.191)
+     box(light,mid,y-.643,z+side*1.33,reach-.18,.072,.103)
+     for(const x of [mid-reach*.33,mid+reach*.33])
+      box(steel,x,y-1.007,edge,.055,.342,.067)
+     box(ink,mid,y-1.397,edge,3.14,.576,.128)
+     box(teal,mid,y-1.397,edge+side*.072,3.055,.51,.033)
+     sign(side>0?'←  西区    |    门诊  →':'←  门诊    |    西区  →',mid,y-1.397,edge+side*.098,2.78,.316,side<0?pi:0,white)
+    }
+   }
    for(const s of [-1,1]){
     const a=z+s*1.76
     box(teal,-3,y-.28,a,4.3,.195,.217)
@@ -136,6 +218,12 @@ function hospitalShell(k,plan){
     for(const x of [1.3,6.02,13.38,17.91]){
      cyl(white,x,2.62,-11.37,.155,5.15,16)
      cyl(steel,x,.36,-11.37,.181,.56,16)
+     if(k.playable){
+      cyl(deep,x,.209,-11.37,.211,.14,16)
+      cyl(teal,x,.692,-11.37,.177,.104,16)
+      cyl(C.brass,x,.766,-11.37,.17,.041,16)
+      cyl(steel,x,4.978,-11.37,.293,.27,16,.164)
+     }
     }
     planter(15.73,y,-11.42,3.77)
     planter(19.1,y,-10.41,1.47)
@@ -211,22 +299,51 @@ function hospitalShell(k,plan){
  cross(14.67,35.9,-11.159,2.23,C.light)
  for(let i=0;i<4;i++)sign('中央医院'[i],14.67,32.875-i*2.59,-11.075,2.43,2.348,pi,C.white)
  box(C.led,14.67,23.355,-11.055,2.27,.106,.066)
+ if(k.playable){
+  for(const dir of [-1,1]){
+   const u=14.67+dir*1.468
+   box(steel,u,29.99,-10.954,.125,15.37,.241)
+   box(C.led,u,29.87,-11.083,.046,14.64,.023)
+   for(const a of [-1,1])box(C.brass,u,29.98+a*7.152,-11.087,.177,.315,.049)
+  }
+  for(let i=0;i<4;i++)box(deep,14.67,34.216-i*2.59,-11.051,2.67,.064,.073)
+ }
  layer('E9')
  const roof=levels[9],X=10.83,Z=1.87,R=8.326
  cyl(ink,X,roof+.185,Z,R+.25,.363,84)
  cyl(deep,X,roof+.386,Z,R,.065,84)
  for(const [r,t,c]of [[R-.4,.15,white],[R+.242,.081,C.led],[5.97,.285,C.lemon]])ring(c,X,roof+.439,Z,r,t,.029,96)
- for(const s of [-1,1])box(white,X+s*1.723,roof+.462,Z,1.143,.041,6.31)
- box(white,X,roof+.46,Z,3.7,.04,1.11)
+ // The H is paint on the deck. Do not leave a cast shadow underneath.
+ for(const s of [-1,1])box(white,X+s*1.723,roof+.423,Z,1.143,.008,6.31)
+ box(white,X,roof+.423,Z,2.304,.008,1.11)
+ if(k.playable){
+  // Quartered nonslip panels, flush joint strips and four recessed tie-down plates.
+  for(let i=0;i<24;i++){
+   const a=i*pi/12
+   box(ink,X+Math.sin(a)*6.975,roof+.423,Z+Math.cos(a)*6.975,.031,.007,1.58,a)
+   for(const r of [6.274,7.637])cyl(steel,X+Math.sin(a+.075)*r,roof+.425,Z+Math.cos(a+.075)*r,.044,.01,7)
+  }
+  for(const s of [-1,1])for(const t of [-1,1]){
+   const u=X+s*3.243,v=Z+t*3.1
+   cyl(ink,u,roof+.425,v,.214,.012,12)
+   ring(steel,u,roof+.436,v,.182,.056,.014,12)
+   box(steel,u,roof+.437,v,.23,.016,.049,s*t*.65)
+   for(let j=0;j<3;j++)box(C.lemon,X+s*(4.23+.362*j),roof+.426,Z+t*.17,.135,.009,.496,s*t*.64)
+  }
+  for(const u of [-2.74,0,2.74])for(const s of [-1,1]){
+   box('#0e484e',X+u,roof+.421,Z+s*2.422,.022,.005,3.424)
+  }
+ }
  for(let i=0;i<36;i++){
   const a=pi*i/18,x=X+Math.sin(a)*(R+.062),z=Z+Math.cos(a)*(R+.062)
   if(k.playable){
-   cyl(ink,x,roof+.399,z,.108,.064,16)
-   cyl(steel,x,roof+.461,z,.087,.078,14)
+   // One lathed socket with no internal end caps.
+   const socket=new T.LatheGeometry([[.108,.367],[.108,.431],[.087,.431],[.087,.50],[.066,.50]].map(q=>new T.Vector2(...q)),16)
+   mesh(steel,socket,x,roof,z)
    cyl(i%3===0?C.signal:C.led,x,roof+.564,z,.066,.143,16,.078)
    cyl(pearl,x,roof+.642,z,.062,.015,12)
   }else cyl(i%3===0?C.signal:C.led,x,roof+.542,z,.08,.214,8)
-  if(i%3===0)box(white,X+Math.sin(a)*6.699,roof+.457,Z+Math.cos(a)*6.699,.18,.042,.687,a)
+  if(i%3===0)box(white,X+Math.sin(a)*6.699,roof+.427,Z+Math.cos(a)*6.699,.18,.009,.687,a)
  }
  for(let j=0;j<3;j++)box(pearl,10.55,roof+.07*(j+1),-7.25+j*.267,2.34,.14*(j+1),.277)
  if(k.playable){

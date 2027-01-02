@@ -142,21 +142,7 @@ function weatherTextures(){
       g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 1 + Math.random() * 3);
     }
   });
-  const texCloud = canvasTex(256, 256, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    for (let i = 0; i < 90; i++){
-      const x = Math.random() * w, y = Math.random() * h;
-      const r = 16 + Math.random() * 60;
-      const a = 0.05 + Math.random() * 0.20;
-      const gr = g.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, 'rgba(255,255,255,' + a.toFixed(3) + ')');
-      gr.addColorStop(0.5, 'rgba(255,255,255,' + (a * 0.55).toFixed(3) + ')');
-      gr.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = gr;
-      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-    }
-  });
-  return {texDot,texSnow,texAsh,texAshFlake,texSplash,texPrint,texLeaf,texCover,texCloud};
+  return {texDot,texSnow,texAsh,texAshFlake,texSplash,texPrint,texLeaf,texCover};
 }
 
 // 提交层把点转换为面向镜头的实例，尺寸和透明度分别来自 aSize、aAlpha。

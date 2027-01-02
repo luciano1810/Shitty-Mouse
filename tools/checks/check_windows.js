@@ -103,7 +103,12 @@
     look(WINDOW_FADE.opaque);
     assert.ok(scene.getObjectByName(room),id+' 退远时保留到遮蔽距离');
     look(29);
-    assert.ok(!scene.getObjectByName(room),'退出近景后释放临时室内');
+    assert.ok(!scene.getObjectByName(room),'退出近景后卸下临时室内');
+    if(BreachTrim.sharedStreet(b)&&row.level===(b.streetLevel||0)&&b.w*b.d<=256){
+      look(2);
+      assert.strictEqual(scene.getObjectByName(room),preview,'回切同一街屋复用完整门厅');
+      look(29);
+    }
     assert.strictEqual(mesh.material,original,'原生材质切换不改动源网格');
     const hole=BuildingCuts.box(cx,cz,cy-.5,cy+.5,1,1);
     BuildingCuts.aperture(mesh,hole);

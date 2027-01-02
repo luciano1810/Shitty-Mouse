@@ -5,7 +5,7 @@
    房屋和院子用地块局部坐标画，再整体偏移 HOUSE.dx/dy，
    这样房子和街区其他部分互不干扰。
 
-   一楼：两室两厅 + 东南两面院子 + 院墙（能撞开）
+   一楼：卧室、厨房、独立卫浴、楼梯玄关、餐客厅和东南两面院子
    二楼：楼梯厅直通画室、洗衣间、卧室和南面露台
    ========================================================= */
 
@@ -14,19 +14,24 @@ const ATTIC_OBJS = [];
 
 // 两层分别登记净空、地面和门洞。二楼的洗衣间和卧室各自从楼梯厅进入。
 const HOUSE_ROOMS=[
-  [1,1,11,7,'.'],[13,1,12,7,','],[1,9,11,6,'.'],[13,9,12,6,',']
+  [1,1,11,7,'.'],[13,1,12,7,','],[13,9,12,6,','],
+  // 西南为 L 形门厅。卫浴只向楼梯平台开门，南面的走道直达餐客厅。
+  [1,9,6,6,'.'],[7,13,5,2,'.'],[8,9,4,3,',']
 ];
 const LOFT_ROOMS=[
   [1,1,11,7,'w'],[13,1,12,7,'b'],[1,9,14,6,'*'],[16,9,9,6,'r']
 ];
 const HOUSE_DOORS=[
-  [12,4,1,2,'.'],[5,8,2,1,'.'],[17,8,2,1,','],[12,11,1,2,','],
+  [5,8,2,1,'.'],[7,10,1,2,'.'],[17,8,2,1,','],[12,13,1,2,','],
   [5,15,2,1,'o'],[18,15,2,1,','],[HOUSE.iw,10,1,2,'t']
 ];
 const LOFT_DOORS=[
   [5,8,2,1,'w'],[13,8,2,1,'b'],[15,11,1,2,'r'],
   [5,15,2,1,'t'],[18,15,2,1,'t']
 ];
+
+// 两层的井口、踏步和结构缺口必须使用同一块占地。
+const HOUSE_STAIRS={kind:'stairs',x:HX(1),y:HY(10),w:3,h:5,solid:false};
 
 // 只共享图纸。每局重新生成茶几实例，盘中的散件和第一章目标都按桌面中心定位。
 const HOUSE_COFFEE={kind:'coffee',x:HX(21),y:HY(11),w:2,h:1,solid:false,src:'coffee'};
@@ -53,33 +58,58 @@ function buildHouseGround(g){
 
   /* ---- 屋里的东西 ---- */
   const objs = [
-    { kind:'bed',      x:HX(1),  y:HY(1),  w:4, h:3 },
-    { kind:'wardrobe', x:HX(7),  y:HY(1),  w:3, h:1 },
-    { kind:'desk',     x:HX(5),  y:HY(1),  w:2, h:1, src:'desk' },
-    { kind:'chair',    x:HX(5),  y:HY(2),  w:1, h:1, flip:true },
-    { kind:'nightstand',x:HX(1), y:HY(4),  w:1, h:1 },
-    { kind:'rug',      x:HX(5),  y:HY(4),  w:3, h:2, solid:false },
+    // 北墙从西到东为床头、窗下书桌和衣柜。床尾至房门留出整块活动区。
+    { kind:'bed', x:HX(3), y:HY(1), w:2, h:3, cover:0xa34e3c, wood:0x6c3828 },
+    { kind:'nightstand', x:HX(2), y:HY(1), w:1, h:1, insetX:.24, insetZ:-.09, lamp:true },
+    { kind:'nightstand', x:HX(5), y:HY(1), w:1, h:1, insetX:-.24, insetZ:-.09, lamp:true },
+    { kind:'rug', x:HX(2), y:HY(3), w:4, h:2, solid:false, woven:true, inner:0x813f36 },
+    { kind:'desk', x:HX(7), y:HY(1), w:2, h:1, insetZ:-.08, src:'desk' },
+    { kind:'chair', x:HX(7), y:HY(2), w:1, h:1, insetX:.32, insetZ:-.29, flip:true },
+    { kind:'wardrobe', x:HX(10), y:HY(1), w:2, h:1 },
+    { kind:'plantbig', x:HX(1), y:HY(1), w:1, h:1 },
+    { kind:'toybox', x:HX(2), y:HY(7), w:2, h:1, insetZ:.46 },
+    { kind:'armchair', x:HX(8), y:HY(7), w:1, h:1, insetZ:.32, flip:true },
+    { kind:'nightstand', x:HX(9), y:HY(7), w:1, h:1, insetZ:.32, lamp:true },
+    { kind:'bookshelf', x:HX(1), y:HY(3), w:1, h:3, insetX:-.25 },
 
-    { kind:'counter',  x:HX(13), y:HY(1),  w:4, h:1 },
-    { kind:'stove',    x:HX(17), y:HY(1),  w:1, h:1 },
-    { kind:'cabinet',  x:HX(19), y:HY(1),  w:2, h:1, src:'cabinet' },
-    { kind:'fridge',   x:HX(22), y:HY(1),  w:2, h:2, src:'fridge' },
-    { kind:'island',   x:HX(16), y:HY(4),  w:2, h:2 },
+    // 北窗下洗切、灶台两边留台面。东侧食品柜与冰箱并列，南侧门前不摆凳子。
+    { kind:'counter', x:HX(13), y:HY(1), w:4, h:1, insetZ:-.14, wash:true },
+    { kind:'stove', x:HX(17), y:HY(1), w:1, h:1, insetZ:-.14, hood:true },
+    { kind:'counter', x:HX(18), y:HY(1), w:2, h:1, insetZ:-.14 },
+    { kind:'cabinet', x:HX(20), y:HY(1), w:2, h:1, insetX:-.14, src:'cabinet' },
+    { kind:'fridge', x:HX(22), y:HY(1), w:1, h:1, insetX:-.19, src:'fridge' },
+    { kind:'plantbig', x:HX(24), y:HY(1), w:1, h:1 },
+    { kind:'island', x:HX(16), y:HY(4), w:2, h:2, insetZ:.33 },
+    { kind:'stool', x:HX(16), y:HY(6), w:1, h:1, insetZ:-.28 },
+    { kind:'bin', x:HX(13), y:HY(2), w:1, h:1, src:'bin' },
+    { kind:'sideboard', x:HX(13), y:HY(5), w:1, h:3, insetX:-.56 },
+    { kind:'plantlittle', x:HX(24), y:HY(7), w:1, h:1 },
+    { kind:'diningtable', x:HX(22), y:HY(5), w:2, h:2, breakfast:true },
+    { kind:'rug', x:HX(21), y:HY(5), w:4, h:2, woven:true, inner:0x346258, solid:false },
 
-    { kind:'tub',      x:HX(1),  y:HY(9),  w:3, h:2 },
-    { kind:'bathmat',  x:HX(1),  y:HY(11), w:2, h:1, solid:false },
-    { kind:'sink',     x:HX(9),  y:HY(9),  w:1, h:1 },
-    { kind:'toilet',   x:HX(10), y:HY(9),  w:1, h:1 },
-    { kind:'bin',      x:HX(8),  y:HY(9),  w:1, h:1, src:'bin' },
-    { kind:'stairs',   x:HX(3),  y:HY(12), w:1, h:2, solid:false, to:1, label:'上楼' },
+    // 浴室的水管集中在北墙，东侧放浴缸，门口留出转身空间。
+    { kind:'sink', x:HX(8), y:HY(9), w:1, h:1, insetZ:-.41 },
+    { kind:'toilet', x:HX(9), y:HY(9), w:1, h:1, insetX:.21, insetZ:-.44 },
+    { kind:'tub', x:HX(11), y:HY(9), w:1, h:2, insetX:.26, insetZ:-.18 },
+    { kind:'bathmat', x:HX(10), y:HY(9), w:1, h:2, insetX:.12, solid:false },
+    { kind:'laundrybasket', x:HX(11), y:HY(11), w:1, h:1, insetZ:.33 },
 
-    // 西侧靠厨房用餐，南侧读书。中间两行直通西门，厨房门和院门之间留出过道。
-    { kind:'sideboard', x:HX(13), y:HY(9),  w:1, h:2 },
-    { kind:'diningtable',x:HX(14),y:HY(9),  w:2, h:2 },
-    { kind:'plantbig',  x:HX(16), y:HY(9),  w:1, h:1 },
-    { kind:'bookshelf', x:HX(13), y:HY(13), w:1, h:2 },
-    { kind:'armchair',  x:HX(15), y:HY(14), w:1, h:1, flip:true },
-    { kind:'nightstand',x:HX(14), y:HY(14), w:1, h:1 },
+    // 楼梯靠西，北端横厅连卧室和第一阶。南门至卧室的轴线不放高柜。
+    { ...HOUSE_STAIRS, to:1, label:'上楼' },
+    { kind:'shoerack', x:HX(8), y:HY(13), w:2, h:1, insetZ:-.61 },
+    { kind:'coatrack', x:HX(10), y:HY(13), w:1, h:1, insetZ:-.48 },
+    { kind:'rug', x:HX(5), y:HY(13), w:2, h:2, woven:true, inner:0x315c59, solid:false },
+    { kind:'sideboard', x:HX(1), y:HY(9), w:2, h:1, insetZ:-.55 },
+    { kind:'clock', x:HX(2), y:HY(9), w:1, h:1, insetZ:-.42, solid:false },
+    { kind:'plantbig', x:HX(4), y:HY(14), w:1, h:1, insetZ:.28 },
+
+    // 书柜移至新门洞北侧。南侧留出进客厅的走道及扫地机的转弯半径。
+    { kind:'sideboard', x:HX(13), y:HY(9), w:1, h:2, insetX:-.55 },
+    { kind:'diningtable',x:HX(14),y:HY(9), w:2, h:2 },
+    { kind:'plantbig', x:HX(16), y:HY(9), w:1, h:1 },
+    { kind:'bookshelf', x:HX(13), y:HY(11), w:1, h:2, insetX:-.61 },
+    { kind:'armchair', x:HX(15), y:HY(14), w:1, h:1, flip:true },
+    { kind:'nightstand', x:HX(14), y:HY(14), w:1, h:1, lamp:true },
 
     // 东侧窗前的双人沙发朝北，茶几和电视共用中线，沙发后留一米通道。
     { kind:'sofa',     x:HX(21), y:HY(13), w:2, h:1, flip:true },
@@ -170,8 +200,8 @@ function buildHouseAttic(g){
     { kind:'linenpress', x:HX(24), y:HY(4), w:1, h:3 },
 
     // 南窗阅读区。楼梯、画室与露台之间的纵向通道和通往卧室的横向通道在地毯西北角相交。
-    { kind:'stairs', x:HX(3), y:HY(12), w:1, h:2, solid:false, to:0, label:'下楼' },
-    { kind:'bookshelf', x:HX(1), y:HY(9), insetZ:-0.66, w:3, h:1 },
+    { ...HOUSE_STAIRS, to:0, label:'下楼' },
+    { kind:'sideboard', x:HX(2), y:HY(9), insetZ:-.55, w:2, h:1 },
     { kind:'bookshelf', x:HX(7), y:HY(9), insetZ:-0.66, w:3, h:1 },
     { kind:'desk', x:HX(10), y:HY(9), insetZ:-0.51, w:2, h:1 },
     { kind:'chair', x:HX(10), y:HY(10), insetZ:-.56, insetX:.13, w:1, h:1, flip:true },

@@ -259,7 +259,21 @@ const TIDE_MARINA_SKIN=(()=>{
     }
     return out;
   }
+  const terraceSlabs=[];
+  let terraceShell;
+  function prepareCover(camera,view){
+    if(!terraceShell||!camera?.isPerspectiveCamera)return;
+    const p=camera.position;
+    if(p.y<9.8||p.y>19||Math.abs(p.x-m.axis)>47||Math.abs(p.z-m.y0-19)>30)return;
+    for(let g=terraceShell;g;g=g.parent)if(!g.visible)return;
+    if(BuildingDamage.floor(m.id,3)||BuildingDamage.floor(m.id,2))return;
+    for(const child of terraceShell.children)
+      if(child._kitBaked&&(!child.visible||!child.material.visible||BuildingCuts.pierced(child)))return;
+    for(const slab of terraceSlabs)VISIBILITY3.blockSlab(slab,view);
+  }
   function terraceDeck(k){
+    terraceShell=k.root;
+    terraceSlabs.length=0;
     // Cut out the elevator [22..25, 10..13] and stair [28..31, 8..13] shafts
     // so the 3F/4F exterior terrace slab never seals the vertical openings.
     const base=m.contour(2),band=clipHalf(clipHalf(base,0,1,8),0,-1,-13);
@@ -272,7 +286,10 @@ const TIDE_MARINA_SKIN=(()=>{
       clipHalf(band,1,0,31)
     ];
     for(const poly of pieces){
-      if(poly.length>=3)k.panel(poly.slice().reverse().map(([x,z])=>[x,9.486,z]),up,.166,0xc6baa1,'stone');
+      if(poly.length<3)continue;
+      k.panel(poly.slice().reverse().map(([x,z])=>[x,9.486,z]),up,.166,0xc6baa1,'stone');
+      // Use the same convex pieces on either side of the actual shaft cuts.
+      terraceSlabs.push(VISIBILITY3.slab(poly.map(([x,z])=>[x+m.x0,9.486,z+m.y0])));
     }
   }
   function build(parent,register,rail){
@@ -289,5 +306,5 @@ const TIDE_MARINA_SKIN=(()=>{
     portals(k);k.finish();
     return linings;
   }
-  return {build,update};
+  return {build,update,prepareCover};
 })();

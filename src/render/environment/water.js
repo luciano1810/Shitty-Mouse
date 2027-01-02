@@ -10,7 +10,7 @@ function waterfrontView(city,plan,cityPart){
   const prepare=seaView(group,map,city,WATER_Y,plan);
   const {addPool,buildPools}=waterfrontQuay(kit,map,WATER_Y,plan);
   const roll=mooredBoats(kit,group,map,WATER_Y,moorings(city,plan.isWater));
-  harbourMarket(kit,plan.waterRects,WATER_Y,addPool);
+  const marketCover=harbourMarket(kit,plan.waterRects,WATER_Y,addPool);
   buildPools();
   for(const [name,material,label,order] of [
     ['stone','stone','coping'],['wood'],['iron'],['solid'],['crate','crate','crates'],
@@ -26,5 +26,8 @@ function waterfrontView(city,plan,cityPart){
     map.pool.opacity=(.62+Math.sin(t*1.15+1.2)*.05)*(1-DAY3.view.day);
     roll(t);
   }
-  return {group,prepare,update,materials:map,piers:plan.piers,drift:seaDrift(city,WATER_Y)};
+  function prepareCover(camera,view){
+    if(group.visible&&group.parent?.visible)marketCover(camera,view);
+  }
+  return {group,prepare,prepareCover,update,materials:map,piers:plan.piers,drift:seaDrift(city,WATER_Y)};
 }

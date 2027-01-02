@@ -1,3 +1,4 @@
+// views aisle-basket=10 aisle-freezer=10 aisle-cinema=10
 // Real furniture instances. Keep the room mounted until the final return trip.
 // views hometravel-bits=75 counterdoor-bits=102 cupboard-bits=90
 // views snacks-place snacks-open snacks-taken snacks-hit=8 snacks-bits=94 snacks-back
@@ -95,6 +96,12 @@
         for(let i=0;i<40;i++)I3.update(1/60);
       }
     }
+  };
+  routes.aisle=angle=>{
+    session(({basket:'longrack',freezer:'shopice',cinema:'seats'})[angle]);
+    const {x,y,z,s,d,side}=storage;
+    const r=Math.min(2.62,d-.08);
+    look([x+(side?s*r:.39),y+.64,z+(side?.39:s*r)],[x-(side?0:.45),y+1.07,z-(side?.45:0)],66);
   };
   function trackFixture(angle,key){
     if(storage?.kind!==key||!G.inBuilding)session(key);

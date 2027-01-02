@@ -142,6 +142,30 @@ function vehicleFascia({kind,body,trim,lights,tail,paint,black,L,W,lightY,truck,
     if(detail)for(let i=-8;i<=8;i++)panel(trim,'#23313f',i*.025,.199,.0035,.077,.028);
     patch(trim,'#151f29',twin([[0,.126],[.294,.13],[.4,.148],[.386,.16],[.283,.143],[0,.139]]),-.004);
     patch(trim,nickel,[[0,.31],[.028,.322],[0,.317],[-.028,.322]],-.002);
+  }else if(front&&kind==='patrol'){
+    // 巡逻车的盾形中网与双透镜共用眉线。下格栅给实际编号牌留出平面。
+    recess(soften([[-.194,.436],[-.167,.348],[-.118,.326],[.118,.326],[.167,.348],[.194,.436]],.16),
+      '#8297aa',dark,.032,.91);
+    slats(.386,.299,.073,5);
+    for(const s of [-1,1]){
+      const side=points=>points.map(([x,y])=>[s*x,y]);
+      recess(soften(side([[.199,.433],[.209,.365],[.311,.358],[.389,.379],[.413,.434],[.358,.44]]),.19),
+        '#28394a','#101d2a',.023,.876,SURFACE3.codes.glass);
+      for(const x of [.246,.308])optic(s*x,.394,.023,lights,led);
+      patch(lights,'#dbf5ff',side([[.212,.417],[.347,.424],[.391,.419],[.397,.428],[.352,.434],[.211,.427]]),.005);
+      patch(lights,'#f59d39',side([[.357,.38],[.381,.387],[.396,.413],[.374,.407]]),.006);
+      panel(trim,s<0?'#be272a':'#1264a5',s*.113,.386,.052,.016,.009);
+      recess(soften(side([[.274,.179],[.392,.192],[.409,.29],[.329,.28],[.296,.252]]),.21),
+        black,'#14202c',.027,.809);
+      panel(lights,'#e5f5ff',s*.346,.227,.061,.012,.009);
+    }
+    const shield=[[0,-.034],[.023,-.014],[.028,.019],[0,.028],[-.028,.019],[-.023,-.014]];
+    for(const [k,c,d] of [[1,'#e2b051',.001],[.73,'#173658',-.002],[.38,'#ffcb68',-.004]])
+      patch(trim,c,shield.map(([x,y])=>[x*k,.385+y*k]),d);
+    recess(soften([[-.25,.171],[.25,.171],[.197,.273],[-.197,.273]],.23),black,dark,.035,.88);
+    slats(.22,.364,.068,4);
+    panel(trim,'#212b37',0,.23,.243,.072,.002);
+    patch(trim,'#1a344b',soften([[-.396,.139],[.396,.139],[.402,.173],[.271,.157],[-.271,.157],[-.402,.173]],.1),-.004);
   }else if(front&&(truck||bus)){
     // 工程车上置防护网和竖向灯组；公路车保留横贯散热器；公交前围延续上部黑色窗带。
     const site=kind==='tipper'||kind==='concreteMixer'||kind==='refuse';
@@ -264,7 +288,7 @@ function vehicleFascia({kind,body,trim,lights,tail,paint,black,L,W,lightY,truck,
     }
     if(!jeep){
       recess(soften(rect(0,.236,.265,.095)),paint,black,.023,.835);
-      panel(trim,'#dedaca',0,.235,.184,.044,.01);
+      if(kind!=='patrol')panel(trim,'#dedaca',0,.235,.184,.044,.01);
     }
   }
   patch(body,paint,outline,0,holes);

@@ -34,7 +34,13 @@ function bayParts(root,chunks,cityPart){
       mesh.roadSurface=false;
       mesh.visible=false;
       mesh.userData.farLOD=true;
+      // Only the distant opaque boxes have a continuous silhouette. Shrink
+      // each lot separately so a gap between neighbours can never close.
+      block.cover=[];
       block.lots.forEach(({x,z,w,h,d,wall},i)=>{
+        if(Math.min(w,h,d)>.2)block.cover.push(new THREE.Box3(
+          new THREE.Vector3(x-w*.5,.0,z-d*.5),new THREE.Vector3(x+w*.5,h,z+d*.5)
+        ).expandByScalar(-.06));
         mesh.setMatrixAt(i,matrix.makeScale(w,h,d).setPosition(x,0,z));
         mesh.setColorAt(i,color(wall));
       });

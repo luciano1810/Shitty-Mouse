@@ -853,10 +853,17 @@ const DistrictModels = (() => {
   function marketFish(i){
     const orange=i%2,fin=orange?0xe05225:0x4e849b;
     return encounterPart(orange?'金鲫':'银鲈',(box,cyl,sph,form)=>{
+      // Bake warm bellies and cool backs around the longitudinal rings.
+      // Keep the markings on both profiles when the fish rolls onto the ice.
+      function scales(row,up,side){
+        const back=Math.max(0,up),sheen=Math.abs(side)*(.5+.5*Math.cos(row*3.15));
+        return orange?[1-.41*back,.99-.61*back+.19*sheen,1-.62*back+.37*sheen]:
+          [.96-.78*back+.17*sheen,1-.57*back,1-.36*back+.14*sheen];
+      }
       const body=FORM3.loft('x',[[-.131,.014,.009],[-.084,.042,.034],[-.028,.067,.054],
-        [.049,.073,.061],[.106,.048,.041],[.142,.014,.017]],10);
+        [.049,.073,.061],[.106,.048,.041],[.142,.014,.017]],10,1,scales);
       body.streetFar=FORM3.loft('x',[[-.13,.009,.009],[-.028,.067,.054],[.049,.073,.061],
-        [.106,.048,.041],[.14,.014,.017]],8);
+        [.106,.048,.041],[.14,.014,.017]],8,1,scales);
       form(body,orange?0xf59739:0xb4d7df,0,0,0);
       const tail=FORM3.loft('x',[[-.187,.055,.009],[-.158,.041,.007],[-.12,.013,.009]],6);
       const dorsal=FORM3.loft('x',[[-.084,.002,.006],[-.056,.023,.008],[.052,.006,.004]],5);
@@ -914,14 +921,22 @@ const DistrictModels = (() => {
         cyl(0xd6a853,.918,.382,0,.061,.171);
         box(0x284449,0,.747,0,1.815,.075,.817);
       });
-      for(let k=0;k<23;k++){
-        const x=-.755+k%8*.211,z=-.255+Math.floor(k/8)*.264;
-        sph([0xd3b97f,0x867c68,0xe8ddbd,0x6f8a77][k%4],x,.801+.007*Math.sin(k),z,.136,.035,.118);
+      // Interlock the gravel without crossing the glass or the aerator intake.
+      for(let i=0;i<27;i++){
+        const row=Math.floor(i/9),x=-.744+(i%9)*.185+.029*Math.sin(i*5);
+        const z=-.245+row*.241+.058*Math.cos(i*2.3);
+        const r=.084+.047*(.5+.5*Math.sin(i*1.7));
+        sph([0xc29d71,0x836b59,0xe8ddbd,0x56796e,0x967e69][i%5],
+          x,.793+.012*Math.cos(i),z,r,.032+.018*Math.sin(i*1.4),r*.87);
       }
-      for(let i=0;i<12;i++){
-        const green=[0x2d9073,0x74b248,0x438235][i%3];
-        box(green,i<6?-.566+.055*(i%3):.59+.052*(i%3),.945,-.234+.093*(i%5),
-          .034,.238+.074*(i%3),.024,0,Math.sin(i*4)*.49);
+      for(const x of [-.53,.651])for(let i=0;i<11;i++){
+        const z=-.184+.051*(i%6),h=.172+.157*(.5+.5*Math.sin(i*5+x));
+        const lean=.091*Math.sin(i*8+x);
+        const blade=FORM3.loft('y',[[0,.009,.008],[h*.42,.039,.01,lean*.24],
+          [h*.78,.032,.008,lean],[h,.003,.003,lean*1.35+.024]],5,1,j=>
+            [[.28,.42,.37],[.58,.81,.74],[.91,1,.86],[1.21,1.32,.97]][j]);
+        blade.streetFar=blade;
+        form(blade,[0x1c9779,0x92c250,0x309852,0x36a993][i%4],x+.041*Math.cos(i*4),.788,z,i*2.4);
       }
     });
     waterShell??=encounterGlass(1.733,1,.804,0x127b93,.183);
@@ -935,6 +950,12 @@ const DistrictModels = (() => {
     g.stand=g.solidRoot=stand;
     g.userData.shardStyle="aquarium";
     g.add(stand,glazing,water);
+    // One local particle batch for the two outlets on the aerator.
+    const air=g.air=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),
+      new THREE.MeshBasicMaterial({color:0xc0faff}),18);
+    air.frustumCulled=false;
+    air.visible=false;
+    g.add(air);
     g.fish=Array.from({length:5},(_,i)=>{
       const f=marketFish(i);
       f.position.set((i-2)*.292,1.081+i%2*.186,(i%3-1)*.147);
@@ -942,11 +963,23 @@ const DistrictModels = (() => {
     });
     return g;
   }
+  const airPose=new THREE.Matrix4();
   function swimTank(g,t,remaining){
     const spill=remaining>0,elapsed=6-remaining;
     const level=spill?Math.max(.05,1-elapsed*1.86):Math.min(1,.05-remaining*1.16);
     g.water.scale.y=.688*level;
     g.water.position.y=.784+g.water.scale.y*.5;
+    g.air.visible=!g.coarse&&!spill&&level>.35;
+    if(g.air.visible){
+      for(let i=0;i<g.air.count;i++){
+        const a=(i*.618034+t*(.71+.072*(i%4)))%1;
+        const r=(.006+.003*(i%3))*Math.sin(a*P);
+        airPose.makeScale(r,r*1.17,r).setPosition(-.731+.062*(i%2)+.043*Math.sin(9*a+i)*a,
+          .942+a*(g.water.scale.y-.164),-.214+.037*Math.sin(i*4+12*a));
+        g.air.setMatrixAt(i,airPose);
+      }
+      g.air.instanceMatrix.needsUpdate=true;
+    }
     for(const [i,f] of g.fish.entries()){
       const phase=t*3+i;
       f.visible=!g.coarse&&(spill||level>.81);

@@ -39,6 +39,13 @@ function jinghuComplex(city,park,contacts,shell){
         const bar=(color,u,h,w,t,d)=>box(color,x+u*c,y+h,z-u*s,w,t,d,yaw);
         for(const [a,e] of gap?[[0,gap[0]],[gap[1],len]]:[[0,len]]){
           const m=(a+e)/2,w=e-a,n=Math.ceil(w/2.7);
+          const fin=l===3?new T.BoxGeometry(w/n,.107,.11):null;
+          if(fin){
+            const ids=fin.index.array,kept=[];
+            for(let j=0;j<ids.length;j+=3)if(Math.abs(fin.attributes.normal.array[ids[j]*3])<.5)
+              kept.push(ids[j],ids[j+1],ids[j+2]);
+            fin.setIndex(kept);
+          }
           bar(ink,m,.23,w,.44,.22);
           for(const h of [.62,.84,1.06])bar(h>1?gold:jade,m,h,w,.052,.09);
           for(let i=0;i<=n;i++){
@@ -47,7 +54,26 @@ function jinghuComplex(city,park,contacts,shell){
             bar(jade,u,.55,.217,1.1,.29);
             bar(ink,u,1.107,.205,.028,.277);
             bar(stone,u,1.141,.201,.039,.268);
-            if(l===3&&i<n)for(let j=0;j<9;j++)bar('578181',u+w/n*.5,1.24+j*.16,w/n,.107,.11);
+            if(l===3&&i<n){
+              // Louver ends are buried inside both piers.
+              for(let j=0;j<9;j++)mesh(fin,'578181',x+(u+w/n*.5)*c,y+1.24+j*.16,z-(u+w/n*.5)*s,yaw,0,.32);
+            }
+            if(l<2){
+              bar(ink,u,2.568,.284,.197,.294);
+              bar(gold,u,2.458,.289,.035,.303);
+              if(i<n){
+                const q=w/n;
+                // Pair of knee braces between the concrete pier and edge beam.
+                for(const side of [-1,1]){
+                  const u0=u+q*(side>0?0:1),u1=u0+.474*side;
+                  kit.beam(jade,[x+u0*c,y+2.199,z-u0*s],[x+u1*c,y+2.714,z-u1*s],.091);
+                }
+                if(i%2===0){
+                  bar(ink,u+q*.5,2.628,1.089,.095,.204);
+                  bar('ffda90',u+q*.5,2.573,.965,.023,.155);
+                }
+              }
+            }
           }
         }
         bar(jade,len/2,2.94,len,.49,.27);
@@ -79,6 +105,23 @@ function jinghuComplex(city,park,contacts,shell){
     sign('P   镜湖足球场',639.584,2.87,464.5,3.72,.454,-half);
     box(ink,640.16,2.773,464.5,.096,.376,3.92);
     sign('出口   ↑   环湖西路',640.22,2.773,464.5,3.72,.34,half);
+    // Keep the one-metre rolling shutter and its travel unobstructed.
+    // The dark enamel fascia turns down into a narrow light channel.
+    box(jade,639.719,3.174,464.5,.756,.113,4.237);
+    box(gold,639.348,3.121,464.5,.052,.048,4.273);
+    box('ffda90',639.463,3.114,464.5,.104,.019,3.654);
+    for(const side of [-1,1]){
+      const z=464.5+side*.616;
+      box(ink,639.826,1.27,z,.139,2.514,.196);
+      box(gold,639.747,1.676,z,.024,1.643,.052);
+      box(jade,639.785,.492,z,.227,.898,.238);
+      for(let i=0;i<3;i++)box(gold,639.662,.234+.227*i,z,.024,.094,.221,0,0,side*.279);
+      box(ink,639.737,1.524,z,.099,.306,.145);
+      box('ffda90',639.68,1.599,z,.022,.07,.089);
+      const edge=464.5+1.783*side;
+      box(ink,639.799,2.508,edge,.351,.179,.287);
+      kit.beam(gold,[639.8,2.487,edge],[639.438,3.14,edge],.066);
+    }
     const mx=(link.x0+link.x1)/2,my=b.floors[link.level+1].y-garageDeck-.305;
     box(ink,mx,my,link.z,3.58,.614,.4);
     box(gold,mx,my-.303,link.z,3.58,.035,.416);

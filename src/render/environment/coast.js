@@ -108,7 +108,17 @@ function buildCoast({CONTACT3,TIDE_FERRY,TIDE_CAPSIZE,TIDE_DISTRICT,inView}){
   const root=new THREE.Group();root.name='潮湾 · 东部海岸';
   const paving=Treads.layer(),campus=Treads.layer();
   const docks=TIDE_SITE.ports.map((p,i)=>pier(root,p,i,paving)),ship=TIDE_FERRY_ART.build(root,TIDE_FERRY,TIDE_CAPSIZE,inView,Treads.layer());
-  const parts={Kit,branch,PI,ink,sea,teal,pale,cream,gold,red,steel,deep,light,fixture,ring,arch,road,campus};
+  const plantCover=[];
+  function prepareCover(eye,view){
+    if(!eye?.isPerspectiveCamera||Math.abs(eye.position.x-TIDE_SITE.plant.gate[0])>93||
+       Math.abs(eye.position.z-115)>77||TIDE_DISTRICT.gone()||TIDE_DISTRICT.show()?.age>0)return;
+    for(let g=root;g;g=g.parent)if(!g.visible)return;
+    for(const {box,owner,parent} of plantCover){
+      if(!parent.visible||owner.broken||box.containsPoint(eye.position)||!view.intersectsBox(box))continue;
+      VISIBILITY3.detailWall(box);
+    }
+  }
+  const parts={plantCover,Kit,branch,PI,ink,sea,teal,pale,cream,gold,red,steel,deep,light,fixture,ring,arch,road,campus};
   const station=plantModel(root,parts,TIDE_DISTRICT,CONTACT3),island=islandModel(root);
   function draw(eye,water,panorama){
     const t=G.t,b=TIDE_FERRY.boat();
@@ -120,5 +130,5 @@ function buildCoast({CONTACT3,TIDE_FERRY,TIDE_CAPSIZE,TIDE_DISTRICT,inView}){
     const landscape=(x,z,r)=>panorama||close(x,z,r);
     station(t,landscape);island(landscape);
   }
-  return {root,draw,paving,campus};
+  return {root,draw,paving,campus,prepareCover};
 }

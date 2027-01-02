@@ -132,7 +132,7 @@ function seatingModels({C, CONTACT3, FURN, PI, book, chair, lampShade, mug, shad
   };
 
   function mealTable(K,dine){
-    const L=Math.min(dine?1.91:1.66,K.L-.124),H=.756;
+    const L=Math.min(K.o.breakfast?1.18:dine?1.91:1.66,K.L-.124),H=.756;
     const both=dine&&K.S>=2,D=Math.min(.9,K.S-(both?.84:.15));
     K.lmodel(LivingModels.model('ashTop'),0,H,0,L/1.876,1,D/.9);
     for(const sx of [-1,1]){

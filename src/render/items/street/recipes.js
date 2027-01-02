@@ -176,13 +176,23 @@ function streetModels(kit,CONTACT3,registerOverhang){
     turn(brass,[[.229,.747],[.244,.762],[.246,.795],[.27,.813]],'metal',32);
     turn(brass,[[cup-.012,.927],[cup+.006,.948],[cup+.006,.971],[cup,.978]],'metal',32);
     turn(brass,[[.116,bowl-.028],[.11,bowl+.008],[.072,bowl+.036],[.032,bowl+.036]],'metal',24);
-    const disc=(r,y,color)=>K.form(new THREE.CircleGeometry(r,48).rotateX(-PI/2),color,0,y,0,'gloss');
-    disc(inner+.002,water,0x329ba9);
-    disc(cup-.072,bowl-.015,0x57c2c7);
-    const ripple=new THREE.RingGeometry(.106,.118,18,1,.18,5.3).rotateX(-PI/2);
-    const foam=new THREE.RingGeometry(.031,.064,12).rotateX(-PI/2);
-    // 水从盘口沿抛物线落进池内，落点与水纹共用半径。水束不登记实体。
+    // 池面 UV 以落点半径为单位。负区间与 surface.txt 对应，避开正值的受损标记。
     const reach=inner-.18;
+    const disc=(r,y,color,impact)=>{
+      const geo=new THREE.CircleGeometry(r,48).rotateX(-PI/2);
+      const {position,uv}=geo.attributes;
+      for(let j=0;j<uv.count;j++)uv.setXY(j,position.getX(j)/impact,position.getZ(j)/impact-8);
+      K.form(geo,color,0,y,0,'gloss');
+    };
+    disc(inner+.002,water,0x238c9b,reach);
+    disc(cup-.072,bowl-.015,0x42b8c5,.29);
+    const stream=(geo,phase)=>{
+      const uv=geo.attributes.uv;
+      for(let j=0;j<uv.count;j++)uv.setXY(j,uv.getY(j),-12-phase);
+      return geo;
+    };
+    // 水滴共用透明批次。每滴的顶点使用相同起跳相位和方向。
+    const bead=new THREE.IcosahedronGeometry(1,0);
     for(let i=0;i<6;i++){
       const a=PI*i/3,c=Math.cos(a),s=Math.sin(a),path=[],radii=[];
       for(let j=0;j<=10;j++){
@@ -190,9 +200,13 @@ function streetModels(kit,CONTACT3,registerOverhang){
         path.push(new THREE.Vector3(r*c,bowl-.014+(water-bowl)*t*t+.43*t*(1-t),r*s));
         radii.push(.033-.017*t);
       }
-      K.form(FORM3.tube(path,radii,7),0x70dce6,0,0,0,'gloss');
-      K.form(foam,0xc4f5ee,reach*c,water+.005,reach*s,'gloss',a);
-      K.form(ripple,0x8be1dd,reach*c,water+.004,reach*s,'gloss',a);
+      K.form(stream(FORM3.tube(path,radii,8),i/6),0x56cce9,0,0,0,'glass');
+      for(let k=0;k<6;k++){
+        const phase=(i*.217+k*.618)%1,scale=.006+.005*phase;
+        const uv=bead.attributes.uv;
+        for(let j=0;j<uv.count;j++)uv.setXY(j,a+k*2.4,-14-phase);
+        b.add(bead,0xd4fbff,'glass',reach*c,water,reach*s,0,0,0,scale,scale*1.46,scale);
+      }
     }
 
     // 圆池底和切向拼接的石沿分开承重。高差小于最矮角色的迈步高度。
@@ -210,16 +224,16 @@ function streetModels(kit,CONTACT3,registerOverhang){
     // 主喷口单独合批，以出水口为原点起伏，池沿和落水点保持静止。
     const spray=new kit.Bake();
     const plume=FORM3.loft('y',[[0,.034,.034],[.16,.026,.026],[.44,.013,.013],[.48,.004,.004]],8);
-    spray.add(plume,0x82e0ef,'gloss');
+    spray.add(stream(plume,0),0x82e0ef,'glass');
     const drop=new THREE.SphereGeometry(1,7,5);
-    spray.add(drop,0xbaf4ff,'gloss',0,.518,0,0,0,0,.014,.026,.014);
+    spray.add(stream(drop,.4),0xbaf4ff,'glass',0,.518,0,0,0,0,.014,.026,.014);
     for(let i=0;i<6;i++){
       const a=i*PI/3,h=.28+.074*(i%2),path=[];
       for(let j=0;j<=10;j++){
         const t=j/10;
         path.push(new THREE.Vector3(.29*t,4*h*t*(1-t)-.068*t,0));
       }
-      spray.add(FORM3.tube(path,.014,6),i%2?0xa4f1f6:0x61cadd,'gloss',0,0,0,0,a,0);
+      spray.add(stream(FORM3.tube(path,.014,6),i/6),i%2?0xa4f1f6:0x61cadd,'glass',0,0,0,0,a,0);
     }
     const jet=spray.finish('fountain-jet');
     jet.position.set(b.ox,bowl+.035,b.oz);

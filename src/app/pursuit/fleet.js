@@ -68,8 +68,8 @@ const PrecinctFleet=(()=>{
       west+edge.laneB.total-home.sB<east+edge.laneF.total-home.sF?-1:1;
     const s=at(home,dir),path=apron(p,along(edge,dir,s));
     const c=o.unit=ScriptedTraffic.enter({
-      kind:p.kind,number:p.number,color:p.color,mount:{side:.626,y:.857,nose:2.311},x:p.x*TILE,y:p.z*TILE,ang:Math.PI/2-p.yaw,
-      w:p.len*TILE,h:p.wid*TILE,wheel:{R:.382,tire:.255,track:.907,axles:[-1.43,1.408]},
+      kind:p.kind,number:p.number,color:p.color,mount:o.mount,x:p.x*TILE,y:p.z*TILE,ang:Math.PI/2-p.yaw,
+      w:p.len*TILE,h:p.wid*TILE,wheel:RoadFleet.patrol.wheel,
       responding:true,phase:'exit',path,progress:0,home,backup,goal:target,
       join:{edge,dir,s,legs:[dest]},nextRoute:G.t+1.6
     });

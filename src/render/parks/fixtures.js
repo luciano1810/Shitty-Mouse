@@ -101,12 +101,27 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
         const r=(1.078-i*.192)*s,y=trunkH*.735+i*.495*s;
         const tip=[x+.063*s,y+1.137*s,z-.07*s],rim=[];
         for(let k=0;k<18;k++){
-          const a=TAU*k/18+i*.91,spread=r*(k%2?.69:.92+.13*hash2(k+x,z));
-          rim.push([x+spread*Math.cos(a),y+(k%2?.18:.026)*s,z+spread*Math.sin(a)]);
+          const bud=hash2(x+17*i+k,z-k);
+          const a=TAU*k/18+i*1.13+turn+.13*bud,spread=r*(k%2?.62+.15*bud:.82+.23*bud);
+          rim.push([x+spread*Math.cos(a),y+((k%2?.20:.012)+.23*(bud-.5))*s,z+spread*Math.sin(a)]);
         }
         for(let k=0;k<18;k++){
           const j=(k+1)%18;
-          tri(batch.detail.mark,tip,rim[j],rim[k],shade(col,.77+i*.067+(k%2)*.16));
+          const hue=.69+i*.086+.25*hash2(x+k,z+i);
+          tri(batch.detail.mark,tip,rim[j],rim[k],shade(col,hue));
+          // Overlapping sprays, folded along the midrib of each bough.
+          if(k%2===0){
+            const a=Math.atan2(rim[k][2]-z,rim[k][0]-x);
+            const bough=(t,h,off)=>[x+r*t*Math.cos(a+off),y+h*s,z+r*t*Math.sin(a+off)];
+            const bud=hash2(x+i*13,z+k);
+            const apex=bough(.19,.86,.07),fold=bough(.69,.45,.04);
+            for(const side of [-1,1]){
+              const edge=bough(.53,.34,side*.39);
+              const end=bough(.83+.17*bud,.12+.18*bud,side*.18);
+              tri(batch.detail.mark,apex,side>0?edge:fold,side>0?fold:edge,shade(col,hue+.13));
+              tri(batch.detail.mark,fold,side>0?edge:end,side>0?end:edge,shade(col,hue+.24+.1*side));
+            }
+          }
           tri(batch.detail.mark,[x,y+.13*s,z],rim[k],rim[j],shade(col,.61));
         }
       }
@@ -277,6 +292,12 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
         const shoe=(a,b)=>{const [q,r]=P(x+a,z+b);return [WX(q,r),base+.016,WZ(q,r)];};
         const a=shoe(-.061,-.053),b=shoe(-.061,.053),c=shoe(.061,.053),d=shoe(.061,-.053);
         quad(batch.detail.solid,a,batch.plot.t?d:b,c,batch.plot.t?b:d,shade(leg,.54));
+      }
+      const fine=batch.fine(WX(u,v),WZ(u,v));
+      const bolts={local:true,faces:fine.faces.bind(fine),v:fine.v.bind(fine)};
+      for(const z of [-.135,.087]){
+        const [a,b]=P(x,z);
+        cyl(bolts,WX(a,b),WZ(a,b),.012,.009,base+.659,.006,C('#ddaa64'),6);
       }
       const pt=P(x,0);
       rotBoxL(pt[0],pt[1],.073,.44,base+.362,.066,th,leg);
@@ -607,6 +628,19 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     const p0 = P(0, 0);
     rotBoxL(p0[0], p0[1], w, d * 0.62, 0, 0.86, theta, wood);
     rotBoxL(p0[0], p0[1], w, d * 0.66, 0.86, 0.06, theta, C(PAL.woodL));
+    const close=batch.fine(WX(u,v),WZ(u,v));
+    const trim={local:true,faces:close.faces.bind(close),v:close.v.bind(close)};
+    const piece=(a,b,width,depth,y,height,color)=>rotBoxL(...P(a,b),width,depth,y,height,theta,color,trim);
+    const point=(a,y,b)=>{const [q,r]=P(a,b);return [WX(q,r),y,WZ(q,r)];};
+    for(const side of [-1,1]){
+      const count=Math.ceil(w/.225);
+      for(let j=0;j<count;j++){
+        piece(w*((j+.5)/count-.5),side*d*.31,w/count-.009,.032,.077,.758,
+          shade(wood,.8+.4*hash2(j+u,v)));
+      }
+      for(const y of [.052,.778])piece(0,side*(d*.31+.018),w,.034,y,.07,C(PAL.woodL));
+      for(const end of [-1,1])piece(end*w/2,side*d/2,.111,.111,.04,.18,C('#b88043'));
+    }
     /* 条纹棚 */
     const A = C(opt.a || PAL.red), B = C(opt.b || PAL.white);
     const n = Math.max(3, Math.round(w / 0.45));
@@ -616,26 +650,56 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
       const y = postH + 0.06;
       flatQuad(batch.detail.solid, [WX(q0[0], q0[1]), WZ(q0[0], q0[1])], [WX(q1[0], q1[1]), WZ(q1[0], q1[1])],
         [WX(q2[0], q2[1]), WZ(q2[0], q2[1])], [WX(q3[0], q3[1]), WZ(q3[0], q3[1])], y, i % 2 ? A : B);
-      /* 前檐垂布 */
-      const f0 = P(a0, d / 2), f1 = P(a1, d / 2);
-      const x0 = WX(f0[0], f0[1]), z0 = WZ(f0[0], f0[1]), x1 = WX(f1[0], f1[1]), z1 = WZ(f1[0], f1[1]);
-      quad(batch.detail.solid, [x0, y, z0], [x0, y - 0.22, z0], [x1, y - 0.22, z1], [x1, y, z1], i % 2 ? shade(A, 0.92) : shade(B, 0.92));
-    }
-    /* 台面货箱 / 果蔬 */
-    const crates = opt.crates == null ? 2 : opt.crates;
-    for (let i = 0; i < crates; i++) {
-      const a = -w * 0.28 + (w * 0.56) * (crates === 1 ? 0.5 : i / (crates - 1));
-      const p = P(a, -d * 0.08);
-      bxC(p[0], p[1], 0.5, 0.42, 0.92, 0.24, C(PAL.woodL));
-      const nf = 3;
-      for (let k = 0; k < nf; k++) {
-        bxC(p[0] - 0.14 + k * 0.14, p[1], 0.11, 0.11, 1.16, 0.08,
-          C([PAL.orange, PAL.red, PAL.yellow, PAL.leafB][k % 4]));
+      for(const sign of [-1,1]){
+        const hem=(j,h)=>point(a0+(a1-a0)*j/6,y-h,sign*d/2);
+        const cloth=shade(i%2?A:B,.91);
+        for(let j=0;j<6;j++){
+          const fall=k=>.15+.097*Math.sin(k*Math.PI/6);
+          quad(batch.detail.solid,hem(j,0),hem(j,fall(j)),hem(j+1,fall(j+1)),hem(j+1,0),cloth);
+          quad(close,hem(j,fall(j)),hem(j,fall(j)+.014),hem(j+1,fall(j+1)+.014),hem(j+1,fall(j+1)),C('#ebbe75'));
+        }
       }
+    }
+    const crates = opt.crates == null ? 2 : opt.crates;
+    for(let i=0;i<crates;i++){
+      const a=crates===1?0:w*.56*(i/(crates-1)-.5),b=-d*.045;
+      rotBoxL(...P(a,b),.5,.42,.92,.24,theta,wood,proxy);
+      const solid=batch.detail.solid;
+      rotBoxL(...P(a,b),.5,.42,.92,.18,theta,shade(wood,.73),
+        {local:true,faces:solid.faces.bind(solid),v:solid.v.bind(solid)});
+      for(const sign of [-1,1]){
+        for(const y of [.934,1.029,1.119]){
+          piece(a,b+sign*.211,.516,.022,y,.073,C(PAL.woodL));
+          piece(a+sign*.246,b,.024,.4,y,.073,shade(wood,1.18));
+        }
+        for(const t of [-1,1])piece(a+t*.225,b+sign*.224,.039,.025,.921,.284,wood);
+      }
+      const type=(i+Math.floor(hash2(u,v)*3))%3;
+      for(let k=0;k<9;k++){
+        const seed=hash2(u+k,v+i),cx=a+(k%3-1)*.142,cz=b+(Math.floor(k/3)-1)*.129;
+        const r=.061+seed*.009,y=1.154+(k===4?.068:seed*.019);
+        const color=shade(C(['#e74629','#ffab19','#a9c947'][type]),.8+.35*seed);
+        const peak=y+r*(type===2?1.42:.94),top=point(cx,peak,cz);
+        const ring=(j,t,h)=>point(cx+r*t*Math.cos(j*TAU/6+seed),h,cz+(batch.plot.t?-1:1)*r*t*Math.sin(j*TAU/6+seed));
+        const buf=k<3?batch.detail.solid:close;
+        for(let j=0;j<6;j++){
+          const lo=m=>ring(m,1,y),hi=m=>ring(m,type===2?.48:.73,peak-.018);
+          tri(buf,point(cx,1.091,cz),lo(j),lo(j+1),shade(color,.72));
+          quad(buf,lo(j),hi(j),hi(j+1),lo(j+1),color);
+          tri(buf,top,hi(j+1),hi(j),shade(color,1.1));
+        }
+        if(seed>.42)quad(close,top,ring(1,.55,peak+.033),ring(0,1.19,peak+.047),ring(-1,.55,peak+.024),C('#488334'));
+      }
+      piece(a,b+.24,.164,.012,.966,.108,C('#fff0c8'));
+      piece(a,b+.248,.109,.006,1.033,.012,C('#a64526'));
+      for(let j=-1;j<=1;j++)piece(a+j*.032,b+.248,.019,.006,.986,.029,C('#504234'));
     }
     /* 挂灯 */
     if (opt.light !== false) {
       const p = P(0, -d * 0.1);
+      piece(0,-d*.1,.025,.025,postH-.06,.12,post);
+      for(const h of [-.26,-.061])piece(0,-d*.1,.213,.213,postH+h,.024,C('#926337'));
+      for(const x of [-.09,.09])for(const z of [-.09,.09])piece(x,z-d*.1,.014,.014,postH-.24,.18,post);
       box(batch.detail.glow, WX(p[0], p[1]) - 0.09, WZ(p[0], p[1]) - 0.09,
         WX(p[0], p[1]) + 0.09, WZ(p[0], p[1]) + 0.09, postH - 0.24, 0.18, C(PAL.glowWarm));
       glowDisc(batch.detail.add, WX(p[0], p[1]), WZ(p[0], p[1]), 1.2, 0.12, [0.55, 0.34, 0.12], 8);
@@ -844,7 +908,11 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
         fit(s*w*.265,face+.381,w*.08,.01,h+.317,.026,C(PAL.glowWarm),lamp);
         print(s*w*.265,h+.368,face+.383,.034,.034,0xffcb6d,0,true);
       }
-    }else fit(0,face+.38,w*.56,.012,h+.254,.15,C(opt.sign||PAL.glowWarm),lamp);
+    }else{
+      fit(0,face+.38,w*.56,.012,h+.244,.17,C(opt.sign||PAL.glowWarm),lamp);
+      RetailModels.word(print,opt.cool?'SEA':'TEA',0,h+.33,face+.391,Math.min(.12,w*.082),0x193945);
+      for(const side of [-1,1])print(side*w*.216,h+.33,face+.392,.053,.053,0xb6532c,Math.PI/4);
+    }
     return true;
   }
 

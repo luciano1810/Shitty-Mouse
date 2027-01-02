@@ -32,7 +32,7 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
     const r = hash(x * 3 + 7, y * 5 + 11);
     const pal = STYLE_COL[style] || STYLE_COL.concrete;
     const c = new THREE.Color(ch === 'V' ? 0x8e7f70 : pal);
-    c.multiplyScalar(0.86 + r * 0.22);
+    c.multiplyScalar(.938 + r * .064);
     return c;
   }
 
@@ -117,34 +117,113 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
     return out;
   }
 
-  // The five sections of the TV wall are separate wall mountings. A hole takes
-  // its own fittings and light with it. The floor and door track stay clear.
+  // 以每米墙段为单位挂装，拆墙时连同该段的瓷砖、五金和装饰一并卸下。
+  function dressGroundRoom(tile,group){
+    const x=tile.x-HOUSE.dx,z=tile.y-HOUSE.dy;
+    const bed=z===0&&x>=2&&x<=5;
+    const bath=z===8&&x>=8&&x<=11;
+    const hooks=z===12&&x>=8&&x<=9;
+    const cook=z===0&&x>=17&&x<=19;
+    if(!bed&&!bath&&!hooks&&!cook)return false;
+    const {Kit,branch}=TIDE_KIT;
+    const mount=tile.parlour=branch(group,'home:wall',tile.x+.5,0,tile.y+.5+tile.d/2);
+    const k=new Kit(mount,0);
+    const oak=0x673a2b,honey=0xb37544,brass=0xd5a450;
+    if(bed){
+      // 床头两侧的木框延伸到床头柜上方，中间是两幅相接的帆船画。
+      k.box(0,.65,.033,.998,1.3,.062,oak,'wood');
+      for(let i=0;i<4;i++)k.box((i-1.5)*.25,.66,.07,.238,1.24,.022,0x81503a,'wood');
+      k.box(0,1.295,.057,1,.06,.117,honey,'wood');
+      if(x===3||x===4){
+        const side=x===3?-1:1;
+        k.box(0,1.865,.031,.872,.862,.06,oak,'wood');
+        k.box(0,1.865,.065,.824,.814,.012,0xffe2b3,'matte');
+        k.box(0,1.865,.074,.69,.673,.014,0x91b5b0,'matte');
+        k.box(0,1.64,.087,.69,.23,.012,0x325663,'matte');
+        if(side===1)k.cyl(.148,2.035,.091,.089,.016,0xffb750,'matte',Math.PI/2);
+        const a=side*.085;
+        k.panel([[a-.22,1.77,.103],[a-.147,1.682,.103],[a+.153,1.682,.103],
+          [a+.219,1.77,.103]],[0,0,1],.006,0x843e2e,'matte');
+        k.panel([[a-.172,1.8,.102],[a,1.8,.102],[a,2.116,.102]],
+          [0,0,1],.006,0xffebc8,'matte');
+        k.panel([[a+.024,1.8,.102],[a+.175,1.8,.102],[a+.024,2.028,.102]],
+          [0,0,1],.006,0xe2925a,'matte');
+      }
+    }else if(hooks){
+      k.box(0,1.51,.047,1,.141,.094,oak,'wood');
+      k.box(0,1.61,.103,1,.043,.213,honey,'wood');
+      for(const u of [-.25,.25]){
+        k.box(u,1.497,.146,.024,.024,.111,brass,'metal');
+        k.box(u,1.529,.197,.026,.085,.025,brass,'metal');
+      }
+      if(x===8){
+        k.box(.25,1.218,.157,.254,.555,.071,0x386460,'cloth');
+        k.box(.25,.96,.16,.258,.043,.077,0xe2af5c,'cloth');
+      }
+    }else{
+      // 洗手盆背板与瓷砖贴合，灶后用相同砖形和较暖的釉色。
+      const bottom=cook?.932:.094,rows=cook?4:9;
+      k.box(0,bottom+rows*.1,.014,1,rows*.2,.028,0xded5be,'matte');
+      for(let j=0;j<rows;j++)for(let i=0;i<3;i++){
+        const tint=cook?[0xa3b7a5,0x8da99d]:j===rows-2?[0x296561,0x356e68]:[0xaec6bf,0xbad2c7];
+        k.box((i-1)/3,bottom+j*.2+.1,.032,.326,.193,.015,tint[(x+i+j)%2],'ceramic');
+      }
+      k.box(0,bottom+rows*.2,.038,1,.038,.081,0x325b56,'ceramic');
+      if(bath&&x===10){
+        k.box(0,1.41,.124,.74,.029,.036,brass,'metal');
+        for(const u of [-.34,.34])k.box(u,1.41,.08,.028,.031,.111,brass,'metal');
+        k.box(0,1.168,.149,.43,.511,.063,0xf2d9b4,'cloth');
+        k.box(0,.985,.183,.43,.037,.007,0x397972,'cloth');
+      }
+      if(cook&&x>17){
+        k.box(0,1.762,.154,1,.047,.305,honey,'wood');
+        for(const u of [-.33,.33])k.beam([u,1.521,.048],[u,1.74,.255],.015,brass);
+        for(let i=0;i<3;i++){
+          const u=.245*(i-1),h=.143+.036*((i+x)%3);
+          k.cyl(u,1.785+h/2,.146,.078,h,[0xd29c68,0x718c77,0xf6e0bd][i],'ceramic');
+          k.cyl(u,1.789+h,.146,.083,.023,oak,'wood');
+        }
+      }
+    }
+    k.finish();
+    return true;
+  }
   function dressParlour(tiles,group){
     const {Kit,branch}=TIDE_KIT;
     const oak=0x713c29,edge=0xb46e3a,brass=0xd9974a,ink=0x183336,linen=0xffdf9c;
     for(const tile of tiles){
       if(tile.window?.parlour){
-        const sash=branch(group,'parlour:sash',tile.x+.5,tile.window.wy,tile.y+.5);
+        const sash=branch(group,'parlour:sash',tile.x+.5,tile.window.wy,tile.y+.5,tile.window.d.ry);
         tile.parlour=sash;
+        const depth=(tile.window.nx?tile.w:tile.d)/2;
         const k=new Kit(sash,0);
         for(const side of [-1,1]){
           for(const face of [-1,1]){
-            k.box(.329*side,0,.114*face,.066,.924,.058,oak,'wood');
-            k.box(0,.447*side,.114*face,.722,.052,.058,oak,'wood');
+            k.box(.329*side,0,(depth+.01)*face,.066,.924,.058,oak,'wood');
+            k.box(0,.447*side,(depth+.01)*face,.722,.052,.058,oak,'wood');
           }
-          k.box(0,.425*side,0,.641,.02,.218,edge,'wood');
+          k.box(0,.425*side,0,.641,.02,depth*2+.009,edge,'wood');
           // Recessed liners and glazing stops sit within the existing opening.
-          k.box(.306*side,0,0,.014,.84,.205,oak,'wood');
+          k.box(.306*side,0,0,.014,.84,depth*2,oak,'wood');
           k.box(.293*side,0,.022,.016,.833,.029,edge,'wood');
           k.box(0,.408*side,.022,.57,.015,.029,edge,'wood');
         }
-        k.box(0,-.485,-.038,.837,.054,.362,edge,'wood');
+        k.box(0,-.485,-.038,.837,.054,depth*2+.153,edge,'wood');
         k.box(0,.159,0,.622,.029,.055,oak,'wood');
         k.box(0,0,0,.022,.859,.055,oak,'wood');
+        if(tile.y===HY(0)&&tile.x<HX(12)){
+          const end=tile.x-HX(8);
+          k.box(0,.562,-depth-.083,1,.024,.026,brass,'metal');
+          if(end)for(let i=0;i<5;i++){
+            const u=-end*(.281+i*.056);
+            k.box(u,.106,-depth-.089-.026*(i%2),.073,.911,.06,
+              i%2?0x3a655c:0x527e71,'cloth',0,0,end*.055);
+          }
+        }
         k.finish();
         continue;
       }
-      if(tile.y!==HY(8))continue;
+      if(dressGroundRoom(tile,group)||tile.y!==HY(8))continue;
       const bay=tile.x-HX(19);
       if(bay<0||bay>4)continue;
       const mount=branch(group,'parlour:'+bay,tile.x+.5,0,tile.y+.5+tile.d*.5+.013);
@@ -285,39 +364,13 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
     for (let i = 0; i < tiles.length; i++) tiles[i].style = styleAt(tiles[i].x, tiles[i].y);
   }
 
-  // 老城街墙共用原抹灰纹理。整个街区只生成一次。
-  let stucco;
-  function plaster(){
-    if(stucco)return stucco;
-    const c = inkCanvas(256, 256), g = c.getContext('2d');
-    g.fillStyle = '#8a7d70'; g.fillRect(0,0,256,256);
-    for (let i=0;i<5200;i++){
-      const v = 0.92 + Math.random()*0.16;
-      g.fillStyle = `rgba(${(138*v)|0},${(125*v)|0},${(112*v)|0},.5)`;
-      g.fillRect(Math.random()*256, Math.random()*256, 1, 1);
-    }
-    // 极淡的抹灰痕
-    g.strokeStyle = 'rgba(255,255,255,.02)';
-    for (let i=0;i<22;i++){
-      const y = Math.random()*256;
-      g.beginPath(); g.moveTo(0,y);
-      g.bezierCurveTo(80,y+6,170,y-6,256,y+2); g.stroke();
-    }
-    g.fillStyle = 'rgba(40,34,28,.05)';
-    for (let i=0;i<9;i++){
-      g.beginPath();
-      g.ellipse(Math.random()*256, Math.random()*256, 20+Math.random()*40, 14+Math.random()*30, Math.random()*3, 0, Math.PI*2);
-      g.fill();
-    }
-    stucco=new THREE.CanvasTexture(c);
-    stucco.wrapS=stucco.wrapT=THREE.RepeatWrapping;
-    stucco.encoding=THREE.sRGBEncoding;
-    stucco.anisotropy=8;
-    return stucco;
-  }
-
   function build(root,openings=[]){
-    const wallMat=new THREE.MeshStandardMaterial({map:plaster(),color:0xcbbba8,roughness:.93});
+    // 抹灰底色沿用原来的 sRGB 配色。颗粒和雨痕交给世界坐标材质，
+    // 避免每米重复整张污斑图，或被窗下墙和细窗柱压扁。
+    const stucco=new THREE.Color(0x8a7d70);
+    if(THREE.ColorManagement.legacyMode)stucco.convertSRGBToLinear();
+    const wallMat=new THREE.MeshStandardMaterial({color:0xcbbba8,roughness:.93});
+    wallMat.color.multiply(stucco);
     const houseMat=new THREE.MeshStandardMaterial({color:0xd3c7ad,roughness:.88});
     SURFACE3.apply(wallMat,'plaster');
     SURFACE3.apply(houseMat,'interior').tideSurface.housePanel=true;

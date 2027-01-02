@@ -56,6 +56,30 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
     k.finish();
     return root;
   }
+  // The two large opaque slabs share the curb's transform and lifetime.
+  // No coverage from glazing, gaps above the road or retracting bridges.
+  const covers=[];
+  function prepareCover(view){
+    if(!curb||!root.visible||!outer.visible||!curb.visible||TerminalFrame.inside())return;
+    if(!covers.some(s=>view.intersectsBox(s.box)))return;
+    for(let g=root.parent;g;g=g.parent)if(!g.visible)return;
+    for(const m of curb.children)
+      if(m._kitBaked&&(!m.visible||!m.material.visible||BuildingCuts.pierced(m)))return;
+    for(const slab of covers)VISIBILITY3.blockSlab(slab,view);
+  }
+  function overhead(u,v,y,w,d){
+    const corners=[[-1,-1],[-1,1],[1,1],[1,-1]];
+    covers.push(VISIBILITY3.slab(corners.map(([a,b])=>{
+      const [x,z]=TIDE_SITE.world(u+a*w*.5,v+b*d*.5);
+      return [x,y,z];
+    })));
+  }
+  // Continuous laminated glass: retain both optical faces and the
+  // metal frame, omitting the four strips buried in adjoining panels.
+  const sheet=new THREE.PlaneGeometry(1,1);
+  sheet.setAttribute('color',new THREE.Float32BufferAttribute([
+    .91,1,1, .91,1,1, .46,.69,.77, .46,.69,.77
+  ],3));
   function curtain(k){
     // Four-metre structural rhythm with intermediate aluminium transoms.
     function side(span,edge){
@@ -68,7 +92,10 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
           const cut=breaks.some(r=>a+.01>=r[0]&&b-.01<=r[1]);
           const low=cut?2.79:.064;
           const glazed=()=>{
-            k.box(x,base+(h+low)/2,0,w,h-low,.045,glass,'glass');
+            for(const side of [-1,1]){
+              const m=TIDE_KIT.frame(x,base+(h+low)/2,side*.0225,side<0?PI:0);
+              k.piece(sheet,m.scale(new THREE.Vector3(w,h-low,1)),glass,'glass');
+            }
             if(!cut){
               k.box(x,base+.143,0,w,.282,.156,ash,'metal');
               // Clamp the glass at the existing shoe. Both gaskets go away
@@ -212,6 +239,9 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
     // These are the same surveyed top faces as roadPlan.indexStreetFaces.
     // Paint has no side faces or unmodelled step at mouse height.
     const plaza=.0415,arrivals=.1125,departures=TIDE_SITE.terminal.storey;
+    covers.length=0;
+    overhead(-3.433,20.005,departures-.118,6.876,43.11);
+    overhead(-7.81,20.007,8.388,15.71,48.005);
     const plane=new THREE.PlaneGeometry(1,1).rotateX(-PI/2);
     const mark=(x,y,z,w,d,col)=>{
       const m=new THREE.Matrix4().makeScale(w,1,d).setPosition(x,y,z);
@@ -272,11 +302,35 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
     for(const z of [1,9,16,25,33,41]){
       structure.amenity(k,'canopyPost',-4.468,z,.514,.514,.042,8.19,()=>{
         k.cyl(-4.468,4.126,z,.256,8.196,ash);
+        for(const base of [arrivals,departures]){
+          k.cyl(-4.468,base+.225,z,.287,.449,ink);
+          k.cyl(-4.468,base+.459,z,.287,.036,amber);
+          k.cyl(-4.468,base+1.53,z,.265,.338,teal);
+          for(const y of [1.345,1.714,2.687])
+            k.cyl(-4.468,base+y,z,.273,.037,kWhite);
+        }
         for(const y of [4.246,7.939]){
+          const cap=y<6?4.564:8.24;
+          k.cyl(-4.468,y-1.286,z,.288,.295,ink);
+          for(const x of [-6.838,-1.888]){
+            k.box(x,(cap+y)*.5,z,.254,cap-y,.253,ash,'metal');
+            k.box(x,cap,z,.425,.088,.482,ink,'metal');
+            k.box(x,y+.044,z,.324,.072,.354,amber,'metal');
+          }
           k.beam([-4.468,y-1.286,z],[-6.838,y,z],.119,kWhite);
           k.beam([-4.468,y-1.286,z],[-1.888,y,z],.119,kWhite);
         }
       },true);
+    }
+    // Recessed aluminium ceiling bays with warm baffles and inset luminaires.
+    for(const x of [-5.91,-2.16]){
+      k.box(x,4.468,20,.385,.179,42.98,ink,'metal');
+      for(const s of [-1,1])k.box(x+s*.212,4.422,20,.054,.12,42.98,0xb17b4d,'metal');
+      for(let i=0;i<11;i++)k.box(x,4.369,i*3.88+.66,.11,.031,3.31,warm,'emit');
+    }
+    for(let i=0;i<22;i++){
+      const z=-1.24+i*2;
+      k.box(-3.427,4.512,z,6.834,.106,.114,frame,'metal');
     }
     for(const lv of [0,1]){
       const base=lv*departures,top=lv?departures:arrivals;
@@ -301,6 +355,28 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
       }
       for(const dz of [-.21,.21])mark(-4.07,top+.002,20.5+dz,4.84,.114,amber);
       for(const x of [-6.21,-1.91])mark(x,top+.003,20.5,.47,1.28,amber);
+      // The sliding leaves run behind this portal. Keep all the floor
+      // markings flush with the pavement and clear of the sloping threshold.
+      const band=lv?0x23638a:0x0e756e;
+      k.at(-.283,base,20.5,-PI/2,()=>{
+        for(const side of [-1,1]){
+          const u=side*1.747;
+          k.box(u,1.375,0,.245,2.75,.245,ink,'metal');
+          k.box(u,1.501,.134,.198,2.224,.044,band,'metal');
+          k.box(u,.264,.108,.236,.347,.095,ash,'metal');
+          k.box(u-side*.091,1.556,.17,.03,2.103,.028,warm,'emit');
+          k.box(u,1.255,.172,.136,.219,.039,ink,'metal');
+          k.box(u,1.29,.196,.082,.044,.012,0x86ffca,'emit');
+          k.box(side*3.216,2.986,.012,.105,.626,.19,amber,'metal');
+        }
+        k.box(0,2.669,.11,3.809,.144,.521,band,'metal');
+        k.box(0,2.592,.261,3.509,.026,.063,warm,'emit');
+        k.box(0,2.67,.38,.285,.085,.048,ink,'rubber');
+      });
+      for(const v of [18.26,22.74]){
+        mark(-4.138,top+.003,v,4.733,.393,band);
+        for(let j=0;j<19;j++)mark(-6.33+j*.244,top+.005,v,.124,.086,kWhite);
+      }
       const panels=[];
       for(const sign of [-1,1]){
         const leaf=branch(curb,'路侧感应门',-.076,base,20.5+sign*.792);
@@ -308,10 +384,17 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
         dl.box(0,1.318,0,.064,2.627,1.572,glass,'tint');
         dl.box(0,1.319,sign*-.761,.094,2.624,.059,ash,'metal');
         dl.box(0,1.117,0,.096,.129,1.564,teal,'metal');
+        for(const i of [-1,1]){
+          dl.box(0,1.117+i*.085,0,.097,.019,1.56,kWhite,'metal');
+          dl.box(-.051,1.117,i*.457,.009,.069,.18,warm,'matte',0,sign*.32);
+        }
         dl.finish();panels.push(leaf);
       }
       leaves[lv]=panels;structure.portal(lv,panels);
-      signBoard(k,lv?'T1  主入口   ·   出发  2F':'T1  主入口   ·   到达  1F',lv?'DEPARTURES':'ARRIVALS',-.32,base+3.148,20.5,6.42,.961,-PI/2);
+      // Both boards clear the 2.75 m portal. Only departures has a low 3.309 m beam.
+      const signY=lv?3.03:3.42;
+      signBoard(k,lv?'T1  主入口   ·   出发  2F':'T1  主入口   ·   到达  1F',lv?'DEPARTURES':'ARRIVALS',
+        -.62,base+signY,20.5,6.42,.961,-PI/2,lv?.48:1);
       signBoard(k,lv?'即停即走  →':'出租车   /   接机',lv?'DROP-OFF   ·   T1':'PICK-UP   ·   T1',-9.616,base+3.201,35.5,5.222,1.123,0);
     }
     for(let n=0;n<6;n++)mark(-10,.035,19.05+n*.632,5.8,.318,kWhite);
@@ -409,5 +492,5 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
     const climbing=visible?.airport&&onStairs();
     shades[0].visible=!climbing&&visible?.level!==0;shades[1].visible=!climbing&&visible?.level!==1;
   }
-  return {build,update,section,changeExterior:structure.hole,facility:service=>facilityOwners.get(service)};
+  return {build,update,section,prepareCover,changeExterior:structure.hole,facility:service=>facilityOwners.get(service)};
 }

@@ -37,6 +37,58 @@
       assert.ok(box.max.x>=.5&&box.min.x<=-.5&&box.min.y+leaf.position.y<=0);
     }
   }
+  // 从起居室经过南廊到楼梯和卧室，无需穿过卫浴。门洞按实际交互开启。
+  function enter(x,z,u,v){
+    Object.assign(rat,{x:HX(x)*T,y:HY(z)*T,ang:Math.atan2(v-z,u-x)});
+    const t=HomeDoors.offer();
+    assert.ok(t&&t.ref.x===HX(u)&&t.ref.z===HY(v),'门洞 '+[u,v]);
+    assert.ok(CONTACT3.blocked(HX(u)*T,HY(v)*T,.23*T,0));
+    assert.ok(HomeDoors.use(t));
+    HomeDoors.advance(.4);
+  }
+  enter(13.7,14,12.5,14);
+  enter(6,9.7,6,8.5);
+  for(let x=6;x<=13.7;x+=.1)free(HX(x),HY(14),.39);
+  for(let z=4.5;z<=14;z+=.1)free(HX(6),HY(z),.39);
+  const stairs=OldStairs.shape(MAP[0].objs.find(o=>o.kind==='stairs'));
+  for(let x=stairs.x;x<HX(6);x+=.1)free(x,stairs.z-.66,.36);
+  assert.ok(stairs.rise/(2*stairs.flight)<.6&&stairs.width>1.25);
+  // 用连续的水平速度走完整条折返路线。中间段保持半层高度，不能横穿中柱。
+  function travel(dx,dz){
+    const frames=Math.ceil(Math.hypot(dx,dz)/.046);
+    rat.vx=dx*T/(frames*dt);rat.vy=dz*T/(frames*dt);
+    rat.ang=Math.atan2(dz,dx);
+    for(let i=0;i<frames;i++)OLDSTAIRS3.move(dt);
+    rat.vx=rat.vy=0;
+  }
+  for(const {id} of HERO3.roster){
+    const a=stairs;
+    Object.assign(rat,{hero:id,x:a.x*T,y:(a.z-.08)*T});
+    travel(0,1);
+    assert.ok(rat.stairway?.y>0&&rat.stairway.y<a.rise/2);
+    travel(-a.width,0);
+    assert.ok(rat.x/T>a.mid,'不能从第一跑横穿到第二跑');
+    travel(a.x-rat.x/T,0);
+    travel(0,-1);
+    assert.ok(!rat.stairway&&!G.floor,'中途折返');
+    for(const floor of [0,1]){
+      const from=floor?a.topX:a.x,to=floor?a.x:a.topX;
+      Object.assign(rat,{x:from*T,y:(a.z-.08)*T});
+      travel(0,a.flight+.08+a.radius);
+      assert.equal(rat.stairway?.y,a.rise/2,id+' 到达半层平台');
+      travel(to-from,0);
+      assert.equal(rat.stairway?.y,a.rise/2,id+' 平台转弯');
+      travel(0,-a.flight-.08-a.radius);
+      assert.ok(!rat.stairway&&G.floor===1-floor&&Math.abs(rat.x/T-to)<.02,id+' 到达另一层');
+    }
+  }
+  assert.ok(CONTACT3.blocked(HX(10)*T,HY(12.5)*T,.22*T,0));
+  enter(6.2,11,7.5,11);
+  for(let x=6;x<=10.5;x+=.1)free(HX(x),HY(11),.36);
+  enter(18,9.7,18,8.5);
+  for(let z=6.4;z<=11;z+=.1)free(HX(18),HY(z),.38);
+  const pot=G.items.find(it=>it.id==='pot'&&!it.city);
+  assert.ok(ActorModels.itemLift.get(pot)>.85,'汤锅留在岛台上');
   const edge=OldTownBuildings.home.x1;
   assert.equal(edge,HX(26));
   for(let x=edge;x<HX(33);x++)for(let z=HY(1);z<HY(18);z++){

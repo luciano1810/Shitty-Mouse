@@ -110,9 +110,11 @@ function surfaceUpload(gpu,world){
     }
     if(core?.gutter)u[23]=1;
     if(core?.puddle)u[23]=2;
+    if(core?.poolSurface)u[23]=5.5;
     if(core?.wear&&!map)u[23]=5;
     if(core?.curtainWall)u[23]=6;
     if(core?.lobbyPane)u[23]=1;
+    if(core?.clinicPane)u[22]=-5.5; // keep the landmark fade in warning.w
     if(core?.housePanel)u[23]=7;
     if(core?.vehicle)u[23]=7.5;
     if(core?.window){

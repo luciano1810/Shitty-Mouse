@@ -12,12 +12,62 @@ const JINGHU=(()=>{
     score:['咬断计分线','电子记分牌熄了。']
   };
   const {nearby,use}=anchoredFixtureActions('jinghu',actions);
+  // Only opaque geometry that is still present in the active shell can
+  // hide a street batch. Never bridge a ticket door, a lift or a cutaway.
+  function intact(group){
+    if(!group)return false;
+    for(let p=group;p;p=p.parent)if(!p.visible)return false;
+    for(const m of group.children)if(m._kitBaked&&(!m.visible||!m.material.visible||BuildingCuts.pierced(m)))return false;
+    return true;
+  }
+  function prepareCover(eye,view){
+    if(!eye?.isPerspectiveCamera||G.inBuilding||eye.position.y>14)return;
+    const {x,z}=eye.position;
+    if(Math.abs(z-402)<55&&Math.abs(x-773)<60){
+      const m=models.get(concert);
+      if(m&&intact(m.root))for(const {wall,owner} of m.piers)
+        if(!owner.broken&&view.intersectsBox(wall))VISIBILITY3.detailWall(wall);
+    }
+    if(Math.abs(z-465)<51&&Math.abs(x-649)<49){
+      const m=models.get(parking);
+      if(m&&intact(m.parts.p0))for(const wall of m.walls)
+        if(view.intersectsBox(wall))VISIBILITY3.detailWall(wall);
+      if(m&&intact(m.parts.p1))for(const deck of m.decks)VISIBILITY3.blockSlab(deck,view);
+    }
+  }
   function music(scene,city){
-    const root=MusicHall.build(scene,city,CONTACT3,shell(concert));
-    models.set(concert,{root});return root;
+    const piers=[];
+    const root=MusicHall.build(scene,city,CONTACT3,shell(concert),(owner,x,z,w,d)=>{
+      const a=w*.5-.007,b=d*.5-.007;
+      piers.push({owner,wall:new THREE.Box3(new THREE.Vector3(x-a,.018,z-b),new THREE.Vector3(x+a,2.961,z+b))});
+    });
+    const {base,parts}=musicHallDefinition.terrace;
+    const owner=shell(concert);
+    for(const {x,z,w,d,y,bench} of parts){
+      const top=y-(bench?.07:.001);
+      piers.push({owner,wall:new THREE.Box3(new THREE.Vector3(x-w/2+.002,base+.001,z-d/2+.002),
+        new THREE.Vector3(x+w/2-.002,top,z+d/2-.002))});
+    }
+    models.set(concert,{root,piers});return root;
   }
   function garage(scene,city){
     const m=jinghuComplex(city,true,CONTACT3,shell(parking));
+    const b=city.getBuilding(parking);
+    const L=b.x0+.03,R=b.x1+.97,N=b.y0+.03,S=b.y1+.97;
+    const wells=[b.core.stairs,b.core.elevator].map(({x,y,w,h})=>[x-w/2,y-h/2,x+w/2,y+h/2]);
+    m.walls=[];m.decks=[];
+    for(const [x,z,u,v] of wells){
+      for(const a of [x-.018,u+.018])m.walls.push(new THREE.Box3(
+        new THREE.Vector3(a-.012,.018,z+.014),new THREE.Vector3(a+.012,3.18,v-.014)));
+      m.walls.push(new THREE.Box3(new THREE.Vector3(x+.014,.018,z-.03),new THREE.Vector3(u-.014,3.18,z-.006)));
+    }
+    // Use only the four rectangles outside the combined stair/lift bounds.
+    const x0=Math.min(...wells.map(a=>a[0]))-.03,z0=Math.min(...wells.map(a=>a[1]))-.03;
+    const x1=Math.max(...wells.map(a=>a[2]))+.03,z1=Math.max(...wells.map(a=>a[3]))+.03;
+    for(const [a,c,d,e] of [[L,N,x0,S],[x1,N,R,S],[x0,N,x1,z0],[x0,z1,x1,S]]){
+      if(d-a<.12||e-c<.12)continue;
+      m.decks.push(VISIBILITY3.slab([[a,3.09,c],[d,3.09,c],[d,3.09,e],[a,3.09,e]]));
+    }
     models.set(parking,m);return m.root;
   }
   function stadium(scene,city){
@@ -68,5 +118,5 @@ const JINGHU=(()=>{
     parts.control.visible=parts.score.visible;
     JinghuMatch.update(dt,parts,scene.root.visible&&(!inside||plan?.program==='pitch'||CITYGAME.stairPlan()?.program==='pitch'));
   }
-  return {root,music,garage,stadium,step,update,nearby,use,broken};
+  return {root,music,garage,stadium,prepareCover,step,update,nearby,use,broken};
 })();

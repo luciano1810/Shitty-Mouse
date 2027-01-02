@@ -30,6 +30,11 @@
   assert.ok(!Tide.view.mist&&drops.offset.every(Number.isFinite)&&drops.velocity[1]>0);
   const cover=drops.cover;
   assert.ok(cover&&cover.heights.length===cover.size**2&&cover.heights.every(Number.isFinite),'雨丝收到相机周围的遮雨高度');
+  const wire=JSON.parse(JSON.stringify(cover));
+  const restored=wire.heights||[];
+  if(wire.runs)for(let i=0;i<wire.runs.length;i+=2)
+    while(restored.length<wire.runs[i])restored.push(wire.runs[i+1]);
+  assert.deepEqual(restored,cover.heights,'遮雨网格传输前后逐格一致');
   const rainRange=Tide.view.weatherRange;
   assert.ok(rainRange>Graphics.shadowDistance&&rainRange<far&&Tide.view.far===far,'只略过雨幕外的绘制');
   Tide.command(['detail',1,2,2,2,60,false]);
@@ -59,6 +64,10 @@
     assert.deepEqual(cabin.axes.map(a=>a[3]),[1,.8,4],'倾斜车厢挡雨使用局部半长');
   }finally{BusRide.shelter=shelter;}
   // 街上看向屋檐、桥下时，只裁掉遮挡范围内、顶面以下的雨。
+  const returned={};
+  RainCover.update(cover.left+cover.span,cover.top);
+  RainCover.submit(returned,cover.left+cover.span/2,cover.top+cover.span/2);
+  assert.deepEqual(returned.cover.heights,cover.heights,'切回原机位保持完整遮雨网格');
   const covered=RainCover.sheltered;
   const tx=TERRACE.x0+.5,tz=TERRACE.r1+.5;
   RainCover.update(tx,tz);

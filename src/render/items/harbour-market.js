@@ -17,6 +17,12 @@ function harbourMarket(kit,waterRects,WATER_Y,addPool){
   const rowX = front-0.6;
   const backX = front-1.84;
   const stallW = 1.95;
+  const blockers=[];
+  function fixture(x,y,z,w,h,d,draw){
+    const owner=CITYPARTS.group('dock',draw,'water');
+    blockers.push({owner,box:new THREE.Box3().setFromCenterAndSize(
+      new THREE.Vector3(x,y,z),new THREE.Vector3(w-.008,h-.008,d-.008))});
+  }
 
   // 水箱、冰台和奇遇共用两种鱼。直接变换共用顶点，保留原索引和每条鱼的独立受损区间。
   const catchOfDay=[0,1].map(i=>{
@@ -64,7 +70,9 @@ function harbourMarket(kit,waterRects,WATER_Y,addPool){
     addBox(wood, rowX + 0.12, 0.62, zc, 0.10, 0.62, stallW, jitter('#3c5c5c', 0.18, i, 4));
     addBox(wood, rowX - 0.58, 0.58, zc, 0.07, 0.72, stallW, '#4a3a2b');
     /* 箱体柜台：把台面落到地面，不再悬空 */
-    addBox(wood, rowX - 0.14, 0.45, zc, 0.62, 0.90, stallW - 0.12, jitter('#54412e', 0.20, i + 5, 3));
+    fixture(rowX-.14,.45,zc,.62,.90,stallW-.12,()=>{
+      addBox(wood, rowX - 0.14, 0.45, zc, 0.62, 0.90, stallW - 0.12, jitter('#54412e', 0.20, i + 5, 3));
+    });
     addBox(wood, rowX + 0.12, 0.16, zc, 0.10, 0.32, stallW, '#30494a');
     for (let k = 0; k < 3; k++) {
       addBox(wood, rowX + 0.175, 0.40 + k * 0.17, zc, 0.025, 0.035, stallW - 0.18, '#243536');
@@ -75,10 +83,49 @@ function harbourMarket(kit,waterRects,WATER_Y,addPool){
     }
     addBox(wood, backX + 0.10, 1.28, zc, 0.42, 0.08, stallW - 0.1, '#6d4c30');
     addBox(wood, backX - 0.06, 0.66, zc, 0.06, 1.28, stallW - 0.1, '#503b28');
+    // Mount the painted boards on the rear counter, leaving alternating
+    // open bays for views through the stalls. Their trim breaks with them.
+    if(i===0||i===2||i===3){
+      const x=backX+.125;
+      fixture(x,1.829,zc,.075,1.018,1.838,()=>{
+        addBox(wood,x,1.829,zc,.075,1.018,1.838,i===3?'#723329':'#163941');
+        for(const sign of [-1,1]){
+          addBox(solid,x+.04,1.829+sign*.473,zc,.026,.038,1.84,'#e1ae65');
+          addBox(solid,x+.04,1.829,zc+sign*.877,.026,.921,.038,'#e1ae65');
+        }
+        // A cream fish silhouette with a forked tail, eye and gill.
+        const paint='#ffe8b1',u=x+.052,y=1.842;
+        const point=(z,h)=>[u,y+h,zc+z];
+        for(const dir of [-1,1]){
+          const face=(...points)=>quad(solid,...(dir>0?points:points.reverse()),paint);
+          face(point(-.63,0),point(-.21,.212*dir),point(.12,.173*dir),point(.432,0));
+          face(point(.31,0),point(.612,.206*dir),point(.557,.023*dir),point(.487,0));
+        }
+        addBox(solid,u+.006,y+.034,zc-.371,.008,.056,.053,'#16434a');
+        addBox(solid,u+.008,y,zc-.21,.009,.252,.027,'#a85937',.25);
+      });
+    }
     addBox(solid, rowX - 0.16, 1.03, zc, 0.70, 0.10, stallW - 0.16, '#b8cfd2');
+    // Low enamel trays with an uneven bed of chipped ice.
+    const rim=['#245a67','#d16132','#20726f','#385074','#1f6965'][i];
+    for(const side of [-1,1]){
+      addBox(solid,rowX-.16+.36*side,1.058,zc,.032,.081,1.828,rim);
+      addBox(solid,rowX-.16,1.058,zc+.9*side,.701,.081,.03,rim);
+    }
+    for(let j=0;j<44;j++){
+      const x=rowX-.16+.305*Math.sin(9.73*j+i),z=zc-.826+1.66*((j*.618+i*.097)%1);
+      const r=.028+.021*(.5+.5*Math.cos(j*3+i));
+      addBox(solid,x,1.079,z,r,.036,r*1.21,['#d5eff3','#96c7d1','#fff9dd'][j%3],.38,j,.27);
+    }
+    for(const sign of [-1,1]){
+      addBox(solid,rowX+.195,.54,zc+sign*.836,.052,.83,.068,'#a87140');
+      addBox(solid,rowX+.198,.545,zc+sign*.809,.06,.072,.154,'#deb063');
+    }
+    addBox(solid,rowX+.21,.823,zc,.042,.054,1.71,'#cd9250');
+    addBox(solid,rowX+.197,.237,zc,.044,.035,1.71,'#639389');
     for (let f = 0; f < 6; f++) {
-      const fx = rowX - 0.36 + (f % 2) * 0.32;
-      const fz = zc - stallW / 2 + 0.28 + Math.floor(f / 2) * 0.48;
+      const fx = rowX - 0.326 + (f % 2) * 0.332 + .036*Math.sin(i+f*3);
+      const fz = zc - stallW / 2 + 0.28 + Math.floor(f / 2) * 0.574;
       if(i===4&&(f===2||f===3))continue; // 留出活鱼水箱的底座
       const size=.91+.052*((i+f*2)%4),side=f%2?1:-1;
       const yaw=(f%3===1?-1:1)*Math.PI*.5+.13*Math.sin(2*i+5*f);
@@ -86,15 +133,22 @@ function harbourMarket(kit,waterRects,WATER_Y,addPool){
     }
     for (let f = 0; f < 3; f++) {
       const t=zc-.55+f*.55;
-      addBox(solid,rowX+.199,1.034,t,.016,.116,.217,'#f6e6bf');
-      addBox(solid,rowX+.209,1.064,t,.006,.022,.217,['#b83e29','#245469','#427a70'][f]);
-      for(let a=0;a<3;a++)addBox(solid,rowX+.211,1.013,t-.048+a*.049,.004,.032,.023,'#564635');
+      addBox(solid,rowX+.228,1.034,t,.016,.116,.217,'#f6e6bf');
+      addBox(solid,rowX+.238,1.064,t,.006,.022,.217,['#b83e29','#245469','#427a70'][f]);
+      for(let a=0;a<3;a++)addBox(solid,rowX+.24,1.013,t-.048+a*.049,.004,.032,.023,'#564635');
 
     }
     const ay0 = 2.56, ay1 = 2.24;
-    quad(awning, [backX - 0.06, ay0, z0 - 0.04], [backX - 0.06, ay0, z1 + 0.04],
-      [rowX + 0.30, ay1, z1 + 0.04], [rowX + 0.30, ay1, z0 - 0.04],
-      [1, 1, 1], [0, 0, 1, 0, 1, 1, 0, 1]);
+    // Match the UVs over the fold. Leave an open sightline below the valance.
+    const u0=i===1||i===2?.5:0,edge=rowX+.30;
+    quad(awning,[backX-.06,ay0,z0-.04],[backX-.06,ay0,z1+.04],
+      [edge,ay1,z1+.04],[edge,ay1,z0-.04],[1,1,1],
+      [u0+.002,0,u0+.498,0,u0+.498,.86,u0+.002,.86]);
+    for(let j=0;j<16;j++){
+      const point=n=>[edge+.01*(n%2),ay1-.143-.037*(n%2),z0-.04+(stallW+.08)*n/16];
+      const l=point(j),r=point(j+1),a=u0+.002+.496*j/16,b=a+.496/16;
+      quad(awning,[edge,ay1,l[2]],[edge,ay1,r[2]],r,l,[.87,.86,.79],[a,.86,b,.86,b,1,a,1]);
+    }
     for (let s = -1; s <= 1; s += 2) {
       addCyl(iron, rowX + 0.28, 0.98, zc + s * (stallW / 2 + 0.01), 0.032, 0.028, 1.28, 6, '#2b3535');
     }
@@ -161,4 +215,11 @@ function harbourMarket(kit,waterRects,WATER_Y,addPool){
     addBox(crate, front-1.5, .35 + (i % 2) * .63, mid+5.35 + (i>>1)*.84, 0.62, 0.62, 0.62,
       jitter('#b18b64', 0.24, i, 11), 0, i * 0.25, 0, 0.7);
   }
+  return (camera,view)=>{
+    if(!camera?.isPerspectiveCamera)return;
+    const p=camera.position;
+    if(Math.abs(p.x-front)>23||Math.abs(p.z-mid)>29||p.y>8)return;
+    for(const {owner,box} of blockers)
+      if(!owner.broken&&!box.containsPoint(p)&&view.intersectsBox(box))VISIBILITY3.detailWall(box);
+  };
 }

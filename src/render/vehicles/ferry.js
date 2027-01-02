@@ -356,6 +356,20 @@ const TIDE_FERRY_ART=(()=>{
   function boarding(g){
     const plank=branch(g,'跳板',0,d.y,d.hinge),a=new Kit(plank,0);
     a.box(0,-.036,d.span*.5,d.width,.072,d.span,steel,'metal');
+    // Underside of the folded ramp. Keep every stiffener on the moving leaf.
+    const half=d.width*.5;
+    for(const side of [-1,1]){
+      a.box(side*(half-.064),-.106,d.span*.5,.118,.074,d.span,sea,'metal');
+      a.box(side*(half-.064),-.146,d.span*.5,.04,.008,d.span-.12,gold,'matte');
+      a.box(side*half*.33,-.096,d.span*.5,.071,.052,d.span,slate,'metal');
+    }
+    for(const t of [.035,.34,.66,.965]){
+      a.box(0,-.132,d.span*t,d.width-.246,.038,.089,slate,'metal');
+      for(const s of [-1,1]){
+        a.box(s*(half-.19),-.157,d.span*t,.135,.019,.14,steel,'metal');
+        a.cyl(s*(half-.19),-.174,d.span*t,.027,.019,ink);
+      }
+    }
     for(let j=0;j<21;j++)a.box(0,-.0045,(j+.5)*d.span/21,d.width-.18,.013,.049,0xdaddce,'metal');
     for(const s of [-1,1]){
       a.box((d.width*.5-.042)*s,-.0145,d.span*.5,.084,.033,d.span,gold,'matte');

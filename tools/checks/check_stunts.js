@@ -95,6 +95,26 @@
       assert.ok(Math.abs(b.p.distanceTo(m.doll.bones[b.parent].p)-b.anchor.length())<1e-5);
   }
 
+  // 从交互清单选中已经倒地的人，覆盖站立时咬住再拉倒以外的入口。
+  for(const actor of [hit,Object.assign(person(),{state:'downed',getUp:0})]){
+    const model=RIGHUMAN.create(actor.look);
+    G.npcs=[actor];
+    pose(model,actor);
+    aim=interactables().find(t=>t.ref===actor);
+    assert.ok(aim&&!aim.talk&&Interactions.valid(aim),actor.state+' 应能选中裤脚');
+    e(true);
+    Bite.tick();
+    assert.ok(rat.bite?.n===actor&&rat.bite.down);
+    pose(model,actor);
+    const [packet]=Ragdoll.requests((rat.x-actor.x)/TILE,(rat.y-actor.y)/TILE,0);
+    assert.ok(packet.grab?.every(Number.isFinite),'倒地后咬住应牵引脚踝');
+    actor.getUp=.1;
+    Bite.tick();
+    assert.ok(!rat.bite,'开始起身时自动松口');
+    e(false);
+    model.dispose();
+  }
+
   const n=person(),human=RIGHUMAN.create(n.look);
   n.ang=Math.PI;n.vx=n.vy=0;
   G.npcs=[n];

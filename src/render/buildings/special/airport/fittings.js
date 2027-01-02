@@ -129,7 +129,14 @@ const TIDE_FITTINGS=(()=>{
       panel(k,0,.69,-.225,.535,.541,.087,.037,steel,'metal',-.143);
       panel(k,0,.696,-.188,.496,.493,.081,.032,c,'cloth',-.143);
       if(!far){
-        for(const y of [.562,.758])k.box(0,y,-.145-.143*(y-.696),.454,.009,.007,old,'cloth',0,-.143);
+        // Separate upholstery insert follows the same rake as the metal shell.
+        k.at(0,.696,-.188,0,()=>{
+          k.box(0,0,.043,.366,.411,.01,c===teal?0x319998:0x457e97,'cloth');
+          for(const sign of [-1,1])k.box(sign*.186,0,.047,.009,.409,.008,0x99c6c0,'cloth');
+          k.box(0,.191,.051,.366,.016,.006,c===teal?amber:pale,'cloth');
+        },-.143);
+        k.box(0,.419,.249,.427,.011,.008,0x9fc5c5,'cloth');
+        for(const y of [.562,.758])k.box(0,y,-.137-.143*(y-.696),.454,.009,.007,old,'cloth',0,-.143);
         panel(k,-.273,.599,.01,.049,.024,.341,.008,ink,'rubber');
       }
       panel(k,-.273,.579,0,.041,.041,.434,.013,pale);
@@ -164,10 +171,10 @@ const TIDE_FITTINGS=(()=>{
       },-.138);
     });
   }
-  function signBoard(k,text,code,x,y,z,w,height,angle=PI){
+  function signBoard(k,text,code,x,y,z,w,height,angle=PI,scale=1){
     k.at(x,y,z,angle,()=>{
-      k.box(0,0,0,w+.066,height+.064,.121,ink,'metal');
-      k.sign(0,0,.064,w,height,text,code,0);
+      k.box(0,0,0,(w+.066)*scale,(height+.064)*scale,.121*scale,ink,'metal');
+      k.sign(0,0,.064*scale,w*scale,height*scale,text,code,0);
     });
   }
   function carousel(k,r,tasks,labels,luggageRide){

@@ -333,7 +333,11 @@ const CL3 = (function(){
     placeAnchors: ()=>S ? S.sites.places : [],
     peopleGeometry: ()=>S?.meshes?.pedGeo,
     inView: (x,z,y=0,radius=1.6)=>!!S && S.instances.inView(x,z,radius,y+1),
-    setActorModels(models){ if(S)S.models=models; },
+    setActorModels(models,camera){
+      if(!S)return;
+      S.models=models;
+      if(camera)S.instances.prepareView(camera);
+    },
     crossingTraffic(test,ox,oz,rad,height){
       for(const c of G.cars){
         if(c.tow||c.towed||Math.abs((c.deckY||0)+(c.launched?.z||0)-height)>1.25)continue;

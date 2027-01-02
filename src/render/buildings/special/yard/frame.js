@@ -82,6 +82,7 @@ function yardFrame(kit){
     function slab(x0,z0,x1,z1,y){
       const x=(x0+x1)/2,z=(z0+z1)/2;
       box(x,y-.117,z,x1-x0,.234,z1-z0,cement);
+      if(y<=grade+plan.storey+.01)kit.floorCover(x0,z0,x1,z1,y-.117);
       cityPart(...plan.world(x,z),x1-x0,z1-z0,y-.234,.234,plan.yaw,false,soffit);
     }
     function cage(x,y,z,height){
@@ -112,6 +113,7 @@ function yardFrame(kit){
           if(!k){
             for(let j=0;j<4;j++)box(x,y+.443+j*.21,z,.513,.207,.522,j%2?ink:yellow);
           }
+          if(!k)kit.cover(x,y+h*.5,z,.482,h-.026,.491,true);
           solid(x,z,.5,.51,y,h-.2);
         });
       }

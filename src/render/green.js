@@ -61,12 +61,12 @@ function parkScene(cityRef,props,roads,cityPart){
       // Only the smallest leaves and mechanical trim share this range. Both
       // buffers go through CITYPARTS.finish, so damage also removes the trim.
       if(key==='close')mesh._detailWidth=.041;
-      // 花园内部的长椅、围栏也可能相隔几十米。只细分可见性测试，
-      // 有任何一段露出就提交完整原网格，保留破坏区间和绘制顺序。
+      // 小批次共用一次绘制。大型绿地按完整面组拆分，源网格继续负责交互和破坏。
       if(key==='solid'&&plotEnds.length>1&&geo.index.count>=12288){
         const p=geo.attributes.position.array;
         mesh._plotBounds=plotEnds.map((end,i)=>
           new THREE.Box3().setFromArray(p.subarray(plotEnds[i-1]||0,end)));
+        if(geo.index.count>=54000&&!rec.forecourt)VISIBILITY3.registerPlots(mesh,plotEnds);
       }
       if(rec.forecourt&&(key==='solid'||key==='mark'))mesh.userData.farLOD=true;
       grp.add(mesh);

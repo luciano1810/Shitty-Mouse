@@ -74,8 +74,17 @@ function bayScene(city,{roads,fixtures,cityPart,inMerge,railway}){
     // 所有街屋先完成本帧显隐。仅用实际提交的首层实心侧墙遮住后方街具，
     // 不让同一批次的屋顶、窗框和承重墙互相剔除。
     // bay 材质也接收道路破口；有裁切时不利用它作遮挡。
-    if(!root?.parent||!root.visible||sweeping||roadCuts||!camera?.isPerspectiveCamera||camera.position.y>3)return;
+    if(!root?.parent||!root.visible||sweeping||roadCuts||!camera?.isPerspectiveCamera||camera.position.y>14)return;
     for(let p=root.parent;p;p=p.parent)if(!p.visible)return;
+    // Use only proxies actually drawn this frame. Never occlude through a
+    // switched-out row, a damaged facade or a gap in an individual building.
+    for(const block of blocks){
+      const m=block.mesh;
+      if(!m.visible||!block.coarse||m.count!==m.instanceMatrix.count||
+         m.material.transparent||!m.material.depthWrite||!intact(m))continue;
+      for(const box of block.cover)if(view.intersectsBox(box))VISIBILITY3.wall(box);
+    }
+    if(camera.position.y>3)return;
     for(const b of wallChunks){
       const {mesh,walls}=b;
       if(!mesh.visible||mesh._shadowOnly||!mesh.material.visible||mesh.material.transparent||BuildingCuts.pierced(mesh))continue;

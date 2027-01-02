@@ -174,7 +174,7 @@ const TIDE_KIT=(()=>{
       this.piece(square?unit:tube,new M().compose(new V(...a).lerp(new V(...b),.5),q,new V(r*2,length,r*2)),c,kind);
     }
     // A polygonal panel with finite thickness, e.g. swept wings and fins.
-    panel(coords,normal,thickness,c,kind='gloss'){
+    panel(coords,normal,thickness,c,kind='gloss',rimMask=null,tones=null){
       const positions=[],index=[],n=coords.length;
       for(const s of [-.5,.5])for(const p of coords)
         positions.push(...p.map((v,i)=>v+s*normal[i]*thickness));
@@ -182,11 +182,20 @@ const TIDE_KIT=(()=>{
       // Separate the rim normals from the broad faces so a narrow edge
       // cannot pull a highlight across an entire cockpit pane or tail fin.
       for(let i=0;i<n;i++){
+        if(rimMask!==null&&!(rimMask&(1<<i)))continue;
         const j=(i+1)%n,b=positions.length/3;
         for(const v of [i,j,n+i,n+j])positions.push(positions[3*v],positions[3*v+1],positions[3*v+2]);
         index.push(b,b+1,b+2,b+1,b+3,b+2);
       }
+      // Optional linear dye factors follow the corners on both faces. The
+      // cut edges receive their own finish, separate from the broad normals.
       const g=MeshKit.geometry({position:positions,index,sphere:false});
+      if(tones){
+        const rgb=[];
+        for(const s of [.83,1])for(const v of tones)rgb.push(s*v,s*v,s*v);
+        while(rgb.length<positions.length)rgb.push(.74,.74,.74);
+        g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+      }
       g.computeVertexNormals();
       this.piece(g,new M(),c,kind);
     }

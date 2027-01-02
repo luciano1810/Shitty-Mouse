@@ -69,32 +69,44 @@ void sky(){
     float low=1.-smoothstep(.02,.43,sun_c.y);
     vec3 sunlight=mix(vec3(1.,.91,.77),vec3(1.,.47,.16),low);
     float forward_glow=pow(solar,6.)*.35+pow(solar,57.)*.74+pow(solar,256.)*1.33;
-    vec3 vapour=mix(horizon_c*1.25+vec3(.035),horizon_c*.61,climate_c.y);
-    // Sample towards the sun on the same cloud layer for a directional silver
-    // lining. The sky and reflection cubemap share the large light/shade break.
-    float upsun=clouds(uv+sun_c.xz*.28);
-    float face_sun=layer-upsun;
-    if(mound>cover-.027){
-        face_sun=bank-.115-clouds(billow+sun_c.xz*.37);
-    }
-    float lip=smoothstep(-.04,.22,face_sun)*(1.-smoothstep(.62,.79,lift));
-    float underside=smoothstep(.573,.714,lift+.12*(upsun-.5));
-    float side_light=smoothstep(.01,.32,face_sun+.14*(sides-.5));
-    vapour*=mix(vec3(1.08,1.13,1.17),vec3(.228,.458,.764),max(underside,.56*(1.-side_light)));
-    vapour+=sunlight*side_light*climate_c.x*(1.-climate_c.y)*vec3(.23,.16,.076);
-    float lining=(1.-smoothstep(.546,.604,lift))*smoothstep(.49,.55,lift)*side_light;
-    vapour*=mix(vec3(.81,.91,1.06),vec3(1.18,1.10,.997),smoothstep(.43,.54,side_light));
-    vapour+=sunlight*climate_c.x*(.024+1.26*lip+.63*lining)*(1.-.79*climate_c.y);
     c*=mix(vec3(1.),vec3(.75,1.01,1.19),climate_c.x*(1.-climate_c.y));
-    vapour+=sunlight*forward_glow*climate_c.x*(1.-.74*climate_c.y);
-    c=mix(c,vapour,k*.95);
+    float city_air=climate_c.z*(1.-smoothstep(.012,.29,altitude))*(.48+.58*bank);
+    vec3 glow=vec3(.066,.025,.014)*city_air;
+    c+=glow;
+    // Zero cloud coverage leaves only the sky, city air and solar halo.
+    if(k>0.){
+        vec3 vapour=mix(horizon_c*1.25+vec3(.035),horizon_c*.61,climate_c.y);
+        // Sample towards the sun on the same cloud layer for a directional silver
+        // lining. The sky and reflection cubemap share the large light/shade break.
+        float upsun=clouds(uv+sun_c.xz*.28);
+        float face_sun=layer-upsun;
+        if(mound>cover-.027){
+            face_sun=bank-.115-clouds(billow+sun_c.xz*.37);
+        }
+        float lip=smoothstep(-.04,.22,face_sun)*(1.-smoothstep(.62,.79,lift));
+        float underside=smoothstep(.573,.714,lift+.12*(upsun-.5));
+        float side_light=smoothstep(.01,.32,face_sun+.14*(sides-.5));
+        vapour*=mix(vec3(1.08,1.13,1.17),vec3(.228,.458,.764),max(underside,.56*(1.-side_light)));
+        vapour+=sunlight*side_light*climate_c.x*(1.-climate_c.y)*vec3(.23,.16,.076);
+        float lining=(1.-smoothstep(.546,.604,lift))*smoothstep(.49,.55,lift)*side_light;
+        vapour*=mix(vec3(.81,.91,1.06),vec3(1.18,1.10,.997),smoothstep(.43,.54,side_light));
+        vapour+=sunlight*climate_c.x*(.024+1.26*lip+.63*lining)*(1.-.79*climate_c.y);
+        vapour+=sunlight*forward_glow*climate_c.x*(1.-.74*climate_c.y);
+        // Warm spill below low cloud at night, fading to a cooler upper sky.
+        vapour+=glow*(.61+.53*underside);
+        vapour+=sunlight*lining*low*climate_c.x*(1.-climate_c.y)*.63;
+        c=mix(c,vapour,k*.95);
+    }
     c+=sunlight*forward_glow*climate_c.x*(1.-k);
     if(!AT_CUBEMAP_PASS){
         c+=sunlight*4.4*smoothstep(.99963,.99972,solar)*(1.-.99*k)*climate_c.x;
-        c+=vec3(.66,.79,1.)*(pow(lunar,102.)*.065+1.55*smoothstep(.99988,.99994,lunar))*(1.-k)*climate_c.z;
-        vec2 coord=vec2(atan(dir.z,dir.x),asin(dir.y))*277.;
-        float stars=step(.997,hash(floor(coord)))*(1.-smoothstep(.07,.33,length(fract(coord)-.5)));
-        c+=vec3(.92,.96,1.)*stars*climate_c.z*(1.-k)*smoothstep(.01,.25,altitude);
+        if(climate_c.z>0. && k<1.){
+            c+=vec3(.66,.79,1.)*(pow(lunar,102.)*.065+1.55*smoothstep(.99988,.99994,lunar))*(1.-k)*climate_c.z;
+            vec2 coord=vec2(atan(dir.z,dir.x),asin(dir.y))*277.;
+            float magnitude=smoothstep(.995,1.,hash(floor(coord)));
+            float stars=magnitude*(1.-smoothstep(.036,.17+.21*magnitude,length(fract(coord)-.5)));
+            c+=vec3(.92,.96,1.)*stars*climate_c.z*(1.-k)*smoothstep(.01,.25,altitude);
+        }
     }
     COLOR=c+vec3(.67,.83,1.)*climate_c.w;
 }

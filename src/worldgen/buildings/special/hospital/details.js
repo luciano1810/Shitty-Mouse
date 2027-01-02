@@ -211,6 +211,15 @@ function hospitalDetails(k){
  function planter(x,y,z,w,d=.95){
   slab(white,x,y+.235,z,w,.47,d,d/2)
   slab(pine,x,y+.47,z,w-.12,.08,d-.12,d/2)
+  if(k.border){
+   // Keep the original five random draws per bush for later roof plantings.
+   for(let i=-w/2+.34;i<w/2-.1;i+=.44)for(let j=0;j<5;j++)rand()
+   slab(deep,x,y+.066,z,w+.014,.097,d+.012,d/2)
+   slab(steel,x,y+.43,z,w+.034,.061,d+.034,d/2)
+   slab(oak,x,y+.478,z,w+.047,.043,d+.047,d/2)
+   k.border(x,y+.505,z,w-.26,d-.1,.53)
+   return
+  }
   for(let i=-w/2+.34;i<w/2-.1;i+=.44)bush(x+i,y+.6,z+(rand()-.5)*.19,.3+.24*rand())
  }
  function person(x,y,z,a=0,c=C.coral,doc=false){

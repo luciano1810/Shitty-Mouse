@@ -152,6 +152,24 @@
   }
   function* patrol(){
     const cars=POLICE_STATION.vehicles,p=G.pursuit;
+    for(const o of cars){
+      const children=o.group.children,{number}=o.vehiclePose;
+      const tires=children.filter(n=>n.name==='车轮'),lamps=children.filter(n=>n.name==='出警闪灯');
+      const reverse=children.find(n=>n.name==='倒车灯');
+      const {R,track,axles}=RoadFleet.patrol.wheel;
+      check(tires.length===4&&tires.every(m=>axles.includes(m.position.z)&&Math.abs(m.position.x)===track&&
+        m.position.y===R&&m.scale.y===R),'patrol tires match road contacts',number);
+      check(children.filter(n=>n.name==='海·'+number+'警').length===2,'paired cruiser plates',number);
+      for(const time of [0,.21]){
+        o.animate({responding:true,steer:.2,wheelRoll:1},time);
+        check(lamps.length===2&&lamps[time?1:0].visible&&!lamps[time?0:1].visible&&!reverse.visible&&
+          tires.every(m=>m.rotation.y===(m.position.z>0?.2:0)),'front steering and alternate strobes',number,time);
+      }
+      o.animate({phase:'park'},1);
+      check(reverse.visible&&lamps.every(n=>!n.visible),'backup lamps only',number);
+      o.animate(null,0);
+      check(!reverse.visible,'parked backup lamps off',number);
+    }
     const past=cars.map(o=>({...o.vehiclePose})),paths=cars.map(()=>new Set());
     const state=()=>cars.map(o=>{
       const c=o.unit,l=c?.lane;

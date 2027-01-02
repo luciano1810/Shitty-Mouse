@@ -341,24 +341,27 @@ const RoadModels = (() => {
     if(kind==='z4')return buildZ4(L,W,paint,rolling);
     const detail=level===0,distant=level===2;
     const specialTank=kind==='fuelTruck'||kind==='concreteMixer'||kind==='waterTruck'||kind==='fireTruck';
-    const spec=fleet[kind],container=kind==='container',truck=kind==='truck'||container||specialTank||!!spec?.cargo;
+    const patrol=kind==='patrol',spec=patrol?RoadFleet.patrol:fleet[kind],container=kind==='container',truck=kind==='truck'||container||specialTank||!!spec?.cargo;
     const van=kind==='van'||kind==='ambulance'||kind==='camper',pickup=kind==='pickup',taxi=kind==='taxi';
     const body=[],glass=[],trim=[],lights=[],tail=[],axles=[],windshield=[];
     const steel='#a4a9ae',black='#242934';
-    const R=W*(spec?.radius??(truck?.192:van||pickup?.182:.171)), tire=W*.119;
+    const R=spec?.wheel?.R??W*(spec?.radius??(truck?.192:van||pickup?.182:.171)),tire=spec?.wheel?.tire??W*.119;
     const {belt,roof,paneBack,paneFront,topBack,topFront,glassZ,cabBack}=RoadFleet.cabin(kind,L,W);
     const lightY=belt*(truck?.688:kind==='fastback'?.71:kind==='classic'||kind==='compact'?.694:.733);
     const halfW=W*(spec?.half??(truck?.409:van?.397:pickup?.381:.361));
     const box=(set,w,h,d,c,x,y,z)=>addPart(set,boxG(w,h,d),c,x,y,z);
-    axles.push(-L*(container?.357:truck?.31:.307));
-    if(truck)axles.push(-L*(container?.226:.133));
-    axles.push(L*(truck?.338:.309));
+    if(spec?.wheel)axles.push(...spec.wheel.axles);
+    else{
+      axles.push(-L*(container?.357:truck?.31:.307));
+      if(truck)axles.push(-L*(container?.226:.133));
+      axles.push(L*(truck?.338:.309));
+    }
     const shoulder=coachwork({kind,body,trim,lights,tail,paint,black,steel,L,W,R,axles,belt,lightY,
       cabBack,topFront,paneFront,truck,van,pickup,taxi,detail,distant});
     // 每个高度都按同一截面铺窗和立柱。玻璃有横向拱度，车顶在前后肩线之间连续收坡。
     const utility=truck||van||kind==='offroad',coupe=kind==='fastback',classic=kind==='classic';
     const arc=distant?1:detail?6:3,span=distant?1:detail?12:4,step=arc+span,corners=step*4;
-    const B=coupe?-.017*L:kind==='camper'?cabBack-.007*L:spec?.belt?Math.max(topBack+.102*W,cabBack+(topFront-cabBack)*.26):
+    const B=patrol?-.069*L:coupe?-.017*L:kind==='camper'?cabBack-.007*L:spec?.belt?Math.max(topBack+.102*W,cabBack+(topFront-cabBack)*.26):
       glassZ+L*(truck?-.037:van?.072:pickup?-.061:-.075);
     const lift=utility?.009:coupe?.026:.023;
     const curve=utility?.019:classic?.032:coupe?.056:.047;
@@ -477,8 +480,8 @@ const RoadModels = (() => {
         side(kind==='ambulance'?body:glass,kind==='ambulance'?paint:glassTint,levels,low,()=>B-.019*W);
         side(trim,black,levels,()=>B-.019*W,split);
       }
-      const lowered=!distant&&!right;
-      const clearSide=rolling&&right&&!distant;
+      const lowered=!distant&&!right&&!patrol;
+      const clearSide=rolling&&(right||patrol)&&!distant;
       side(clearSide?windshield:glass,clearSide?'#3c586d':glassTint,lowered?[.044,.18,.228]:levels,truck?low:split,high);
       if(lowered)side(trim,'#91a9b7',[.228,.245],truck?low:split,high);
       if(!right&&!distant){
@@ -500,7 +503,7 @@ const RoadModels = (() => {
       for(const part of trim)if(part.c===black)part.finish=SURFACE3.codes.rubber;
       const rim=truck||kind==='offroad'||pickup?'steel':kind==='classic'||kind==='camper'?'vintage':
         kind==='fastback'||kind==='wagon'?'sport':null;
-      return {body,trim,glass,windshield,lights,tail,wheel:{axles,R,tire,rim,track:W*.5-tire*.552},roof,lightY,glassZ};
+      return {body,trim,glass,windshield,lights,tail,wheel:{axles,R,tire,rim,track:spec?.wheel?.track??W*.5-tire*.552},roof,lightY,glassZ};
     }
     fleetFittings({kind,L,W,belt,roof,topBack,topFront,paint,black,steel,body,trim,glass,lights,tail,detail,distant,truck});
     if(distant)return finish();
@@ -562,7 +565,7 @@ const RoadModels = (() => {
             [.019*W,.039*W,.019*W],[.038*W,.021*W,.009*W]],18,.72),coupe?black:paint,s*W*.493,belt+.064*W,z);
           addPart(glass,FORM3.bevel(.075*W,.036*W,.007*W,.003*W),steel,s*W*.493,belt+.064*W,z-.039*W);
         }
-        if(detail&&!rolling){
+        if(detail&&(!rolling||patrol)){
           const pane=(u,t)=>{
             const row=section(t),i=3*step+arc;
             const v=span*(.5+.5*s*u),j=Math.floor(v);
@@ -891,6 +894,26 @@ const RoadModels = (() => {
       addPart(lights,FORM3.bevel(W*.16,W*.09,W*.13,W*.02),'#ffffff',0,roof+.076*W,glassZ+.10*L);
       addPart(lights,FORM3.bevel(W*.24,W*.095,W*.14,W*.02),'#268cff',W*.21,roof+.078*W,glassZ+.10*L);
       addPart(trim,FORM3.bevel(W*.78,W*.055,L*.04,W*.012),steel,0,W*.17,-L*.498); // 后踏板保险杠
+    }else if(patrol){
+      // 蓝带和细反光条逐段采样侧板，前后端止于轮罩内缘。留出中缝，避免涂装盖住车门。
+      for(const s of [-1,1]){
+        for(const [a,b] of [[-.211*L,B-.004],[B+.004,.204*L]]){
+          for(const [lo,hi,c] of [[.176,.29,'#074882'],[.29,.308,'#167eca'],[.315,.324,'#e6b25b']]){
+            const position=[],index=[];
+            for(let i=0;i<=16;i++){
+              const z=a+(b-a)*i/16,j=i*2;
+              for(const y of [lo*W,hi*W])position.push(s*(shoulder(z,y)+.0018),y,z);
+              if(i){
+                const q=[j-2,j-1,j,j,j-1,j+1];
+                index.push(...(s>0?q:q.reverse()));
+              }
+            }
+            const g=MeshKit.geometry({position,index});
+            g.computeVertexNormals();
+            addPart(body,g,c);
+          }
+        }
+      }
     }else if(taxi){
       addPart(trim,FORM3.bevel(W*.34,W*.028,.082*L,W*.01),black,0,roof+.01*W,glassZ);
       addPart(lights,FORM3.bevel(W*.30,.084*W,.068*L,W*.02),'#ffe4a0',0,roof+.054*W,glassZ);
@@ -1089,7 +1112,7 @@ const RoadModels = (() => {
 
   // 停车场、街景车流共用同一份车身模板；颜色在实例或合批时写入。
   function carGeometry(kind,L=fleet[kind].len,W=fleet[kind].wid,rolling=false){
-    const v=vehicle(kind,L,W,'#ffffff',0,rolling);
+    const v=vehicle(kind,L,W,kind==='patrol'?RoadFleet.patrol.color:'#ffffff',0,rolling);
     const {axles,track,tire,R}=v.wheel;
     if(!rolling)for(const z of axles)for(const s of [-1,1])
       addPart(v.trim,v.wheel.rim?rimGeometry(v.wheel.rim,0):parkedWheel(),'#ffffff',s*track,R,z,0,0,0,tire,R,R);

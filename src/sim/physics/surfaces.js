@@ -12,6 +12,10 @@ function contactSurfaces(grid,current){
   function partition(i,j,floor=0){
     const x=i-HOUSE.dx,z=j-HOUSE.dy;
     if(x<=0 || x>=25 || z<=0 || z>15)return full;
+    if(floor===0){
+      if(x===7&&z>=8&&z<=12)return z===8||z===12?full:along;
+      if(z===12&&x>=8&&x<=12)return x===12?full:across;
+    }
     if(floor===1&&z>=8){
       if(x===15)return z===8||z===15?full:along;
       if(x===12&&z===8)return full;

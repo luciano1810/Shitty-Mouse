@@ -20,7 +20,13 @@ const BreachTrim=(()=>{
   }
   // The street camera only needs the closest exposed rooms. Read a private
   // damage snapshot, never mount an interactive floor or allocate its contacts.
-  const glimpses=new Map();
+  // 只缓存已脱离场景的窗景，沿用楼层、破坏版本、开口与梯段组成的键。
+  const glimpses=new Map(),recentRooms=new Map();
+  function releaseOldest(){
+    const [key,group]=recentRooms.entries().next().value;
+    recentRooms.delete(key);
+    group.userData.release();
+  }
   let dress;
   function furnish(paint){dress=paint;}
   // 地面软影、踢脚线和灯槽是共享网格。仅收短越界的实例，保留室内一端和原模板。
@@ -189,15 +195,17 @@ const BreachTrim=(()=>{
       const key=[id,row.rec.revision,AssetDamage.roomVersion(id),holes,row.landing].join(':');
       keep.add(key);
       if(!glimpses.has(key)){
-        const group=reveal(row);
+        const group=recentRooms.get(key)??reveal(row);
+        recentRooms.delete(key);
         trim.parent.add(group);
         glimpses.set(key,group);
       }
     }
     for(const [key,group] of glimpses)if(!keep.has(key)){
       group.removeFromParent();
-      group.userData.release();
       glimpses.delete(key);
+      recentRooms.set(key,group);
+      if(recentRooms.size>12)releaseOldest();
     }
   }
   // A breach can cross the sill and a pane at once. Do not invent a
@@ -531,6 +539,7 @@ const BreachTrim=(()=>{
     glass?.clear();windows.select(null);
     lastOpenings=[];
     rooms([],true);
+    while(recentRooms.size)releaseOldest();
     dirty=true;
   }
   return {build,update,invalidate,hide,shell,furnish,shatter,resetOpenings,sharedStreet,exposeGround:windows.damage,groundOpen:windows.isDamaged,

@@ -448,7 +448,8 @@ const ActorModels=(()=>{
 
     TRANSIT_CATS.sync();
     // 站口、站厅、列车与街面在同一世界里。上车不清空窗外的人车。
-    CL3.setActorModels(tracked);
+    // 角色选择早于车流提交，切镜时先刷新视锥，避免为上一个机位生成骨骼。
+    CL3.setActorModels(tracked,Tide.inspectionCamera||R3.camera);
     if (TideSewer.active()){
       hideTrackedExceptRat();
       if (ratModel) ratModel.group.visible = true;

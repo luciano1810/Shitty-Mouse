@@ -57,10 +57,9 @@ function placeHouseholds(){
     G.owners.push(ow);
   }
   /* 出生点这栋房子（左上角那块地）也要有一位主人。
-     床在局部坐标 (1,1)，w4 h3；睡在床南侧。 */
+     床头朝北，房东从床尾地毯起身。 */
   {
-    const hx = HX(1) + 2, hy = HY(1) + 3;
-    const home = makeOwner((hx + 0.5)*TILE, (hy + 0.5)*TILE, 99, {
+    const home = makeOwner(HX(4)*TILE, HY(4.5)*TILE, 99, {
       x0: HOUSE.dx, y0: HOUSE.dy,
       x1: HOUSE.dx + HOUSE.iw, y1: HOUSE.dy + HOUSE.ih
     });

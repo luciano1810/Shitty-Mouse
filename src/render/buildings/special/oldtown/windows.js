@@ -15,16 +15,21 @@ function oldTownWindows(OUTDOOR,isWallChar,fx){
       if (!row) continue;
       for (let x = 1; x < WORLD_W - 1; x++){
         if (!isWallChar(row[x])) continue;
-        // High south-facing lights under the terrace. They use the same
-        // pane registry, shatter state and destruction path as street windows.
-        if(y===HY(15)&&x>=HX(20)&&x<=HX(23)){
-          items.push({x,y,d:dirs[0],r:.142,wy:1.36,wx:x+.5,wz:y+.54,
-            nx:0,nz:1,shattered:false,idx:items.length,parlour:true});
+        // 老宅按家具位置开窗。窗扇、破碎玻璃与墙洞使用同一个朝向。
+        if(x>=HOUSE.dx&&x<=HX(HOUSE.iw)&&y>=HOUSE.dy&&y<=HY(17)){
+          const u=x-HOUSE.dx,v=y-HOUSE.dy;
+          const north=v===0&&(u>=7&&u<=9||u>=14&&u<=16);
+          const south=v===15&&(u>=8&&u<=10||u>=20&&u<=23);
+          const east=u===HOUSE.iw&&v>=4&&v<=6;
+          const landing=u===0&&(v===13||v===14);
+          if(north||south||east||landing){
+            const d=dirs[landing?3:north?1:east?2:0];
+            items.push({x,y,d,r:.142,wy:landing?2.15:north?1.63:east?1.47:1.36,
+              wx:x+.5+d.dx*.04,wz:y+.5+d.dy*.04,nx:d.dx,nz:d.dy,
+              shattered:false,idx:items.length,parlour:true});
+          }
           continue;
         }
-        // 老宅的墙饰单独生成，不叠加街区的外窗。
-        if (x >= HOUSE.dx && x <= HOUSE.dx + HOUSE.iw &&
-            y >= HOUSE.dy && y <= HOUSE.dy + 17) continue;
         for (const d of dirs){
           const nx = x + d.dx, ny = y + d.dy;
           const nch = (grid[ny] || [])[nx];

@@ -49,6 +49,13 @@ const MusicHall=(()=>{
     const y=low+(high-low)*u**1.72+.87*sw*(1-.60*u)-.35*Math.sin(pi*u);
     return [edges[m]+(edges[m+1]-edges[m])*u,y,M+(2*t-1)*halfD];
   }
+  // All clerestory panels are sealed by the standing seams and the fascia.
+  // Preserve their original trapezoids with one two-sided pane per bay.
+  function highPane(k,points,color){
+    const pane=MeshKit.geometry({position:points.flat(),index:[0,1,2,0,2,3],sphere:false});
+    pane.computeVertexNormals();
+    k.piece(pane,new THREE.Matrix4(),color,'tint');
+  }
   function roof(k){
     const shade=[[0xc17b40,0xc98647,0xd48e4e],[0xd69850,0xdf9f57,0xe5a65d],[0xb9703a,0xc37b43,0xc98749]];
     for(let m=0;m<3;m++){
@@ -56,7 +63,10 @@ const MusicHall=(()=>{
       for(let j=0;j<rows;j++)for(let i=0;i<columns;i++){
         const at=(dx,dz)=>sail(m,(i+dx)/columns,(j+dz)/rows);
         const a=at(0,0),b=at(0,1),c=at(1,1),d=at(1,0);
-        k.panel([a,b,c,d],[0,1,0],.21,shade[m][(i+Math.floor(j/5))%3],'metal');
+        // Adjacent tiles of one sail share the exact top and bottom edge.
+        // Keep the complete perimeter, including both clerestory returns.
+        const rim=(i===0?1:0)|(j===rows-1?2:0)|(i===columns-1?4:0)|(j===0?8:0);
+        k.panel([a,b,c,d],[0,1,0],.21,shade[m][(i+Math.floor(j/5))%3],'metal',rim);
         if(!j||j===rows-1){
           const [l,r]=j?[b,c]:[a,d];
           k.beam(l,r,.136,bronze,'metal',true);
@@ -64,7 +74,7 @@ const MusicHall=(()=>{
         }
         if(i===columns-1&&m<2){
           const base=sail(m+1,0,j/rows),end=sail(m+1,0,(j+1)/rows);
-          k.panel([base,end,c,d],[1,0,0],.09,deep,'tint');
+          highPane(k,[base,end,c,d],deep);
           k.beam(d,c,.11,brass);k.beam(base,d,.045,copper);
         }
       }
@@ -75,8 +85,8 @@ const MusicHall=(()=>{
           const x=(a[0]+b[0])/2,top=(a[1]+b[1])*.5-.12;
           const center=Math.abs(x-C)<5.1,base=center?6.67:3.26;
           const fin=.24+.10*Math.sin((x-C)*.51);
-          k.panel([[a[0],3.2,z],[b[0],3.2,z],[b[0],b[1],z],[a[0],a[1],z]],[0,0,1],.065,
-            center?deep:j%3===1?pine:blue,'tint');
+          highPane(k,[[a[0],3.2,z],[b[0],3.2,z],[b[0],b[1],z],[a[0],a[1],z]],
+            center?deep:j%3===1?pine:blue);
           k.box(x,(base+top)/2,z+s*fin/2,.13,top-base,fin,j%4===0?bronze:copper,'metal',(x-C)*.026);
           k.box(x+.034,(base+top)/2,z+s*fin,.043,top-base,.056,brass,'metal');
         }
@@ -94,11 +104,57 @@ const MusicHall=(()=>{
         const height=v=>sail(a,s<0?0:1,(v-M+halfD)/(2*halfD))[1]-.06;
         const low=height(z0),high=height(z1),z=(z0+z1)*.5,h=(low+high)*.5-3.2;
         const end=j<6||j>20;
-        k.panel([[x,3.2,z0],[x,3.2,z1],[x,high,z1],[x,low,z0]],[-1,0,0],.065,
-          end?ash:j%3?pine:blue,end?'stone':'tint');
+        const corners=[[x,3.2,z0],[x,3.2,z1],[x,high,z1],[x,low,z0]];
+        if(end)k.panel(corners,[-1,0,0],.065,ash,'stone');
+        else highPane(k,corners,j%3?pine:blue);
         if(end)k.box(x+s*.098,3.2+h/2,z,.16,h-.07,z1-z0-.022,stone);
         else k.box(x+s*.20,3.2+h/2,z,.37,h,.118,oak,'wood',s*.24);
       }
+    }
+  }
+  // Fold the section of each stream along the tangent of its trajectory.
+  // The upper lip catches light, while the thin tail meets its own ripple.
+  function cascade(k,x,z,dir,reach,rise){
+    const c=Math.cos(dir),s=Math.sin(dir),xyz=[],idx=[],rgb=[],uv=[];
+    for(let i=0;i<=10;i++){
+      const t=i*.1,r=.044+reach*t,y=.548-.202*t+4*rise*t*(1-t);
+      const dy=4*rise*(1-2*t)-.202,len=Math.hypot(reach,dy),width=.028-.015*t;
+      for(let j=0;j<5;j++){
+        const a=j*pi*.4,d=Math.sin(a)*width/len,h=Math.cos(a)*width;
+        xyz.push((r-d*dy)*c-h*s,y+d*reach,(r-d*dy)*s+h*c);
+        uv.push(t,-12-(dir*.37%1));
+        const q=1-.32*t;
+        rgb.push(j===1?.92:.32*q,j===1?1:.83*q,.99*q);
+        if(i){
+          const b=(i-1)*5+j,e=(i-1)*5+(j+1)%5;
+          idx.push(b,b+5,e,e,b+5,e+5);
+        }
+      }
+    }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+    g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+    g.setIndex(idx);g.computeVertexNormals();
+    g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    g.userData.effectUV=true;
+    k.piece(g,TIDE_KIT.frame(x,0,z),0xffffff,'glass');
+    const end=reach+.044;
+    // Three staggered ballistic droplets per impact, driven by game time.
+    for(let i=0;i<3;i++){
+      const seed=(dir*.317+i*.381)%1,size=.009+.006*seed;
+      const bead=new THREE.OctahedronGeometry(size).scale(1,1.44,1);
+      bead.userData.effectUV=true;
+      const coords=bead.attributes.uv;
+      for(let j=0;j<coords.count;j++)coords.setXY(j,dir+i*2.4,-14-seed);
+      k.piece(bead,TIDE_KIT.frame(x+end*c,.344,z+end*s),0xd4fbff,'glass');
+    }
+    for(let j=0;j<2;j++){
+      const ring=new THREE.RingGeometry(.125,.138,13,1,dir+j,4.65).rotateX(-pi/2);
+      const {position,uv}=ring.attributes;
+      ring.userData.effectUV=true;
+      for(let n=0;n<position.count;n++)
+        uv.setXY(n,Math.atan2(position.getZ(n),position.getX(n)),-16-(dir*.314+j*.5)%1);
+      k.piece(ring,TIDE_KIT.frame(x+end*c,.351+j*.002,z+end*s),0xd1f7e8,'glass');
     }
   }
   function lakeside(k,contacts,shell){
@@ -118,6 +174,20 @@ const MusicHall=(()=>{
       if(bench){
         for(let i=0;i<5;i++)k.box(x,y-.035,z-.44+i*.22,w,.07,.204,i===4?oak:0xc19463,'wood');
         k.box(x,y-.13,z+.57,w,.051,.024,brass,'metal');
+        for(const side of sides){
+          const end=x+side*(w*.5-.033);
+          k.box(end,y-.076,z,.067,.133,1.12,walnut,'wood');
+          for(const off of [-.37,.37])k.cyl(end,y-.004,z+off,.019,.014,brass);
+        }
+        const offset=y>.85?.22:y>.6?-.18:.06;
+        for(let j=0;j<5;j++){
+          const u=x+offset+(j%2?.47:-.48);
+          k.box(u,y-.031,z-.44+j*.22,.013,.065,.205,walnut,'wood');
+        }
+        for(const u of [-1,0,1]){
+          k.box(x+u*w*.365,y-.192,z+.579,.409,.086,.041,deep,'metal');
+          k.box(x+u*w*.365,y-.198,z+.601,.34,.026,.009,glow,'emit');
+        }
         // 仅拦座阶外侧。中间六级窄踏步不加整块阻挡。
         contact(x+Math.sign(x-763.69)*(w-.06)/2,z,.06,d,base,y-base);
         contact(x,z+d/2-.025,w,.05,base,y-base);
@@ -126,40 +196,75 @@ const MusicHall=(()=>{
     for(const x of [758.74,761.18,762.89,764.49,766.2,768.64])k.cyl(x,.855,415.59,.038,1.58,pine);
     for(const s of sides){
       const x=763.69+s*2.86;
-      for(const y of [1.29,1.63])k.box(x,y,415.59,4.24,.052,.054,pine);
+      for(const y of [1.29,1.63])k.box(x,y,415.59,4.24,.052,.054,pine,'metal');
+      k.box(x,1.689,415.59,4.298,.066,.103,oak,'wood');
+      for(const dx of [-1.95,-.83,.83,1.95])k.box(x+dx,1.46,415.59,.026,.32,.041,brass,'metal');
       contact(x,415.59,4.24,.09,base,1.58);
     }
     // 同一圆角折线同时生成浅池石沿和各段碰撞，不把弧角补成实心方块。
     const {x,z,w,d,r,rim}=pool;
-    const path=new THREE.Shape();
     const edge=[];
     for(let j=0;j<4;j++)for(let i=0;i<=6;i++){
       const ang=(j+i/6)*pi/2;
       const u=(j===0||j===3?1:-1)*(w/2-r),v=(j<2?1:-1)*(d/2-r);
       const px=u+Math.cos(ang)*(r-rim/2),pz=v+Math.sin(ang)*(r-rim/2);
-      if(edge.length)path.lineTo(px,-pz);else path.moveTo(px,-pz);
       edge.push([px+x,pz+z]);
     }
-    path.closePath();
-    k.piece(new THREE.ExtrudeGeometry(path,{depth:.344-base,bevelEnabled:false}).rotateX(-pi/2),
-      TIDE_KIT.frame(x,base,z),0x68b5b2,'gloss');
+    // A shallow enamel basin. Vertex colours deepen through the centre;
+    // the continuous coping encloses the perimeter of the water surface.
+    const pos=[0,0,0],rgb=[.049,.343,.391],idx=[],n=edge.length;
+    for(let ring=0;ring<2;ring++)for(const [u,v] of edge){
+      const scale=ring?1:.788;
+      pos.push((u-x)*scale,0,(v-z)*scale);
+      if(ring)rgb.push(.321,.749,.648);
+      else rgb.push(.066,.508,.538);
+    }
+    for(let i=0;i<n;i++){
+      const a=i+1,b=(i+1)%n+1;
+      idx.push(0,b,a,a,b,b+n,a,b+n,a+n);
+    }
+    const basin=new THREE.BufferGeometry();
+    basin.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    basin.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+    basin.setIndex(idx);basin.computeVertexNormals();
+    // Dedicated gloss batch keeps local metre coordinates for the ripple field.
+    const surface=new THREE.Mesh(basin,new THREE.MeshStandardMaterial({
+      vertexColors:true,roughness:.17,metalness:0
+    }));
+    surface.material.tideSurface={kind:'gloss',poolSurface:true};
+    surface.position.set(x,.344,z);
+    surface.receiveShadow=true;
+    k.root.add(surface);
     for(let i=0;i<edge.length;i++){
       const [a,b]=edge[i],[e,f]=edge[(i+1)%edge.length];
       const u=(a+e)/2,v=(b+f)/2,l=Math.hypot(a-e,b-f)+.034,angle=Math.atan2(b-f,e-a);
       k.box(u,.185,v,l,.25,rim,ash,'stone',angle);
-      k.box(u,.343,v,l,.154,rim,ivory,'stone',angle);
+      k.box(u,.304,v,l,.111,rim+.012,pine,'metal',angle);
+      k.box(u,.364,v,l,.022,rim+.019,brass,'metal',angle);
+      const cuts=Math.ceil((l-.034)/1.16);
+      for(let j=0;j<cuts;j++){
+        const offset=(j+.5)/cuts-.5;
+        k.box(u+offset*(e-a),.395,v+offset*(f-b),(l-.034)/cuts+(cuts===1?.034:-.012),
+          .05,rim+.041,ivory,'stone',angle);
+      }
       contact(u,v,l,rim,base,.42-base,angle);
     }
     for(let i=0;i<5;i++){
       const u=779.17+i*1.55,v=416.39+.33*Math.cos(i*1.7),h=.28+.175*(2-Math.abs(i-2));
-      k.cyl(u,.356,v,.425,.026,0x5f9995);
-      k.cyl(u,.378,v,.311,.026,0xabe1cf);
-      k.cyl(u,.404,v,.112,.03,ivory);
-      k.cyl(u,.416+h/2,v,.047,h,0xd6ece5,'glass',0,0,.42);
-      k.ellipse(u,.403+h,v,.113,.153,.11,0xb4e9e9,'glass');
+      k.cyl(u,.361,v,.275,.039,deep);
+      k.cyl(u,.401,v,.231,.049,brass,'metal',0,0,.72);
+      k.cyl(u,.462,v,.111,.098,blue);
+      k.cyl(u,.528,v,.131,.045,brass);
+      const count=i===2?6:4;
+      for(let j=0;j<count;j++){
+        const a=2*pi*j/count+.243*i;
+        cascade(k,u,v,a,.493+.12*h+.062*Math.cos(j*3.5+i),h*.815);
+      }
+      k.cyl(u,.545+h*.57,v,.033,h*1.14,0xb7e6e4,'gloss',0,0,.435);
+      k.ellipse(u,.565+h*1.14,v,.054,.085,.054,0xe0f9eb,'gloss');
     }
   }
-  function build(scene,city,contacts,shell){
+  function build(scene,city,contacts,shell,registerPier){
     const root=new THREE.Group(),k=new TIDE_KIT.Kit(root,0,true);
     k.readableBack=true;
     root.name='镜湖 · 城市音乐厅';
@@ -173,6 +278,19 @@ const MusicHall=(()=>{
         k.box(0,3.194,-.017,length,.066,.03,brass,'metal');
         k.box(0,2.97,-.021,length,.037,.036,glow,'emit');
         lintel(k,f);
+        if(f.z===412){
+          // Brass-edged walnut canopy on paired cantilever brackets.
+          k.box(0,3.081,.617,5.76,.134,1.341,deep,'metal');
+          k.box(0,3.156,1.279,5.797,.089,.082,brass,'metal');
+          for(let j=0;j<9;j++)k.box(0,2.994,.075+j*.135,5.521,.054,.109,j%3?walnut:oak,'wood');
+          for(const side of sides){
+            const u=side*2.446;
+            k.beam([u,2.362,.073],[u,2.967,1.128],.043,bronze,'metal',true);
+            k.box(u,1.563,.095,.141,2.871,.171,pine,'metal');
+            k.box(u,.31,.1,.235,.496,.235,brass,'metal');
+            k.box(side*1.042,2.958,.935,1.674,.028,.052,glow,'emit');
+          }
+        }
       });
       frontage(f,0,(u,v,w,t)=>{
         const x=Math.floor(u),z=Math.floor(v);
@@ -180,7 +298,11 @@ const MusicHall=(()=>{
         contacts.cityPart(u,v,w,wallDepth,0,2.97,yaw,false,panel);
         k.at(u,0,v,yaw,()=>{
           const pier=Math.abs(t)>length/2-1||Math.abs(t)>3&&Math.floor(t)%4===0;
-          if(pier)k.box(0,1.494,0,w,2.988,.186,stone);
+          if(pier){
+            k.box(0,1.494,0,w,2.988,.186,stone);
+            const side=Math.abs(Math.sin(yaw))>.5;
+            registerPier?.(panel,u,v,side?.186:w,side?w:.186);
+          }
           else{
             k.box(0,.19,0,w,.38,.168,blue);
             k.glass(0,1.661,0,w,2.57,glass);
@@ -193,7 +315,13 @@ const MusicHall=(()=>{
     k.finish();
     root.traverse(o=>{
       if(o.isMesh)o.userData.buildingShell=true;
-      if(o.material?.name==='T1 tint')o._facadePane=true;
+      if(o.material?.name==='T1 tint'){
+        const m=o.material;
+        o.material=m.clone();
+        o.material.tideSurface=m.tideSurface;
+        o.material.opacity=1-(1-m.opacity)**2;
+        o._facadePane=true;
+      }
     });
     return root;
   }

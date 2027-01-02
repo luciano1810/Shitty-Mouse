@@ -10,6 +10,19 @@ const TVTOWER=(()=>{
     paperStart=null;
     if(model)for(const [key] of devices)model.parts[key].rotation.set(0,0,0);
   }
+  let eastWall;
+  function prepareCover(eye,view){
+    if(!model||G.inBuilding||!eye?.isPerspectiveCamera||eye.position.y>6)return;
+    const {cx,cz}=TVTowerPlan;
+    if(Math.abs(eye.position.x-cx)>42||Math.abs(eye.position.z-cz)>42)return;
+    const lobby=model.parts.lobby;
+    for(let p=lobby;p;p=p.parent)if(!p.visible)return;
+    for(const m of lobby.children)if(m._kitBaked&&(!m.visible||!m.material.visible||BuildingCuts.pierced(m)))return;
+    // Solid east cheek of the central lift, inside the visible .04 m skin.
+    eastWall??=new THREE.Box3(new THREE.Vector3(cx+2.976,.15,cz-2.97),
+      new THREE.Vector3(cx+2.994,5.02,cz+2.97));
+    if(view.intersectsBox(eastWall))VISIBILITY3.detailWall(eastWall);
+  }
   function build(){
     model=tvTowerBuilding(CITY3D);
     reset();
@@ -87,5 +100,5 @@ const TVTOWER=(()=>{
     }else paperStart=null;
     parts.lookout.visible=parts.tea.visible=parts.terrace.visible=high;
   }
-  return {get root(){return model?.root;},get parts(){return model?.parts;},layers,build,reset,bindFurniture,activate,update};
+  return {get root(){return model?.root;},get parts(){return model?.parts;},layers,build,prepareCover,reset,bindFurniture,activate,update};
 })();

@@ -38,6 +38,13 @@ function roadStreets(city,plan,stats,decks,palette,batches,strips,paths){
       addPolyStrip('paint',at(s*.35-.014),at(s*.35+.014),-.19,.19,
         y+PAINT_LIFT+.002,[.152,.158,.155],2);
     }
+    // 两道横撑盖过槽口。迎街边的铸铁唇与背边锈色沿排水口转向。
+    for(const s of [-1,1]){
+      addPolyStrip('paint',at(s*.116-.013),at(s*.116+.013),-.174,.174,
+        y+PAINT_LIFT+.0015,[.113,.124,.127],2);
+      addPolyStrip('paint',at(-.451),at(.451),s*.204-.009,s*.204+.009,
+        y+PAINT_LIFT,s>0?[.205,.202,.178]:[.145,.083,.049],2);
+    }
     stats.drains++;
   }
 

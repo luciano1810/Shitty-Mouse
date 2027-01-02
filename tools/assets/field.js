@@ -2172,6 +2172,11 @@
     Tide.fieldFrames=count;
     try{
       const [subject,angle,sky]=name.split('-');
+      if(subject==='oldrowcut'){
+        routes.oldrow(angle,'camera');
+        Tide.redraw=true;
+        return;
+      }
       if(name==='routebudget'){
         console.log('[field] '+label+' total peak='+peak+' frame='+frames);
         return;

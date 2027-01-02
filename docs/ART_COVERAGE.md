@@ -49,7 +49,7 @@
 |effects|[beams](../src/render/effects/beams.js) · [fire](../src/render/effects/fire.js) · [hits](../src/render/effects/hits.js) · [labels](../src/render/effects/labels.js) · [oldtown](../src/render/effects/oldtown.js) · [particles](../src/render/effects/particles.js) · [screen](../src/render/effects/screen.js) · [shards](../src/render/effects/shards.js) · [temporary](../src/render/effects/temporary.js) · [wreck](../src/render/effects/wreck.js)|
 |encounters|[birds](../src/render/encounters/birds.js) · [craft](../src/render/encounters/craft.js) · [daily](../src/render/encounters/daily.js) · [districts](../src/render/encounters/districts.js) · [fixtures](../src/render/encounters/fixtures.js) · [lettering](../src/render/encounters/lettering.js) · [metro](../src/render/encounters/metro.js) · [satire](../src/render/encounters/satire.js) · [scatter](../src/render/encounters/scatter.js) · [world](../src/render/encounters/world.js)|
 |environment|[coast](../src/render/environment/coast.js) · [daylight](../src/render/environment/daylight.js) · [foliage](../src/render/environment/foliage.js) · [island](../src/render/environment/island.js) · [nearby](../src/render/environment/nearby.js) · [quay](../src/render/environment/quay.js) · [sea](../src/render/environment/sea.js) · [seawall](../src/render/environment/seawall.js) · [water-kit](../src/render/environment/water-kit.js) · [water-materials](../src/render/environment/water-materials.js) · [water](../src/render/environment/water.js) · [weather](../src/render/environment/weather.js)|
-|environment/weather|[clouds](../src/render/environment/weather/clouds.js) · [lighting](../src/render/environment/weather/lighting.js) · [lightning](../src/render/environment/weather/lightning.js) · [materials](../src/render/environment/weather/materials.js) · [precipitation](../src/render/environment/weather/precipitation.js) · [wind](../src/render/environment/weather/wind.js)|
+|environment/weather|[lighting](../src/render/environment/weather/lighting.js) · [lightning](../src/render/environment/weather/lightning.js) · [materials](../src/render/environment/weather/materials.js) · [precipitation](../src/render/environment/weather/precipitation.js) · [wind](../src/render/environment/weather/wind.js)|
 |items|[assembly](../src/render/items/assembly.js) · [cash](../src/render/items/cash.js) · [cleaner](../src/render/items/cleaner.js) · [equipment](../src/render/items/equipment.js) · [fixture-effects](../src/render/items/fixture-effects.js) · [fixture-motion](../src/render/items/fixture-motion.js) · [fixtures](../src/render/items/fixtures.js) · [food](../src/render/items/food.js) · [gear-break](../src/render/items/gear-break.js) · [harbour-market](../src/render/items/harbour-market.js) · [hinges](../src/render/items/hinges.js) · [landmarks](../src/render/items/landmarks.js) · [loose-fixtures](../src/render/items/loose-fixtures.js) · [sandwich](../src/render/items/sandwich.js) · [stalls](../src/render/items/stalls.js) · [workshop](../src/render/items/workshop.js)|
 |items/furniture|[bath](../src/render/items/furniture/bath.js) · [decor](../src/render/items/furniture/decor.js) · [household](../src/render/items/furniture/household.js) · [kitchen](../src/render/items/furniture/kitchen.js) · [passages](../src/render/items/furniture/passages.js) · [reading](../src/render/items/furniture/reading.js) · [recipes](../src/render/items/furniture/recipes.js) · [rest](../src/render/items/furniture/rest.js) · [seating](../src/render/items/furniture/seating.js) · [shop](../src/render/items/furniture/shop.js) · [storage](../src/render/items/furniture/storage.js)|
 |items/street|[lamps](../src/render/items/street/lamps.js) · [recipes](../src/render/items/street/recipes.js) · [signs](../src/render/items/street/signs.js) · [trees](../src/render/items/street/trees.js)|
@@ -148,3 +148,18 @@
 ## 共享库引用与增量实拍
 
 [烘焙清单](ART_INVENTORY.md)列出八个模型库的精度档、材质槽、图集尺寸、逐档三角面及脚本引用位置。通过[盘点脚本](../tools/assets/inventory.py)从当前烘焙数据重新生成。程序生成资产、交互和物理状态的取景记录见[原 80 项逐项对照](ART_PROGRESS.md)。
+
+### 跨街区实机巡查
+
+[取景脚本](../tools/assets/field/tour.js)从当次城市生成结果里选摊位、亭子、长椅和松树。观测点只在临时工程注入。调整物件生成次序后先核对日志里的相机坐标。下一轮巡查可修改取样分位和局部相机偏移，在改画面之前保存一组新基线。
+
+```sh
+python3 tools/checks/check_art_field.py --gpu-samples 100 \
+  tour-stalls tour-bazaar-night tour-papers tour-arcade-rain \
+  tour-grove tour-pines tour-paws tour-den tour-dusk \
+  tour-offices-night tour-bay tour-corner-night
+```
+
+近看检查物体接地、轮廓和材质区分，远看检查窗光重复、屋顶密度和雾层。夜窗须同时看透明近窗、整栋不透明窗和远景代理。固定视角 GPU 计时不覆盖转场尖峰。
+
+窗户沿用 Git 提交 `b42e615` 移除模拟室内的决定。精修前检查目标文件的历史和当前未提交差异。玻璃不叠加虚构的桌椅、人物、窗帘剪影或假投影。用近窗、夜景和远景核对室内、窗框、反射与灯光。重点检查同一楼层连续亮窗的下沿。

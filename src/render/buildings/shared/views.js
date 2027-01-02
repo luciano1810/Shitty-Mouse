@@ -48,7 +48,7 @@ function windowDrapes({w,h,lit,pattern,nx,nz,cx,cz,office},draw){
 
 // 玻璃随楼壳常驻。近处只增减窗帘和真实室内，同楼层的多个朝向共享一套家具。
 function facadeViews(){
-  const homes=new Map(),active=new Map();
+  const homes=new Map(),active=new Map(),recent=new Map();
   // 展馆的玻璃本身就是透明材质。四层共用街景室内缓存，无需再挖窗或叠加窗帘。
   let hall=null,exposed=null;
   const damaged=new Set();
@@ -92,16 +92,36 @@ function facadeViews(){
     else if(source?.windowView)homes.set(b,{shell:source});
     else homes.delete(b);
   }
-  function unmount(row){
-    const {group}=active.get(row);
-    group.removeFromParent();
+  function dispose(group){
     for(const m of group.children){
       BuildingCuts.detach(m);
       m.geometry.dispose();
     }
+  }
+  function unmount(row,keep=false){
+    const entry=active.get(row);
+    entry.group.removeFromParent();
     active.delete(row);
+    // 窗帘只复用完好版本，带破口的网格必须解除绑定。
+    if(!keep||entry.damaged||BuildingDamage.states.has(entry.b.id))return dispose(entry.group);
+    recent.set(row,entry);
+    if(recent.size>24){
+      const first=recent.keys().next().value;
+      dispose(recent.get(first).group);
+      recent.delete(first);
+    }
   }
   function mount(b,shell,row,revision){
+    const cached=recent.get(row);
+    if(cached){
+      recent.delete(row);
+      if(!BuildingDamage.states.has(b.id)&&cached.revision===revision){
+        shell.add(cached.group);
+        active.set(row,cached);
+        return;
+      }
+      dispose(cached.group);
+    }
     const {edge:e,panes}=row;
     const yaw=Math.atan2(e.nx,e.nz);
     const group=new THREE.Group(),k=new TIDE_KIT.Kit(group,0);
@@ -123,7 +143,7 @@ function facadeViews(){
       for(const cut of rec.shellCuts||[])BuildingCuts.aperture(m,cut);
     }
     shell.add(group);
-    active.set(row,{b,group,revision});
+    active.set(row,{b,group,revision,damaged:!!rec});
   }
   function select(camera){
     const next=camera&&hall?.source.visible&&hall.source.parent?.visible&&
@@ -131,6 +151,8 @@ function facadeViews(){
     const switched=next!==exposed;
     exposed=next;
     if(!camera){
+      for(const {group} of recent.values())dispose(group);
+      recent.clear();
       if(!active.size)return switched;
       for(const row of active.keys())unmount(row);
       return true;
@@ -190,7 +212,7 @@ function facadeViews(){
       wanted.add(row);
     }
     let changed=switched;
-    for(const row of active.keys())if(!wanted.has(row)){unmount(row);changed=true;}
+    for(const row of active.keys())if(!wanted.has(row)){unmount(row,true);changed=true;}
     for(const {b,shell,row,revision} of choices){
       if(!wanted.has(row))continue;
       if(active.has(row)){

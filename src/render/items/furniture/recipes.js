@@ -85,11 +85,11 @@ function furnitureModels(kit,CONTACT3){
 
   restModels({C, FURN, PI, cabinetShell, dim, lampShade, shadowAlong});
   seatingModels({C, CONTACT3, FURN, PI, book, chair, lampShade, mug, shadowAlong});
-  decorModels({C, FURN, PI, lampShade, roundProfile});
+  const tabletopPlant=decorModels({C, FURN, PI, lampShade, roundProfile});
   kitchenModels({C, FURN, PI, cabinetShell, emitter, fridgeSize, shadowAlong});
   shopModels({C, FURN, dim});
   bathModels({C, CONTACT3, FURN, PI});
-  storageModels({C, FURN, PI, emitter, roundProfile, shadowAlong});
+  storageModels({C, FURN, PI, book, emitter, roundProfile, shadowAlong, tabletopPlant});
   passagesModels({C, FURN, dim, emitter, stairMetal, stairTimber, stairWood});
   householdModels({C, CONTACT3, FURN, PI, shadowAlong});
   return {FURN,fridgeSize,cabinetSize,setBack,emitters,placeEmitter};

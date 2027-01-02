@@ -173,7 +173,6 @@ src/render/environment/weather/lighting.js
 src/render/environment/weather/materials.js
 src/render/environment/weather/precipitation.js
 src/render/environment/weather/wind.js
-src/render/environment/weather/clouds.js
 src/render/environment/weather/lightning.js
 src/render/environment/weather.js
 src/worldgen/buildings/special/marina/form.js
@@ -449,6 +448,7 @@ src/render/buildings/standard/lights.js
 src/render/buildings/standard/view.js
 src/render/buildings/standard/scene.js
 src/app/buildings/facades.js
+src/render/buildings/shared/planting.js
 src/render/buildings/shared/kit.js
 src/worldgen/buildings/special/airport/layout.js
 src/render/buildings/special/airport/treads.js

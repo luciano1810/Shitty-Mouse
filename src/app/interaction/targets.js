@@ -24,10 +24,10 @@ function interactables(){
   }
   if (G.floor === 0){
     for (const n of WorldManager.contactNpcs()){
-      if (n.dead || n.state === 'slip' || n.post?.asleep) continue;
+      if (n.dead || n.post?.asleep) continue;
       if (Math.abs(n.x - rx) > 320 || Math.abs(n.y - ry) > 320) continue;
       if(n.floorRole){
-        if(!n.launched && !n.burning && n.state!=='downed')
+        if(!n.launched && !n.burning && n.state!=='downed' && n.state!=='slip')
           out.push({kind:'npc',ref:n,x:n.x,y:n.y,r:22,talk:true,label:'询问'+n.floorRole[1]});
         continue;
       }

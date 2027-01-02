@@ -101,6 +101,37 @@ function worksiteModel(parent,layout,state,{cityPart,trackingPart}){
     o.group=group;
     return group;
   }
+  // Only surveyed, axis-aligned solid volumes. The camera may cross the site
+  // boundary and individual hoarding panels can be destroyed independently.
+  const covers=[],decks=[];
+  function floorCover(x0,z0,x1,z1,y){
+    const corners=[[x0,z0],[x1,z0],[x1,z1],[x0,z1]];
+    decks.push(VISIBILITY3.slab(corners.map(([x,z])=>{
+      const [u,v]=plan.world(x,z);
+      return [u,y,v];
+    })));
+  }
+  function cover(x,y,z,w,h,d,structural=false){
+    const a=new THREE.Vector3(x-w/2,y-h/2,z-d/2).applyMatrix4(transform);
+    const b=new THREE.Vector3(x+w/2,y+h/2,z+d/2).applyMatrix4(transform);
+    const local=new THREE.Box3();
+    for(const p of [a,b]){
+      const [u,v]=plan.world(p.x,p.z);
+      local.expandByPoint(new THREE.Vector3(u,p.y,v));
+    }
+    covers.push({owner:CITYPARTS.current(),bounds:local,structural});
+  }
+  function prepareCover(eye,view){
+    if(!eye?.isPerspectiveCamera||eye.position.y>14||!root.parent)return;
+    const {x,z}=eye.position;
+    if(x<plan.x0-46||x>plan.x1+46||z<plan.y0-46||z>plan.y1+46)return;
+    for(let n=root;n;n=n.parent)if(!n.visible)return;
+    if(structure.visible&&!state.collapsed)for(const slab of decks)VISIBILITY3.blockSlab(slab,view);
+    for(const {owner,bounds,structural} of covers){
+      if((structural&&(!structure.visible||state.collapsed))||owner.broken||!view.intersectsBox(bounds)||bounds.containsPoint(eye.position))continue;
+      VISIBILITY3.detailWall(bounds);
+    }
+  }
   function solid(x,z,w,d,y,h){
     const p=new THREE.Vector3(x,y,z).applyMatrix4(transform),o=CITYPARTS.current();
     const [wx,wz]=plan.world(p.x,p.z),angle=yaw+plan.yaw;
@@ -140,7 +171,7 @@ function worksiteModel(parent,layout,state,{cityPart,trackingPart}){
     depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
   const paving=Treads.layer();
   const kit={...layout,state,columns,vehicles,cityPart,trackingPart,rand,branch,at,put,box,lamp,cyl,
-    beam,batch,asset,movable,solid,sign,PI,half,yellow,amber,ink,tire,steel,silver,glass,white,red,rust,
+    beam,batch,asset,movable,solid,cover,floorCover,sign,PI,half,yellow,amber,ink,tire,steel,silver,glass,white,red,rust,
     cement,shadow,blue,teal,timber,get parts(){return parts;}};
   const {cab,roadFleet,earthFleet}=yardVehicles(kit);
   const crane=yardCrane({...kit,cab});
@@ -188,5 +219,5 @@ function worksiteModel(parent,layout,state,{cityPart,trackingPart}){
     structure.visible=false;
     frame.shaft.broken=true;
   }
-  return {root,paving,pose,visible,spawn,remove,collapse,reset,stats:{itemCount:assets.length,topMax:grade+28.94}};
+  return {root,paving,pose,visible,prepareCover,spawn,remove,collapse,reset,stats:{itemCount:assets.length,topMax:grade+28.94}};
 }

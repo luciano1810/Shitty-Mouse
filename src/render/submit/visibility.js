@@ -38,6 +38,40 @@ const VISIBILITY3=(()=>{
     if(indices!==g.index.count||vertices!==g.attributes.position.count||buckets.size<2)return;
     install(mesh,buckets,owners,size);
   }
+  // Buf.faces only references vertices of the current section. Split a large
+  // opaque park along its widest axis, with at most four draws per chunk.
+  function registerPlots(mesh,ends){
+    const g=mesh.geometry,idx=g.index.array,boxes=mesh._plotBounds;
+    if(!g.boundingBox)g.computeBoundingBox();
+    const {min,max}=g.boundingBox;
+    const axis=max.x-min.x>max.z-min.z?'x':'z';
+    const span=max[axis]-min[axis];
+    if(span<22||ends.length<4||ends.at(-1)!==g.attributes.position.count*3)return;
+    const slices=Math.min(4,Math.ceil(span/22)),buckets=new Map();
+    let start=0,cursor=0;
+    for(let i=0;i<ends.length;i++){
+      const end=ends[i]/3,index=cursor,box=boxes[i];
+      while(cursor<idx.length&&idx[cursor]<end){
+        if(idx[cursor++]<start)return;
+      }
+      if((cursor-index)%3)return;
+      const mid=(box.min[axis]+box.max[axis])*.5;
+      const key=Math.min(slices-1,Math.floor((mid-min[axis])*slices/span));
+      let cell=buckets.get(key);
+      if(!cell){
+        cell={bounds:new THREE.Box3(),runs:[],n:0,count:0,last:0,dirty:0};
+        buckets.set(key,cell);
+      }
+      cell.runs.push({start,count:end-start,index,length:cursor-index});
+      cell.n+=end-start;cell.count+=cursor-index;
+      start=end;
+    }
+    if(cursor!==idx.length||buckets.size<2)return;
+    install(mesh,buckets,new Map(),22);
+    // Dents can move vertices outside the original bounds. Switch back to
+    // the complete mesh on the first position edit, including destruction.
+    mesh._tideSplit.staticPlots=true;
+  }
   // 室内壳体按三角形展开，没有索引。位置、颜色与破坏区间保留在原批次。
   // 只给足够大的房间划分空间，细长墙面仍由三个实际顶点提供完整边界。
   function registerRoom(mesh){
@@ -207,7 +241,11 @@ const VISIBILITY3=(()=>{
   // 四个水平方向分别以横向斜率分列。墙只写完全覆盖的列，目标则检查
   // 碰到的每一列。不同墙可拼接遮挡，任何细缝或越过屋顶的部分都保留。
   const scale=512,half=scale*1.5,width=2*half;
-  const depth=new Float64Array(4*width),bottom=new Float64Array(4*width),top=new Float64Array(4*width);
+  // Thin props can win the nearest-depth test without covering a full
+  // facade. Keep both witnesses from the original street pass intact.
+  const layerSize=4*width;
+  const depth=new Float64Array(2*layerSize),bottom=new Float64Array(depth.length),top=new Float64Array(depth.length);
+  let hasDetails=false;
   // A low shop wall can be closer than a tower. Keep the highest
   // uninterrupted silhouette that crosses eye level as a second witness.
   // Never mix the height of one wall with the depth or sill of another.
@@ -220,10 +258,10 @@ const VISIBILITY3=(()=>{
     // 与城市全景模式一致。俯瞰时保留原有视锥、楼板和独立墙面测试，
     // 不用街道视角的墙列分别裁切楼身、退台和楼冠。
     nearPlane=eye?.isPerspectiveCamera&&view&&eye.position.y<=14?view.planes[5]:null;
-    hasWalls=false;
+    hasWalls=false;hasDetails=false;
     if(nearPlane){
-      depth.fill(Infinity);
-      skylineTop.fill(-Infinity);
+      depth.fill(Infinity,0,layerSize);
+      skylineTop.fill(-Infinity,0,layerSize);
     }
   }
   function writeWall(side,near,far,left,right,low,high){
@@ -249,7 +287,16 @@ const VISIBILITY3=(()=>{
     }
     hasWalls=true;
   }
-  function wall(box,nx=0,nz=0){
+  function detailWall(box){
+    if(!nearPlane||enclosure)return;
+    if(!hasDetails){
+      depth.fill(Infinity,layerSize);
+      skylineTop.fill(-Infinity,layerSize);
+      hasDetails=true;
+    }
+    wall(box,0,0,4);
+  }
+  function wall(box,nx=0,nz=0,offset=0){
     if(!nearPlane||enclosure)return;
     const {min:a,max:b}=box,n=nearPlane.normal,p=cameraPoint;
     // 单面薄墙只取实际朝向镜头的一面。背面和开口均不能填入遮挡列。
@@ -257,10 +304,10 @@ const VISIBILITY3=(()=>{
     // 近裁面穿过墙时，实际可见的墙面可能只剩一角。
     if(n.x*(n.x>0?a.x:b.x)+n.y*(n.y>0?a.y:b.y)+n.z*(n.z>0?a.z:b.z)+nearPlane.constant<.2)return;
     const x0=a.x-p.x,x1=b.x-p.x,z0=a.z-p.z,z1=b.z-p.z,y0=a.y-p.y,y1=b.y-p.y;
-    writeWall(0,x0,x1,z0,z1,y0,y1);
-    writeWall(1,-x1,-x0,z0,z1,y0,y1);
-    writeWall(2,z0,z1,x0,x1,y0,y1);
-    writeWall(3,-z1,-z0,x0,x1,y0,y1);
+    writeWall(offset+0,x0,x1,z0,z1,y0,y1);
+    writeWall(offset+1,-x1,-x0,z0,z1,y0,y1);
+    writeWall(offset+2,z0,z1,x0,x1,y0,y1);
+    writeWall(offset+3,-z1,-z0,x0,x1,y0,y1);
   }
   function behindWalls(side,near,far,left,right,low,high){
     if(near<1)return false;
@@ -271,7 +318,11 @@ const VISIBILITY3=(()=>{
     const base=side*width+half;
     for(let i=base+start;i<base+end;i++){
       if(near>depth[i]&&lo>bottom[i]&&hi<top[i])continue;
-      if(hi>=skylineTop[i]||near<=skylineDepth[i]||lo<=skylineBase[i])return false;
+      if(hi<skylineTop[i]&&near>skylineDepth[i]&&lo>skylineBase[i])continue;
+      if(!hasDetails)return false;
+      const j=i+layerSize;
+      if(near>depth[j]&&lo>bottom[j]&&hi<top[j])continue;
+      if(hi>=skylineTop[j]||near<=skylineDepth[j]||lo<=skylineBase[j])return false;
     }
     return true;
   }
@@ -328,5 +379,5 @@ const VISIBILITY3=(()=>{
     }
     return false;
   }
-  return {register,registerRoom,changed,compact,beginFrame,block,wall,slab,blockSlab,insideRoom,enclosed,covered,streetCovered};
+  return {register,registerPlots,registerRoom,changed,compact,beginFrame,block,wall,detailWall,slab,blockSlab,insideRoom,enclosed,covered,streetCovered};
 })();

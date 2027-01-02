@@ -1,60 +1,53 @@
-// 雾色、天空和粒子浓度来自本局天气。这张表只定义各天气的光源和云色。
+// 雾色、天空和粒子浓度来自本局天气。这张表只定义各天气的光照参数。
 const WeatherLighting = {
   clear: {
     hemiSky: 0x3f4f78, hemiGround: 0x0b0b12, hemiIntensity: 0.30,
     ambientColor: 0x22304e, ambientIntensity: 0.18,
     moonColor: 0xb5d1ff, moonIntensity: 0.37,
     exposure: 0.82,
-    stars: 0.95, moonOpacity: 0.95, moonHaloOpacity: 0.24,
-    cloudColor: 0x2a3346
+    stars: 0.95, moonOpacity: 0.95, moonHaloOpacity: 0.24
   },
   rain: {
     hemiSky: 0x46547a, hemiGround: 0x0c0c10, hemiIntensity: 0.72,
     ambientColor: 0x28324a, ambientIntensity: 0.50,
     moonColor: 0xabc6ef, moonIntensity: 0.33,
     exposure: 1.00,
-    stars: 0.12, moonOpacity: 0.35, moonHaloOpacity: 0.08,
-    cloudColor: 0x38404e
+    stars: 0.12, moonOpacity: 0.35, moonHaloOpacity: 0.08
   },
   storm: {
     hemiSky: 0x2c3550, hemiGround: 0x08080d, hemiIntensity: 0.48,
     ambientColor: 0x1a2338, ambientIntensity: 0.35,
     moonColor: 0x91acd9, moonIntensity: 0.26,
     exposure: 0.90,
-    stars: 0.00, moonOpacity: 0.08, moonHaloOpacity: 0.00,
-    cloudColor: 0x2a3040
+    stars: 0.00, moonOpacity: 0.08, moonHaloOpacity: 0.00
   },
   fog: {
     hemiSky: 0x6a7286, hemiGround: 0x22262e, hemiIntensity: 0.86,
     ambientColor: 0x465066, ambientIntensity: 0.76,
     moonColor: 0xaebbd0, moonIntensity: 0.30,
     exposure: 1.02,
-    stars: 0.00, moonOpacity: 0.08, moonHaloOpacity: 0.00,
-    cloudColor: 0x4a525e
+    stars: 0.00, moonOpacity: 0.08, moonHaloOpacity: 0.00
   },
   snow: {
     hemiSky: 0x5a6a8a, hemiGround: 0x101218, hemiIntensity: 0.85,
     ambientColor: 0x323e56, ambientIntensity: 0.66,
     moonColor: 0xc8d8ff, moonIntensity: 0.36,
     exposure: 1.03,
-    stars: 0.22, moonOpacity: 0.55, moonHaloOpacity: 0.14,
-    cloudColor: 0x5a6478
+    stars: 0.22, moonOpacity: 0.55, moonHaloOpacity: 0.14
   },
   ash: {
     hemiSky: 0x5a3a2a, hemiGround: 0x160b06, hemiIntensity: 0.78,
     ambientColor: 0x4a2a1e, ambientIntensity: 0.68,
     moonColor: 0xd08a5a, moonIntensity: 0.28,
     exposure: 1.06,
-    stars: 0.00, moonOpacity: 0.30, moonHaloOpacity: 0.08,
-    cloudColor: 0x5a3020
+    stars: 0.00, moonOpacity: 0.30, moonHaloOpacity: 0.08
   },
   gale: {
     hemiSky: 0x3c4a68, hemiGround: 0x0b0b10, hemiIntensity: 0.66,
     ambientColor: 0x242e44, ambientIntensity: 0.46,
     moonColor: 0xa8bce8, moonIntensity: 0.32,
     exposure: 1.04,
-    stars: 0.50, moonOpacity: 0.75, moonHaloOpacity: 0.18,
-    cloudColor: 0x343c4a
+    stars: 0.50, moonOpacity: 0.75, moonHaloOpacity: 0.18
   }
 };
 // 每帧从完整的天气数据计算目标，再叠加昼夜、城区和闪电影响。

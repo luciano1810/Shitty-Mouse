@@ -2,6 +2,19 @@ function yardVehicles(kit){
   const {PI, amber, asset, at, batch, beam, blue, box, branch, cyl, glass, grade, half, ink, lamp,
     movable, plan, put, rand, red, shadow, silver, solid, state, steel, teal, tire, trackingPart,
     vehicles, white, yellow}=kit;
+  // The inward cap of each flange and bolt sits inside its backing.
+  // After the quarter turn around Z, local +Y points towards -X.
+  function hub(side,x,y,z,r,h,color,n){
+    const geo=RIG.cachedGeo('site:hub:'+side+':'+n,()=>{
+      const g=RIG.cylG(1,1,1,n).clone(),ids=g.index.array,normal=g.attributes.normal;
+      const keep=[];
+      for(let i=0;i<ids.length;i+=3)
+        if(normal.getY(ids[i])*side<.99)keep.push(ids[i],ids[i+1],ids[i+2]);
+      g.setIndex(keep);
+      return g;
+    });
+    put(geo,color,x,y,z,r,h,r,0,0,half);
+  }
   function axle(z,r,track,dual=false){
     cyl(0,r,z,r*.28,track*2,ink,0,half,8);
     const heavy=r>.60;
@@ -18,13 +31,13 @@ function yardVehicles(kit){
           const a=2*PI*j/20;
           box(x,r+.953*r*Math.cos(a),z+.953*r*Math.sin(a),.525*r,.094*r,.171*r,0x303337,a,side*.209);
         }
-        cyl(x+side*r*.31,r,z,r*.61,r*.04,steel,0,half,18);
-        cyl(x+side*r*.33,r,z,r*.507,r*.022,ink,0,half,16);
+        hub(side,x+side*r*.31,r,z,r*.61,r*.04,steel,14);
+        hub(side,x+side*r*.33,r,z,r*.507,r*.022,ink,14);
       }
       const x=side*(track+r*.344);
-      cyl(x,r,z,r*.39,.075,track<.9?yellow:silver,0,half,10);
+      hub(side,x,r,z,r*.39,.075,track<.9?yellow:silver,10);
       for(let k=0;k<6;k++)
-        cyl(x+side*.04,r+Math.sin(k*PI/3)*r*.29,z+Math.cos(k*PI/3)*r*.29,.033,.038,ink,0,half,6);
+        hub(side,x+side*.04,r+Math.sin(k*PI/3)*r*.29,z+Math.cos(k*PI/3)*r*.29,.033,.038,ink,6);
     }
   }
   function cab(x,base,z,w,h,d,color){

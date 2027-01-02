@@ -86,7 +86,14 @@ function streetBayPanels(){
           if(key==='street'){
             // 双层石窗楣，两端留短托块。
             panel(0,high-.454,.693,width+.123,.039,.57,stone,'stone');
-            for(const s of [-1,1])panel(s*(width/2+.041),high-.493,.645,.039,.064,.36,stone,'stone');
+            // 压顶向外翻出滴水边，阴线和中间的釉砖仍在同一窗框实例内。
+            panel(0,high-.428,.767,width+.142,.014,.538,0xfff1ce,'stone');
+            panel(0,high-.469,.986,width+.118,.009,.047,0x79533e,'metal');
+            panel(0,high-.451,.992,.064,.044,.052,0x34777a,'ceramic');
+            for(const s of [-1,1]){
+              panel(s*(width/2+.041),high-.493,.645,.039,.064,.36,stone,'stone');
+              panel(s*(width/2+.041),high-.503,.838,.024,.017,.054,0xc58947,'metal');
+            }
           }else if(key==='tall'){
             for(const s of [-1,1])panel(s*(width/2+.043),mid,.646,.022,h+.054,.431,stone,'stone');
             panel(0,low-.491,.781,width+.096,.018,.215,0xc89b61,'metal');
@@ -341,9 +348,9 @@ function streetTenements(city,kit,shells,roads,fixtures){
   const cladding=['#9aadb2','#c7b8a1','#759798','#af8066','#858fa0','#b1b8ae'];
   const marketCovers=[],frontage=roofModels.frontage;
   // segment 的局部 Z 指向窗外。四个朝向均沿真实墙面排布。
-  function ornament(source,x,y,z,nx,nz,width,height=1){
+  function ornament(source,x,y,z,nx,nz,width,height=1,depth=1){
     segment(pt(x-nz*width/2,y,z+nx*width/2),pt(x+nz*width/2,y,z-nx*width/2),
-      1,height,0xffffff,false,true,source);
+      depth,height,0xffffff,false,true,source);
   }
   function fitStreetRoof({r,face,ns,sign,w,d,red,dock,bb,options}){
     const b=r.b,h=b.height,seed=b.style.seed>>>0,side=seed&8?1:-1;
@@ -495,8 +502,9 @@ function streetTenements(city,kit,shells,roads,fixtures){
       // 承重边梁缩在帆布内侧，布边低于梁底，保留原有檐顶高度和步行净空。
       face(u,lip-.112,2.797,l,.144,.219,trim);
       face(u,lip-.035,2.977,l,.084,.069,stone,false,true);
-      const edge=at(u,depth+.018,2.926);
-      ornament(canvas,edge.x,edge.y,edge.z,ns?0:sign,ns?sign:0,l-.012);
+      // 一跨帆布和垂边共用实例，随实际檐深收放。内侧止于墙面，外侧仍在梁前。
+      const reach=depth+.018,center=at(u,reach*.5,2.926);
+      ornament(canvas,center.x,center.y,center.z,ns?0:sign,ns?sign:0,l-.012,1,reach);
       // 回挑托架只接墙与檐底，最低点高于门楣。街面没有另加柱脚或碰撞。
       for(const side of [-1,1]){
         const k=Math.max(-half+.2,Math.min(half-.2,u+side*(l*.5-.17)));

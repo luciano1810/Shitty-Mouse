@@ -98,7 +98,11 @@ const NpcSafety=(()=>{
   }
   // 岗位、领地或任务可以再限制通行范围，不能替掉火场和缺口的过滤。
   function route(n,x,y,floor=n.floor,avoidRoad=true,excluded,budget){
-    const avoid=avoidCells(n,floor,excluded);
+    // Only the outdoor walking graph excludes the basin. The rat can still
+    // use the existing rim and water heights, including after a knockback.
+    const {pool,inPool}=musicHallDefinition.terrace;
+    const close=!floor&&!G.inBuilding&&Math.abs(n.x/TILE-pool.x)<48&&Math.abs(n.y/TILE-pool.z)<48;
+    const avoid=avoidCells(n,floor,close?(u,v)=>inPool(u,v,.32)||excluded?.(u,v):excluded);
     if(n.skyline&&n.skyline===G.inBuilding?.building?.skyline){
       const nav=SkylineWalk.active();
       if(nav)return nav.route(n,x,y,avoid,budget);

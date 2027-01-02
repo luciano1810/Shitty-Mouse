@@ -1,77 +1,6 @@
 function policeVehicles(api){
-  const {T,colors,mesh,frame,round,rod,oval,cyl,box,pi,sides,sign}=api
-  const {navy,blue,white,silver,ink,glow,azure,ruby,coal,gold}=colors
-  function car(x,z,a,id,y=.11){
-    const {p,b,r,t}=frame(x,y,z,a)
-    const shell=(c,h,v,w,l,d,s)=>round(c,...p(0,h,v),w,l,d,s,a)
-    const tire='#1b2632',window='#294759'
-    shell(tire,.411,0,1.84,.28,4.62,.28)
-    shell(white,.734,0,1.92,.549,4.66,.31)
-    shell(blue,.606,0,1.947,.212,4.64,.288)
-    shell(white,.998,-.07,1.865,.148,4.29,.296)
-    // Continuous sloping windscreen, wrapped roof and quarter lights.
-    const profile=[[-1.74,1.03],[-1.35,1.635],[.52,1.635],[1.28,1.03]]
-    const g=new T.ExtrudeGeometry(new T.Shape(profile.map(([v,h])=>new T.Vector2(-v,h))),{depth:1.71,bevelEnabled:false})
-    mesh(g.translate(0,0,-.855).rotateY(pi/2),window,x,y,z,a)
-    shell(white,1.654,-.424,1.758,.096,2.01,.16)
-    for(const s of sides){
-      for(const v of [-1.43,1.408]){
-        if(api.wheel){api.wheel(s,v);continue}
-        r(tire,[s*.76,.385,v],[s*1.015,.385,v],.382,16)
-        r(silver,[s*1.018,.385,v],[s*1.034,.385,v],.246,14)
-        r(coal,[s*1.036,.385,v],[s*1.05,.385,v],.129,9)
-      }
-      for(const i of [0,1,2]){
-        const [v,h]=profile[i],u=i===1?-.32:v
-        r(white,[s*.862,1.038,i===1?u:i===0?-1.73:1.266],[s*.862,1.64,i===1?u:i===0?-1.33:.52],.045)
-      }
-      b(ink,.971*s,1.16,.838,.26,.106,.185)
-      b(ink,.968*s,.916,-.01,.03,.048,.216)
-      b(glow,s*.626,.857,2.311,.379,.145,.04)
-      b(ruby,s*.625,.871,-2.309,.382,.17,.042)
-      b(s===1?azure:ruby,s*.378,1.804,-.264,.512,.134,.266)
-      if(api.playable){
-        // 窗沿、前后门缝、后视镜臂、灯罩分色和挡泥缘落在原车壳表面。
-        b(silver,s*.864,1.081,-.27,.023,.029,2.86)
-        b(coal,s*.966,.827,-.325,.014,.28,.013)
-        b(ink,s*.971,.916,-1.092,.03,.048,.216)
-        b(ink,s*.922,1.107,.826,.134,.084,.081)
-        b(silver,s*.981,1.161,.741,.201,.073,.015)
-        b(gold,s*.785,.854,2.337,.069,.107,.016)
-        b(navy,s*.619,.963,2.313,.418,.034,.047)
-        for(const offset of [-.142,0,.142]){
-          b(ink,s*.378+offset,1.805,-.264,.015,.136,.272)
-          b(glow,s*.378+offset,1.806,-.126,.038,.065,.012)
-        }
-        b(silver,s*.378,1.878,-.264,.522,.015,.261)
-        b(gold,s*.793,.582,2.296,.14,.051,.027)
-        b(white,s*.487,.849,-2.335,.095,.077,.014)
-        b(gold,s*.736,.907,-2.335,.11,.051,.014)
-        b(ink,s*.664,.427,2.291,.281,.081,.061)
-        b(silver,s*.733,.436,-2.282,.236,.052,.075)
-        for(const v of [-1.43,1.408])for(let j=0;j<12;j++){
-          const f=i=>[s*.965,.379+.408*Math.sin(i*pi/12),v+.408*Math.cos(i*pi/12)]
-          r(coal,f(j),f(j+1),.029,6)
-        }
-      }
-      sign('警 察',...p(.984*s,.864,.416),.789,.259,a+s*pi/2,white,ink)
-    }
-    b(ink,0,.8,2.336,.82,.251,.035)
-    b(silver,0,.806,2.36,.732,.04,.02)
-    b(ink,0,1.733,-.264,1.336,.069,.321)
-    b(white,0,1.796,-.264,.238,.134,.27)
-    if(api.playable){
-      for(const h of [.746,.867])b('#546c78',0,h,2.358,.77,.014,.011)
-      b(navy,0,.811,2.377,.105,.113,.023)
-      b(gold,0,.811,2.392,.061,.068,.013)
-      b(ink,0,.407,2.306,1.301,.077,.052)
-      b(ink,0,.41,-2.304,1.286,.075,.049)
-      b(ruby,0,1.481,-1.47,.41,.034,.035)
-      sign('海 · '+id+' 警',0,.549,-2.35,.515,.138,pi,white,navy)
-    }
-    t('海 · '+id+' 警',0,.529,2.349,.522,.137,white,navy)
-    sign('POLICE',...p(0,.824,-2.345),.67,.145,a+pi,navy,white)
-  }
+  const {T,colors,mesh,rod,box,sides,sign}=api
+  const {navy,white,silver,ink,azure}=colors
   function launch(x,z){
     const orange='#ef6632',w='#e4ece8',float='#253c4c'
     // Rescue boat on a trailer. The bow faces the road.
@@ -105,19 +34,89 @@ function policeVehicles(api){
     box(white,x,1.29,z+1.799,1.242,.28,.49)
     sign('海 上 救 援',x,1.747,z+.604,.893,.218,0,navy,white)
   }
-  function wheelParts(s){
-    const axle=(c,l,u,r,n=20)=>rod(c,[s*l,0,0],[s*u,0,0],r,n)
-    axle('#1b2632',-.13,.125,.382,24)
-    axle('#111c27',.124,.132,.302,24)
-    axle(silver,.131,.137,.246)
-    axle(coal,.137,.144,.208)
-    for(let i=0;i<6;i++){
-      const a=i*pi/3,X=s*.147,Y=Math.sin(a),Z=Math.cos(a)
-      rod(silver,[X,.059*Y,.059*Z],[X,.215*Y,.215*Z],.022,6,.036)
-    }
-    axle(silver,.14,.169,.094,12)
-    axle(ink,.169,.176,.056,10)
-  }
-  return {car,launch,wheelParts}
+  return {launch}
 }
 if(typeof module!=='undefined')module.exports=policeVehicles;
+
+// 两辆车共用几何、漆面与灯罩，警号、轮组和闪灯状态分别归属各自的车辆。
+function policeCruiser(){
+  const {len,wid}=RoadFleet.patrol;
+  const geo=RoadModels.carGeometry('patrol',len,wid,true);
+  const {R,tire,track,axles}=geo.wheel;
+  const rim=RoadModels.rimGeometry('steel',0),trim=RoadModels.vehicleFinish();
+  function finish(kind,props){
+    const m=new THREE.MeshStandardMaterial({vertexColors:true,...props});
+    SURFACE3.apply(m,kind,true);
+    m.tideSurface.vehicle=true;
+    return m;
+  }
+  const paint=finish('gloss',{roughness:.29,metalness:.15});
+  const glass=finish('glass',{roughness:.18,metalness:.12,transparent:true,depthWrite:false,opacity:.52});
+  const lamps=new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false});
+  const hardware=[],strobes=[[],[]],reverse=[];
+  const dark='#172737',steel='#8797a2',h=geo.roof,z=-.246;
+  const pad=(set,c,x,y,z,w,d,l,r)=>RIG.addPart(set,FORM3.bevel(w,d,l,r),c,x,y,z);
+  // 灯桥两端由短脚跨接弧顶，中央是前后双面的扬声器格栅。
+  pad(hardware,dark,0,h+.054,z,1.349,.039,.294,.016);
+  pad(hardware,steel,0,h+.16,z,1.301,.018,.249,.008);
+  pad(hardware,dark,0,h+.111,z,.305,.088,.254,.015);
+  for(const s of [-1,1]){
+    const active=strobes[s<0?0:1],lens=s<0?'#b61221':'#0953b5',hot=s<0?'#ff342a':'#3aaaff';
+    pad(hardware,dark,s*.477,h+.003,z,.111,.081,.197,.017);
+    for(let i=0;i<4;i++){
+      const x=s*(.214+.126*i);
+      pad(hardware,lens,x,h+.112,z,.122,.088,.253,.018);
+      for(const dir of [-1,1]){
+        pad(hardware,s<0?'#f43a39':'#238de6',x,h+.112,z+dir*.127,.094,.047,.008,.003);
+        pad(active,hot,x,h+.112,z+dir*.132,.102,.052,.006,.002);
+        pad(active,'#ffeede',x,h+.113,z+dir*.136,.072,.014,.004,.001);
+      }
+    }
+    for(const y of [.089,.109,.129])pad(hardware,steel,0,h+y,z+s*.128,.221,.007,.008,.003);
+    RIG.addPart(active,FORM3.bevel(.092,.026,.008,.003),hot,s*.22,.751,2.289,0,s*.084);
+    // 后灯内的白色倒车区沿尾厢转角向外包覆。
+    RIG.addPart(reverse,FORM3.bevel(.083,.033,.01,.004),'#fff9e5',s*.607,.717,-2.238,0,-s*.314);
+  }
+  // 前后车牌框与凹槽底面相接，后窗上方留出天线座。
+  pad(hardware,dark,0,.451,2.297,.463,.139,.041,.012);
+  pad(hardware,dark,0,.459,-2.284,.456,.132,.054,.012);
+  pad(hardware,dark,0,h-.007,-.806,.084,.043,.126,.018);
+  RIG.addSeg(hardware,new THREE.Vector3(0,h+.008,-.806),new THREE.Vector3(0,h+.172,-.864),.011,.005,dark,7);
+  const fittings=RoadModels.bakeTrim(hardware),blink=strobes.map(parts=>RIG.bake(parts)),back=RIG.bake(reverse);
+  return owner=>{
+    const root=owner.group,kit=new TIDE_KIT.Kit(root),{number}=owner.vehiclePose;
+    function add(name,g,m,shadow=true){
+      const obj=new THREE.Mesh(g,m);
+      obj.name=name;obj.castShadow=shadow;obj.receiveShadow=true;
+      root.add(obj);
+      return obj;
+    }
+    owner.mount=geo.mount;
+    add('巡逻车身',geo.paint,paint);
+    add('车舱与外饰',geo.trim,trim);
+    add('车窗',geo.windshield,glass,false);
+    add('组合灯',geo.lights,lamps,false);
+    add('警灯桥与牌照框',fittings,trim);
+    const flash=blink.map(g=>add('出警闪灯',g,lamps,false)),backup=add('倒车灯',back,lamps,false);
+    for(const light of [...flash,backup]){light.userData.effect=true;light.visible=false;}
+    const tires=[];
+    for(const s of [-1,1]){
+      for(const axle of axles){
+        const wheel=add('车轮',rim,trim);
+        wheel.position.set(s*track,R,axle);
+        wheel.scale.set(tire,R,R);
+        tires.push(wheel);
+      }
+      const yaw=s*Math.PI/2;
+      kit.sign(s*.934,.767,.36,.746,.253,'警 察','',yaw,null,'#092b4c',null);
+      kit.sign(s*.935,.457,.36,.698,.165,'POLICE','',yaw,null,'#ecf3f4',null);
+      kit.sign(s*.935,.459,-.655,.384,.165,number,'',yaw,null,'#ecf3f4',null);
+      kit.sign(0,s>0?.451:.459,s>0?2.32:-2.313,.427,.112,'海·'+number+'警','',s>0?0:Math.PI,'#d6e0dc','#12334a',null);
+    }
+    owner.animate=(c,time)=>{
+      for(const tire of tires)tire.rotation.set((c?.wheelRoll||0)%(2*Math.PI),tire.position.z>0?c?.steer||0:0,0,'YXZ');
+      for(let i=0;i<2;i++)flash[i].visible=!!c?.responding&&Math.floor(time*5)%2===i;
+      backup.visible=c?.phase==='park';
+    };
+  };
+}

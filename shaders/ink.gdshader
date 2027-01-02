@@ -59,13 +59,22 @@ void fragment() {
 	// 4-neighbour cardinal normal Laplacian draws clean 90-degree architectural corners
 	// without slicing rounded procedural characters/clothes along internal part seams.
 	float struct_line = 0.0;
+	float bevel = 0.0;
 	if (near_detail > 0.01 && depth_line < 0.88) {
 		vec3 n_px = decode_normal(texelFetch(normal_roughness, min(tc_n + ivec2(1, 0), nr_lim), 0).xyz);
 		vec3 n_nx = decode_normal(texelFetch(normal_roughness, max(tc_n - ivec2(1, 0), ivec2(0)), 0).xyz);
 		vec3 n_py = decode_normal(texelFetch(normal_roughness, min(tc_n + ivec2(0, 1), nr_lim), 0).xyz);
 		vec3 n_ny = decode_normal(texelFetch(normal_roughness, max(tc_n - ivec2(0, 1), ivec2(0)), 0).xyz);
-		float crease_n = max(length(n_px + n_nx - 2.0 * n_c), length(n_py + n_ny - 2.0 * n_c));
-		struct_line = smoothstep(0.78, 1.30, crease_n) * near_detail * 0.53;
+		vec3 crease_x = n_px + n_nx - 2.0 * n_c;
+		vec3 crease_y = n_py + n_ny - 2.0 * n_c;
+		float crease2 = max(dot(crease_x, crease_x), dot(crease_y, crease_y));
+		// Both line terms vanish below their lower smoothstep thresholds.
+		if (crease2 <= .78 * .78 && depth_line < .012) discard;
+		float crease_n = sqrt(crease2);
+		// Screen Y points down. Outward-facing normals mark a raised edge.
+		float bend = n_px.x - n_nx.x + n_ny.y - n_py.y;
+		bevel = smoothstep(0.38, 1.12, bend) * (1.0 - smoothstep(0.0, 0.44, depth_line));
+		struct_line = smoothstep(0.78, 1.30, crease_n) * near_detail * mix(0.59, 0.32, bevel);
 	}
 
 	float horizon_fade = smoothstep(0.00012, 0.00032, near_z);
@@ -83,6 +92,7 @@ void fragment() {
 	vec3 ink_col = mix(night_ink, day_ink, tide_climate.y);
 	ink_col = mix(ink_col, room_ink, tide_climate.w * 0.65);
 
-	ALBEDO = ink_col;
+	vec3 edge_light = mix(vec3(.066,.12,.17), vec3(.54,.434,.29), tide_climate.y);
+	ALBEDO = mix(ink_col, edge_light, bevel * .69);
 	ALPHA = ink_alpha;
 }

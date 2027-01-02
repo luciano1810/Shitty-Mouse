@@ -11,23 +11,48 @@ const POLICE_STATION=(()=>{
   }
   // 停车位和停车场共用车辆归属、车顶、车底线路、损毁及救援残骸。四只车轮分别阻挡角色。
   function parked(spec,i){
-    const {x,z,yaw}=spec,y=i?.206:.139,wid=1.947,len=4.66;
+    const {x,z,yaw}=spec,y=i?.206:.139,{wid,len,color,wheel}=RoadFleet.patrol;
     const owner=CITYPARTS.group('parkedcar',o=>{
-      o.vehiclePose={...spec,y,wid,len,color:0xf6f4e9,kind:'sedan'};
+      o.vehiclePose={...spec,y,wid,len,color,kind:'sedan'};
       o.parts=[];
       const piece=(u,v,w,d,low,h)=>o.parts.push([x+u*Math.cos(yaw)+v*Math.sin(yaw),
         z-u*Math.sin(yaw)+v*Math.cos(yaw),w,d,low+y,h,yaw]);
       piece(0,0,wid,len,.32,.746);
       piece(0,-.23,1.72,2.79,1.066,.639);
-      for(const a of [-1,1])for(const v of [-1.43,1.408])piece(a*.907,v,.27,.734,0,.764);
+      for(const a of [-1,1])for(const v of wheel.axles)piece(a*wheel.track,v,.27,.734,0,wheel.R*2);
       CITYPARTS.bounds(o,x,y,z,wid,1.86,len);
     },'works',i?id+':0':'street');
     if(!i)for(const [x,z,w,d,low,h,a] of owner.parts)CONTACT3.cityPart(x,z,w,d,low,h,a,false,owner);
     return owner;
   }
+  // Inscribed boxes stay clear of rounded corners, doors and glass.
+  const cover=[];
+  function frontCover(x,y,z,w,h,d){
+    cover.push(new THREE.Box3(new THREE.Vector3(cx+x-w/2,y-h/2,cz+z-d/2),
+      new THREE.Vector3(cx+x+w/2,y+h/2,cz+z+d/2)));
+  }
+  let apronCover;
+  function prepareCover(eye,view){
+    if(!model||G.inBuilding||!eye?.isPerspectiveCamera||eye.position.y>15||
+       Math.abs(eye.position.x-cx)>59||Math.abs(eye.position.z-cz)>56)return;
+    const front=model.parts.front;
+    for(let p=front;p;p=p.parent)if(!p.visible)return;
+    for(const m of front.children)if(m._kitBaked&&(!m.visible||!m.material.visible||BuildingCuts.pierced(m)))return;
+    for(const b of cover)if(view.intersectsBox(b)&&!b.containsPoint(eye.position))VISIBILITY3.detailWall(b);
+    VISIBILITY3.blockSlab(apronCover,view);
+  }
   function build(){
     vehicles=PolicePlan.fleet.map(parked);
     model=policeBuilding(CITY3D,vehicles);
+    cover.length=0;
+    frontCover(-8.47,9.79,5.83,5.73,19.17,1.34);
+    frontCover(-8.47,9.79,5.83,4.63,19.17,2.44);
+    frontCover(.26,4.91,9.576,11.83,1.32,.51);
+    for(const x of [-19.18,-15.16,-11.19])frontCover(x,2.46,5.56,.385,4.62,.61);
+    for(const x of [-17.15,-13.16])frontCover(x,4.14,5.56,3.65,1.25,.45);
+    for(const z of [5.768,8.985])frontCover(6.32,2.32,z,.23,4.12,.23);
+    apronCover=VISIBILITY3.slab([[-5.58,4.72],[6.21,4.72],[6.21,9.69],[-5.58,9.69]]
+      .map(([x,z])=>[cx+x,4.48,cz+z]));
     warm=SceneSubmit.createPrewarmer(model.root);
     slide(0,false);
     for(const group of [model.parts.wash0,model.parts.wash1]){
@@ -169,6 +194,6 @@ const POLICE_STATION=(()=>{
     camera.lookAt(cx+11.728,6.729,cz-2.08);
     camera.updateMatrixWorld();
   }
-  return {build,reset,update,portrait,posing,offer,use,get photo(){return photo;},garageContacts,bindFurniture,layers,walls,get root(){return model?.root;},
+  return {build,prepareCover,reset,update,portrait,posing,offer,use,get photo(){return photo;},garageContacts,bindFurniture,layers,walls,get root(){return model?.root;},
     get garage(){return vehicles?.[1];},get vehicles(){return vehicles;}};
 })();

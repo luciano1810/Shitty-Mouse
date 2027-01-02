@@ -55,6 +55,8 @@ function policeEnvelope(api,plan,glyphs){
     rim(i===0?stone:navy,x,y+.082,z,w,.164,d,r,.154)
   }
   function front(){
+    // Painted stripes face the street and follow the current batch (including sliding doors).
+    const paint=(c,x,y,z,w,h)=>mesh(new T.PlaneGeometry(w,h),c,x,y,z)
     // Street sign, the two open patrol bays and the level threshold share the same facade line.
     const y=5.56
     for(const x of [-19.18,-15.16,-11.19])box(white,x,2.46,y,.408,4.66,.64)
@@ -64,6 +66,24 @@ function policeEnvelope(api,plan,glyphs){
       for(let j=0;j<5;j++)box('#577188',x,3.66+.095*j,y+.247,3.56,.038,.03)
       sign('0'+(i+1)+'   出 勤',x,4.441,5.824,2.37,.398,0,navy,white)
       for(const s of sides)box(glow,x+.975*s,3.432,5.49,.684,.055,.28)
+    }
+    if(playable){
+      for(const x of [-19.18,-15.16,-11.19]){
+        box(navy,x,1.03,5.885,.394,1.76,.096)
+        box(coal,x,.276,5.893,.454,.275,.163)
+        for(let i=0;i<4;i++)paint(i%2?white:gold,x,.619+.25*i,5.937,.391,.118)
+        box(ink,x,2.26,5.924,.24,.522,.134)
+        for(const s of sides)rod(s<0?'#3aa995':ruby,[x,2.26+s*.116,5.986],[x,2.26+s*.116,6.026],.078,10)
+      }
+      for(const x of [-17.15,-13.16]){
+        for(const s of sides){
+          box(silver,x+s*1.757,1.81,5.736,.069,3.31,.128)
+          box(blue,x+s*1.527,4.431,5.822,.472,.423,.06)
+          for(let j=0;j<3;j++)paint(white,x+s*(1.379+j*.147),4.431,5.856,.082,.195)
+        }
+        box(ink,x,3.405,5.784,3.53,.108,.193)
+        box(glow,x,3.391,5.886,2.813,.035,.016)
+      }
     }
     // The vertical signal is visible from the bridge independently of the entry lettering.
     round(navy,-8.47,9.79,5.83,5.777,19.22,2.48,.55)
@@ -89,7 +109,23 @@ function policeEnvelope(api,plan,glyphs){
       if(playable)layer(s<0?'westLeaf':'eastLeaf')
       box(clear,-1+s*2.421,1.64,5.714,playable?1.622:1.45,2.925,.045)
       box(blue,-1+s*2.447,1.276,5.756,1.43,.178,.036)
-      if(playable)layer('front')
+      if(playable){
+        for(let j=0;j<7;j++)paint(white,-1+s*2.447+(j-3)*.189,1.277,5.778,.101,.053)
+        layer('front')
+      }
+    }
+    if(playable){
+      for(const side of sides){
+        const x=-1+side*2.489
+        box(navy,x,.335,5.619,1.488,.3,.058)
+        box(silver,x,.49,5.654,1.488,.041,.029)
+        for(const h of [.78,2.63])box(silver,x,h,5.629,1.486,.042,.051)
+        box(ink,-1+side*1.72,1.128,5.8,.171,.324,.147)
+        box(azure,-1+side*1.72,1.211,5.881,.097,.032,.018)
+      }
+      box(silver,-1,3.28,5.761,3.566,.043,.123)
+      box(coal,-1,3.128,5.794,.457,.141,.16)
+      box(azure,-1,3.124,5.881,.129,.023,.016)
     }
     box(ink,-1,3.178,5.611,3.584,.187,.26)
     box(clear,-1,3.746,5.613,3.3,.947,.095)
@@ -163,12 +199,23 @@ function policeEnvelope(api,plan,glyphs){
       const v=x<-10?11.43:x<0?10.837:8.042
       round(stone,x,.366,v,2.011,.496,2.405,.45)
       round('#6f9b74',x,.633,v,1.852,.111,2.216,.42)
+      if(api.border){
+        round(ink,x,.176,v,2.041,.107,2.425,.451)
+        round(silver,x,.57,v,2.06,.084,2.456,.465)
+        for(const side of sides)api.border(x,.678,v+side*.66,1.54,.63,.348)
+      }
       tree(x,.679,v,x===7.546?3.18:x<-20?3.165:4.261,Math.floor(24+x))
     }
     // Reinstate planted strips along the back and two benches by the public windows.
     function bed(x,z,w,d,n){
       round(stone,x,.253,z,w,.268,d,.334)
       round('#709261',x,.402,z,w-.146,.088,d-.151,.264)
+      if(api.border){
+        round(ink,x,.17,z,w+.012,.075,d+.012,.337)
+        round(silver,x,.358,z,w+.048,.06,d+.048,.34)
+        api.border(x,.436,z,w-.39,d-.14,.55)
+        return
+      }
       for(let i=0;i<n;i++){
         const u=(i+.5)/n-.5,size=.285+.093*Math.sin(3.21*i)
         oval(i%2?'#4d8561':'#98af64',x+u*(w-.54),.474,z+.113*Math.cos(i),.442,size,.353)
@@ -180,13 +227,52 @@ function policeEnvelope(api,plan,glyphs){
     bed(11.134,7.516,4.592,.993,8)
     for(const x of [9.942,12.337]){
       for(let j=0;j<4;j++)box(wood,x,.611,8.272+j*.118,2.262,.078,.102)
-      for(const s of sides)box(ink,x+s*.843,.345,8.451,.117,.456,.424)
+      for(const s of sides){
+        const u=x+s*.843
+        box(ink,u,.345,8.451,.117,.456,.424)
+        if(playable){
+          box(silver,u,.161,8.451,.161,.079,.49)
+          box(navy,u,.562,8.45,.148,.061,.489)
+          rod(ink,[u,.42,8.34],[u,1.186,8.149],.042)
+          rod(silver,[u,.629,8.586],[u,.839,8.586],.027)
+          rod(silver,[u,.84,8.584],[u,.84,8.247],.033)
+          box(wood,u,.878,8.407,.083,.044,.369)
+        }
+      }
+      if(playable)for(let j=0;j<3;j++){
+        const h=.81+.146*j,v=8.313-.037*j
+        box(j===1?'#aa7048':wood,x,h,v,2.255,.122,.055)
+        for(const s of sides)rod(gold,[x+s*.843,h,v+.025],[x+s*.843,h,v+.04],.015,6)
+      }
     }
     // A single approach from the public footway, far from the rolling doors.
     box('#c2c5bb',-1,.141,9.683,7.217,.043,8.488)
-    for(let j=0;j<5;j++)box(white,-1,.166,6.544+1.571*j,7.061,.01,.037)
+    const stripe=(c,x,y,z,w,d)=>mesh(new T.PlaneGeometry(w,d).rotateX(-pi/2),c,x,y,z)
+    for(let j=0;j<5;j++)stripe(white,-1,.171,6.544+1.571*j,7.061,.037)
+    if(playable){
+      for(const s of sides){
+        stripe(navy,-1+s*3.47,.175,9.687,.205,8.381)
+        stripe(gold,-1+s*3.315,.176,9.687,.045,8.381)
+        for(let j=0;j<3;j++)box('#baa571',-1+s*.142,.171,9.363+j*.736,.054,.018,.677)
+      }
+      box(ink,-1,.172,6.85,3.251,.016,1.631)
+      for(let j=0;j<15;j++)stripe('#47666b',-1,.1895,6.134+.1*j,3.105,.053)
+      for(const s of sides)box(silver,-1+s*1.608,.184,6.85,.055,.021,1.631)
+    }
     for(const x of [-4.44,-3.212,1.202,2.429]){
-      cyl(ink,x,.589,12.43,.086,.849);cyl(silver,x,.914,12.43,.094,.134)
+      if(playable){
+        cyl(coal,x,.221,12.43,.147,.11,10,.121)
+        cyl(gold,x,.338,12.43,.092,.067)
+        cyl(glow,x,.931,12.43,.096,.061)
+        cyl(silver,x,1.035,12.43,.089,.047,12,.057)
+      }
+      if(playable){
+        // The foot and upper cap enclose both ends of the shaft.
+        mesh(new T.CylinderGeometry(.086,.086,.765,12,1,true),ink,x,.6375,12.43)
+        cyl(silver,x,.914,12.43,.094,.134)
+      }else{
+        cyl(ink,x,.589,12.43,.086,.849);cyl(silver,x,.914,12.43,.094,.134)
+      }
     }
     round(navy,4.57,2.101,12.266,1.553,3.938,.436,.15)
     crest(4.57,3.268,12.496,.916)

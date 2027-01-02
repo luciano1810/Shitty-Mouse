@@ -158,7 +158,7 @@ const SITE3=(()=>{
     view.reset();
     view.pose(0,machines.pulse);
   }
-  return {build,advance,visible:eye=>view.visible(eye),move,ground,elevated,pavingPeak,clear,
+  return {build,advance,prepareCover:(eye,viewFrustum)=>view?.prepareCover(eye,viewFrustum),visible:eye=>view.visible(eye),move,ground,elevated,pavingPeak,clear,
     nearby,operate,smashColumn,broken,reset,sweep:()=>collapseFrame(true,true),
     state:()=>({...state,root:view?.root})};
 })();

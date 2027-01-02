@@ -145,7 +145,9 @@ function oldTownFloors(partition){
       if(grid[z]?.[x]!=='#')continue;
       const {w,d}=partition(x,z,level);
       if(w===1 && d===1)continue;
-      const ch=w===1?grid[z-1]?.[x]:grid[z][x-1];
+      // 卫浴西、北两边的瓷砖一直铺到隔墙脚下。
+      const bath=!level&&(x===HX(7)&&z===HY(9)||z===HY(8)&&x>=HX(8)&&x<=HX(11));
+      const ch=bath?',':w===1?grid[z-1]?.[x]:grid[z][x-1];
       grid[z][x]=!ch||BLOCK.has(ch)?(level?'*':'.'):ch;
     }
     return grid;

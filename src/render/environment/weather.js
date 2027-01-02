@@ -1,8 +1,8 @@
-// 天气的模拟值由 WX 发布。雨丝和低空雾由 Godot 直接绘制。
+// 天气的模拟值由 WX 发布。云层、雨丝和低空雾由 Godot 直接绘制。
 const WX3=(()=>{
   const frame={
     anchor:{x:0,z:0},dummy:new THREE.Object3D(),quality:1,time:0,curType:'clear',
-    rainAmt:0,snowAmt:0,ashAmt:0,galeAmt:0,mist:0,cloudAmt:0,stormAmt:0,snowCover:0,
+    rainAmt:0,snowAmt:0,ashAmt:0,galeAmt:0,mist:0,stormAmt:0,snowCover:0,
     windX:0,windZ:0,windSpeed:0,flashAmt:0,indoor:false,cabin:null,
     // 车厢只遮住车内的粒子。雨丝着色器复用同一盒子的三个轴。
     sheltered(p,dx=0,dy=0,dz=0){
@@ -11,7 +11,6 @@ const WX3=(()=>{
   };
   const rain=precipitation(frame);
   const wind=windParticles(frame);
-  const sky=cloudLayers(frame);
   const lightning=lightningLayers(frame);
   let ready=false,userQuality=1,lastType='',strikeCount=0;
   const _fwd = new THREE.Vector3();
@@ -35,7 +34,6 @@ const WX3=(()=>{
     rain.buildSplashes();
     rain.buildPrints();
     rain.buildCover();
-    sky.buildClouds();
     lightning.build();
     ready=true;
     R3.setMood(weather,0,true,0);
@@ -64,7 +62,6 @@ const WX3=(()=>{
     frame.galeAmt=st.indoor?0:st.type==='gale'?blend:st.prev==='gale'?1-blend:0;
     // 雨幕只柔化远景，浓雾额外计算低空雾层。
     frame.mist=st.indoor?0:THREE.MathUtils.smoothstep(st.fogAmt,.48,1);
-    frame.cloudAmt=lerp(frame.cloudAmt,clamp01(st.cloud),k);
     const storm=st.type==='storm'?clamp01(st.intensity):0;
     frame.stormAmt=snap?storm:lerp(frame.stormAmt,storm,1-Math.exp(-dt*3.2));
     frame.snowCover=clamp01(st.snowCover);
@@ -93,7 +90,6 @@ const WX3=(()=>{
     rain.update(dt);
     wind.update(dt);
     rain.ground(dt,state.rat);
-    sky.updateClouds(dt);
   }
 
   // 街面雨幕和雾层的尽头。升高时平滑恢复全景，不改相机、碰撞或生成视域。
@@ -113,7 +109,9 @@ const WX3=(()=>{
   function stats(){
     return {
       ready,type:frame.curType,indoor:frame.indoor,quality:+frame.quality.toFixed(2),
-      ...rain.stats(),...wind.stats(),...sky.stats(),...lightning.stats(),
+      ...rain.stats(),...wind.stats(),...lightning.stats(),
+      fog:frame.mist>0?1:0,fogCap:1,fogSprites:0,fogLevel:+frame.mist.toFixed(2),
+      clouds:ready&&!frame.indoor&&DAY3.view.cloud>0?1:0,
       lightning:strikeCount,flashes:strikeCount,
       wind: { x: +frame.windX.toFixed(2), z: +frame.windZ.toFixed(2) },
       windSpeed: +frame.windSpeed.toFixed(2),

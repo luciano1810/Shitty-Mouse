@@ -27,7 +27,7 @@ const TvDisplay=(()=>{
   return {screen,led,geometry,sync};
 })();
 
-function storageModels({C, FURN, PI, emitter, roundProfile, shadowAlong}){
+function storageModels({C, FURN, PI, book, emitter, roundProfile, shadowAlong, tabletopPlant}){
   /* =========================================================
      客厅 / 杂物 / 阁楼
      ========================================================= */
@@ -83,18 +83,32 @@ function storageModels({C, FURN, PI, emitter, roundProfile, shadowAlong}){
   };
 
   FURN.sideboard = function(K,front=1){
-    const L = K.L - 0.14, D = Math.min(K.S - 0.12, 0.50), H = 0.84;
-    K.lbox(L, D, H - 0.06, C.wood, 0, 0, (H - .06) / 2);
-    K.lbox(L + 0.03, D + 0.02, 0.05, C.woodL, 0, 0, H);
-    for (let i = 0; i < 3; i++){
-      K.lbox(L / 3 - 0.04, 0.02, H - 0.18, C.woodD, -L / 3 + i * L / 3, front*(D / 2 + 0.005), H / 2);
-      K.lbox(0.10, 0.025, 0.025, C.gold, -L / 3 + i * L / 3, front*(D / 2 + 0.03), H * 0.55);
+    const L=K.L-.14,D=Math.min(K.S-.12,.50),top=.865;
+    const wood={fin:'wood'},metal={fin:'metal'};
+    // 底座、柜体、压边与台面共用相接的标高。茶水柜中部留给罐子。
+    shadowAlong(K,L+.08,D+.16);
+    K.lbox(L-.08,D-.076,.089,C.woodD,0,0,.0445,wood);
+    K.lbox(L,D,.705,0x603827,0,0,.4415,wood);
+    K.lbox(L+.016,D+.014,.024,C.woodD,0,0,.805,wood);
+    K.lbox(L+.045,D+.046,.048,0xb47645,0,0,top-.024,wood);
+    K.lbox(L+.012,D+.019,.032,C.woodL,0,0,.101,wood);
+    const bays=Math.max(2,Math.round(L/.615)),pitch=(L-.062)/bays;
+    for(let i=0;i<bays;i++){
+      const u=pitch*(i-(bays-1)/2);
+      K.lbox(pitch-.012,.029,.641,0x975937,u,front*(D/2+.009),.454,wood);
+      K.lbox(pitch-.091,.014,.554,0x673621,u,front*(D/2+.024),.454,wood);
+      K.lbox(pitch-.111,.017,.532,0x86492e,u,front*(D/2+.034),.454,wood);
+      for(const sign of [-1,1])
+        K.lbox(.018,.046,.022,0x98703c,u+sign*.064,front*(D/2+.062),.651,metal);
+      K.lbox(.162,.021,.022,0xe1ae62,u,front*(D/2+.087),.651,metal);
     }
-    // 盆栽跟随柜面长轴，窄边朝街时仍落在台面上。
-    const x=K.alongX?-L*.30:0,z=K.alongX?0:-L*.30;
-    K.cyl(.09,.20,C.blue,x,H+.10,z,{seg:8});
-    K.ico(.07,C.greenL,x,H+.24,z,{low:true});
-    K.lbox(0.16, 0.22, 0.03, C.cream, L * .28, 0, H + 0.10, { rx: -0.06 });
+    if(L<.68||D<.29)return;
+    const t=-L*.305;
+    tabletopPlant(K,K.alongX?t:0,top,K.alongX?0:t);
+    // 二楼梯口右侧放煤油灯，书放在中间。书的原点在下封面。
+    const at=K.o.floor===1&&K.o.kind==='sideboard'?0:L*.275;
+    book(K,at,.018,top,.304,.218,.047,0x315665,-.09);
+    book(K,at-.023,.008,top+.047,.248,.187,.035,0x984531,.127);
   };
 
   FURN.boxes=function(K){

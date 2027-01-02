@@ -283,7 +283,7 @@
     };
   };
   let row;
-  routes.oldrow=angle=>{
+  routes.oldrow=(angle,mode)=>{
     if(!row){
       const lots=CITY3D.infill.concat(CITY3D.fringe.lots).filter(b=>b.floorCount>1&&CBAY.shellFor(b.id)?.length);
       const pairs=[];
@@ -304,8 +304,10 @@
     const a=BuildingDoors.threshold(c),u=(a.cx-x)*nz-(a.cz-z)*nx;
     const pos=(d,t,h)=>[x+nx*d+nz*t,h,z+nz*d-nx*t];
     if(angle==='repaired')CITYGAME.afterReset();
-    CITYGAME.goto(x+nx*1.3,z+nz*1.3);
-    Object.assign(rat,{inv:60,hero:'capybara'});
+    if(mode!=='camera'){
+      CITYGAME.goto(x+nx*1.3,z+nz*1.3);
+      Object.assign(rat,{inv:60,hero:'capybara'});
+    }
     if(angle==='split'){
       for(const [q,s] of [[b,Math.sign(u)],[c,-Math.sign(u)]]){
         const door=BuildingDoors.threshold(q);

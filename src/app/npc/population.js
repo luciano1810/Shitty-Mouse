@@ -23,6 +23,7 @@ const CityPopulation=(()=>{
   }
   function spawnableCell(x,z){
     // 机场铺面同样标成了 c，但只接纳独立布置的地勤、安保和设备。
+    if(musicHallDefinition.terrace.inPool(x+.5,z+.5,.36))return false;
     if (CITY3D.site.airfield(x+.5,z+.5) || CITY3D.railMarginAt(x,z) || CITY3D.stationApproachAt(x,z))return false;
     const ch = x<0 || z<0 ? CITY3D.fringe.cell(x,z) : MAP[0].grid[z]?.[x];
     return 'yzcga'.includes(ch);

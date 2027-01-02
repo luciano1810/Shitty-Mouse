@@ -1,6 +1,6 @@
 """Capture only requested art-review labels in a disposable native game."""
 import json
-import sys
+import argparse
 from host import ROOT, check_project
 from field_metrics import meter
 
@@ -166,7 +166,7 @@ for route in ROUTES:
                 SETTLE[label]=int(steps)
 
 
-def capture(labels):
+def capture(labels, gpu_samples=0, gpu_cuts=0):
     with check_project() as (dest, run):
         if any(key.startswith(('cases-', 'stacks-')) for key in labels):
             # Controls only the choice and spacing of furniture in the disposable project.
@@ -215,11 +215,34 @@ def capture(labels):
         parks.write_text(parks.read_text().replace(at, '''    const [sx,sz]=P(0,1);
     CITYPARTS.current().standView={racks:opt.magazineRows,x:WX(u,v),z:WZ(u,v),nx:WX(sx,sz)-WX(u,v),nz:WZ(sx,sz)-WZ(u,v)};
 ''' + at))
+        if any(label.startswith('tour-') for label in labels):
+            # b42e615 removed painted interiors. Keep this review on real glazing.
+            surface = (dest/'shaders/surface.txt').read_text()
+            for helper in ('window_room(', 'room_light_profile('):
+                if helper in surface:
+                    raise ValueError('Synthetic room silhouettes on glazing: ' + helper)
+            anchors = {'seat':'const wood = C(opt.col || (batch.plot.shore?',
+                       'fruit':'const post = C(PAL.metalD), wood = C(PAL.wood);',
+                       'booth':'const kiosk=CITYPARTS.current();',
+                       'pine':'if(kind===3){'}
+            source = parks.read_text()
+            for kind, anchor in anchors.items():
+                if source.count(anchor) != 1:
+                    raise ValueError('Moved park survey point '+kind)
+                pos = '[u,v+1]' if kind == 'pine' else 'P(0,1)'
+                code = """{
+      const points=Tide.tourPoints??={fruit:[],seat:[],booth:[],pine:[]};
+      const [pu,pv]=POS,px=WX(u,v),pz=WZ(u,v);
+      points.KIND.push({x:px,z:pz,dx:WX(pu,pv)-px,dz:WZ(pu,pv)-pz});
+    }""".replace('POS',pos).replace('KIND',kind)
+                source = source.replace(anchor, anchor+code if kind=='pine' else code+anchor)
+            parks.write_text(source)
         meter(dest, labels)
-        submit = dest/'src/render/submit.js'
-        submit.write_text(submit.read_text().replace(
-            'Tide.triSample=(Tide.benchMode&&(gpu.frame%45===15))?{}:null;', 'Tide.triSample={};'
-        ).replace("let tag=o.name||'';", "let tag=[o.parent?.parent?.name,o.parent?.name,o.name].filter(Boolean).join('/');"))
+        if not gpu_cuts:
+            submit = dest/'src/render/submit.js'
+            submit.write_text(submit.read_text().replace(
+                'Tide.triSample=(Tide.benchMode&&(gpu.frame%45===15))?{}:null;', 'Tide.triSample={};'
+            ).replace("let tag=o.name||'';", "let tag=[o.parent?.parent?.name,o.parent?.name,o.name].filter(Boolean).join('/');"))
         route_code = '\n'.join(route.read_text() for route in ROUTES)
         (dest/'field.js').write_text((ROOT/'tools/assets/field.js').read_text().replace('// field-routes', route_code))
         with (dest/'runtime/scripts.lst').open('a') as stream:
@@ -559,6 +582,23 @@ def capture(labels):
 \t\t\t\ttick()
 \t\t\tawait save_frame(label,3)
 \t\t\tprint("[gpu] ",label," ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)," ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)," ",RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid())," ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)/1048576.0," ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)/1048576.0)
+\t\t\tif GPU_SAMPLES>0:
+\t\t\t\t# Keep the submitted view fixed. Exclude camera changes, texture
+\t\t\t\t# readback and the render queue from steady GPU statistics.
+\t\t\t\tvar gpu_times: Array[float]=[]
+\t\t\t\tfor frame_no in range(40+GPU_SAMPLES):
+\t\t\t\t\tawait RenderingServer.frame_post_draw
+\t\t\t\t\tif frame_no>=40:
+\t\t\t\t\t\tvar ms=RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid())
+\t\t\t\t\t\tif ms>0. and is_finite(ms):gpu_times.append(ms)
+\t\t\t\tif gpu_times.is_empty():
+\t\t\t\t\tpush_error("GPU timings unavailable for "+label)
+\t\t\t\telse:
+\t\t\t\t\tprint("[gpu-ms] ",label," ",JSON.stringify(gpu_times))
+\t\t\t\t\tgpu_times.sort()
+\t\t\t\t\tvar n=gpu_times.size()
+\t\t\t\t\tvar median=(gpu_times[(n-1)>>1]+gpu_times[n>>1])*.5
+\t\t\t\t\tprint("[gpu-steady] %s n=%d median=%.3f p95=%.3f max=%.3f ms"%[label,n,median,gpu_times[ceili(n*.95)-1],gpu_times[-1]])
 \t\t\tif label.ends_with("-bits"):
 \t\t\t\tvar found={}
 \t\t\t\tvar largest
@@ -581,15 +621,63 @@ def capture(labels):
 \t\tquit()
 \t\treturn
 '''
-        profile_run = any(name.startswith(('stress-', 'rush-', 'panorama-')) for name in labels)
-        branch = branch.replace('PREPARE_RENDER', json.dumps(profile_run))
+        if gpu_cuts:
+            # Capture an uninterrupted timeline. No image readback, PNG, or per-object counters.
+            branch = branch[:branch.index('\t\tfor label in LABELS:')] + """
+		var viewport_id=root.get_viewport_rid()
+		var timeline=[]
+		var sequence=["oldrow-lane","oldrow-wet-rain"]
+		for pair in range(PAIRS):
+			sequence.append_array(["oldrowcut-lane","oldrowcut-wet"])
+		await RenderingServer.frame_post_draw
+		var previous=Time.get_ticks_usec()
+		for shot in sequence:
+			var rows=[]
+			for step in 24:
+				var start=Time.get_ticks_usec()
+				if step==0:
+					tick([["inspect",shot,sequence.size()*24+1]])
+				else:
+					tick()
+				var submitted=Time.get_ticks_usec()
+				await RenderingServer.frame_post_draw
+				var now=Time.get_ticks_usec()
+				rows.append([RenderingServer.viewport_get_measured_render_time_gpu(viewport_id),
+					(now-previous)*.001,(submitted-start)*.001,
+					RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE)])
+				previous=now
+			timeline.append([shot,rows])
+		print("[cut-columns] gpu_ms frame_ms tick_ms surface_compilations")
+		for entry in timeline:
+			print("[cut] ",entry[0]," ",JSON.stringify(entry[1]))
+		print("[field] saved")
+		quit()
+		return
+""".replace('PAIRS', str(gpu_cuts))
+        profile_run = bool(gpu_cuts or gpu_samples) or any(name.startswith(('stress-', 'rush-', 'panorama-')) for name in labels)
+        branch = branch.replace('PREPARE_RENDER', json.dumps(profile_run)).replace('GPU_SAMPLES', str(gpu_samples))
+        extra_frames = (40 + gpu_samples) * len(labels) if gpu_samples else 0
+        if gpu_cuts:
+            extra_frames = (2+2*gpu_cuts)*24
         path.write_text(path.read_text().replace(before, branch.replace('STORAGE', json.dumps(STORAGE)).replace('LABELS', json.dumps(labels)).replace('SETTLE', json.dumps(SETTLE))+before))
-        run('gameplay_checks.gd', ['--field'], capture=ROOT/'verification/atelier-field',
-            frames=120+240*sum(k.startswith("reborn-") or k in ("stress-reopen","fallout-first") for k in labels)+len(labels)*7+114*sum(k in ('timber-oblique','steel-oblique') for k in labels)+sum(SETTLE.get(label, 0)+(56 if label.startswith('route-') else 0) for label in labels), size='2720x1700' if any(k.startswith('spread-') for k in labels) else '1360x850', timeout=720 if any(k.startswith("panorama-") for k in labels) else 410, markers=['[field] saved'])
+        run('gameplay_checks.gd', ['--field'], capture=ROOT/'verification'/('camera-cuts' if gpu_cuts else 'atelier-field'),
+            frames=120+extra_frames+240*sum(k.startswith("reborn-") or k in ("stress-reopen","fallout-first") for k in labels)+len(labels)*7+114*sum(k in ('timber-oblique','steel-oblique') for k in labels)+sum(SETTLE.get(label, 0)+(56 if label.startswith('route-') else 0) for label in labels), size='2720x1700' if any(k.startswith('spread-') for k in labels) else '1360x850', timeout=(720 if any(k.startswith("panorama-") for k in labels) else 410)+extra_frames//5, markers=['[field] saved'])
 
 
 if __name__ == '__main__':
-    labels = sys.argv[1:]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--gpu-samples', type=int, default=0, help='Time this many fixed-view draws per label after 40 warmup frames')
+    parser.add_argument('--gpu-cuts', type=int, help='Record N rainy street camera round trips without screenshots')
+    parser.add_argument('labels', nargs='*')
+    args = parser.parse_args()
+    if args.gpu_cuts is not None:
+        if args.labels or args.gpu_samples or args.gpu_cuts < 1:
+            parser.error('--gpu-cuts needs a positive count and runs independently of screenshots')
+        capture(['oldrow-lane','oldrow-wet-rain'], gpu_cuts=args.gpu_cuts)
+        raise SystemExit
+    if args.gpu_samples < 0:
+        parser.error('--gpu-samples cannot be negative')
+    labels = args.labels
     if not labels or set(labels).difference(LABELS):
-        sys.exit('Select one or more views from ' + ' '.join(LABELS))
-    capture(labels)
+        parser.error('Select one or more views from ' + ' '.join(LABELS))
+    capture(labels, args.gpu_samples)

@@ -2,7 +2,7 @@
 // 转身不重采样。每列只需要从天空往下遇到的第一层，桥上和桥下仍共用室外光照。
 const RainCover=(()=>{
   const span=40,step=.25,size=span/step;
-  const heights=new Array(size*size);
+  let heights=new Array(size*size),previous=null;
   let left,top,serial,roads,rail,replaced,overhangs,dirty=false;
   function paint(x0,z0,x1,z1,height){
     if(x1<=left||z1<=top||x0>=left+span||z0>=top+span)return;
@@ -89,10 +89,24 @@ const RainCover=(()=>{
     }
   }
   function update(x,z){
-    if(Math.abs(x-left-span/2)<3&&Math.abs(z-top-span/2)<3&&serial===Tide.damageSerial&&
-       roads===RoadCuts.revision&&rail===BAYTRACK.passageRevision&&replaced===Tide.replacedBuildings&&
-       overhangs===W3.overhangs.length)return;
-    left=Math.round(x)-span/2;top=Math.round(z)-span/2;
+    const valid=left!==undefined&&serial===Tide.damageSerial&&roads===RoadCuts.revision&&
+      rail===BAYTRACK.passageRevision&&replaced===Tide.replacedBuildings&&overhangs===W3.overhangs.length;
+    if(valid&&Math.abs(x-left-span/2)<3&&Math.abs(z-top-span/2)<3)return;
+    // 只复用完全相同的世界网格。遮挡物变化时两个机位同时失效。
+    const nextLeft=Math.round(x)-span/2,nextTop=Math.round(z)-span/2;
+    if(valid){
+      const spare=previous;
+      previous={left,top,heights};
+      left=nextLeft;top=nextTop;
+      heights=spare?.heights??new Array(size*size);
+      if(spare&&left===spare.left&&top===spare.top){
+        dirty=true;
+        return;
+      }
+    }else{
+      previous=null;
+      left=nextLeft;top=nextTop;
+    }
     serial=Tide.damageSerial;roads=RoadCuts.revision;rail=BAYTRACK.passageRevision;
     replaced=Tide.replacedBuildings;
     overhangs=W3.overhangs.length;
@@ -106,10 +120,21 @@ const RainCover=(()=>{
     const i=Math.floor((x-left)/step),j=Math.floor((z-top)/step);
     return i>=0&&i<size&&j>=0&&j<size&&heights[j*size+i]>Math.max(0,y+.08);
   }
+  // 与原始数组相同的高度，不量化。连续平面仅传结束下标和高度。
+  function packCover(){
+    const {left,top,span,size,heights}=this,runs=[];
+    for(let i=0;i<heights.length;){
+      const y=heights[i++];
+      while(i<heights.length&&heights[i]===y)i++;
+      runs.push(i,y);
+      if(runs.length>=heights.length/4)return {left,top,span,size,heights};
+    }
+    return {left,top,span,size,runs};
+  }
   function submit(rain,x,z){
     update(x,z);
     if(!dirty)return;
-    rain.cover={left,top,span,size,heights:heights.slice()};
+    rain.cover={left,top,span,size,heights:heights.slice(),toJSON:packCover};
     dirty=false;
   }
   return {update,submit,sheltered,reset(){left=undefined;}};

@@ -20,6 +20,12 @@ const musicTerrace=(()=>{
     for(let i=0;i<2;i++)parts.push({x,z:z+depth*(i+.5)/2,w:2*half,d:depth/2,y:h-.16*i+base});
   }
   const pool={x:782.24,z:416.52,w:10.91,d:5.43,r:1.26,rim:.268};
+  function inPool(x,z,margin=0){
+    const u=Math.abs(x-pool.x)-pool.w/2,v=Math.abs(z-pool.z)-pool.d/2;
+    if(u>margin||v>margin)return false;
+    const a=Math.max(0,u+pool.r),b=Math.max(0,v+pool.r);
+    return a*a+b*b<=(pool.r+margin)**2;
+  }
   function surfaceYAt(x,z){
     if(x<757||x>=788||z<412||z>=421)return null;
     for(const a of parts)if(Math.abs(x-a.x)<=a.w/2&&Math.abs(z-a.z)<=a.d/2)return a.y;
@@ -28,7 +34,7 @@ const musicTerrace=(()=>{
     if(dist<=pool.r)return dist>=pool.r-pool.rim?.42:.344;
     return base;
   }
-  return {parts,base,pool,surfaceYAt};
+  return {parts,base,pool,inPool,surfaceYAt};
 })();
 musicHallDefinition.surfaceYAt=musicTerrace.surfaceYAt;
 musicHallDefinition.terrace=musicTerrace;

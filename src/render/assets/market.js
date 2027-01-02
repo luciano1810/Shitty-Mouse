@@ -20,7 +20,9 @@ function stockRack(place,L,depth,rows,seed,reserve){
   const products=['juice','soda','oats','peach','milk','sardine'];
   function put(i,s,back){
     const t=at(i)+(back?.016:0),z=rows===1?0:back?-.088:.115;
-    const id=products[(3*s+Math.floor(i/2)+seed+(back?2:0))%products.length];
+    // Rotate the range per shelf. Keep adjacent facings together and the pickup slot free.
+    const group=Math.floor((i+((seed>>s)&1))/2);
+    const id=products[(group+seed+s*(seed%2?2:1)+(back?2:0))%products.length];
     const scale=back?.84:s===2?.88:1;
     const y=.325+s*.52;
     place(id,t,y,z,scale,scale,scale);
@@ -36,7 +38,8 @@ function stockRack(place,L,depth,rows,seed,reserve){
 
 function marketShelf(K){
   const L=K.L-.12,place=marketAxis(K);
-  stockRack(place,L,Math.min(K.S-.10,.62),2,0,true);
+  const seed=((Math.round(K.o.x*4)*31)^(Math.round(K.o.y*4)*17)^(K.seed>>>5))>>>0;
+  stockRack(place,L,Math.min(K.S-.10,.62),2,seed%97,true);
   if(K.b.solid){
     const {slot,at}=shelfSlots(L);
     place('berry',at(slot),.94,.115);

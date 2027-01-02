@@ -156,15 +156,24 @@ function waterfrontMaterials(cityRef){
   }
 
   function makeStripeTex() {
-    const S = 128;
-    const c = inkCanvas(S, S), g = c.getContext('2d');
-    const cols = ['#b8402f', '#e7d6b6'];
-    for (let i = 0; i < 8; i++) {
-      g.fillStyle = cols[i % 2];
-      g.fillRect(i * S / 8, 0, S / 8 + 1, S);
+    // Two selvedged canvas patterns in the existing sRGB sampler. The
+    // weave and seam highlights are baked once, never evaluated per pixel.
+    const c=inkCanvas(512,128),g=c.getContext('2d');
+    for(let i=0;i<16;i++){
+      const u=i*32;
+      g.fillStyle=i%2?'#ffebc6':i<8?'#c44830':'#136568';
+      g.fillRect(u,0,32,128);
+      g.fillStyle=i%2?'#d3ab76':'#ffcb78';
+      g.fillRect(u+3,0,1,128);g.fillRect(u+28,0,1,128);
+      g.fillStyle='rgba(41,24,18,.19)';
+      g.fillRect(u,0,2,128);
+      g.fillStyle='rgba(255,249,193,.14)';
+      for(let j=0;j<128;j+=6)g.fillRect(u+1,j,1,3);
     }
-    g.fillStyle = 'rgba(30,20,14,.10)';
-    for (let i = 0; i < 8; i++) g.fillRect(i * S / 8, 0, 2, S);
+    for(let i=0;i<128;i+=4){
+      g.fillStyle='rgba(92,42,20,.043)';g.fillRect(0,i,512,1);
+      g.fillStyle='rgba(255,246,212,.06)';g.fillRect(i*4,0,2,128);
+    }
     return canvasTex(c);
   }
 

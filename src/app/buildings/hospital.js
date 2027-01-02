@@ -2,6 +2,28 @@
 const HOSPITAL=(()=>{
   let models;
   const at=id=>models?.get(id);
+  // Use only the first real floor above the street. Inscribe the slab
+  // inside the rounded perimeter, leaving stair and lift shafts open.
+  function prepareCover(eye,view){
+    if(!models||G.inBuilding||!eye?.isPerspectiveCamera||eye.position.y>5)return;
+    const {cx,cz,levels,west,east}=HospitalPlan;
+    if(Math.abs(eye.position.x-cx)>48||Math.abs(eye.position.z-cz)>43)return;
+    for(const m of models.values()){
+      const w=m.b.hospitalWest,group=m.parts[w?'W1':'E1'];
+      if(!m.root.visible||!group?.visible||!m.root.parent||BuildingDamage.ruined(m.b.id))continue;
+      if(group.children.some(o=>o._kitBaked&&(!o.visible||!o.material.visible||BuildingCuts.pierced(o))))continue;
+      if(!m.floorCover){
+        m.floorCover=[];
+        const [x,z,width,d,r]=w?west:east;
+        const a=width/2-r*.31-.13,b=d/2-r*.31-.13,y=levels[1]-.14;
+        const holes=HospitalPlan.cuts(w,1).map(([l,,h])=>[l[0]-.04,l[1]-.04,h[0]+.04,h[1]+.04]);
+        slabPanels3(x-a,z-b,x+a,z+b,holes,(l,t,u,v)=>{
+          m.floorCover.push(VISIBILITY3.slab([[cx+l,y,cz+t],[cx+u,y,cz+t],[cx+u,y,cz+v],[cx+l,y,cz+v]]));
+        });
+      }
+      for(const slab of m.floorCover)VISIBILITY3.blockSlab(slab,view);
+    }
+  }
   function mount(city,id){
     models??=hospitalBuilding(city,CI3.hospitalCore);
     const model=at(id),w=model.b.hospitalWest;
@@ -65,6 +87,6 @@ const HOSPITAL=(()=>{
     return out;
   }
   return {east:(scene,city)=>mount(city,HospitalPlan.id),west:(scene,city)=>mount(city,HospitalPlan.wing),
-    at,walls,bindFurniture,update};
+    at,walls,bindFurniture,update,prepareCover};
 })();
 

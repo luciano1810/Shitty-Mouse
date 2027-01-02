@@ -102,9 +102,11 @@ function floorPassages(space){
         }
         e.u=start;e.v=0;
       }
-      const speed=e.u>=s.run && u>=s.run?span:span/Math.hypot(1,s.rise/s.run);
+      const slope=s.mall?(e.u>=s.run&&u>=s.run?0:s.rise/s.run):
+        (Math.min(e.u,s.run-e.u)<s.flight?s.rise/(2*s.flight):0);
+      const speed=span/Math.hypot(1,slope);
       e.u+=clamp(u-e.u,-speed,speed);
-      const offset=e.u>s.run+.19?v:clamp(v,-s.side+.17,s.side-.17);
+      const offset=!s.mall?0:e.u>s.run+.19?v:clamp(v,-s.side+.17,s.side-.17);
       e.v+=clamp(offset-e.v,-span,span);
       const p=OldStairs.point(s,e.u,e.v);
       follow(c,p.x*TILE,p.z*TILE,p.y,dt);

@@ -5,7 +5,11 @@ function plantModel(root,p,district,CONTACT3){
   const frame={family:'city',type:'station',get broken(){return district.gone();}};
   const solid=(x,z,w,d,h,yaw=0,disc=false)=>CONTACT3.cityPart(x,z,w,d,0,h,yaw,disc,frame);
   const fittings=[];
-  const fixture=(...args)=>fittings.push(p.fixture(...args));
+  const fixture=(...args)=>{
+    const owner=p.fixture(...args);
+    fittings.push(owner);
+    return owner;
+  };
   const X=x=>x+TIDE_SITE.moveX;
   // X() is for the hand-surveyed details only. Gate, paths, rooms and
   // every other point provided by TIDE_SITE already use world coordinates.
@@ -26,7 +30,8 @@ function plantModel(root,p,district,CONTACT3){
       k.box(x,2.171,z,.129,.057,.129,alloy,'metal');
       if(i===n)break;
       const len=Math.hypot(dx,dz),yaw=Math.atan2(-dz,dx);
-      k.box(x+dx*.5,1.08,z+dz*.5,len,1.68,.036,0x658783,'glass',yaw);
+      // The double-sided pane ends inside the uprights and rails.
+      k.glass(x+dx*.5,1.08,z+dz*.5,len,1.68,0x658783,yaw);
       for(const y of [.22,1.09,1.98])k.box(x+dx*.5,y,z+dz*.5,len,.065,.075,ink,'metal',yaw);
       for(const q of [.22,.42,.62,.82])k.box(x+dx*q,1.09,z+dz*q,.03,1.74,.03,steel);
       solid(x+dx*.5,z+dz*.5,len,.09,2.03,yaw);
@@ -100,8 +105,11 @@ function plantModel(root,p,district,CONTACT3){
     const plume=branch(campus,'白汽',x,40.6,z);
     for(let j=0;j<7;j++){
       const puff=branch(plume,'水汽 '+j),m=new Kit(puff,0);
-      for(let n=0;n<3;n++)m.ellipse(Math.cos(n*2.1)*2.4,n*.87,Math.sin(n*2.1)*2.9,
-        9.7,6.5,8.5,0xf3f9fa,'glass');
+      for(let n=0;n<3;n++){
+        const a=n*2.094+j*1.71+idx*.72;
+        m.ellipse(Math.cos(a)*2.4,n*.87,Math.sin(a)*2.9,
+          9.7+1.64*Math.sin(a),6.5+1.24*Math.cos(a*3.12),8.5,0xf3f9fa,'glass',a);
+      }
       m.finish();mist.push({puff,j,idx});
     }
     // Paired process halls behind the domes have contrasting clerestories.
@@ -140,16 +148,68 @@ function plantModel(root,p,district,CONTACT3){
       const t=j/n,c=x+(u-x)*t,d=z+(v-z)*t;
       if(Math.abs(c-gateX)<3||Math.abs(d-120)<3.3||Math.abs(c-X(1143))<2)continue;
       wall(c,d,.35,5.64,.44,steel);k.box(c,5.54,d,.34,.27,w+.51,gold,'metal',angle);
-      k.box(c,.64,d,.45,.42,.54,gold);
+      k.box(c,.64,d,.45,.42,.54,gold,'metal');
+      for(const s of [-1,1])if(j+s>=0&&j+s<=n)k.beam([c,4.39,d],[c+Math.cos(angle)*s*1.24,5.644,d-Math.sin(angle)*s*1.24],.071,steel,'metal',true);
     }
     k.at((x+u)/2,5.77,(z+v)/2,angle,()=>{
-      k.box(0,-.06,0,len,.21,w+.16,deep);
+      k.box(0,-.06,0,len,.21,w+.16,deep,'metal');
+      for(const s of [-1,1]){
+        k.box(0,.334,s*.797,len,.073,.066,gold,'metal');
+        k.box(0,.061,s*.797,len,.068,.066,alloy,'metal');
+      }
       for(const f of [-1,0,1])k.beam([-len/2,.32,f*.53],[len/2,.32,f*.53],.23,f?alloy:teal);
-      for(let j=0;j<=n*2;j++)k.box(j*len/(n*2)-len/2,.65,0,.094,.13,w+.21,steel);
+      for(let j=0;j<=n*2;j++)k.box(j*len/(n*2)-len/2,.65,0,.094,.13,w+.21,steel,'metal');
     });
   }
   gantry([X(1098),101.4],[X(1159),101.4]);gantry([X(1148),102],[X(1148),140]);
   gantry([X(1095.8),98],[X(1095.8),135]);gantry([X(1106),127.75],[X(1148),127.75]);
+  // Each bay follows the same four open thresholds as the actual hall.
+  // Mount the upper works on the cutaway so the camera can still enter.
+  function cladding(r,x,z,span,out,cut,h,office,yaw){
+    const half=span*.5,door=cut*.5;
+    r.at(x,0,z,yaw,()=>{
+      const top=office?h-.25:h-2.62;
+      for(const sign of [-1,1]){
+        const run=half-door,c=sign*(door+run*.5);
+        // Sill, intermediate transoms and brackets. Leave the glass clear.
+        k.at(x,0,z,yaw,()=>{
+          k.box(c,.17,out+.128,run,.286,.067,steel,'metal');
+          k.box(c,1.107,out+.146,run,.098,.143,cream,'stone');
+          for(let i=1;i<Math.ceil(run/1.48);i++){
+            const u=sign*(door+run*i/Math.ceil(run/1.48));
+            k.box(u,1.909,out+.064,.074,1.559,.085,ink,'metal');
+          }
+          k.box(c,2.328,out+.069,run,.057,.071,ink,'metal');
+          k.box(sign*(door+.183),1.391,out+.15,.193,2.78,.149,blue,'metal');
+          k.box(sign*(door+.183),.414,out+.235,.214,.726,.048,orange,'metal');
+          for(let i=0;i<3;i++)
+            k.box(sign*(door+.183),.185+i*.206,out+.267,.212,.079,.016,ink,'metal',0,0,sign*.28);
+        });
+        r.box(sign*(door+.183),(top+2.75)*.5,out+.169,.201,top-2.75,.184,blue,'metal');
+        if(office)continue;
+        // Deep-set intake grille, a folded metal brow and downpipes.
+        r.box(c,5.16,out+.14,run*.66,1.916,.089,ink,'metal');
+        for(let i=0;i<9;i++)r.box(c,4.336+i*.202,out+.212,run*.639,.091,.144,steel,'metal',0,.314);
+        r.box(c,6.153,out+.201,run*.695,.078,.298,cream,'metal');
+        r.cyl(sign*(half-.237),5.123,out+.241,.092,9.838,steel);
+        for(const y of [1.25,3.84,6.69,9.39])
+          r.cyl(sign*(half-.237),y,out+.241,.113,.09,ink);
+      }
+      const y=office?3.047:3.582;
+      r.box(0,y,out+.54,cut+.82,.137,1.064,blue,'metal');
+      r.box(0,y,out+1.066,cut+.818,.097,.066,orange,'metal');
+      r.box(0,y-.092,out+.82,cut*.85,.062,.101,light,'emit');
+      if(!office){
+        for(const sign of [-1,1]){
+          const u=sign*(door+.237);
+          r.beam([u,y+.06,out+.948],[u,y+.847,out+.214],.046,ink,'metal',true);
+        }
+        r.box(0,7.472,out+.181,span,.188,.255,blue,'metal');
+        for(let i=-5;i<=5;i++)r.box(i*span/12,h-1.8,out+.185,.072,1.481,.077,steel,'metal');
+        r.box(0,h-.448,out+.147,span,.211,.085,orange,'metal');
+      }
+    });
+  }
   // Tall turbine shed. A roof monitor, striped bridge crane, skylights and
   // louvers remain visible from outside, with open doors on three sides.
   function shed(x,z,w,d,h,cut,office){
@@ -181,8 +241,33 @@ function plantModel(root,p,district,CONTACT3){
           k.box(x+s*half,y,z+t*(depth+cut*.5)*.5,.26,.074,depth-cut*.5,blue);
         }
       }
+      cladding(r,x,z,w,depth,cut,h,office,s>0?0:PI);
+      cladding(r,x,z,d,half,cut,h,office,s*PI/2);
+      // Only the opaque high spandrel can hide distant buildings.
+      // Its group disappears when the roof is lifted or the hall is lost.
+      if(!office)for(const [u,v,dx,dz] of [[x,z+s*depth,half-.02,.105],[x+s*half,z,.105,depth-.02]]){
+        p.plantCover.push({owner:frame,parent:group,box:new THREE.Box3(
+          new THREE.Vector3(u-dx,2.905,v-dz),new THREE.Vector3(u+dx,h-.03,v+dz))});
+      }
       r.sign(x,office?3.52:5.35,z+s*(depth+.17),office?3.98:6,office?.83:1.3,
         office?'值班室':'汽机大厅','',s>0?0:PI,'#164666');
+    }
+    if(!office){
+      // The old turbine entrance ended in grass. Connect the workshop
+      // with the existing access lane, keeping the space level and open.
+      const start=z+depth,end=137.24,left=x-3.72,right=x+half+3.27;
+      const panel=new THREE.PlaneGeometry(1,1).rotateX(-PI/2);
+      const stripe=(u,v,a,b,tint,y)=>k.piece(panel,TIDE_KIT.frame(u,y,v)
+        .scale(new THREE.Vector3(a,1,b)),tint,'stone');
+      const cols=6,rows=5,sx=(right-left)/cols,sz=(end-start)/rows;
+      stripe((left+right)*.5,(start+end)*.5,right-left,end-start,0x536569,.035);
+      for(let i=0;i<cols;i++)for(let j=0;j<rows;j++)
+        stripe(left+(i+.5)*sx,start+(j+.5)*sz,sx-.027,sz-.028,
+          [0x8f9997,0x959d9c,0x869193,0x909998][(i*5+j*j+i*j)%4],.039);
+      for(const sign of [-1,1])stripe(x+sign*2.326,(start+end)*.5,.091,end-start,gold,.045);
+      for(let i=0;i<11;i++)stripe(x-1.94+i*.389,start+.429,.216,.52,cream,.046);
+      stripe(right-.516,(start+end)*.5,.31,end-start,ink,.046);
+      for(let i=0;i<55;i++)stripe(right-.516,start+.088+i*.185,.296,.042,steel,.052);
     }
     r.box(x,h,z,w+.76,.38,d+.76,blue);
     for(let j=0;j<6;j++)r.box(x-w*.43+w*j*.17,h+.23,z,.118,.085,d+.4,0x79949f);
@@ -339,27 +424,77 @@ function plantModel(root,p,district,CONTACT3){
   duty.add(officer.group);
   const dutyShadow=new Kit(duty,0);
   dutyShadow.ellipse(0,.008,0,.52,.009,.48,0x273441,'shadow');dutyShadow.finish();
+  // Printed marks and monitor graphics share a single outward face per stroke.
+  const face=new THREE.PlaneGeometry(1,1);
+  function printFace(x,y,z,w,h,c,kind='matte',yaw=0){
+    k.piece(face,TIDE_KIT.frame(x,y,z,yaw).scale(new THREE.Vector3(w,h,1)),c,kind);
+  }
   let lastT=0;
   for(const s of [-1,1]){
     const x=gateX+s*4;
     wall(x,132.62,2.86,.84,.78,0x566b72);
+    k.box(x,.835,132.62,2.91,.056,.858,0x304859,'metal');
+    k.box(x,.746,133.02,2.847,.066,.036,teal,'metal');
     for(let j=-1;j<=1;j++){
       const a=x+.93*j;
-      k.box(a,1.32,132.58,.85,.63,.08,ink);
-      k.box(a,1.35,132.63,.78,.54,.025,0x143c4e);
-      for(let n=0;n<7;n++)k.box(a-.29+n*.094,1.28,132.648,.062,.09+.18*Math.abs(Math.sin(n+j)),.014,n===3?gold:teal,'emit');
-      k.box(a,.89,132.89,.59,.041,.19,0xd3dbce);
+      k.box(a,.881,132.523,.432,.039,.231,ink,'metal');
+      k.box(a,1.021,132.517,.083,.25,.081,alloy,'metal');
+      k.box(a,1.32,132.58,.85,.63,.08,ink,'plastic');
+      k.box(a,1.35,132.622,.784,.496,.016,0x092536,'matte');
+      printFace(a,1.553,132.638,.773,.074,0x246078,'matte');
+      printFace(a-.24,1.553,132.64,.235,.013,pale,'emit');
+      for(const side of [-1,1])printFace(a+.265+.043*side,1.554,132.64,.021,.025,side===1?gold:teal,'emit');
+      for(let n=0;n<3;n++)printFace(a,1.174+n*.121,132.637,.741,.008,0x356577,'matte');
+      if(j===0){
+        const sample=n=>[a-.34+n*.068,1.308+.084*Math.sin(n*1.23+s)+.051*Math.cos(n*2.43),132.648];
+        for(let n=0;n<10;n++)k.beam(sample(n),sample(n+1),.009,0x68dacf,'emit',true);
+      }else for(let n=0;n<7;n++){
+        const h=.065+.257*Math.abs(Math.sin(n*1.273+j+s*.46));
+        printFace(a-.298+n*.1,1.143+h*.5,132.641,.068,h,n===3?gold:teal,'emit');
+      }
+      k.box(a+.349,1.058,132.624,.024,.021,.014,0x74e89e,'emit');
+      k.box(a,.887,132.89,.593,.041,.19,0x1f3741,'plastic');
+      for(let row=0;row<3;row++)for(let col=0;col<6;col++)
+        k.box(a-.233+col*.092,.919,132.835+.052*row,.078,.021,.038,col===5?row===1?orange:teal:pale,'plastic');
+      k.box(a,.408,133.021,.857,.593,.031,0x324a55,'metal');
+      for(let i=0;i<3;i++){
+        const h=.218+.19*i;
+        k.box(a,h,133.045,.831,.173,.032,0x66868a,'metal');
+        k.box(a,h+.036,133.076,.25,.029,.043,alloy,'metal');
+      }
     }
     fixture(k,'chair',x,133.76,.55,.51,1.12,()=>{
-      k.cyl(x,.32,133.76,.081,.54,steel);k.box(x,.57,133.76,.48,.094,.46,ink);
-      k.box(x,.87,133.98,.46,.56,.08,ink);
+      k.cyl(x,.32,133.76,.051,.54,steel);
+      k.cyl(x,.18,133.76,.074,.194,ink);
+      k.cyl(x,.066,133.76,.239,.05,deep);
+      k.box(x,.526,133.76,.459,.059,.427,ink,'plastic');
+      k.pad(x,.586,133.76,.491,.097,.466,0x246068);
+      k.box(x,.833,133.963,.445,.54,.063,ink,'plastic');
+      k.pad(x,.86,133.91,.435,.457,.102,0x286a70);
+      for(const side of [-1,1]){
+        k.box(x+.239*side,.635,133.798,.034,.253,.048,alloy,'metal');
+        k.box(x+.239*side,.772,133.742,.063,.042,.307,ink,'rubber');
+      }
     });
     for(let i=0;i<3;i++){
       const u=x+i*.7-.69;
       fixture(k,'cabinet',u,137.9,.67,.55,1.87,()=>{
-        k.box(u,.94,137.9,.67,1.88,.54,steel);
-        k.box(u,.98,137.61,.61,1.76,.02,0xa6bab4);
-        for(let j=0;j<3;j++)k.box(u,1.49+j*.078,137.59,.38,.022,.02,deep);
+        k.box(u,.94,137.9,.67,1.88,.54,0x314c59,'metal');
+        k.box(u,.98,137.615,.614,1.76,.036,i===1?0x719c9e:0xa6bab4,'metal');
+        k.box(u,.145,137.586,.596,.078,.024,deep,'metal');
+        for(const h of [.319,.975,1.712])k.box(u-.295,h,137.585,.038,.112,.044,alloy,'metal');
+        for(const base of [.273,1.493])for(let j=0;j<4;j++){
+          const y=base+j*.069;
+          k.box(u,y,137.59,.403,.036,.022,ink,'matte');
+          k.box(u,y+.015,137.571,.421,.018,.057,steel,'metal',0,-.28);
+        }
+        k.box(u+.201,1.021,137.582,.124,.289,.038,ink,'metal');
+        k.box(u+.201,1.019,137.55,.04,.166,.052,alloy,'metal');
+        k.cyl(u+.201,.932,137.542,.027,.033,gold,'metal',PI/2);
+        k.box(u,1.334,137.581,.338,.148,.038,deep,'metal');
+        k.box(u,1.334,137.556,.303,.114,.013,cream,'matte');
+        printFace(u-.096,1.334,137.547,.08,.092,[orange,teal,blue][i],'matte',PI);
+        for(let j=0;j<2;j++)printFace(u+.043,1.353-.041*j,137.547,.15-j*.042,.014,ink,'matte',PI);
       });
     }
   }
@@ -367,8 +502,8 @@ function plantModel(root,p,district,CONTACT3){
   // and desk lamps at opposite ends of the same bank of consoles.
   for(const s of [-1,1]){
     const x=gateX+s*3.38;
-    k.box(x,.863,132.86,.32,.04,.24,0x2e676e,'cloth',.17*s);
-    k.box(x,.89,132.86,.29,.021,.21,cream,'matte',.17*s);
+    k.box(x,.883,132.86,.32,.04,.24,0x2e676e,'cloth',.17*s);
+    k.box(x,.914,132.86,.29,.021,.21,cream,'matte',.17*s);
     k.cyl(x+s*.27,.96,132.88,.082,.21,s>0?pale:orange,'gloss');
     k.cyl(x+s*.27,1.066,132.88,.069,.003,0x5c4030,'matte');
     k.cyl(gateX+s*5.19,.913,132.88,.13,.088,ink);
@@ -378,14 +513,61 @@ function plantModel(root,p,district,CONTACT3){
     k.cyl(gateX+s*4.76,1.73,132.93,.14,.021,light,'emit');
     LIGHT3.fixture(campus,gateX+s*4.76,1.68,132.93,.52,2.25,false,.98);
   }
+  // Folded blades terminate inside the side rails and intake backing.
+  // Only the exposed profile needs faces. Share it across the six cabinets.
+  const blade=new THREE.BufferGeometry(),verts=[],normals=[],indices=[];
+  const folds=[[-.028,-.04],[-.028,.032],[-.018,.0425],[.018,.0425],[.028,.032],[.028,-.04]];
+  for(let i=1;i<folds.length;i++){
+    const [y,z]=folds[i-1],[v,t]=folds[i],n=verts.length/3,len=Math.hypot(v-y,t-z);
+    for(const [a,b] of [folds[i-1],folds[i]])for(const x of [-.58,.58]){
+      verts.push(x,a,b);normals.push(0,(z-t)/len,(v-y)/len);
+    }
+    indices.push(n,n+1,n+2,n+2,n+1,n+3);
+  }
+  blade.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+  blade.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+  blade.setIndex(indices);
+  // Recessed fan wells have a single visible bed and no buried lower cap.
+  const fanBed=new THREE.CircleGeometry(.467,10).rotateX(-PI/2).rotateY(PI/2);
+  const fanRim=new THREE.CylinderGeometry(.511,.511,.052,10,1,true);
+  const fanTop=new THREE.CircleGeometry(.511,10).rotateX(-PI/2).rotateY(PI/2);
   // Mechanical service yard with painted curbs and night lights.
   for(const [x,z] of [[X(1100),134],[X(1104),134],[X(1108),134],[X(1135),110],[X(1139),110],[X(1133),135]]){
-    fixture(k,'crate',x,z,2.75,2.26,1.64,()=>{
-      k.box(x,.84,z,2.73,1.6,2.24,steel);
-      for(let j=-4;j<=4;j++)k.box(x+.28*j,.87,z+1.134,.143,1.15,.046,ink);
-      k.box(x,1.68,z,2.88,.13,2.31,pale);
-      for(const s of [-1,1])k.cyl(x+s*.62,1.76,z,.43,.071,deep);
+    const owner=fixture(k,'crate',x,z,2.75,2.26,1.64,()=>{
+      // Folded metal housing and two fan guards stay in the original damage group.
+      k.box(x,.837,z,2.73,1.606,2.24,0x446372,'metal');
+      k.box(x,1.638,z,2.794,.065,2.281,pale,'metal');
+      k.box(x,.145,z,2.766,.126,2.264,ink,'metal');
+      for(const s of [-1,1]){
+        const u=x+s*.635;
+        k.box(u,.889,z+1.126,1.22,1.267,.041,ink,'matte');
+        for(let j=0;j<11;j++)k.piece(blade,TIDE_KIT.frame(u,.339+.109*j,z+1.144,0,.39),alloy,'metal');
+        for(const side of [-1,1])k.box(u+side*.593,.891,z+1.162,.046,1.276,.066,pale,'metal');
+        k.box(x+s*1.37,.9,z,.032,1.244,2.09,steel,'metal');
+        for(const v of [-.53,.53]){
+          k.box(x+s*1.39,.893,z+v,.019,1.168,1.003,0x90a8a6,'metal');
+          k.box(x+s*1.406,1.07,z+v+.26,.021,.264,.067,deep,'metal');
+        }
+        k.box(x+s*1.412,1.231,z-.681,.014,.327,.431,cream,'matte');
+        printFace(x+s*1.421,1.332,z-.681,.431,.087,orange,'matte',s*PI/2);
+        for(let j=0;j<3;j++)printFace(x+s*1.421,1.238-j*.051,z-.681,.323-.051*j,.022,ink,'matte',s*PI/2);
+        k.piece(fanRim,TIDE_KIT.frame(u,1.681,z),deep,'metal');
+        k.piece(fanTop,TIDE_KIT.frame(u,1.707,z),deep,'metal');
+        k.piece(fanBed,TIDE_KIT.frame(u,1.711,z),ink,'matte');
+        for(let j=0;j<7;j++){
+          const a=j*PI*2/7;
+          k.box(u+.252*Math.cos(a),1.723,z+.252*Math.sin(a),.323,.024,.12,steel,'metal',.315-a);
+        }
+        k.cyl(u,1.745,z,.122,.056,alloy);
+        for(let j=-4;j<=4;j++)k.box(u+.101*j,1.783,z,.018,.023,2*Math.sqrt(.251-.010201*j*j),pale,'metal');
+        k.box(u,1.79,z,1.04,.022,.026,pale,'metal');
+        for(const end of [-1,1])k.box(u+.493*end,1.738,z,.033,.096,.039,alloy,'metal');
+      }
+      k.box(x,.886,z+1.183,.092,1.348,.06,teal,'metal');
+      k.box(x,1.296,z+1.227,.162,.223,.041,gold,'metal');
     });
+    p.plantCover.push({owner,parent:campus,box:new THREE.Box3(
+      new THREE.Vector3(x-1.35,.05,z-1.1),new THREE.Vector3(x+1.35,1.62,z+1.1))});
   }
   for(const [x,z] of [[X(1115),142],[X(1129),142],[X(1113),125],[X(1132),125],[X(1116),106],[X(1130),106],[X(1145),133]]){
     k.cyl(x,3,z,.1,6,steel);solid(x,z,.24,.24,6);

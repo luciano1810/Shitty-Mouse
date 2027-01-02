@@ -1,5 +1,19 @@
 function waterfrontEdges(city,kit){
   const observation=TIDE_SITE.wetlandSite;
+  // Test actual paving, not the district's grass land-use tag. This is run
+  // only when building the lakeside, after roads, parks and works are ready.
+  function paved(x,z){
+    const y=city.walkHeightAt(x,z);
+    return y!=null&&y>=0&&y<2;
+  }
+  function crossesWalk(l,r,len){
+    const dx=(r.x-l.x)/len,dz=(r.z-l.z)/len;
+    for(const s of [-.075,len*.5,len+.075]){
+      const x=l.x+s*dx,z=l.z+s*dz;
+      if(paved(x,z)||paved(x-.574*dz,z+.574*dx)||paved(x+.574*dz,z-.574*dx))return true;
+    }
+    return false;
+  }
   const atDeck=(p,r)=>observation.overlaps(p.x,p.z,r);
   const {box,chunks,color,local,panel,plant,post,pt,root,segment,solid,unit}=kit;
   const lantern={name:'quay-lantern',geometry:kit.cube,material:kit.lantern};
@@ -289,7 +303,7 @@ function waterfrontEdges(city,kit){
         for(let row=0;row<3;row++){
           const offset=3.46+row*.97,l=edge(a,offset,0),r=edge(b,offset,0);
           const dx=r.x-l.x,dz=r.z-l.z,len=Math.hypot(dx,dz);
-          if(len<.14||len>2.6)continue;
+          if(len<.14||len>2.6||crossesWalk(l,r,len))continue;
           const seed=a.s*1.63+row*4.7;
           const yaw=-Math.atan2(dz,dx)+(Math.sin(seed)<0?Math.PI:0);
           const frame=new THREE.Matrix4().makeRotationY(yaw);
@@ -308,6 +322,8 @@ function waterfrontEdges(city,kit){
             const blade=(dx,dz,y)=>local(pose(a,edge(a,offset,0)),along+dx,dz,y);
             const n=bin.pos.length/3;
             const lean=.065*Math.sin(t);
+            const base=blade(0,0,0),end=blade(lean,.047,h);
+            if(paved(base.x,base.z)||paved(end.x,end.z))continue;
             for(const v of [blade(-.024,0,.025),blade(.024,0,.025),
               blade(lean-.009,.034,h),blade(lean+.015,.047,h+.026)]){
               const col=bin.pos.length/3<n+2?grassRoot:grassTop;
@@ -436,7 +452,7 @@ function waterfrontEdges(city,kit){
       if(!inner)continue;
       if(a.s>=plantAt){
         const p=edge(a,4.58+.66*Math.sin(a.s),0);
-        if(!atDeck(p,1.45))CITYPARTS.group('tree',()=>{
+        if(!atDeck(p,1.45)&&!paved(p.x,p.z))CITYPARTS.group('tree',()=>{
           const tall=Math.sin(a.s*3)>-.24;
           const h=tall?2.82+.65*Math.sin(a.s*.44):.33;
           const s=Math.sin(a.s*7.32),c=Math.cos(a.s*7.32);

@@ -469,6 +469,10 @@ function roomProps({ensureGeo,C,shade}){
     }else if(kind==='cinemaBank'){
       const rise=.1+.12*(o.tier||0);
       bx(0x383346,W,rise,D,0,0,0);
+      // Anti-slip nosing follows each movable bank, with brass caps at aisle ends.
+      trim(0x201e28,W,.044,.014,0,rise-.024,D*.5+.004,'rubber');
+      trim(0xb78046,W-.042,.009,.016,0,rise-.013,D*.5+.007);
+      for(const s of [-1,1])trim(0xf6bd79,.115,.021,.017,s*(W*.5-.086),rise-.048,D*.5+.006);
       for(let i=0;i<w;i++){
         const x=i-(w-1)/2;
         bx(0x582b39,.76,.28,.65,x,rise,0);
@@ -485,7 +489,13 @@ function roomProps({ensureGeo,C,shade}){
         trim(0xc89660,.162,.068,.012,x,rise+.835,-.392);
         // 靠背绗线和座沿收口，装饰件不占用扶手之间的座位净空。
         for(const side of [-1,1])trim(0x912e3b,.013,.26,.009,x+side*.203,rise+.662,-.127,'cloth');
-        trim(0x922e3d,.728,.022,.016,x,rise+.32,.381,'cloth');
+        trim(0x922e3d,.68,.014,.009,x,rise+.356,.38,'cloth');
+        for(const side of [-1,1]){
+          const arm=x+side*.4;
+          trim(0x563846,.067,.118,.012,arm,rise+.511,.295,'plastic');
+          trim(0xca995f,.041,.011,.014,arm,rise+.538,.301);
+          trim(0x221f2a,.037,.017,.013,arm,rise+.498,.302,'rubber');
+        }
         trim(0x672635,.523,.27,.034,x,rise+.51,-.402,'plastic');
         for(const s of [-1,1])trim(0x594047,.094,.039,.588,x+s*.4,rise+.614,0,'plastic');
         batch.add(G.cyl,0x977355,'metal',wx+x+.4,rise+.639,wz+.172,0,0,0,.044,.012,.044,true);

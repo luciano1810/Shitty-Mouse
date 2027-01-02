@@ -63,6 +63,16 @@ function hospitalBuilding(city,buildCore){
     model.theatres[index]={idle,active};
   }
   const api={...hospitalGeometry(T,HospitalPlan,mesh,write,box),playable:true,forms:FORM3,layer,fixture,theatreSign,actor(){}};
+  // One two-sided optical surface instead of blending both sides of a
+  // box. Keep the ground-floor dye gradient in linear vertex colours.
+  const pane=new T.PlaneGeometry(1,1,1,3);
+  const dye=[];
+  for(const v of [.31,.54,.79,.46])for(let j=0;j<2;j++)dye.push(v*.61,v*.88,v);
+  pane.setAttribute('color',new T.Float32BufferAttribute(dye,3));
+  api.glazing=(c,x,y,z,w,h,angle)=>{
+    kit.piece(pane,frame(x,y,z,angle).scale(new T.Vector3(w,h,1)),paint(c),'tint');
+  };
+  api.border=(...args)=>plantedBorder(T,mesh,...args);
   Object.assign(api,hospitalDetails(api));
   hospitalShell(api,HospitalPlan);
   hospitalRooms(api,city,HospitalPlan);
@@ -79,7 +89,9 @@ function hospitalBuilding(city,buildCore){
         node._facadePane=true;
         const glass=node.material.clone();
         glass.tideSurface=node.material.tideSurface;
-        glass.opacity=.39;
+        const street=name==='skinW0'||name==='skinE0';
+        if(street)glass.tideSurface={...glass.tideSurface,clinicPane:true};
+        glass.opacity=street?.37:.39;
         glass.emissive.setHex(0xffbe78);
         glass.emissiveIntensity=0;
         node.material=glass;

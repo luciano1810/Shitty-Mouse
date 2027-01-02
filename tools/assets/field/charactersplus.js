@@ -1,4 +1,5 @@
 // Character contact checks drive the real game in the disposable field project.
+// views pelt-rat=12 pelt-hamster=12 pelt-capybara=12
 // views rubblepaw-rat=55 rubblepaw-hamster-rain=47 rubblepaw-capybara=55
 // views chairpass-rat=62 chairpass-hamster=58 chairpass-capybara=44 seatslip-table=71
 // views tyreline-hamster=56 tyreline-capybara-rain=56
@@ -9,6 +10,16 @@
     Object.assign(rat,{x:x*TILE,y:z*TILE,hero:id,inv:75,hidden:0,ang,vx:0,vy:0,jumpY:0,jumpVy:0,prankLift:0,dashT:0});
     playerSupport();
     ActorModels.preparePlayer();
+  };
+  // 固定街面和视角，按体型调整距离，保留逆光轮廓与脚下接触面。
+  routes.pelt=id=>{
+    switchFloor(0);
+    const x=1468,z=149,k=id==='hamster'?.67:id==='capybara'?1.34:1;
+    CITYGAME.goto(x,z);
+    select(id,x,z,.28);
+    const y=CITYGAME.groundYAt(rat.x,rat.y);
+    look([x+.45*k,y+.355*k,z+.83*k],[x,y+.18*k,z],36);
+    report=()=>check(ActorModels.ratGroup()?.userData.hero===id,'wrong coat model');
   };
   const series=marks=>{Tide.fieldShot=marks.includes(frames)?label+'-'+frames:'';};
   const vert=new THREE.Vector3();

@@ -41,47 +41,17 @@ function policeBuilding(city,vehicles){
   }
   const api=policePrimitives(T,{layer,mesh,sign,person(){},perimeter});
   Object.assign(api,policeVehicles(api),{fixture,playable:true});
+  api.border=(...args)=>plantedBorder(T,(c,g,x,y,z)=>mesh(g,c,x,y,z),...args);
   policeEnvelope(api,PolicePlan,PoliceLettering);
   policeRooms(api,proposal);
   layer('fleet');
   // 出勤时从世界原点的 fleet 分支移到街面。车牌、轮毂和灯具都以车身为原点。
+  const cruiser=policeCruiser();
   for(const owner of vehicles){
     const {x,y,z,yaw,number}=owner.vehiclePose;
     owner.bay=parts.fleet;
-    const root=owner.group=branch(owner.bay,'清岬巡逻车 '+number,x,y,z,yaw);
-    const tires=[],flash=[];
-    kit=new Kit(root);
-    api.wheel=(side,axle)=>{
-      const wheel=branch(root,'车轮',side*.89,.385,axle);
-      const body=kit;
-      kit=new Kit(wheel);
-      api.wheelParts(side);
-      kit.finish();
-      kit=body;
-      tires.push(wheel);
-    };
-    api.car(0,0,0,number,0);
-    kit.finish();
-    for(const side of [-1,1]){
-      const light=new T.Mesh(new T.BoxGeometry(.518,.139,.271),
-        new T.MeshBasicMaterial({color:side<0?0xff3925:0x269aff,toneMapped:false}));
-      light.position.set(side*.378,1.804,-.264);
-      light.userData.effect=true;
-      light.visible=false;
-      root.add(light);flash.push(light);
-    }
-    const reverse=branch(root,'倒车灯');
-    for(const s of [-1,1]){
-      const lamp=new T.Mesh(new T.BoxGeometry(.095,.077,.019),new T.MeshBasicMaterial({color:0xfff9e5}));
-      lamp.position.set(s*.487,.849,-2.341);
-      reverse.add(lamp);
-    }
-    reverse.visible=false;
-    owner.animate=(c,time)=>{
-      for(const tire of tires)tire.rotation.set((c?.wheelRoll||0)%(2*Math.PI),tire.position.z>0?c?.steer||0:0,0,'YXZ');
-      for(let i=0;i<2;i++)flash[i].visible=!!c?.responding&&Math.floor(time*5)%2===i;
-      reverse.visible=c?.phase==='park';
-    };
+    owner.group=branch(owner.bay,'清岬巡逻车 '+number,x,y,z,yaw);
+    cruiser(owner);
   }
   for(const [name,k] of kits){
     k.finish();

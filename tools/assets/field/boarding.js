@@ -1,3 +1,4 @@
+// views passage-quay=12 passage-foyer=12 passage-salon=12 passage-jet=12 passage-queue=12 passage-gate=12
 // 真实候机层、客船及廊桥。沿米制动线移动观察点，跨门时读取原有乘客状态。
 // views flightpath-checkin flightpath-outbound=21 flightpath-security=20 flightpath-wait=30 flightpath-screen=18 flightpath-travel=27 flightpath-slope=24 flightpath-turn=17 flightpath-onboard=26 flightpath-aisle=22 flightpath-seat=23 flightpath-back=20
 // views skylink-gate skylink-curtain skylink-smash=44 skylink-room skylink-whole skylink-gone=144 skylink-next
@@ -15,6 +16,26 @@
     storage={kind:key,x,z};
     drive=t=>action(start.x+(x-start.x)*t,start.z+(z-start.z)*t);
   }
+  routes.passage=angle=>{
+    const m=TIDE_MARINA_FORM,p=TIDE_SITE.ports[0],t=TIDE_SITE.terminal;
+    const shots={
+      quay:[p.x+.96,686.5,-1.87,8.43,.57,1.6],
+      foyer:[m.axis-.77,643.9,-8.3,8.9,.61,1.4],
+      salon:[m.axis+.57,661.4,8.58,-3.3,.69,1.14],
+      jet:[18.23,10.9,-8.67,-2.7,.65,1.35],
+      queue:[18.98,21.7,-4.2,6.9,.42,1.14],
+      gate:[TIDE_T1.gates[0].x+.44,32.4,6.57,4.62,.78,1.04]
+    };
+    let [x,z,dx,dz,h,aim]=shots[angle],y=0;
+    if(z<42){
+      if(G.inBuilding?.id!==t.id&&!CITYGAME.enterBuilding(t.id,1))throw Error('terminal');
+      x+=t.x0;z+=t.y0;y=t.storey;
+    }else if(angle==='quay')CITYGAME.goto(x,z);
+    placeAt(x,z,Math.atan2(dz,dx));
+    if(y)TIDE_AIRPORT.step(1/60);else TIDE_MARINA.step(1/30);
+    look([x+.16,y+h,z-.23],[x+dx,y+aim,z+dz],67);
+    note('passage',{angle,x,y,z});
+  };
   routes.flightpath=(angle,key)=>{
     const t=TIDE_SITE.terminal,g=TIDE_T1.gates[0];
     if(!G.inBuilding&&!CITYGAME.enterBuilding(t.id,1))throw Error('no T1');

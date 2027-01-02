@@ -377,6 +377,7 @@ function sceneSubmission(world){
         }
       }
     }else if(o._tideSplit&&o._tideSplit.source===o.geometry&&!Array.isArray(o.material)&&
+             (!o._tideSplit.staticPlots||!o.geometry.attributes.position.version)&&
              !o.geometry.drawRange.start&&o.geometry.drawRange.count>=(o.geometry.index?.count??o.geometry.attributes.position.count)){
       cells(o);
     }else if((o.isMesh||o.isLine||o.isPoints)&&visible(o)){

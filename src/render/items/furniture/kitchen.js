@@ -26,8 +26,24 @@ function kitchenModels({C, FURN, PI, cabinetShell, emitter, fridgeSize, shadowAl
     }
     /* 台面挡水条 */
     K.lbox(L, 0.03, 0.10, C.concreteL, 0, -D / 2 + .015, H + 0.08);
+    // 窗下嵌盆，龙头和沥水槽随整段地柜拆除。
+    if(K.o.wash){
+      const y=H+.046;
+      trim(K,0,y,0,.817,.025,.481,0xbbc6c1);
+      trim(K,0,y+.015,0,.704,.012,.375,0x39575b);
+      trim(K,0,y+.022,.016,.661,.006,.329,0x708f93);
+      K.cyl(.048,.007,0x31414a,0,y+.026,.04,{seg:12,fin:metal});
+      const path=[[0,0,-.241],[0,.299,-.241],[0,.352,-.211],
+        [0,.352,-.083],[0,.321,-.055],[0,.248,-.055]];
+      K.form(FORM3.tube(path.map(v=>new THREE.Vector3(...v)),.018,8),C.metalL,0,y,0,metal);
+      for(const s of [-1,1]){
+        K.cyl(.032,.051,C.metalL,.136*s,y+.024,-.211,{fin:metal});
+        trim(K,.165*s,y+.058,-.211,.094,.019,.029,C.metalL);
+      }
+      for(let j=0;j<7;j++)trim(K,-.49-.056*j,y,-.002,.018,.009,.32,0xa6b7b3);
+    }
     /* 小物：砧板 + 碗 */
-    K.lmodel(LivingModels.model('board'),-L*.22,H+.045,.02,1,1,1,.1);
+    K.lmodel(LivingModels.model('board'),-L*(K.o.wash?.34:.22),H+.045,.02,1,1,1,.1);
     K.lmodel(LivingModels.model('soupBowl'),L*.26,H+.03,.02);
   };
 
@@ -107,6 +123,7 @@ function kitchenModels({C, FURN, PI, cabinetShell, emitter, fridgeSize, shadowAl
   const burner=FORM3.loft('y',[[0,.069,.069],[.006,.074,.074],[.012,.071,.071],[.015,.055,.055]],18);
   FURN.stove = function(K){
     const L=Math.min(K.L-.14,1.85),D=Math.min(K.S-.12,.62),H=.90,Z=D*.5;
+    if(K.o.hood)FURN.hood(K);
     const long=K.alongX;
     const part=(u,y,v,l,h,d,color,fin=metal,yaw=0)=>trim(K,long?u:v,y,long?v:u,
       long?l:d,h,long?d:l,color,fin,long?yaw:-yaw);
@@ -171,7 +188,11 @@ function kitchenModels({C, FURN, PI, cabinetShell, emitter, fridgeSize, shadowAl
   FURN.hood = function(K){
     const L = Math.min(K.L - 0.10, 1.0), D = Math.min(K.S - 0.10, 0.55);
     K.box(L, 0.10, D, C.metal, 0, 1.72, 0, { fin: 'metal' });
-    K.cyl(0.16, 0.55, C.metal, 0, 2.02, 0, { seg: 8, fin: 'metal' });
+    if(K.o.hood){
+      K.box(.38,.90,.28,C.metal,0,2.25,-.188,{fin:'metal'});
+      K.box(L-.03,.048,D-.05,C.metalD,0,1.657,0,{fin:'metal'});
+      for(let i=-4;i<=4;i++)trim(K,i*.079,1.631,0,.042,.009,.29,C.metalL);
+    }else K.cyl(0.16, 0.55, C.metal, 0, 2.02, 0, { seg: 8, fin: 'metal' });
     K.box(L * 0.7, 0.10, D * 0.7, C.metalL, 0, 1.77, 0, { fin: 'metal' });
     K.cyl(0.10, 0.04, C.warm, 0, 1.66, 0, { seg: 8, fin: 'emit' });
   };

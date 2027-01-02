@@ -135,16 +135,17 @@ const MeshKit=(()=>{
   // Indexed meshes retain per-vertex color and optional finish in UV.x.
   function bake(parts,colorOf,matte){
     // 保留索引和顶点色渐变，按传入次序写入，便于关联关节。
-    let vertices=0,indices=0,hasFinish=false;
+    let vertices=0,indices=0,hasFinish=false,effectUV=false;
     for(let pi=0;pi<parts.length;pi++){
       const part=parts[pi],g=part.g;
       vertices+=g.attributes.position.count;
       indices+=g.index?g.index.count:g.attributes.position.count;
       if(part.finish!=null)hasFinish=true;
+      if(g.userData?.effectUV)effectUV=true;
     }
     const pos=new Float32Array(vertices*3),nor=new Float32Array(vertices*3);
     const col=new Float32Array(vertices*3);
-    const finishes=hasFinish?new Float32Array(vertices*2):null;
+    const finishes=(hasFinish||effectUV)?new Float32Array(vertices*2):null;
     const index=vertices>=65535?new Uint32Array(indices):new Uint16Array(indices);
     let base=0,at=0;
     for(let pi=0;pi<parts.length;pi++){
@@ -153,7 +154,11 @@ const MeshKit=(()=>{
       const pCount=pa.count,pArr=pa.array,nArr=na?na.array:null,cArr=ca?ca.array:null;
       const cStride=ca?ca.itemSize:0;
       const c=colorOf(part.c,'#808080'),cr=c.r,cg=c.g,cb=c.b;
-      if(finishes){
+      // Finish IDs own UV.x in mixed batches. Only tagged single-material
+      // streams carry full effect coordinates through the indexed bake.
+      if(!hasFinish&&geo.userData?.effectUV){
+        finishes.set(attrs.uv.array,base*2);
+      }else if(hasFinish){
         const id=part.finish??matte;
         for(let i=base,end=base+pCount;i<end;i++)finishes[i*2]=id;
       }

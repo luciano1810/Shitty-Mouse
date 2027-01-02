@@ -361,7 +361,11 @@ func _ready() -> void:
 	rain_material.shader = preload("res://shaders/rain.gdshader")
 	rain_material.render_priority = 8
 	rain.material_override = rain_material
-	build_rain(1)
+	# 预热时绑定正式遮雨纹理，首次下雨只更新像素。
+	rain_cover = ImageTexture.create_from_image(Image.create(160,160,false,Image.FORMAT_RF))
+	RenderingServer.global_shader_parameter_set("tide_rain_cover",rain_cover)
+	build_rain(1400)
+	rain.multimesh.visible_instance_count = 1
 	camera.add_child(rain)
 	var paper_tex := _build_paper_grain_texture()
 	lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -635,10 +639,24 @@ func present_rain(view: Dictionary) -> void:
 	# 遮雨高度按世界坐标缓存，只有采样窗口或遮挡物发生变化时才上传。
 	if shower.has("cover"):
 		var cover: Dictionary = shower.cover
-		var heights := PackedFloat32Array(cover.heights)
 		var width := int(cover["size"])
+		var heights := PackedFloat32Array()
+		if cover.has("runs"):
+			var runs: Array = cover.runs
+			heights.resize(width*width)
+			heights.fill(0.0)
+			var first := 0
+			for i in range(0,runs.size(),2):
+				var stop := int(runs[i])
+				var height := float(runs[i+1])
+				if height != 0.0:
+					for j in range(first,stop):
+						heights[j] = height
+				first = stop
+		else:
+			heights = PackedFloat32Array(cover.heights)
 		var pixels := Image.create_from_data(width,width,false,Image.FORMAT_RF,heights.to_byte_array())
-		if rain_cover == null:
+		if rain_cover.get_width() != width:
 			rain_cover = ImageTexture.create_from_image(pixels)
 			RenderingServer.global_shader_parameter_set("tide_rain_cover",rain_cover)
 		else:
@@ -874,14 +892,14 @@ func present(view: Dictionary, level: int, scale: float, dt: float, playing: boo
 	# Sky-facing surfaces receive blue daylight. Keep the lamp temperature
 	# and the ambient floor of underground spaces independent of the sun.
 	if not view.underground:
-		fill *= Vector3(.86,1.016,1.125).lerp(Vector3(1.06,1.01,.99),room)
+		fill *= Vector3(.925,1.026,1.108).lerp(Vector3(1.08,1.035,1.012),room)
 	env.ambient_light_color = Color(fill.x,fill.y,fill.z).linear_to_srgb()
 	env.ambient_light_sky_contribution = view.skyMix
 	# Preserve the night and interior floor, deepen outdoor contact in sunlight.
 	var sunlit: float = day * (1.0 - room) * (1.0 - overcast)
-	env.ambient_light_energy = view.ambientEnergy * (1.0 - .32 * sunlit)
+	env.ambient_light_energy = view.ambientEnergy * (1.0 - .285 * sunlit)
 	if not view.underground:
-		env.ambient_light_energy *= 1.0 - .09*day*room - .115*(1.0-day)
+		env.ambient_light_energy *= 1.0 - .028*day*room - .042*(1.0-day)
 	if traced:
 		env.ambient_light_energy *= .88 if view.underground else lerpf(.84,.74,room)
 	env.tonemap_exposure = view.exposure*graphics.get("exposure",1.)

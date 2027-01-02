@@ -10,7 +10,8 @@ function loosePlacement({keys,conf,spawn,nearProps}){
     spawn('home-ball','ball',23.32,.016,15.08,'street');
     spawn('home-can','can',20.03,.012,16.06,'street');
     spawn('kitchen-bottle','bottle',25.32,.012,8.68,'street');
-    spawn('sink-bucket','bucket',12.61,.012,14.53,'street');
+    // 水槽边的散件靠近厨房西墙，避开卫浴推拉门内的通道。
+    spawn('sink-bucket','bucket',HX(13.41),.012,HY(3.28),'street');
     // Leave the two gate openings clear. Parcels and bottles rest on actual
     // support surfaces, so a shove can knock them off without a scripted fall.
     spawn('porch-cart','trolley',26.99,.017,21.1,'street');

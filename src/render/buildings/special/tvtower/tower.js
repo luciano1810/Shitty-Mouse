@@ -272,8 +272,56 @@ function tvTowerEnvelope(api){
   box(steel,9.1,1.58,-1.394,.09,2.9,.546)
   box(steel,9.1,1.58,.266,.09,2.9,.21)
  }
- sign('中 央 电 视 塔',9.26,3.62,-.645,4.03,.73,Math.PI/2,charcoal,ivory)
- box(silver,9.38,3.09,-.645,.81,.13,4.14)
+ // Project the nameboard to the leading edge so the near soffit does
+ // not mask the lettering when looking up from the pavement.
+ box(charcoal,10.367,3.574,-.645,.186,.848,4.176)
+ box('#dfa759',10.374,4.007,-.645,.219,.044,4.227)
+ for(const s of [-1,1])box(steel,9.766,3.533,-.645+1.755*s,1.154,.139,.116)
+ sign('中 央 电 视 塔',10.47,3.574,-.645,4.03,.73,Math.PI/2,charcoal,ivory)
+ // A shallow fan follows the oval facade, cantilevered from the two returns.
+ // Reuse the profile for the anodised edge, recessed diffuser and lower lip.
+ const mid=-.645
+ function visor(c,y,h,start,end){
+  const outline=new T.Shape()
+  const curve=(i,r)=>9.205+r-.337*(i/10)**2
+  const z=i=>-mid-i*.226
+  outline.moveTo(curve(-10,start),z(-10))
+  for(let i=-10;i<=10;i++)outline.lineTo(curve(i,end),z(i))
+  for(let i=10;i>=-10;i--)outline.lineTo(curve(i,start),z(i))
+  outline.closePath()
+  mesh(new T.ExtrudeGeometry(outline,{depth:h,bevelEnabled:false}).rotateX(-Math.PI/2),c,0,y,0)
+ }
+ visor(silver,3.075,.102,-.239,1.263)
+ visor('#899ba1',3.011,.071,.083,1.206)
+ visor(light,3.018,.049,1.202,1.214)
+ visor('#dfa759',2.987,.032,1.177,1.24)
+ for(const side of [-1,1]){
+  const u=mid+side*2.046
+  box('#899ba1',9.261,1.554,u,.243,2.812,.176)
+  box('#dfa759',9.395,1.691,u,.027,2.317,.046)
+  box(charcoal,9.311,.375,u,.324,.485,.254)
+  box('#899ba1',9.323,.637,u,.351,.052,.278)
+  rod('#899ba1',[9.344,2.248,u],[10.027,3.024,u],.048)
+  box('#dfa759',9.351,2.241,u,.205,.115,.218)
+  for(const y of [.334,2.159])box(silver,9.214,y,mid+1.544*side,.107,.061,.895)
+  box('#899ba1',9.219,.222,mid+side*1.54,.125,.195,.927)
+  for(let j=0;j<5;j++){
+   const z=mid+side*(1.269+j*.132)
+   box('#dfa759',9.195,1.326,z,.018,.113+.264*Math.sin((j+1)*.524),.034)
+  }
+ }
+ for(let i=-3;i<=3;i++){
+  const z=mid+i*.512
+  box(charcoal,9.679-.019*i*i,3.004,z,.869,.028,.053)
+ }
+ for(const z of [-1.422,.396]){
+  box(charcoal,9.236,1.233,z,.177,.386,.181)
+  box('#97f2d7',9.334,1.312,z,.028,.051,.113)
+ }
+ box('#899ba1',9.293,2.931,mid,.237,.136,.56)
+ box(ink,9.426,2.923,mid,.049,.076,.378)
+ for(let i=0;i<3;i++)box('#97f2d7',9.454,2.924,mid+(i-1)*.086,.014,.029,.03)
+ for(const z of [-2.548,1.264])box('#dfa759',10.473,3.601,z,.047,.749,.052)
  for(const [lo,hi] of [[-2.7,-1.66],[.36,1.35]]){
   box(glass,9.14,1.58,(lo+hi)/2,.055,2.9,hi-lo)
   box(steel,9.2,1.58,lo<0?hi:lo,.067,2.9,.068)

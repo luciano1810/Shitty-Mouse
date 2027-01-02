@@ -12,6 +12,7 @@ const TIDE_FRAME = (() => {
     SectionView.terminalShell(BuildingDamage.states.get(TIDE_SITE.terminal.id),!indoor);
   }
   function prepareCover(view){
+    TIDE_TERMINAL.prepareCover(view);
     if(!TerminalFrame.inside()||G.inBuilding.level!==1||G.inBuilding.riding)return;
     const {decks}=AirportSession.state();
     for(const gate of TIDE_T1.gates){

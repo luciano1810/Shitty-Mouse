@@ -13,9 +13,18 @@ const G3 = (function(){
   function prepareInstances(camera,sun,view){
     VISIBILITY3.beginFrame(camera,view);
     BAYRAIL.prepareCover(view);
+    CWATER?.prepareCover(camera,view);
+    TIDE_MARINA_SKIN.prepareCover(camera,view);
+    MarinaGardenView.prepareCover(camera,view);
     TIDE_FRAME.prepareCover(view);
     W3.prepareCover(camera);
     CB3.prepareCover(view);
+    SITE3.prepareCover(camera,view);
+    JINGHU.prepareCover(camera,view);
+    HOSPITAL.prepareCover(camera,view);
+    TVTOWER.prepareCover(camera,view);
+    POLICE_STATION.prepareCover(camera,view);
+    TIDE_ISLES.prepareCover(camera,view);
     CBAY.cull(view,camera,RoadDamage.count>0);
     CP3.cull(view,camera);
     CR3.cull(view,camera);

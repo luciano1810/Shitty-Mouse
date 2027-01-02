@@ -126,10 +126,13 @@ const SURFACE3 = (function(){
       const leg=pack?Math.max(0,Math.min(1,1.35-a.y/snout*4)):0;
       const l=length*(.42+.76*random())*guard*(1-.58*leg);
       if(pack)d.multiplyScalar(.82-.32*leg);
-      const drift=(random()-.5)*.53;
+      // 护毛按局部位置成束，保留单根的少量散开。共享骨骼权重和原有采样顺序。
+      const lock=pack?Math.sin(94*a.x+17*a.z+1.6*Math.sin(47*a.y+29*a.z)):0;
+      const drift=(random()-.5)*(pack?.31:.53)+.24*lock;
       for(const k of [0,1]){
         points.push(a.x,a.y,a.z);normals.push(b.x,b.y,b.z);
-        colors.push(d.x,d.y,d.z);
+        const tip=pack?.77+.42*k+.092*lock:1;
+        colors.push(d.x*tip,d.y*tip,d.z*tip);
         tips.push(k*l,k*l*drift,pack?leg:i/count);
       }
     }

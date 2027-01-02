@@ -43,5 +43,5 @@ const TIDE_ISLES=(()=>{
     swarmCamera(cam,TIDE_SWARM.current());
   }
   const hud=()=>TIDE_DISTRICT.active()?TIDE_DISTRICT.hud():null;
-  return {map,locked,reset,build,draw,tick,camera,hud,ground,peak};
+  return {map,locked,reset,build,draw,tick,camera,hud,ground,peak,prepareCover:(eye,view)=>art?.prepareCover(eye,view)};
 })();
