@@ -209,7 +209,10 @@ const BAYTRACK=(function(){
   function update(now,dt){
     data.clock=now;
     for(let i=stains.length-1;i>=0;i--)if(data.clock-stains[i].at>Stains.duration(60) || stains[i].poo.expired){
-      stains[i].poo.expired=true;stains.splice(i,1);
+      // 这里只移出列车打滑判定，车站物品列表仍保留干痕。
+      const p=stains[i].poo;
+      p.grip=0;p.slipChance=0;
+      stains.splice(i,1);
     }
     // 先推进上一帧的残骸与坠落箱梁，刚脱轨的车厢本帧仍停留在撞击点。
     CITYIMPACT.update(dt);

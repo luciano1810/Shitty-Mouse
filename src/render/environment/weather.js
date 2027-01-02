@@ -33,7 +33,6 @@ const WX3=(()=>{
     wind.buildGust();
     rain.buildSplashes();
     rain.buildPrints();
-    rain.buildCover();
     lightning.build();
     ready=true;
     R3.setMood(weather,0,true,0);

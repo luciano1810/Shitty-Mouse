@@ -67,6 +67,13 @@
     look([x-2.17,.368,z-1.79],[x+2.11,.39,z-.02],60);
     drain();
   };
+// views snowfall-street=48 snowfall-street-night=48
+  routes.snowfall=()=>{
+    const x=727,z=539.6;
+    outside(x+1,z-.4);
+    WX.set('snow',{instant:true});
+    look([x-2.17,1.36,z-1.79],[x+2.11,.16,z-.02],60);
+  };
   routes.daylight=angle=>{
     const b=CITY3D.getBuilding('bld-downtown-019'),q=CB3.buildingAt(b.id);
     const {cx:x,cz:z,nx,nz}=BuildingDoors.threshold(b);

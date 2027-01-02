@@ -107,6 +107,7 @@ func prewarm_begin(level: int, scale: float, extra_mats: Array = []) -> void:
 	sunlight.shadow_enabled = true
 	RenderingServer.global_shader_parameter_set("tide_key", live_dir)
 	RenderingServer.global_shader_parameter_set("tide_climate", Vector4(0.0, 1.0, 0.15, 0.0))
+	RenderingServer.global_shader_parameter_set("tide_snow_cover", 0.0)
 	RenderingServer.global_shader_parameter_set("tide_rain", Vector4.ZERO)
 	# 进入游戏前预热透明雨丝和深度雾的渲染管线。
 	rain.visible = true
@@ -884,6 +885,7 @@ func present(view: Dictionary, level: int, scale: float, dt: float, playing: boo
 	var wet = float(view.wet)
 	var flash = float(view.flash)
 	RenderingServer.global_shader_parameter_set("tide_climate",Vector4(wet,day,view.cloud,room))
+	RenderingServer.global_shader_parameter_set("tide_snow_cover", float(view.get("snowCover", 0.0)))
 	RenderingServer.global_shader_parameter_set("tide_rain",Vector4(view.get("rain",0.0),view.get("pools",wet),view.get("weatherTime",elapsed),view.get("lamps",0.0)))
 	present_rain(view)
 	update_sky(vector(view.horizon),vector(view.top),vector(view.solar),Vector4(day,view.cloud,view.night,flash),elapsed)

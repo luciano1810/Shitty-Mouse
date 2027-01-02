@@ -10,6 +10,7 @@ function precipitation(frame){
   // 一个实例池覆盖近景和街面。只提交累计位移，风向变化时雨滴不会瞬移。
   function submit(env){
     env.rainCap=MAX_RAIN;
+    env.snowCover=frame.indoor||frame.floorNow!==0||env.underground?0:frame.snowCover;
     const dt=Math.max(0,env.weatherTime-lastTime);
     lastTime=env.weatherTime;
     if(!activeRain||env.underground)return;
@@ -42,8 +43,6 @@ function precipitation(frame){
   let printAcc = 0;
   let printSide = 1;
 
-  /* ---------- 积雪 ---------- */
-  let coverMesh = null, coverMat = null, coverTexObj = null;
   function buildSnow(){
     const geo = new THREE.BufferGeometry();
     const pos = new Float32Array(MAX_SNOW * 3);
@@ -117,23 +116,6 @@ function precipitation(frame){
     for (let i = 0; i < MAX_PRINT; i++) prints.push({ x: 0, z: 0, rot: 0, life: 0, max: 1 });
   }
 
-  function buildCover(){
-    coverTexObj = frame.textures.texCover;
-    coverTexObj.wrapS = THREE.RepeatWrapping;
-    coverTexObj.wrapT = THREE.RepeatWrapping;
-    coverTexObj.repeat.set(2, 2);
-    coverMat = new THREE.MeshBasicMaterial({
-      map: coverTexObj, color: 0x9fb4cc, transparent: true, opacity: 0,
-      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3,
-      polygonOffsetUnits: -3, side: THREE.DoubleSide
-    });
-    coverMesh = new THREE.Mesh(new THREE.PlaneGeometry(64, 64), coverMat);
-    coverMesh.rotation.x = -Math.PI / 2;
-    coverMesh.position.y = 0.022;
-    coverMesh.renderOrder = 4;
-    coverMesh.visible = false;
-    frame.scene.add(coverMesh);
-  }
   function spawnSnow(s, cx, cz){
     s.x = cx + (Math.random() * 2 - 1) * SNOW_R;
     s.z = cz + (Math.random() * 2 - 1) * SNOW_R;
@@ -317,26 +299,6 @@ function precipitation(frame){
     printMesh.instanceColor.needsUpdate = true;
   }
 
-  /* =========================================================
-     积雪覆盖
-     ========================================================= */
-  function updateCover(dt){
-    if (frame.indoor || frame.floorNow !== 0){
-      coverMesh.visible = false;
-      return;
-    }
-    const on = frame.snowCover > 0.012;
-    coverMesh.visible = on;
-    if (!on) return;
-
-    coverMat.opacity = Math.min(0.44, frame.snowCover * 0.44);
-    coverMesh.position.x = frame.camera.position.x;
-    coverMesh.position.z = frame.camera.position.z;
-    /* 贴图跟着世界坐标走，镜头平移时不“滑” */
-    coverTexObj.offset.x = (frame.camera.position.x / 32) % 1;
-    coverTexObj.offset.y = (frame.camera.position.z / 32) % 1;
-  }
-
   function update(dt){
     activeRain=Math.round(MAX_RAIN*frame.rainAmt*frame.quality);
     if(activeRain){
@@ -348,7 +310,6 @@ function precipitation(frame){
   function ground(dt,rat){
     updateSplashes(dt);
     updatePrints(dt,rat);
-    updateCover(dt);
   }
   function reset(){
     frame.rainCover.reset();
@@ -357,7 +318,7 @@ function precipitation(frame){
     printSide=1;
     for(const p of splashes)p.life=0;
     for(const p of prints)p.life=0;
-    splashMesh.visible=printMesh.visible=coverMesh.visible=false;
+    splashMesh.visible=printMesh.visible=false;
   }
   function stats(){
     return {
@@ -376,5 +337,5 @@ function precipitation(frame){
       snowCover: frame.indoor ? 0 : +frame.snowCover.toFixed(2)
     };
   }
-  return {stats,submit,buildSnow,buildSplashes,buildPrints,buildCover,update,ground,reset};
+  return {stats,submit,buildSnow,buildSplashes,buildPrints,update,ground,reset};
 }

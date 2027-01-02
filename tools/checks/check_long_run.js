@@ -47,7 +47,7 @@
     assert.ok(G.cats.length<=80,tag+' 猫数量异常增长: '+G.cats.length);
     assert.ok(G.cars.length<=120,tag+' 车辆数量异常增长: '+G.cars.length);
     assert.ok(G.fires.length<=220,tag+' 火点数量异常增长: '+G.fires.length);
-    assert.ok(G.poops.length<=POOP_MAX+10,tag+' 污迹超出上限: '+G.poops.length);
+    for(const p of G.poops)assert.ok(Number.isFinite(p.x)&&Number.isFinite(p.y),tag+' 污迹坐标非有限');
     assert.ok(G.foods.length<=260,tag+' 食物数量异常增长: '+G.foods.length);
   }
 

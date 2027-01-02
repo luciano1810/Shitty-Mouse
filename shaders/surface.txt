@@ -16,6 +16,7 @@
 #endif
 #endif
 global uniform vec4 tide_climate;
+global uniform float tide_snow_cover;
 global uniform vec4 tide_rain; // 降雨、残水、模拟时间、路灯开度
 global uniform sampler2D tide_rain_cover : filter_nearest, repeat_disable;
 global uniform vec3 tide_rain_area;
@@ -1713,6 +1714,26 @@ void fragment() {
             gloss*=1.-.82*ash;
             coat*=1.-ash;
             relief+=.0022*burnt*(skin-.52);
+        }
+        // Snow settles on street surfaces. Rotate the drift field away from
+        // the road grid and keep the finer edge breakup fixed in world space.
+        if(tide_snow_cover>0. && (family==3 || (family==2 && damp>0.)) &&
+           wnormal.y>.92 && abs(wpos.y)<.24){
+            vec2 q=vec2(dot(wpos.xz,vec2(.8,.6)),dot(wpos.xz,vec2(-.6,.8)));
+            float drift=grain(q*.71);
+            float powder=grain(wpos.xz*3.7+drift*1.6);
+            float depth=.62*drift+.38*powder+.24*g.r*detail;
+            if(family==3 && warning.w==1.){
+                float margin=min(UV.x,1.-UV.x);
+                depth+=.19*(1.-smoothstep(.02,.18,margin))-.12;
+            }
+            float snow=tide_snow_cover*(.14+.72*smoothstep(.18,.84,depth+.31*(tide_snow_cover-.72)));
+            snow*=smoothstep(.92,.99,wnormal.y);
+            base.rgb=mix(base.rgb,vec3(.73,.84,.93)*(.91+.16*powder),snow);
+            rough=mix(rough,.94,snow);
+            gloss*=1.-.78*snow;
+            damp*=1.-snow;
+            variation*=1.-.7*snow;
         }
         if(damp>0. && max(tide_climate.x,tide_rain.y)*(1.-tide_climate.w)>.002){
             // Residual water drains from exposed high spots first. The depression

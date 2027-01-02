@@ -39,7 +39,6 @@ function railBelongings({session,announce,transit,localPoint,currentCar,liftAt,r
       poo.deckY+=s.mode==='stairs' || s.mode==='flight' ? .072 : .035;
     }
     transit.poops.push(poo);
-    if(transit.poops.length>POOP_MAX)transit.poops.shift().expired=true;
     if(poo.trail || poo.onTrack || poo.railLift)return;
     if(s.mode==='platform')announce();
     for(const n of transit.people){

@@ -130,12 +130,14 @@ function timedEffects({playerSurface,locked,eventTransit,addNoise,npcDropFood,np
       apply(s){ for (const f of s.fires) f.spread=this.dur; }},
     {id:'raincoat',group:'weather',label:'雨声掩护 · 跑动时噪音快速消退',dur:12,when:s=>s.rain,
       tick(dt){ if (rat.sprinting) recordSurfaceNoise(-30*dt,playerSurface()); }},
-    {id:'hail',group:'weather',label:'积水四溅 · 冲刺冲走脚边便便',dur:14,when:s=>s.rain && s.piles.length,
+    {id:'hail',group:'weather',label:'积水四溅 · 冲刺冲淡脚边便便',dur:14,when:s=>s.rain && s.piles.length,
       onDash(){
         if (eventTransit()) return;
         for (let i=G.poops.length-1;i>=0;i--){
           const p=G.poops[i];
-          if (p.floor===G.floor && !p.debris && p.deckY==null && dist(p.x,p.y,rat.x,rat.y)<2*TILE) G.poops.splice(i,1);
+          if (p.floor===G.floor && !p.debris && p.deckY==null && dist(p.x,p.y,rat.x,rat.y)<2*TILE){
+            p.grip=0;p.slipChance=0;p.smear=1;p.washed=1;
+          }
         }
       }},
     {id:'winter',group:'weather',label:'寒潮来袭 · 停步时体力停止恢复',dur:12,when:s=>s.weather==='snow',cold:true},

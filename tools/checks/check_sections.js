@@ -148,7 +148,7 @@
   assert.ok(fan.broken&&!G.items.includes(fan)&&!ActorModels.itemLift.has(fan)&&G.items.includes(bell),
     '顶棚脱落时仅撤掉这一跨的吊装件');
   assert.equal(dropFood.floor,0,'阁楼坍塌后上方食物应落至一楼');
-  assert.ok(!G.poops.includes(dropPoop),'阁楼坍塌后悬空污迹应清除');
+  assert.ok(G.poops.includes(dropPoop)&&dropPoop.floor===0,'阁楼坍塌后污迹应落至一楼');
   assert.ok(dropLoose,'阁楼掉落物应实际生成');
   assert.equal(dropLoose.scope,'street','阁楼坍塌后松散物件应转入街面物理层');
   assert.ok(!covered(px,pz)&&W3.ceilingAt(px,pz,0)===Infinity&&W3.ceilingAt(px,pz,1)===Infinity);

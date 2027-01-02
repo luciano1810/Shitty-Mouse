@@ -32,7 +32,11 @@ const StructuralFalls=(()=>{
     const street=streetBelow(b,to,n.x/TILE,n.y/TILE);
     const dest=b.legacy||street?WorldManager.streetActors():WorldManager.roomActors(b.id,to);
     if(street)n.floor=0;
-    if(dest&&(key==='items'||key==='foods')){
+    if(dest&&(key==='items'||key==='foods'||key==='poops')){
+      if(key==='poops'){
+        if(dest===G)Stains.resume(n);
+        else Stains.park(n);
+      }
       dest[key].push(n);
       return;
     }
@@ -40,6 +44,7 @@ const StructuralFalls=(()=>{
       landActor(entry,dest,streetGround(n.x,n.y));
       return;
     }
+    if(key==='poops')Stains.park(n);
     const scope=b.id+':'+to;
     if(!arriving.has(scope))arriving.set(scope,[]);
     arriving.get(scope).push(entry);
@@ -78,12 +83,6 @@ const StructuralFalls=(()=>{
           continue;
         }
         if(!floor.gap(x,z))continue;
-        if(key==='poops'){
-          o.expired=true;
-          Stains.resume(o);
-          list.splice(i,1);
-          continue;
-        }
         ActorModels.itemLift.delete(o);
         o.deckY=undefined;
         if(b.legacy){o.floor=0;continue;}
@@ -134,7 +133,8 @@ const StructuralFalls=(()=>{
     arriving.delete(scope);
     for(const entry of entries){
       const {n,key}=entry;
-      if(key==='items'||key==='foods'){
+      if(key==='items'||key==='foods'||key==='poops'){
+        if(key==='poops')Stains.resume(n);
         G[key].push(n);
         continue;
       }

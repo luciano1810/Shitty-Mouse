@@ -14,7 +14,6 @@ function railSkids({clock,stains,slides,score,hold,lanes,lane,location,causeOf,o
     const loc=location(s,d);
     poo.onTrack=true;
     stains.push({...loc,poo,at:clock()});
-    if(stains.length>96)stains.shift().poo.expired=true;
   }
   // 里程取自连续两帧。检查同一股道上实际跨过污物的轮轴，车头探出、停车
   // 候客、隔壁列车及暂停都不触发。小于一帧的接触也只按先到的那一轴计算。
@@ -44,7 +43,8 @@ function railSkids({clock,stains,slides,score,hold,lanes,lane,location,causeOf,o
     const count=pileCount(hit);
     // 第一组车轮把这片积污碾开。同一团不会被后轮、后车厢或下一帧重复抽取。
     for(let i=stains.length-1;i>=0;i--)if(local(stains[i],hit)){
-      stains[i].poo.expired=true;stains.splice(i,1);
+      flattenSkidStain(stains[i].poo);
+      stains.splice(i,1);
     }
     const severe=Math.random()*100<chance(count);
     const a=t.slide={train:t,axle,cause:causeOf(hit.poo),start:clock(),duration:severe ? .78 : .94,severe,

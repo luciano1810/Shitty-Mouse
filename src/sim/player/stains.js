@@ -1,15 +1,4 @@
 const TRAIL_WIDTH=.62;
-const POOP_MAX = 190;   // 地上同时存在的屎的上限
-// 触顶时批量清理，优先留下正在起作用的污迹。
-function prunePoops(){
-  if(G.poops.length<=POOP_MAX)return;
-  const inactive=p=>Number(!!(p.debris || p.flat || p.expired || p.grip<=0));
-  const ranked=G.poops.slice().sort((a,b)=>inactive(b)-inactive(a) || b.life-a.life);
-  const remove=new Set(ranked.slice(0,G.poops.length-POOP_MAX+12));
-  let write=0;
-  for(const p of G.poops)if(!remove.has(p))G.poops[write++]=p;
-  G.poops.length=write;
-}
 
 // 模型、鞋底、猫爪共用同一个外沿。车厢、桥面与楼梯有各自的空间判定，
 // 不查询投影位置下方的街道墙体。
@@ -90,7 +79,6 @@ function createStains({puddleAt,grade,daylight}){
       prepare(p);
     }
     G.poops.push(p);
-    prunePoops();
     return p;
   }
 
@@ -115,7 +103,7 @@ function createStains({puddleAt,grade,daylight}){
       if(p.rinsed>lifetime*.28)p.washed=1;
     }
     p.fresh=clamp(1-(p.life+(p.rinsed||0))/lifetime,0,1);
-    // 铁轨上的污物由 BAYTRACK 按列车接触和清轨时间独立处理。
+    // 变干只影响滑度。铁轨上的滑度由 BAYTRACK 单独处理。
     if(!p.fresh&&!p.onTrack){p.grip=0;p.slipChance=0;}
   }
   // 楼梯、轿厢和已离开的房间不在当前 G.poops 里。只保留仍在变干的对象，

@@ -116,10 +116,14 @@
   assert.ok(step.grip>0&&step.fresh>0);
   updatePoops(3);
   assert.ok(step.deckY>0&&!step.grip&&!step.fresh);
+  for(let i=0;i<200;i++)CITYGAME.dropInTransit(pile());
+  assert.strictEqual(CITYGAME.transitPiles()[0],step);
   rat.stairway=null;
-  G.poops=Array.from({length:POOP_MAX},(_,i)=>({...pile(),life:i,grip:i<15?0:1}));
-  Stains.add(pile());
-  assert.ok(G.poops.length<=POOP_MAX&&G.poops.filter(p=>p.grip>0).length===POOP_MAX-14);
+  G.poops=[];
+  const piles=Array.from({length:400},()=>Stains.add(pile()));
+  updatePoops(300);
+  assert.equal(G.poops.length,piles.length);
+  piles.forEach((p,i)=>assert.ok(G.poops[i]===p&&!p.grip&&!p.expired));
   // 只有真正滑倒的猫才算补刀。家具和猫撞人都用同一事故来源。
   prepare();G.cats=[{floor:0,x,y,stun:2}];
   assert.ok(doPoop(0));assert.equal(G.chain,0);
@@ -255,13 +259,15 @@
   assert.ok(doPoop(0));
   assert.equal(hits(),beforeHit+1,'桥下只有人和猫，不产生额外空投赔付');
   G.cats=[];G.npcs=[];rat.deck=null;rat.jumpY=rat.jumpVy=0;
-  // 轨道积污按线路时钟清除。
+  // 轨道积污到期只退出打滑判定，仍留在原地。
   BAYTRACK.build({root:new THREE.Group(),cube:new THREE.BoxGeometry(),body:new THREE.MeshBasicMaterial(),
     luminous:new THREE.MeshBasicMaterial()},[]);
   const track={track:{id:'blue',stations:[{s:0}]},offset:1,mileage:0};
-  BAYTRACK.drop(track,pile(),0);
+  const marks=Array.from({length:100},()=>pile());
+  for(const mark of marks)BAYTRACK.drop(track,mark,0);
   BAYTRACK.update(71.99,0);
-  assert.equal(BAYTRACK.stats().stains,1);
+  assert.equal(BAYTRACK.stats().stains,marks.length);
   BAYTRACK.update(72.01,0);
   assert.equal(BAYTRACK.stats().stains,0);
+  assert.ok(marks.every(p=>!p.expired&&!p.grip));
 })();

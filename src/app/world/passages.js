@@ -49,7 +49,6 @@ function floorPassages(space){
     Stains.prepare(p,'metal');
     Stains.park(p);
     list.push(p);
-    if(list.length>POOP_MAX)Stains.resume(list.shift());
   }
   const transitCats=()=> (space.ride || space.climb || rat.stairway)?.cats || [];
   // 关门时仍能看见出发层，换层后再随开门看见目标层。

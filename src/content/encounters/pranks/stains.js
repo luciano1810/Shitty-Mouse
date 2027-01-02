@@ -13,7 +13,7 @@ function prankStains(api){
     fx(m,14,(m,u)=>{if(u>.76)m.scale.setScalar(scale*(1-u)/.24);});
   }
   function spill(src,o,r,ang,cleaner=null){
-    if(!src||!local(src)||!open(o,4)||G.poops.length>=POOP_MAX-5||
+    if(!src||!local(src)||!open(o,4)||
         G.poops.reduce((n,p)=>n+Number(!!p.prank&&p.grip>0),0)>=34)return;
     const p={x:o.x,y:o.y,type:src.type||'normal',r,seed:now(),fromRat:true,
       floor:G.floor,trail:true,prank:true,trailGroup:src.trailGroup??src,trailAngle:ang,

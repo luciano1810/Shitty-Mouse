@@ -124,25 +124,7 @@ function weatherTextures(){
       g.beginPath(); g.moveTo(w * 0.50, y); g.lineTo(w * (0.70 + i * 0.02), y + h * 0.05); g.stroke();
     }
   });
-  const texCover = canvasTex(256, 256, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    for (let i = 0; i < 60; i++){
-      const x = Math.random() * w, y = Math.random() * h;
-      const r = 8 + Math.random() * 22;
-      const a = 0.08 + Math.random() * 0.16;
-      const gr = g.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, 'rgba(220,232,248,' + a.toFixed(3) + ')');
-      gr.addColorStop(0.55, 'rgba(200,215,235,' + (a * 0.5).toFixed(3) + ')');
-      gr.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = gr;
-      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-    }
-    for (let i = 0; i < 120; i++){
-      g.fillStyle = 'rgba(230,240,255,' + (0.04 + Math.random() * 0.10).toFixed(3) + ')';
-      g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 1 + Math.random() * 3);
-    }
-  });
-  return {texDot,texSnow,texAsh,texAshFlake,texSplash,texPrint,texLeaf,texCover};
+  return {texDot,texSnow,texAsh,texAshFlake,texSplash,texPrint,texLeaf};
 }
 
 // 提交层把点转换为面向镜头的实例，尺寸和透明度分别来自 aSize、aAlpha。
